@@ -336,7 +336,8 @@ def plan(L: Ledger, changes: list[Change], cfg: Cfg) -> list[Action]:
     started whose change no longer plans a run (it now waits on a dep, a job or the user) is withdrawn, its slot freed; a job Step only while no job of its key (a ship: of its branch) is in flight; a card
     only when not shown at its digest. A harness change is P1 at least. Besides the changes, one deploy per staging
     tree of each server track whose script has a deploy recipe (Action change "<track>:staging"), waiting while a stack
-    row marked live has a live run or job (Ledger.live_users: a deploy recreates the stack under it). Below hd.yaml
+    row marked live has a live run or job (Ledger.live_users: a deploy recreates the stack under it); a failed one is an
+    alert (key "deploy:<key>"), never started again under that key. Below hd.yaml
     `free` on a disk row, a build or gate waits and no deploy is listed. Last, one release per artifact none of whose
     owners is live (Action change "release", key "<kind>:<key>"): owner_live() holds for a job running, a run not
     ended, an open change not done (<slug>), and for <slug>@<T> while a job of T runs, a run of the change is live, or
@@ -419,7 +420,8 @@ def key(C, ch, kind, submission) -> str:
     tree carries _h<head_tree12> where the head's tree is not the candidate's: the gate tests the PR (the head on base,
     CI and spotless) too, so a new head whose staging candidate is the same tree is gated again, its build reused. The fork's
     deploy version carries the digest of the files the live stack runs from this checkout (the compose, switch.env,
-    the jav_config template) and of the sign-in's secret and certificate it bakes from state/live/token, so a shipped
+    the jav_config template), of the scripts that build its image (build/build.sh, its init scripts, the FileStore
+    track.sh its composite publishes through) and of the sign-in's secret and certificate it bakes from state/live/token, so a shipped
     or moved one deploys. A track without a `build` line has no build step. A fixed checker
     re-runs by `hd regate`, never by a moved key."""
 

@@ -32,6 +32,14 @@ class Slug(unittest.TestCase):
         s.assertFalse((root / "state").exists())
         shutil.rmtree(root)
 
+    def test_the_filestore_track_takes_the_deploys_slugs(s):  # staging's composite published through it: 'no change "staging"' failed every deploy
+        root = Path(tempfile.mkdtemp())
+        run = lambda slug: subprocess.run(["bash", str(HERE.parents[1] / "filestore/track.sh"), "nope", slug], capture_output=True, text=True, env={**os.environ, "HD_ROOT": str(root)})
+        for slug in ("staging", "live"):
+            s.assertIn("verbs:", run(slug).stderr)
+        s.assertIn('no change "other"', run("other").stderr)
+        shutil.rmtree(root)
+
     def test_a_package_slug_is_known_by_its_members_feature(s):  # pr-feat-hunter-fork has no definition file: test and spotless exited 2
         root = Path(tempfile.mkdtemp()); (root / "bin").mkdir(); (root / "bin/docker").write_text("#!/bin/sh\nexit 1\n"); (root / "bin/docker").chmod(0o755)
         change(root, "m"); (root / "harness/changes/m.md").write_text("---\nfeature: feat/hunter\n---\n")
@@ -294,7 +302,8 @@ class ShipFailure(unittest.TestCase):
     def test_a_file_the_live_stack_runs_from_the_checkout_moves_the_deploy_key(s):  # alert 48: a shipped issuer.py stayed unserved until someone restarted the container
         recipe = lambda: subprocess.run(["bash", str(HERE.parent / "track.sh"), "recipe"], capture_output=True, text=True, env={**os.environ, "HD_ROOT": "/nonexistent"}).stdout   # no live token
         import hashlib
-        files = b"".join((HERE / f).read_bytes() for f in ("docker-compose.yml", "switch.env", "jav_config.ws.template"))
+        files = b"".join((HERE / f).read_bytes() for f in ("docker-compose.yml", "switch.env", "jav_config.ws.template", "../build/build.sh",
+                                                     "../build/filestore.init.gradle", "../build/central.init.gradle", "../../filestore/track.sh"))   # and the scripts its image is built by
         s.assertIn(f"deploy fork-4-{hashlib.sha256(files).hexdigest()[:12]}\n", recipe())
 
     def test_the_live_tokens_certificate_moves_the_deploy_key(s):  # h-live-central-cert-mismatch: state/live/token moved, the stack kept serving the old certificate

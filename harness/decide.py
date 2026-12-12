@@ -670,7 +670,10 @@ def plan(L: Ledger, changes: list, cfg: Cfg, goals: list = ()) -> list:
                 tree = built({"tree": tree, "composite_json": L.staging_composite(STAGING)})
             except ValueError:
                 pass   # two library heads: act.start raises it as the deploy's fault
-            s = job_due(C, "deploy", f"{tree}:{T.recipes['deploy']}")
+            k = f"{tree}:{T.recipes['deploy']}"
+            s, j = job_due(C, "deploy", k), L.job("deploy", k)
+            if j and j["ok"] == 0:   # no change waits on a failed deploy's run: the driver sees it; a fixed script moves the key (its recipe digest)
+                s = Step("alert", f"deploy {short(k)} failed: {j['detail']}", key=f"deploy:{k}")
             if s and s.kind == "deploy" and L.jobs_in_flight("deploy"):
                 s = Step("wait", "a deploy is running")
             if s and s.kind == "deploy" and L.live_users():   # a deploy recreates the stack under whoever plays on it

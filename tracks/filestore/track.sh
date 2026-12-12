@@ -19,7 +19,7 @@ root=${HD_ROOT:-$(cd "$self/../.." && pwd)}; hd="python3 $root/harness/hd.py"
 repo=${HD_REPO:-$HOME/src/OpenRune-FileStore}
 fork=${FORK_REPO:-$HOME/src/OpenRune-Server}; central=${CENTRAL_REPO:-$HOME/src/OpenRune-Central-Server}
 case "$verb" in recipe) printf 'build filestore-2\ngate filestore-2\n'; exit 0 ;; esac
-[ -f "$root/harness/changes/$slug.md" ] || { echo "no change \"$slug\": tracks/filestore/track.sh <verb> <slug> [key]" >&2; exit 2; }
+[ -f "$root/harness/changes/$slug.md" ] || case $slug in live|staging) ;; *) echo "no change \"$slug\": tracks/filestore/track.sh <verb> <slug> [key]" >&2; exit 2 ;; esac   # staging, live: the fork deploy's composite publishes through here
 state=$root/state/$slug; mkdir -p "$state"
 copy=$repo/.worktrees/$slug-build
 size=(--cpus=4 --memory=5g)

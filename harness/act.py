@@ -487,6 +487,9 @@ def tick(path=None, dry_run=False, offline=False, defs=None) -> list:
         observe.stacks(db)
         observe.disk(db, c.free)
         observe.mcp(db)
+        for g in gs:
+            if g.measure == "official" and g.track in c.tracks:
+                observe.official(db, g, c.tracks[g.track])
         observe.alerts(db)
     for ch in open_:
         if not L.landed(ch.slug, c.tracks[ch.track].done_ref(ch)):

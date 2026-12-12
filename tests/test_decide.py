@@ -476,6 +476,15 @@ class Goals(Base):  # T8
         self.db.execute("UPDATE measure SET value=100")
         self.assertEqual([x for x in decide.plan(self.L, [], CFG, [g]) if x.change == "goal:server-content"], [])   # at target
 
+    def test_an_official_goal_lists_no_measure_job_and_plans_the_port_below_target(self):   # observe.official writes its rows
+        g = Goal("client-official", "client", 100, "official")
+        cfg = Cfg(agents=2, tracks={**CFG.tracks, "client": Track("client", "x/c", "/nowhere", "refs/remotes/origin/main", "", "client", {}, "origin")})
+        self.db.execute("INSERT INTO ref(repo, name, sha, tree) VALUES ('client', 'refs/remotes/origin/main', 'c1', 'tc1')")
+        self.assertEqual([x for x in decide.plan(self.L, [], cfg, [g]) if x.change == "goal:client-official"], [])
+        self.db.execute("INSERT INTO measure(goal, tree, value, report, at) VALUES ('client-official', '243.2', 0, 'official 243.2, released none', 't')")
+        a = [x for x in decide.plan(self.L, [], cfg, [g]) if x.change == "goal:client-official"]
+        self.assertEqual((a[0].step.kind, a[0].step.mode), ("run", "plan"))
+
 
 class Snapshots(unittest.TestCase):  # the recorded ledger with the definitions then (tests/fixtures/ledger-<n>.db, defs-<n>/): the pass plans what was recorded (ledger-<n>.plan)
     def test_plan_over_each_recorded_ledger(self):

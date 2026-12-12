@@ -135,6 +135,7 @@ a new change of that feature; once it lands on staging the PR is packaged again.
 | track | goal | measured by |
 |---|---|---|
 | client | 100% of the RuneLite API interface methods working in the app | the probe against the live test server, per method |
+| client | a client release and a test server for each official OSRS Android build | the latest official build (its Play page) against our release tags |
 | server | 100% of the content inventory 1:1 with the official game; the client never blocked on the server | units of the cache inventory covered by a landed change with a passing verdict |
 | harness | the same outcomes with less: per change ≤5 runs; the harness <15% of runs and tokens; <20 harness changes a day and falling; one build and one gate per tree; no approved publish lost; a pass that costs under a second when nothing moved; an agent's first edit within 10 tool calls; peak context ≤200k | `hd kpi`, queries over the ledger |
 

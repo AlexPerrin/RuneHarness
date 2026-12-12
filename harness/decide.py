@@ -35,7 +35,7 @@ class Goal:
     slug: str
     track: str
     target: float
-    measure: str = "script"   # script | query
+    measure: str = "script"   # script | query | official (the pass's observation)
     body: str = ""
 
 
@@ -544,6 +544,8 @@ def goal_tree(C, g):
 
 
 def measure_due(C, g):
+    if g.measure == "official":   # observe.official writes its rows
+        return None
     tree = goal_tree(C, g)
     if not tree or C.L.measure(g.slug, tree):
         return None

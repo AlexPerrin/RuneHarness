@@ -189,6 +189,32 @@ class Observe(unittest.TestCase):
         a = self.db.execute("SELECT kind, subject, detail FROM alert").fetchone()
         self.assertEqual((a["kind"], a["subject"]), ("disk", self.dir.name)); self.assertIn("Optimize-VHD", a["detail"])
 
+    def test_official_build_against_the_newest_release_tag_is_the_goal_measure(self):
+        from decide import Goal
+        g = Goal("client-official", "client", 100, "official")
+        measure = lambda: [tuple(r) for r in self.db.execute("SELECT tree, value, report FROM measure")]
+        page = '<x>[[["243.2"]],x</x>'
+        with mock.patch.object(observe, "play_page", return_value=page) as p:
+            sh(self.repo, "tag", "v0.1.2")   # the old scheme names no build
+            observe.official(self.db, g, self.T)
+            self.assertEqual(measure(), [("243.2", 0.0, "official 243.2, released none")])
+            sh(self.repo, "tag", "242.3-v1.0")
+            sh(self.repo, "tag", "243.2-v1.1")
+            observe.official(self.db, g, self.T)
+            self.assertEqual(measure(), [("243.2", 100.0, "official 243.2, released 243.2")])
+            self.assertEqual(p.call_count, 1)   # once per clock hour
+        self.db.execute("UPDATE gh SET at='2000-01-01T00:00:00+00:00'")
+        with mock.patch.object(observe, "play_page", return_value='[[["243.10"]]'):
+            observe.official(self.db, g, self.T)   # a newer build: 243.10 above 243.2
+        self.assertEqual(measure()[-1], ("243.10", 0.0, "official 243.10, released 243.2"))
+        self.db.execute("UPDATE gh SET at='2000-01-01T00:00:00+00:00'")
+        with mock.patch.object(observe, "play_page", return_value="<html>moved</html>"):
+            observe.official(self.db, g, self.T)
+        self.assertEqual(self.db.execute("SELECT subject FROM alert WHERE kind='fault'").fetchone()[0], "official")
+        with mock.patch.object(observe, "play_page", return_value=None):
+            observe.official(self.db, g, self.T)   # unreachable: the last observation stands
+        self.assertEqual(len(measure()), 2)
+
     def test_osrs_mcp_containers_above_their_live_sessions_alert(self):
         me = str(os.getpid())
         for labels, n in ((f"{me}\n", 0), (f"{me}\n{me}\n", 1), (f"{me}\n\n", 1)):   # one per session; two for one; an unlabelled one

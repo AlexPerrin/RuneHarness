@@ -383,7 +383,10 @@ live_desktop() {  # one desktop logged in on the LIVE stack (its Central's https
   [[ $login_live == *LOGGED_IN* ]] || return 1
   trap - EXIT; echo "LIVE_DESKTOP $dt $desk/run/${inst#desktop}"
 }
-live_desktop_down() { unkeep; desktops_remove; rm -f "$state/up.json"; $hd stack "$slug" --clear; echo "down"; }
+live_desktop_down() {  # the record goes unless this slug's mobile (client track up) still plays: it shares the record
+  unkeep; desktops_remove; stack desktops= accounts= token=
+  grep -q '"mobile"' "$state/up.json" 2>/dev/null || { rm -f "$state/up.json"; $hd stack "$slug" --clear; }; echo "down"
+}
 case $verb in up|restart|down) [ "${DESKTOPS_LOCK:-}" = "$slug" ] || {   # one up, restart or down of a slug at a time: none acts on desktops another is starting or removing
     flock -n "$state/desktops.lock" true || echo "$verb $slug waits for the running up, restart or down of $slug" >&2
     DESKTOPS_LOCK=$slug exec flock -o "$state/desktops.lock" bash "$0" "$@"; } ;; esac   # -o: no desktop or keeper it starts holds the lock

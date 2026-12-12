@@ -49,6 +49,15 @@ hosts="legal.jagex.com auth.jagex.com oldschool.runescape.com www.runescape.com 
 reverse="8443:${OPENRUNE_CENTRAL_HTTP_PORT:-8084} ${OPENRUNE_CENTRAL_HTTP_PORT:-8084}:${OPENRUNE_CENTRAL_HTTP_PORT:-8084} 43594:${OPENRUNE_GAME_PORT:-43594}"   # the mobile's 127.0.0.1 port: the live stack's host port (Central's http, which the APK's endpoint and Central's jav_config name, and again on its own port, jav_config's world list; the game)
 docker=${DOCKER:-docker}; fork=${FORK_TRACK:-$self/../fork/track.sh}
 atomic() { cat > "$1.$$.tmp"; if [ -s "$1.$$.tmp" ]; then mv -f "$1.$$.tmp" "$1"; else rm -f "$1.$$.tmp"; return 1; fi; }   # a state record whole or not at all: hd reads it at any moment
+record() {  # record KEY=VALUE... | -KEY...: sets or drops fields of the stack record state/<slug>/up.json, which this slug's live desktop (fork track live-desktop) shares: its token, desktops; the record and its ledger row go once it names neither a mobile nor a desktop
+  python3 -c 'import json, sys
+try: d = json.load(open(sys.argv[1]))
+except (OSError, ValueError): d = {}
+for a in sys.argv[2:]:
+    if a[0] == "-": d.pop(a[1:], None)
+    else: k, v = a.split("=", 1); d[k] = v
+if d.get("mobile") or d.get("desktops"): print(json.dumps(d))' "$state/up.json" "$@" | atomic "$state/up.json" && { $hd stack "$slug" "$state/up.json"; return; }
+  rm -f "$state/up.json"; $hd stack "$slug" --clear; }
 serial() { cat "$state/serial" 2>/dev/null || { echo "no mobile for $slug: run up"; return 1; }; }
 win() { wslpath -w "$1"; }
 A() { local o; for _ in 1 2 3 4 5; do o=$({ "$adb" -s "$s" "$@" 2>&1 || true; } | tr -d '\r'); [[ $o == *"accept4 failed"* ]] || break; sleep 1; done; printf '%s\n' "$o"; }   # adb on the run's mobile ($s), again while WSL interop drops its stdio ("accept4 failed", as mobile_login.py); callers judge its output
@@ -80,7 +89,7 @@ up() {
   [ -n "$served" ] || served=$(sed -nE 's/^revision:[[:space:]]*([0-9]+)[[:space:]]*$/\1/p' "$root/state/live/game.yml" 2>/dev/null | head -1)   # shortcut: a record of a deploy before the field, read from its game.yml; drop once every live record names it
   rev=$(unzip -p "$ev/$T.apk" AndroidManifest.xml 2>/dev/null | python3 -c 'import re,sys;d=sys.stdin.buffer.read();print(next((m for e in ("utf-16le","utf-8") for m in re.findall(r"(?<![\d.])(\d{3})\.\d+(?![\d.])", d.decode(e, "replace"))), ""))' || true)   # the manifest versionName 241.4 → 241 (binary XML: a UTF-16 or UTF-8 string pool)
   [ -n "$served" ] && [ "$rev" = "$served" ] || { echo "refused: $T.apk is client revision ${rev:-unknown}, the live stack (state/live/tree.json) serves ${served:-no recorded revision}: the client would never complete its update-server handshake"; return 1; }
-  printf '{"live": 1, "started": "%s"}\n' "$(date -u +%FT%TZ)" | atomic "$state/up.json"; $hd stack "$slug" "$state/up.json"   # the stack row: no deploy is planned while this mobile plays on the live stack, until down
+  record live=1 mobile=1 started="$(date -u +%FT%TZ)"   # the stack row: no deploy is planned while this mobile plays on the live stack, until down
   mkdir -p "$root/state/live"; flock -s "$root/state/live/stack.lock" true   # a deploy already started (it holds the lock) ends first
   boot
   ANDROID_SERIAL=$(serial) python3 "$self/mobile_login.py" "$slug" ${arg:+"$arg"}   # its command line names the change: down stops it when up's caller died
@@ -214,7 +223,7 @@ down() {  # judges what the harness put on the mobile (the default plugins, the 
   if w=$(cat "$state/allow-relay.winpid" 2>/dev/null); then   # the mobile's DNS relay, by its pid and image (a reused pid is left alone)
     "$sys32/taskkill.exe" /F /PID "$w" /FI "IMAGENAME eq ${ps##*/}" >/dev/null 2>&1 || true; rm -f "$root"/state/winpids/*/"$w" "$state/allow-relay.winpid"
   fi
-  rm -f "$state/up.json"; $hd stack "$slug" --clear   # deploys go on
+  record -mobile   # deploys go on, unless this slug's live desktop still plays
   s=$(serial) || return 0; need "$adb" ANDROID_SDK
   w=$(cat "$state/emulator.winpid" 2>/dev/null || true)
   if [[ $(A get-state) == *"not found"* ]] || { [ -n "$w" ] && [ "$(holder "${s#emulator-}")" != "$w" ]; }; then   # the emulator is gone (it exited), or its port is another run's emulator now: nothing of ours to restore or kill

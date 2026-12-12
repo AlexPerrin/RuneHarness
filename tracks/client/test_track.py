@@ -1,5 +1,5 @@
 """The client track's check rows against fixture evidence: python3 -m unittest tools/test_track.py"""
-import re, os, shutil, subprocess, tempfile, time, unittest
+import json, re, os, shutil, subprocess, tempfile, time, unittest
 from pathlib import Path
 SUITE_TMP = tempfile.TemporaryDirectory(prefix="tools-suite-", ignore_cleanup_errors=True)   # every temp dir of these tests and of each process they
 tempfile.tempdir = os.environ["TMPDIR"] = SUITE_TMP.name                          # start (mktemp) is under it, removed at the end, a failed test's too
@@ -294,8 +294,20 @@ case "$*" in *wait-for-device*) sleep 0.5 ;; *boot_completed*) echo 1 ;;
 
     def test_up_holds_deploys_off_until_down(s):  # h-deploy-spares-live-judge: a judge's mobile plays on the live stack from up to down
         t = TRACK.read_text(); up = t.split("\nup() {")[1].split("\n}")[0]; down = t.split("\ndown() {")[1].split("\n}")[0]
-        s.assertLess(up.index('{"live": 1'), up.index('flock -s "$root/state/live/stack.lock" true')); s.assertLess(up.index("stack.lock"), up.index("  boot"))
-        s.assertLess(down.index('$hd stack "$slug" --clear'), down.index("s=$(serial) || return 0"))   # cleared also when no emulator came up
+        s.assertLess(up.index('record live=1 mobile=1'), up.index('flock -s "$root/state/live/stack.lock" true')); s.assertLess(up.index("stack.lock"), up.index("  boot"))
+        s.assertLess(down.index('record -mobile'), down.index("s=$(serial) || return 0"))   # cleared also when no emulator came up
+
+    def test_the_mobile_keeps_its_live_desktops_record(s):  # h-mobile-desktop-port-7780: a mobile up rewrote up.json whole, dropping the live desktop's token: its login met 401
+        t = TRACK.read_text(); fn = "record() {" + t.split("\nrecord() {")[1].split("--clear; }\n")[0] + "--clear; }"
+        atomic = next(l for l in t.splitlines() if l.startswith("atomic()"))
+        st = Path(tempfile.mkdtemp()); s.addCleanup(shutil.rmtree, st); f = st / "up.json"
+        run = lambda *a: subprocess.run(["bash", "-c", f"set -euo pipefail\nhd='echo hd'; slug=x\nstate={st}\n{atomic}\n{fn}\nrecord \"$@\"", "-", *a], capture_output=True, text=True, check=True).stdout
+        f.write_text(json.dumps({"token": "tk", "desktops": "desktop1:7780", "live": "1"}))
+        s.assertEqual(run("live=1", "mobile=1"), f"hd stack x {f}\n")
+        s.assertEqual(json.loads(f.read_text()), {"token": "tk", "desktops": "desktop1:7780", "live": "1", "mobile": "1"})
+        run("-mobile"); s.assertEqual(json.loads(f.read_text())["token"], "tk")   # the mobile's down leaves the desktop's record
+        f.write_text(json.dumps({"mobile": "1", "desktops": ""}))
+        s.assertEqual(run("-mobile"), "hd stack x --clear\n"); s.assertFalse(f.exists())   # nothing plays: the record and its row go
 
     def test_emulator_has_no_console_window(s):  # started directly, not through cmd's start; its output is the run's log
         log = s.fake_windows(); s.row("up")

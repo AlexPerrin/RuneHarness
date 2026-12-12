@@ -1828,6 +1828,14 @@ class StackRecord(unittest.TestCase):  # each step re-derived the stack: down lo
         s.assertEqual(run("desktops=desktop1:7780").returncode, 0)
         s.assertEqual(json.loads((st / "up.json").read_text()), {"game": 20001, "desktops": "desktop1:7780", "script": "/x/track.sh"})   # each later step adds, none drops a field
 
+    def test_live_desktop_down_leaves_its_slugs_mobile_record(s):  # h-mobile-desktop-port-7780: the client track's mobile up of the same slug shares up.json
+        st = Path(tempfile.mkdtemp()); s.addCleanup(shutil.rmtree, st); f = st / "up.json"
+        run = lambda: subprocess.run(["bash", "-c", f"set -euo pipefail\nhd='echo hd'; slug=x\nstate={st}\nunkeep() {{ :; }}; desktops_remove() {{ :; }}\n{s.line('atomic()')}\n{s.fn('stack')}\n{s.fn('live_desktop_down')}\nlive_desktop_down"], capture_output=True, text=True, check=True).stdout
+        f.write_text(json.dumps({"mobile": "1", "live": "1", "token": "tk", "desktops": "desktop1:7780"}))
+        s.assertNotIn("--clear", run()); s.assertEqual(json.loads(f.read_text()), {"mobile": "1", "live": "1", "token": "", "desktops": "", "accounts": ""})
+        f.write_text(json.dumps({"live": "1", "token": "tk", "desktops": "desktop1:7780"}))
+        s.assertIn("hd stack x --clear", run()); s.assertFalse(f.exists())
+
     def down(s, record, inspect):  # down against a fake docker; inspect: what each `docker inspect` answers in turn (the last repeats)
         root = Path(tempfile.mkdtemp()); s.addCleanup(shutil.rmtree, root); (root / "bin").mkdir(); (root / "st").mkdir()
         (root / "inspect").write_text("\n".join(inspect) + "\n")

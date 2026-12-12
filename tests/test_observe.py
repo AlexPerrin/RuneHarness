@@ -96,13 +96,25 @@ class Observe(unittest.TestCase):
         head = sh(self.repo, "rev-parse", "HEAD")
         self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES ('h-one', ?, 't', 'c', 't')", (head,))
         observe.fetch(self.db, self.T)
-        observe.landed(self.db, self.T, "refs/heads/live", [self.ch])
+        observe.landed(self.db, self.T, [self.ch])
         self.assertIsNone(self.db.execute("SELECT 1 FROM landed").fetchone())
         sh(self.repo, "checkout", "-q", "live")
         sh(self.repo, "merge", "-q", "--ff-only", head)
         observe.fetch(self.db, self.T)
-        observe.landed(self.db, self.T, "refs/heads/live", [self.ch])
+        observe.landed(self.db, self.T, [self.ch])
         self.assertEqual(self.db.execute("SELECT sha FROM landed WHERE change='h-one'").fetchone()[0], head)
+
+    def test_a_head_resubmitted_already_on_the_target_lands_with_no_ref_move(self):
+        head = sh(self.repo, "rev-parse", "HEAD")
+        self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES ('h-one', ?, 't', 'c', '0')", (head,))
+        self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('h-one', 'refs/heads/live', ?, '1')", (head,))
+        observe.fetch(self.db, self.T)
+        self.db.execute("UPDATE submission SET at='2000' WHERE change='h-one'")   # the same head resubmitted (store.submit)
+        self.assertFalse(store.Ledger(self.db).landed("h-one", "refs/heads/live"))   # the resubmission voids the row (M1)
+        self.assertEqual(observe.fetch(self.db, self.T), set())
+        observe.landed(self.db, self.T, [self.ch])
+        self.assertTrue(store.Ledger(self.db).landed("h-one", "refs/heads/live"))
+        self.assertIsNone(self.db.execute("SELECT 1 FROM event WHERE kind='merged'").fetchone())
 
     def test_a_run_whose_agent_was_interrupted_ends_as_a_console_death(self):
         import json

@@ -468,15 +468,13 @@ def tick(path=None, dry_run=False, offline=False, defs=None) -> list:
     if not offline and not dry_run:   # a dry run writes nothing: it plans over the ledger as observed
         for T in {ch.track for ch in open_} | {g.track for g in gs if g.track in c.tracks}:   # a goal's repo moves without a change
             T = c.tracks[T]
-            moved = observe.fetch(db, T)
+            observe.fetch(db, T)
             try:   # a moved pin reaches staging (every candidate, the deploy) without waiting for a head
                 if follow_pins(db, T):
-                    moved |= observe.fetch(db, T)
+                    observe.fetch(db, T)
             except Exception as e:
                 store.alert(db, "fault", f"pins:{T.name}", f"follow_pins raised {type(e).__name__}: {e}"[:300])
-            targets = {T.done_ref(ch) for ch in open_ if ch.track == T.name} | ({decide.STAGING} if T.upstream else set())
-            for target in targets & moved:
-                observe.landed(db, T, target, [x for x in open_ if x.track == T.name])
+            observe.landed(db, T, [x for x in open_ if x.track == T.name])
         for ch in open_:
             if ch.members:
                 observe.texts(db, ch.slug)

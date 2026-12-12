@@ -43,19 +43,22 @@ def fetch(db, T) -> set:
     return moved
 
 
-def landed(db, T, target: str, changes: list) -> None:
-    """For each open change of the track with a submission and no landed row for target since its last submission: its head
-    an ancestor of target's sha → landed (a row older than the change's last submission is void, M1)."""
-    sha = db.execute("SELECT sha FROM ref WHERE repo=? AND name=?", (T.name, target)).fetchone()
-    if not sha:
-        return
-    for ch in changes:
-        if db.execute("SELECT 1 FROM landed WHERE change=? AND target=? AND at >= coalesce((SELECT max(s.at) FROM submission s WHERE s.change=landed.change), '')", (ch.slug, target)).fetchone():
+def landed(db, T, changes: list) -> None:
+    """For each target of the track (the changes' done refs, staging when it has an upstream) and each change with a
+    submission and no landed row there since its last submission: its head an ancestor of the target's sha → landed (a
+    row older than the change's last submission is void, M1). Every pass, moved or not: a head resubmitted while already
+    on the target moves nothing."""
+    for target in {T.done_ref(ch) for ch in changes} | ({"refs/heads/staging"} if T.upstream else set()):
+        sha = db.execute("SELECT sha FROM ref WHERE repo=? AND name=?", (T.name, target)).fetchone()
+        if not sha:
             continue
-        head = db.execute("SELECT head FROM submission WHERE change=? ORDER BY id DESC LIMIT 1", (ch.slug,)).fetchone()
-        if head and subprocess.run(["git", "-C", T.path, "merge-base", "--is-ancestor", head["head"], sha["sha"]]).returncode == 0:
-            db.execute("INSERT OR REPLACE INTO landed(change, target, sha, at) VALUES (?,?,?,?)", (ch.slug, target, sha["sha"], now()))
-            event(db, "landed", ch.slug, None, f"{head['head'][:7]} on {target}")
+        for ch in changes:
+            if db.execute("SELECT 1 FROM landed WHERE change=? AND target=? AND at >= coalesce((SELECT max(s.at) FROM submission s WHERE s.change=landed.change), '')", (ch.slug, target)).fetchone():
+                continue
+            head = db.execute("SELECT head FROM submission WHERE change=? ORDER BY id DESC LIMIT 1", (ch.slug,)).fetchone()
+            if head and subprocess.run(["git", "-C", T.path, "merge-base", "--is-ancestor", head["head"], sha["sha"]]).returncode == 0:
+                db.execute("INSERT OR REPLACE INTO landed(change, target, sha, at) VALUES (?,?,?,?)", (ch.slug, target, sha["sha"], now()))
+                event(db, "landed", ch.slug, None, f"{head['head'][:7]} on {target}")
 
 
 def procs(db) -> None:

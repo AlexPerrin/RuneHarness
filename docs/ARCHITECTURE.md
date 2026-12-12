@@ -350,9 +350,7 @@ def plan(L: Ledger, changes: list[Change], cfg: Cfg) -> list[Action]:
 flowchart TD
   T0([timer / run end / command]) --> F
   subgraph OBS["observe.py"]
-    F["git fetch each repo with an open change<br/>for-each-ref → UPSERT ref where sha changed"] --> L{"a target ref moved?"}
-    L -- yes --> LA["for each open change on that target:<br/>merge-base --is-ancestor head target → landed (replacing a row older than the last submission)"]
-    L -- no --> P
+    F["git fetch each repo with an open change<br/>for-each-ref → UPSERT ref where sha changed"] --> LA["for each target and each open change with no landed row since its last submission:<br/>merge-base --is-ancestor head target → landed (replacing a row older than the last submission)"]
     LA --> P["jobs with a pid and no ended_at:<br/>pid gone → exit, log tail → attempt or ok<br/>sessions: pid gone → crash, started runs → console; definition moved → drain"]
     P --> GH["disk rows: free space of ~/src and /mnt/c<br/>packages: evidence/<slug>/pr-* → text rows;<br/>the PR on the feature's branch: GET If-None-Match → gh row (free while unchanged);<br/>comments by others → finding rows; merged_at → landed on upstream main"]
   end
@@ -375,7 +373,7 @@ replay check (§9). Every writing command and every run end starts a pass withou
 
 ```python
 def fetch(db, T) -> set[str]:           # git fetch --all --prune; for-each-ref → UPSERT ref; returns names whose sha changed
-def landed(db, T, target, changes):     # only when target moved: merge-base --is-ancestor per open change → INSERT landed
+def landed(db, T, changes):             # every pass, each target (moved or not): merge-base --is-ancestor per open change with no landed row since its last submission → INSERT landed
 def procs(db):                          # a job whose (pid, pid_start) is gone: a result recorded → ended_at; else ended_at,
                                         # pid NULL and an attempt row (the log's last line, hex runs dropped) so the pass
                                         # starts it again, up to three attempts (alert 'attempts')

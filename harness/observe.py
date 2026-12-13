@@ -280,13 +280,13 @@ def mcp(db) -> None:
                                        "(mcp/osrs-mcp.sh); `docker ps --filter name=osrs-mcp-` lists them")
 
 
-PLAY = "https://play.google.com/store/apps/details?id=com.jagex.oldscape.android&hl=en_US&gl=US"   # the official app's store page: Google's, never Jagex's
+APKMIRROR = "https://www.apkmirror.com/apk/jagex-games-studio/old-school-runescape/"   # the official app's builds on APKMirror, never Jagex's
 
 
-def play_page():
-    """The official app's Google Play page, or None when unreachable. Tests replace this function."""
+def listing_page():
+    """The official app's APKMirror listing, or None when unreachable. Tests replace this function."""
     try:   # the socket timeout keeps a stalled connection from holding the pass's lock; it decides nothing
-        with urllib.request.urlopen(urllib.request.Request(PLAY, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
+        with urllib.request.urlopen(urllib.request.Request(APKMIRROR, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
             return r.read().decode("utf-8", "replace")
     except OSError:
         return None
@@ -297,21 +297,21 @@ def build(s: str) -> tuple:
 
 
 def official(db, g, T) -> None:
-    """The latest official OSRS Android build (its Play page, read once per clock hour: Play sends no validator) against
+    """The latest official OSRS Android build (the newest release on its APKMirror listing, read once per clock hour) against
     the newest client release tag <OSRS build>-v<ours> → the goal's measure row: tree the official build, 100 when a
     release carries it, else 0. A page without a version is alert('fault', 'official')."""
-    row = db.execute("SELECT body, at FROM gh WHERE url=?", (PLAY,)).fetchone()
+    row = db.execute("SELECT body, at FROM gh WHERE url=?", (APKMIRROR,)).fetchone()
     if not row or row["at"][:13] != now()[:13]:
-        page = play_page()
+        page = listing_page()
         if page is None:
             return   # unreachable: the last observation stands
-        m = re.search(r'\[\[\["(\d+\.\d+)"\]\]', page)
-        if not m:
-            alert(db, "fault", "official", f"no version on {PLAY}: observe.official's pattern no longer matches the page")
+        found = {f"{a}.{b}" for a, b in re.findall(r"old-school-runescape-(\d+)-(\d+)-release/", page)}
+        if not found:
+            alert(db, "fault", "official", f"no version on {APKMIRROR}: observe.official's pattern no longer matches the page")
             return
         db.execute("INSERT INTO gh(url, status, body, at) VALUES (?,200,?,?) ON CONFLICT(url) DO UPDATE SET body=excluded.body, at=excluded.at",
-                   (PLAY, m.group(1), now()))
-        row = {"body": m.group(1)}
+                   (APKMIRROR, max(found, key=build), now()))
+        row = {"body": max(found, key=build)}
     tags = subprocess.run(["git", "-C", T.path, "tag", "--list"], capture_output=True, text=True).stdout.split()
     released = max((t.split("-v")[0] for t in tags if re.fullmatch(r"\d+\.\d+-v.+", t)), key=build, default=None)
     value = 100.0 if released and build(released) >= build(row["body"]) else 0.0

@@ -353,7 +353,7 @@ flowchart TD
   subgraph OBS["observe.py"]
     F["git fetch each repo with an open change<br/>for-each-ref → UPSERT ref where sha changed"] --> LA["for each target and each open change with no landed row since its last submission:<br/>merge-base --is-ancestor head target → landed (replacing a row older than the last submission)"]
     LA --> P["jobs with a pid and no ended_at:<br/>pid gone → exit, log tail → attempt or ok<br/>sessions: pid gone → crash, started runs → console; definition moved → drain"]
-    P --> GH["disk rows: free space of ~/src and /mnt/c<br/>packages: evidence/<slug>/pr-* → text rows;<br/>the PR on the feature's branch: GET If-None-Match → gh row (free while unchanged);<br/>comments by others → finding rows; merged_at → landed on upstream main<br/>an official goal: the Play page's build (once per clock hour) against the client's release tags → measure row"]
+    P --> GH["disk rows: free space of ~/src and /mnt/c<br/>packages: evidence/<slug>/pr-* → text rows;<br/>the PR on the feature's branch: GET If-None-Match → gh row (free while unchanged);<br/>comments by others → finding rows; merged_at → landed on upstream main<br/>an official goal: the APKMirror listing's newest build (once per clock hour) against the client's release tags → measure row"]
   end
   GH --> D["decide.plan over the parsed definitions and the Ledger"]
   subgraph ACT["act.py"]
@@ -389,8 +389,8 @@ def pr(db, T, P, ours)                  # a package's PR, found by its feature's
                                         # the open one, else the latest); its gh row (Ledger.pr reads state, draft, head, title, body, merged_at); issue and
                                         # review comments not by a bot or us → INSERT OR IGNORE finding (+ a triage event);
                                         # merged_at → landed(package, upstream main) (a squash or rebase merge is seen only here)
-def official(db, g, T)                  # the official OSRS Android build from its Google Play page (play_page(), tests replace it; read once
-                                        # per clock hour into a gh row: Play sends no validator; unreachable → the last stands, no version →
+def official(db, g, T)                  # the official OSRS Android build, the newest on its APKMirror listing (listing_page(), tests replace it; read once
+                                        # per clock hour into a gh row; unreachable → the last stands, no version →
                                         # alert('fault', 'official')) against the newest client tag <build>-v<ours> → measure(g, tree=build, 100|0)
 def checks(db, upstream, sha) -> list   # the latest check run per name at sha plus commit statuses; None when unknown
 def stacks(db, tracks)                  # a stack row (mirrored from up.json by `hd stack`) with no live run → `track.sh down`

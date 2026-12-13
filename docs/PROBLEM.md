@@ -137,7 +137,7 @@ a new change of that feature; once it lands on staging the PR is packaged again.
 | client | 100% of the RuneLite API interface methods working in the app | the probe against the live test server, per method |
 | client | a client release and a test server for each official OSRS Android build | the latest official build (its APKMirror listing) against our release tags |
 | server | 100% of the content inventory 1:1 with the official game; the client never blocked on the server | units of the cache inventory covered by a landed change with a passing verdict |
-| harness | the same outcomes with less: per change ≤5 runs; the harness <15% of runs and tokens; <20 harness changes a day and falling; one build and one gate per tree; no approved publish lost; a pass that costs under a second when nothing moved; an agent's first edit within 10 tool calls; peak context ≤200k | `hd kpi`, queries over the ledger |
+| harness | the same outcomes with less: per change ≤5 runs; the harness <15% of runs and tokens; <20 harness changes a day and falling; one build and one gate per tree; no approved publish lost; a pass that costs under a second when nothing moved; an agent's first edit within 10 tool calls; peak context ≤200k; each official build's protocol mapping (runs, tokens, archive to docs/protocol/<build>.md landing) cheaper than its predecessor's | `hd kpi`, queries over the ledger |
 
 The user's order: the client first, with the server work the client needs (P1–P2); upstream contribution of work that
 overlaps it next (P3); content upstream for its own sake is the stretch goal, P4. The held band (hd.yaml `hold`) says

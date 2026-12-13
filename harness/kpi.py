@@ -3,6 +3,7 @@ import json
 import os
 import re
 import statistics
+import subprocess
 
 QUERIES = [
     ("runs per change (median)", "≤5",
@@ -147,6 +148,28 @@ def feature_rows(db, changes) -> list:
     return rows
 
 
+MAPPING = ("SELECT count(*), coalesce(sum(json_extract(usage_json, '$.context_tokens')), 0) FROM run "
+           "WHERE '-' || change || '-' LIKE '%-' || :rev || '-%' AND end_kind IS NOT 'withdrawn'")   # a mapping change names its revision in its slug (docs/protocol/README.md)
+
+
+def mapping_rows(db, archive, root) -> list:
+    """Per revision archived or documented: the runs and context tokens (the sum of each run's peak) of its mapping
+    changes, and the wall time from its first build's archive (~/osrs-plugins-reverse/<build>/) to its first
+    docs/protocol/<build>.md landing on the live branch."""
+    builds = lambda d, ext="": [n[:len(n) - len(ext)] for n in os.listdir(d) if re.fullmatch(r"\d{3}(\.\d+)?" + re.escape(ext), n)] if os.path.isdir(d) else []
+    docs = os.path.join(root, "docs", "protocol")
+    rows = []
+    for rev in sorted({b.split(".")[0] for b in builds(archive) + builds(docs, ".md")}):
+        runs, tokens = db.execute(MAPPING, {"rev": rev}).fetchone()
+        got = [os.path.getmtime(os.path.join(archive, b)) for b in builds(archive) if b.split(".")[0] == rev]
+        log = subprocess.run(["git", "-C", root, "log", "--reverse", "--format=%ct", "--", f"docs/protocol/{rev}.*.md"],
+                             capture_output=True, text=True).stdout.split()
+        wall = (f"archive to tables {(int(log[0]) - min(got)) / 3600:.1f} h" if got and log else
+                "tables not landed" if got else "no build archived")
+        rows.append(f"mapping {rev}: {runs} runs, {tokens} context tokens, {wall}")
+    return rows
+
+
 def report(db) -> str:
     import act
     harness = json.dumps([c.slug for c in act.changes() if c.track == "harness"])
@@ -154,5 +177,5 @@ def report(db) -> str:
     for name, target, sql in QUERIES:
         row = db.execute(sql, {"harness": harness} if ":harness" in sql else {}).fetchone()
         out.append(f"{name:<40} {str(row[0]) if row else '-':<12} target {target}")
-    out += first_edit_rows(db) + feature_rows(db, act.changes())
+    out += first_edit_rows(db) + feature_rows(db, act.changes()) + mapping_rows(db, act.cfg().tracks["client"].path, act.ROOT)
     return "\n".join(out)

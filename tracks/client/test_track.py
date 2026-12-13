@@ -620,5 +620,25 @@ class Progress(unittest.TestCase):  # h-client-progress-criterion: docs/progress
         s.assertEqual(sorted(os.listdir(a)), ["AndroidGameServerProt.kt"])
 
 
+class ProtocolDoc(unittest.TestCase):  # h-official-archive-protocol-tables: docs/protocol/<build>.md, the tables and the diff from the predecessor
+    def test_diff(s):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("protocol_doc", TRACK.parent / "protocol_doc.py"); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        dirs = []
+        for rev, tsv in (("241", "s2c\t0\tA\t1\tby hand\t\t\ns2c\t1\tB\t2\tby hand\t\t\nc2s\t0\tOPLOC6\t3\tby hand\t\t\n"),
+                         ("242", "s2c\t0\tB\t4\tcarry-over\t\t\ns2c\t1\tA\t1\tcarry-over\t\t\ns2c\t2\tOP_2\t-1\tdead\t\t\nc2s\t0\tOPLOC6_V1\t2\tsize\t\t\n")):
+            d = Path(tempfile.mkdtemp()) / rev; d.mkdir(); dirs.append(str(d))
+            (d / "mapping.tsv").write_text("# side\topcode\tprot\tsize\tidentified\tlayout\tnote\n" + tsv)
+            (d / "anchors.json").write_text('{"so": "x.so", "dispatcher": "0x1"}')
+            (d / "mapping.md").write_text("# title\n\n## Server->client\n\n| t |\n")
+        out = m.doc("242.3", dirs[1], "241.4", dirs[0])
+        s.assertIn("## Change from 241.4", out)
+        s.assertIn("- 2 prots in both; 0 keep their opcode, 2 move", out)   # OP_2, a dead opcode, is no prot
+        s.assertIn("- resized: B 2 -> 4", out)
+        s.assertIn("- added: OPLOC6_V1 (0, size 2)", out); s.assertIn("- removed: OPLOC6 (was 0)", out)
+        s.assertIn("## Tables: Server->client", out); s.assertNotIn("# title", out)
+        s.assertIn("the bootstrap", m.doc("241.4", dirs[0]))
+
+
 if __name__ == "__main__":
     unittest.main()

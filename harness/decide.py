@@ -263,6 +263,19 @@ def outdated(C, ch, v) -> bool:
     return any(x and x > v["at"] for x in at)
 
 
+def dep_moved(C, ch, s):
+    """A dep not done whose latest submission is newer than ch's: its head is not in ch's candidate (hd submit merges the
+    deps' heads as they stood), so a FAIL of that candidate may be the dep's; the dep's slug, else None."""
+    for dep in ch.deps:
+        d = C.defs.get(dep)
+        if d is None or done(C, d):
+            continue
+        r = C.L.one("SELECT max(at) a FROM submission WHERE change=?", dep)
+        if r and r["a"] and r["a"] > s["at"]:
+            return dep
+    return None
+
+
 def current(v, s) -> bool:
     """A verdict judged what is built now: the head's tree and the composite it builds in (built); a library that moved
     under the same head is judged again."""
@@ -278,7 +291,7 @@ def dev_due(C, ch):
     """A dev only for what the head can fix: a build, gate or ship failure first runs once more at the same head; the
     same failure again is the head's (dev), a different one is outside it (alert, no dev)."""
     t, s = tip(C, ch), sub(C, ch)
-    why = []
+    why, held = [], None
     if not t:
         why.append("new")
     elif not s:
@@ -289,6 +302,9 @@ def dev_due(C, ch):
         v = C.L.last_verdict(ch.slug, t)
         if v and not v["ok"] and current(v, s) and not outdated(C, ch, v):
             why.append(f"verdict FAIL at {t[:7]} (run {v['run']})")
+            moved = dep_moved(C, ch, s)
+            if moved:   # the judged candidate lacks the dep's new head: its landing re-judges (outdated), no dev can satisfy it
+                held = Step("wait", f"{why[-1]}; dep {moved} submitted since, not landed: re-judged once it lands")
         for kind, k in (("build", key(C, ch, "build", s)), ("gate", key(C, ch, "gate", s)),
                         ("ship", f"{C.cfg.tracks[ch.track].base}:{s['tcommit']}")):
             j = C.L.job(kind, k)
@@ -312,6 +328,8 @@ def dev_due(C, ch):
                 why.append(f"members moved since the package ({m[:12]})")
     if not why:
         return None
+    if held and len(why) == 1:   # the FAIL alone: the dep's landing, not a dev, is what changes it
+        return held
     answers = [a["ask"] for a in C.L.answers_since(ch.slug, s["at"] if s else "")]
     answers += [f"appended {e['id']}" for e in C.L.appended_since(ch.slug, s["at"] if s else "")]   # a section added by hd new --on is a new input
     landed = [d for d in ch.deps if d in C.defs and done(C, C.defs[d])]

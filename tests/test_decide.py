@@ -80,6 +80,23 @@ class Tempo(Base):  # T1, T3, T4
         self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 2, 0, ?, '4', ?)", (TIP, d, TREE))
         self.assertFalse(decide.outdated(C, ch, self.L.last_verdict("h-one", TIP)))   # judged again and failed: a dev's now
 
+    def test_a_failed_verdict_waits_for_a_dep_submitted_since(self):   # alert 111: dep resubmitted, not in the judged candidate
+        ch, dep = Change("h-one", "harness", deps=("h-dep",)), Change("h-dep", "harness")
+        self.submit()
+        self.run_row("j1", role="qa", mode="judge", ended_at="t", end_kind="handback")
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 1, 0, ?, '2', ?)", (TIP, store.digest([]), TREE))
+        C = decide.Ctx(self.L, CFG, {"h-one": ch, "h-dep": dep})
+        self.assertEqual(decide.dev_due(C, ch).role, "dev")   # no dep moved: the head's
+        self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES ('h-dep', 'd1', 'dt', 'dc', 't2')")
+        s = decide.dev_due(C, ch)
+        self.assertEqual(s.kind, "wait", s.why)
+        self.assertIn("dep h-dep submitted since", s.why)
+        self.db.execute("INSERT INTO criterion(change, rid, kind, text, source, created_at) VALUES ('h-one', 'x', 'script', 't', 'seed', 't3')")
+        self.assertEqual(decide.dev_due(C, ch).role, "dev")   # another reason too: the dev runs
+        self.db.execute("DELETE FROM criterion")
+        self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('h-dep', 'refs/heads/v9', 's', '3')")
+        self.assertIsNone(decide.dev_due(C, ch))   # landed: outdated, judge_due re-judges
+
     def test_a_waiver_after_a_failed_verdict_rejudges_the_same_head_not_a_dev(self):   # fork-presence-push-not-delivered: acc-4 waived, the dev could only resubmit
         self.submit()
         for rid in ("acc-4", "done-stack"):

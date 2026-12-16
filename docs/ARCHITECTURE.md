@@ -301,7 +301,8 @@ GUARDS = [
                        # or a build/gate/ship job ok 0 at the candidate failed twice alike, or a merge conflict at the staging tip / CI failure / missing text
                        # → run dev/code; a first build/gate/ship failure → rerun (store.rerun: the same key once more, event 'rerun' keeps
                        # the first detail); a second unlike the first (a gate: other failing rids) is outside the head → alert (fault, once), no dev; the input digests the tip, the reasons, the answers since the submission and the
-                       # deps that have landed, for a change off the server tracks its server deps live (a blocker filed by the dev lands → the dev runs again); a FAIL verdict over another criteria set (a waiver since) or older than a dep's landing goes to judge_due first
+                       # deps that have landed, for a change off the server tracks its server deps live (a blocker filed by the dev lands → the dev runs again); a FAIL verdict over another criteria set (a waiver since) or older than a dep's landing goes to judge_due first;
+                       # a FAIL as the only reason while a dep not done has a submission newer than the change's (its head not in the judged candidate) → wait for its landing
     build_due,         # tracks whose recipe has build: job(build, key) missing → build; running → wait; 3 attempts → wait
     gate_due,          # job(gate, key) missing → gate; running → wait; 3 starts without a result → wait (alert)
     judge_due,         # judged criteria and no verdict(head, digest) → run qa/judge

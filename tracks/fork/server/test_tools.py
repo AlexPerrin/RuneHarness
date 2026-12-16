@@ -825,6 +825,21 @@ public class Plug { public static void main(String[] a) throws Exception {   // 
         s.assertEqual(r[1]["result"]["tools"][0]["name"], "emulator-5554"); s.assertEqual(r[1]["result"]["args"], {"name": "get_inventory", "arguments": {}})   # the backend's env, the argument taken off
         s.assertEqual(r[2]["result"]["tools"][0]["name"], "emulator-5556"); s.assertIn("serial", r[2]["result"]["tools"][0]["inputSchema"]["properties"])   # the list from an up's mobile, each tool taking serial
 
+    def test_the_mobile_bridge_runs_as_landed(s):  # fault 571: the MCP ran the client checkout's working tree, which no ship moves
+        t = Path(tempfile.mkdtemp()); s.addCleanup(shutil.rmtree, t, True); (t / "h/mcp").mkdir(parents=True); (t / "c/tools").mkdir(parents=True)
+        root = HERE.parents[2]
+        shutil.copy(root / "mcp/landed.py", t / "h/mcp/landed.py")
+        (t / "h/hd.yaml").write_text(f"repos:\n  client: {{path: {t / 'c'}, base: refs/remotes/origin/main}}\n")
+        git = lambda *a: subprocess.run(["git", "-C", str(t / "c"), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
+        git("init", "-q"); (t / "c/tools/b.py").write_text("import sys; print('landed', sys.argv[1:])\n"); git("add", "."); git("commit", "-qm", "a")
+        git("update-ref", "refs/remotes/origin/main", "HEAD"); (t / "c/tools/b.py").write_text("print('working tree')\n")
+        run = lambda: subprocess.run([sys.executable, str(t / "h/mcp/landed.py"), "client", "tools/b.py", "--call", "x"], text=True, capture_output=True, env={**os.environ, "HOME": str(t)})
+        s.assertEqual(run().stdout, "landed ['--call', 'x']\n")   # the base's blob, the arguments passed on; never the stale working tree
+        (t / "c/tools/b.py").write_text("print('next tip')\n"); git("commit", "-qam", "b"); git("update-ref", "refs/remotes/origin/main", "HEAD")
+        s.assertEqual(run().stdout, "next tip\n")   # a landed tip reaches the next call
+        cmd = json.loads((root / "mcp/servers.json").read_text())["osrs-devtools-mobile"]
+        s.assertEqual(cmd[2:], ["landed.py", "client", "tools/devtools_mcp.py"]); s.assertFalse(any(c.startswith("/") for c in cmd))   # no checkout path in the command line
+
     def test_a_checkout_serves_its_own_state_root(s):  # state-root: a v9 up's desktop answered 401, its session ran the live checkout's bridge and login
         import desktop_login as d
         root = HERE.parents[2]

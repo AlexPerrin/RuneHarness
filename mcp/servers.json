@@ -5,7 +5,9 @@
   "osrs-devtools-mobile": [
     "devtools_bridge.py",
     "mobile",
-    "/home/alex/osrs-plugins-reverse/tools/devtools-mcp.sh"
+    "landed.py",
+    "client",
+    "tools/devtools_mcp.py"
   ],
   "osrs-devtools-desktop": [
     "devtools_bridge.py",

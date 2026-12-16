@@ -712,7 +712,8 @@ flowchart LR
   stdio server that answers `tools/list` from a snapshot when no client runs, routes each call by `port` to one of many
   desktops with that up's bearer token and by `serial` to one of many mobiles, bounds every answer, flags a dropped session after each desktop answer, and
   walks `walk_to` at any distance in minimap steps, upstream's needing the tile in the loaded scene); the client
-  repo's mobile bridge (Android: upstream has no transport off the device, ours is stdio over `adb shell nc`);
+  repo's mobile bridge `tools/devtools_mcp.py` (Android: upstream has no transport off the device, ours is stdio over `adb shell nc`),
+  which `mcp/landed.py` runs as it landed (read at the client's base ref, never the clone's working tree), so a landed fix reaches the next call;
   `DevtoolsOwner.java` (below: upstream checks only the Origin header, no token, and opens URLs); the stub of its
   update check (`checkAsync`) in both builds, so no client reaches a host for it. Upstream changes to the plugin reach both clients by moving that `REV`.
 - Every JVM of a test desktop carries `tracks/fork/server/DevtoolsOwner.java` as its `-javaagent`: the devtools

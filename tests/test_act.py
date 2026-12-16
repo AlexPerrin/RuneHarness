@@ -229,6 +229,40 @@ class Kpi(unittest.TestCase):
         self.assertEqual([r[0] for r in db.execute("SELECT key FROM job")], ["243.2:archive"])
         self.assertIsNone(db.execute("SELECT 1 FROM attempt").fetchone())
 
+    def test_regate_remakes_the_candidate_when_its_base_moved(self):   # h-regate-recomputes-candidate: a fix landed on the base after the submission
+        import argparse
+        import os
+        from unittest import mock
+        import hd
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        repo = Path(d.name) / "r"
+        g = lambda *a: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True, text=True).stdout.strip()
+        repo.mkdir(); g("init", "-q", "-b", "main")
+        (repo / "a").write_text("1"); g("add", "a"); g("commit", "-qm", "base")
+        g("checkout", "-qb", "harness/x"); (repo / "b").write_text("head"); g("add", "b"); g("commit", "-qm", "head")
+        head = g("rev-parse", "HEAD")
+        g("checkout", "-q", "main")
+        db = store.connect(str(Path(d.name) / "hd.db"))
+        T = decide.Track("harness", "a/b", str(repo), "refs/heads/main", prefix="harness")
+        ch = decide.Change("x", "harness")
+        cfg = decide.Cfg(tracks={"harness": T})
+        stale = act.candidate(str(repo), g("rev-parse", "main"), [head])
+        store.submit(db, "x", head, stale[0], stale[1], None, None)
+        db.execute("INSERT INTO job(kind, key, change, ok, detail, ended_at) VALUES ('gate', ?, 'x', 0, 'gamevals', 't')", (stale[0] + ":gate",))
+        (repo / "a").write_text("2"); g("commit", "-qam", "the fix lands")   # the base moves
+        with mock.patch.object(hd.store, "connect", return_value=db), mock.patch.object(hd.act, "tick_later"), \
+                mock.patch.object(hd.act, "cfg", return_value=cfg), mock.patch.object(hd, "change", return_value=ch):
+            hd.cmd_regate(argparse.Namespace(slug="x"))
+        tree, tcommit = db.execute("SELECT tree, tcommit FROM submission WHERE change='x'").fetchone()
+        self.assertNotEqual(tree, stale[0])
+        self.assertTrue(act.is_ancestor(str(repo), g("rev-parse", "main"), tcommit))   # the new candidate carries the fix
+        with mock.patch.object(hd.store, "connect", return_value=db), mock.patch.object(hd.act, "tick_later"), \
+                mock.patch.object(hd.act, "cfg", return_value=cfg), mock.patch.object(hd, "change", return_value=ch):
+            db.execute("INSERT INTO job(kind, key, change, ok, detail, ended_at) VALUES ('gate', ?, 'x', 0, 'a tool', 't')", (tree + ":gate",))
+            hd.cmd_regate(argparse.Namespace(slug="x"))   # the base unmoved: the same tree, its gate cleared
+        self.assertEqual(db.execute("SELECT tree FROM submission WHERE change='x'").fetchone()[0], tree)
+        self.assertIsNone(db.execute("SELECT 1 FROM job WHERE key=?", (tree + ":gate",)).fetchone())
+
 
 if __name__ == "__main__":
     unittest.main()

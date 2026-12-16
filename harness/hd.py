@@ -266,6 +266,18 @@ def candidate_base(T, ch) -> str:
     return act.git(T.path, "rev-parse", "--verify", "-q", T.candidate_base(ch), check=False) or act.git(T.path, "rev-parse", T.base)
 
 
+def make_candidate(db, cfg, ch, T, head, cmd) -> tuple:
+    """(tree, tcommit, composite_json or None): the candidate of head on the current candidate base and deps; a conflict exits."""
+    base = candidate_base(T, ch)
+    heads, composite = dep_inputs(db, cfg, ch, base, T.candidate_base(ch) != T.base)
+    try:
+        tree, tcommit = act.candidate(T.path, base, heads + [head])
+    except act.Conflict as c:
+        sys.exit(f"{cmd}: the candidate on {T.candidate_base(ch)} conflicts in {' '.join(c.args[0])}: make the head merge with it"
+                 + (f" (never by merging {T.candidate_base(ch)} into the branch: a feature's package holds its members' commits alone)" if T.candidate_base(ch) != T.base else f": merge {T.base} into your branch"))
+    return tree, tcommit, json.dumps(composite) if composite else None
+
+
 def cmd_submit(a):
     db = store.connect()
     cfg, ch = act.cfg(), change(a.slug)
@@ -282,15 +294,9 @@ def cmd_submit(a):
         sys.exit(f"hd submit: no commit on {ref}")
     if act.is_ancestor(T.path, head, act.git(T.path, "rev-parse", T.base)):
         sys.exit(f"hd submit: {ref} at {head[:7]} adds nothing to {T.base}: commit your work on it first")
-    base = candidate_base(T, ch)
-    heads, composite = dep_inputs(db, cfg, ch, base, T.candidate_base(ch) != T.base)
-    try:
-        tree, tcommit = act.candidate(T.path, base, heads + [head])
-    except act.Conflict as c:
-        sys.exit(f"hd submit: the candidate on {T.candidate_base(ch)} conflicts in {' '.join(c.args[0])}: make the head merge with it"
-                 + (f" (never by merging {T.candidate_base(ch)} into the branch: a feature's package holds its members' commits alone)" if T.candidate_base(ch) != T.base else f": merge {T.base} into your branch"))
+    tree, tcommit, composite = make_candidate(db, cfg, ch, T, head, "hd submit")
     r = live_run(db, a.slug)
-    new = store.submit(db, a.slug, head, tree, tcommit, json.dumps(composite) if composite else None, r["id"] if r else None,
+    new = store.submit(db, a.slug, head, tree, tcommit, composite, r["id"] if r else None,
                        act.git(T.path, "rev-parse", head + "^{tree}"))
     db.execute("INSERT INTO ref(repo, name, sha, seen_at) VALUES (?,?,?,?) ON CONFLICT(repo, name) DO UPDATE SET sha=excluded.sha, seen_at=excluded.seen_at",
                (T.name, ref, head, now()))
@@ -697,9 +703,15 @@ def cmd_regate(a):
         db.execute("DELETE FROM job WHERE kind='measure' AND change=? AND ok=0", (a.slug,))
         event(db, "regate", a.slug, None, "measure")
         return act.tick_later()
-    s = db.execute("SELECT tree FROM submission WHERE change=? ORDER BY id DESC LIMIT 1", (a.slug,)).fetchone()
+    s = db.execute("SELECT head, tree, run FROM submission WHERE change=? ORDER BY id DESC LIMIT 1", (a.slug,)).fetchone()
     if not s:
         sys.exit("hd regate: no submission")
+    cfg, ch = act.cfg(), change(a.slug)   # the candidate again on the current base and deps: a base moved since (a fix landed) gives a new tree
+    T = track(ch, cfg)
+    tree, tcommit, composite = make_candidate(db, cfg, ch, T, s["head"], "hd regate")
+    if store.submit(db, a.slug, s["head"], tree, tcommit, composite, s["run"], act.git(T.path, "rev-parse", s["head"] + "^{tree}")):
+        event(db, "regate", a.slug, None, f"{s['tree'][:12]} → candidate {tcommit[:7]} tree {tree[:12]}: the base moved")
+        return act.tick_later()
     db.execute("DELETE FROM job WHERE kind IN ('build', 'gate') AND key LIKE ? AND ended_at IS NOT NULL", (s["tree"] + "%",))   # ended ones; a running job keeps its row   # a fixed tool re-runs the build and the gate at the same tree
     db.execute("DELETE FROM attempt WHERE kind IN ('build', 'gate') AND key LIKE ?", (s["tree"] + "%",))   # T carries a composite suffix
     db.execute("DELETE FROM check_result WHERE tree LIKE ?", (s["tree"] + "%",))

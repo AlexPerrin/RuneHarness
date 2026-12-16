@@ -834,7 +834,8 @@ done
   user types in. Nothing else runs a session.
 - **Bind**: the SessionStart hook writes the `session` row with the claude pid, the role (agent_type `orchestrator`;
   any other top-level session in the checkout is the `driver`) and the digest of `orchestrator.md` and `.mcp.json` it
-  loaded (Claude Code reads both once, at start). `hd` finds its session by the calling pid's ancestry. A driver is
+  loaded (Claude Code reads both once, at start); a resumed session keeps its session id, so its row is rebound to the
+  new process (live again, drain cleared). `hd` finds its session by the calling pid's ancestry. A driver is
   never drained for a moved definition. The supervisor runs the session in a user scope so that a run's shell can be moved into
   the run's own scope, and starts the minute timer `hd-loop.timer` once, replacing one that runs another checkout's `hd` (its briefs would name that checkout's paths).
 - **Delta view**: `hd` prints only lines with `event.id > session.seen_event` and advances it; a card is shown once

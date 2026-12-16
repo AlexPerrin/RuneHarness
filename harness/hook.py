@@ -64,12 +64,15 @@ def run_of(db, agent_id):
 
 def session_start(e):
     """A top-level session binds: a session row with the claude pid, its role (the orchestrator by agent type; any other
-    session in this checkout is the driver, the user's chat) and the definition it loaded."""
+    session in this checkout is the driver, the user's chat) and the definition it loaded. A resumed session keeps its
+    session id: its row is rebound to the new process (live again, its drain cleared), never left ended."""
     pid = claude_pid()
     if pid:
         db = store.connect()
         role = "orchestrator" if e.get("agent_type") == "orchestrator" else "driver"
-        db.execute("INSERT OR IGNORE INTO session(pid, pid_start, session_id, definition, started_at, role) VALUES (?,?,?,?,?,?)",
+        db.execute("INSERT INTO session(pid, pid_start, session_id, definition, started_at, role) VALUES (?,?,?,?,?,?) "
+                   "ON CONFLICT(session_id) DO UPDATE SET pid=excluded.pid, pid_start=excluded.pid_start, definition=excluded.definition, "
+                   "started_at=excluded.started_at, role=excluded.role, ended_at=NULL, end_kind=NULL, drain_at=NULL, drain_why=NULL",
                    (pid, int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[19]), e["session_id"], act.definition_blob(), now(), role))
     return {}
 

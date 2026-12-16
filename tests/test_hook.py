@@ -91,6 +91,23 @@ class Hook(unittest.TestCase):
         r = self.db.execute("SELECT agent_id, end_kind FROM run WHERE id=1").fetchone()
         self.assertEqual((r["agent_id"], r["end_kind"]), ("ag9", "handback"))
 
+    def test_a_resumed_session_id_binds_as_the_live_session_of_its_role(self):
+        import os
+        for mod, name in ((hook.act, "definition_blob"), (hook, "claude_pid")):
+            self.addCleanup(setattr, mod, name, getattr(mod, name))
+        hook.act.definition_blob = lambda: "d2"
+        self.db.execute("INSERT INTO session(pid, pid_start, session_id, definition, started_at, ended_at, end_kind, drain_at, role) "
+                        "VALUES (1, 1, 's42', 'd1', 't0', 't1', 'exit', 't0', 'orchestrator')")
+        hook.claude_pid = lambda: os.getpid()
+        hook.session_start({"session_id": "s42", "agent_type": "orchestrator"})
+        rows = self.db.execute("SELECT * FROM session WHERE session_id='s42'").fetchall()
+        self.assertEqual(len(rows), 1)
+        s = rows[0]
+        self.assertEqual((s["pid"], s["role"], s["definition"], s["ended_at"], s["end_kind"], s["drain_at"]),
+                         (os.getpid(), "orchestrator", "d2", None, None, None))
+        live = self.db.execute("SELECT session_id FROM session WHERE ended_at IS NULL AND pid=? AND role='orchestrator'", (os.getpid(),)).fetchall()
+        self.assertEqual([r["session_id"] for r in live], ["s42"])
+
     def test_wrong_run_id_is_not_a_record(self):
         self.db.execute("UPDATE run SET agent_id='ag1', started_at='t' WHERE id=1")
         out = hook.subagent_stop({"agent_id": "ag1", "last_assistant_message": "run 2: PASS", "stop_hook_active": True})

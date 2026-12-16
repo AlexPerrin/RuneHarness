@@ -194,6 +194,41 @@ class Kpi(unittest.TestCase):
         self.assertIsNone(kpi.measure(str(p))["calls"])
         self.assertIsNone(kpi.measure(str(Path(d.name) / "none")))
 
+    def test_mapping_cost_per_revision(self):   # h-official-archive-protocol-tables: runs, tokens, archive to tables landing
+        import json
+        import os
+        import kpi
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        db = store.connect(str(Path(d.name) / "hd.db"))
+        for slug, tok, end in (("fork-revision-243", 100, None), ("client-port-243", 50, None), ("client-243-x", 7, "withdrawn"), ("fork-x-2430", 9, None), ("client-android-242", 1, None)):
+            db.execute("INSERT INTO run(change, role, mode, input, brief, listed_at, usage_json, end_kind) VALUES (?, 'dev', 'code', 'i', 'b', 't', ?, ?)",
+                       (slug, json.dumps({"context_tokens": tok}), end))
+        arc, root = Path(d.name) / "arc", Path(d.name) / "root"
+        for b in ("243.1", "243.2", "242", "notes"):
+            (arc / b).mkdir(parents=True)
+        os.utime(arc / "243.1", (1000, 1000)); os.utime(arc / "243.2", (5000, 5000)); os.utime(arc / "242", (0, 0))
+        (root / "docs/protocol").mkdir(parents=True); (root / "docs/protocol/242.3.md").write_text("t"); (root / "docs/protocol/README.md").write_text("r")
+        g = lambda *a: subprocess.run(["git", "-C", str(root), *a], check=True, capture_output=True,
+                                      env={**os.environ, "GIT_COMMITTER_DATE": "@8200 +0000", "GIT_AUTHOR_DATE": "@8200 +0000"})
+        g("init", "-q"); g("add", "."); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "tables")
+        self.assertEqual(kpi.mapping_rows(db, str(arc), str(root)),
+                         ["mapping 242: 1 runs, 1 context tokens, archive to tables 2.3 h",   # 8200 s after the 242 archive
+                          "mapping 243: 2 runs, 150 context tokens, tables not landed"])   # withdrawn and another number's runs are not its
+
+    def test_regate_a_goal_retries_its_failed_archive(self):   # h-official-archive-protocol-tables: credentials placed since the failed download
+        import argparse
+        from unittest import mock
+        import hd
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        db = store.connect(str(Path(d.name) / "hd.db"))
+        db.execute("INSERT INTO job(kind, key, change, ok, detail, ended_at) VALUES ('measure', '243.3:archive', 'client-official', 0, 'no credentials', 't')")
+        db.execute("INSERT INTO job(kind, key, change, ok, detail, ended_at) VALUES ('measure', '243.2:archive', 'client-official', 1, 'archived', 't')")
+        db.execute("INSERT INTO attempt(kind, key, cause, at) VALUES ('measure', '243.3:archive', 'x', 't')")
+        with mock.patch.object(hd.store, "connect", return_value=db), mock.patch.object(hd.act, "tick_later"):
+            hd.cmd_regate(argparse.Namespace(slug="client-official"))
+        self.assertEqual([r[0] for r in db.execute("SELECT key FROM job")], ["243.2:archive"])
+        self.assertIsNone(db.execute("SELECT 1 FROM attempt").fetchone())
+
 
 if __name__ == "__main__":
     unittest.main()

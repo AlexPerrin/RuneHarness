@@ -620,5 +620,88 @@ class Progress(unittest.TestCase):  # h-client-progress-criterion: docs/progress
         s.assertEqual(sorted(os.listdir(a)), ["AndroidGameServerProt.kt"])
 
 
+class ProtocolDoc(unittest.TestCase):  # h-official-archive-protocol-tables: docs/protocol/<build>.md, the tables and the diff from the predecessor
+    def test_diff(s):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("protocol_doc", TRACK.parent / "protocol_doc.py"); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        dirs = []
+        for rev, tsv in (("241", "s2c\t0\tA\t1\tby hand\t\t\ns2c\t1\tB\t2\tby hand\t\t\nc2s\t0\tOPLOC6\t3\tby hand\t\t\n"),
+                         ("242", "s2c\t0\tB\t4\tcarry-over\t\t\ns2c\t1\tA\t1\tcarry-over\t\t\ns2c\t2\tOP_2\t-1\tdead\t\t\nc2s\t0\tOPLOC6_V1\t2\tsize\t\t\n")):
+            d = Path(tempfile.mkdtemp()) / rev; d.mkdir(); dirs.append(str(d))
+            (d / "mapping.tsv").write_text("# side\topcode\tprot\tsize\tidentified\tlayout\tnote\n" + tsv)
+            (d / "anchors.json").write_text('{"so": "x.so", "dispatcher": "0x1"}')
+            (d / "mapping.md").write_text("# title\n\n## Server->client\n\n| t |\n")
+        out = m.doc("242.3", dirs[1], "241.4", dirs[0])
+        s.assertIn("## Change from 241.4", out)
+        s.assertIn("- 2 prots in both; 0 keep their opcode, 2 move", out)   # OP_2, a dead opcode, is no prot
+        s.assertIn("- resized: B 2 -> 4", out)
+        s.assertIn("- added: OPLOC6_V1 (0, size 2)", out); s.assertIn("- removed: OPLOC6 (was 0)", out)
+        s.assertIn("## Tables: Server->client", out); s.assertNotIn("# title", out)
+        s.assertIn("the bootstrap", m.doc("241.4", dirs[0]))
+
+
+class Official(unittest.TestCase):  # h-official-archive-protocol-tables: the official build from Google Play, Jagex-signed, into the archive, never replaced
+    def setUp(s):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("official", TRACK.parent / "official.py"); s.m = importlib.util.module_from_spec(spec); spec.loader.exec_module(s.m)
+        s.repo, d = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        s.m.CREDENTIALS = d / "google-play.ini"
+        s.served = "243.3"
+        s.fake = d / "apkeep"   # writes the app's split APKs as apkeep's google-play source does, printing the account
+        s.fake.write_text('#!/usr/bin/env bash\nout=${@: -1}; mkdir -p "$out/com.jagex.oldscape.android"\necho "logged in as someone@example.com"\n'
+                          f'python3 -c \'import sys; sys.path.insert(0, "{Path(__file__).parent}"); import test_track as t; t.official_apks(sys.argv[1], sys.argv[2])\' "$out/com.jagex.oldscape.android" "$SERVED"\n')
+        s.fake.chmod(0o755); s.m.apkeep = lambda: str(s.fake)
+        s.m.signer = lambda apk: s.m.JAGEX
+
+    def run_(s, build="243.3"):
+        os.environ["SERVED"] = s.served
+        try:
+            return s.m.archive(build, s.repo)
+        finally:
+            os.environ.pop("SERVED")
+
+    def creds(s, mode=0o600):
+        s.m.CREDENTIALS.write_text("[google]\nemail = someone@example.com\naas_token = aas_et/SECRET\n"); s.m.CREDENTIALS.chmod(mode)
+
+    def test_no_credentials_names_the_file_and_its_format(s):
+        ok, why = s.run_()
+        s.assertFalse(ok); s.assertIn(str(s.m.CREDENTIALS), why); s.assertIn("aas_token", why)
+        s.creds(0o644)
+        s.assertIn("chmod 600", s.run_()[1])
+
+    def test_archived_jagex_signed_never_replaced(s):
+        s.creds()
+        import io, contextlib
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ok, detail = s.run_()
+        s.assertTrue(ok, detail)
+        s.assertEqual(sorted(os.listdir(s.repo / "243.3")), ["base.apk", "split_config.arm64_v8a.apk", "split_config.xxhdpi.apk"])
+        s.assertNotIn("someone@example.com", out.getvalue()); s.assertIn("<redacted>", out.getvalue())   # the account never reaches the log
+        s.assertEqual(s.m.version(s.repo / "243.3/base.apk"), "243.3")
+        before = (s.repo / "243.3/base.apk").stat().st_mtime_ns
+        s.assertEqual(s.run_(), (True, "243.3 already archived"))
+        s.assertEqual((s.repo / "243.3/base.apk").stat().st_mtime_ns, before)
+        s.assertEqual(sorted(os.listdir(s.repo)), ["243.3"])   # no download dir left behind
+
+    def test_not_jagex_signed_archives_nothing(s):
+        s.creds(); s.m.signer = lambda apk: "" if "xxhdpi" in str(apk) else s.m.JAGEX
+        ok, why = s.run_()
+        s.assertFalse(ok); s.assertIn("not Jagex-signed", why); s.assertEqual(os.listdir(s.repo), [])
+
+    def test_play_serving_a_newer_build_archives_that_one_and_fails_the_asked(s):
+        s.creds(); s.served = "243.4"
+        ok, why = s.run_("243.3")
+        s.assertFalse(ok); s.assertIn("Play serves 243.4", why)
+        s.assertTrue((s.repo / "243.4/base.apk").is_file()); s.assertFalse((s.repo / "243.3").exists())
+
+
+def official_apks(d, build):  # official.py's fake apkeep: a base whose manifest names the build, and two configuration splits
+    import zipfile
+    for n, v in (("com.jagex.oldscape.android.apk", build), ("config.arm64_v8a.apk", ""), ("config.xxhdpi.apk", "")):
+        with zipfile.ZipFile(Path(d) / n, "w") as z:
+            z.writestr("AndroidManifest.xml", b"\x03\x00\x08\x00" + "theme".encode("utf-16le") + b"\x00\x00" + v.encode("utf-16le") + b"\x00\x00")
+
+
 if __name__ == "__main__":
     unittest.main()

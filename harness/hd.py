@@ -692,6 +692,11 @@ def cmd_regate(a):
         db.execute("DELETE FROM attempt WHERE kind='deploy'")
         event(db, "regate", "staging", None, "deploy")
         return act.tick_later()
+    if os.path.exists(os.path.join(ROOT, "harness", "goals", a.slug + ".md")):   # a goal's failed measure job (the official archive: credentials placed since)
+        db.execute("DELETE FROM attempt WHERE kind='measure' AND key IN (SELECT key FROM job WHERE kind='measure' AND change=? AND ok=0)", (a.slug,))
+        db.execute("DELETE FROM job WHERE kind='measure' AND change=? AND ok=0", (a.slug,))
+        event(db, "regate", a.slug, None, "measure")
+        return act.tick_later()
     s = db.execute("SELECT tree FROM submission WHERE change=? ORDER BY id DESC LIMIT 1", (a.slug,)).fetchone()
     if not s:
         sys.exit("hd regate: no submission")

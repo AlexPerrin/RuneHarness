@@ -325,6 +325,7 @@ PACKAGE_GUARDS = [     # a Change with members (decide.packages): the feature's 
 ]
 GOAL_GUARDS = [
     measure_due,       # a goal whose target tree moved since measure.tree → measure
+    archive_due,       # an official goal's build not archived → measure job <build>:archive (tracks/client/official.py); failed → alert
     plan_due,          # a goal below target with no open change naming it → run dev/plan on its track
 ]
 
@@ -353,7 +354,7 @@ flowchart TD
   subgraph OBS["observe.py"]
     F["git fetch each repo with an open change<br/>for-each-ref → UPSERT ref where sha changed"] --> LA["for each target and each open change with no landed row since its last submission:<br/>merge-base --is-ancestor head target → landed (replacing a row older than the last submission)"]
     LA --> P["jobs with a pid and no ended_at:<br/>pid gone → exit, log tail → attempt or ok<br/>sessions: pid gone → crash, started runs → console; definition moved → drain"]
-    P --> GH["disk rows: free space of ~/src and /mnt/c<br/>packages: evidence/<slug>/pr-* → text rows;<br/>the PR on the feature's branch: GET If-None-Match → gh row (free while unchanged);<br/>comments by others → finding rows; merged_at → landed on upstream main<br/>an official goal: the APKMirror listing's newest build (once per clock hour) against the client's release tags → measure row"]
+    P --> GH["disk rows: free space of ~/src and /mnt/c<br/>packages: evidence/<slug>/pr-* → text rows;<br/>the PR on the feature's branch: GET If-None-Match → gh row (free while unchanged);<br/>comments by others → finding rows; merged_at → landed on upstream main<br/>an official goal: the build its Google Play page names (once per clock hour) against the client's release tags → measure row"]
   end
   GH --> D["decide.plan over the parsed definitions and the Ledger"]
   subgraph ACT["act.py"]
@@ -389,8 +390,8 @@ def pr(db, T, P, ours)                  # a package's PR, found by its feature's
                                         # the open one, else the latest); its gh row (Ledger.pr reads state, draft, head, title, body, merged_at); issue and
                                         # review comments not by a bot or us → INSERT OR IGNORE finding (+ a triage event);
                                         # merged_at → landed(package, upstream main) (a squash or rebase merge is seen only here)
-def official(db, g, T)                  # the official OSRS Android build, the newest on its APKMirror listing (listing_page(), tests replace it; read once
-                                        # per clock hour into a gh row; unreachable → the last stands, no version →
+def official(db, g, T)                  # the official OSRS Android build its Google Play page names (play_page(), tests replace it; read once
+                                        # per clock hour into a gh row: Play sends no validator; unreachable → the last stands, no version →
                                         # alert('fault', 'official')) against the newest client tag <build>-v<ours> → measure(g, tree=build, 100|0)
 def checks(db, upstream, sha) -> list   # the latest check run per name at sha plus commit statuses; None when unknown
 def stacks(db, tracks)                  # a stack row (mirrored from up.json by `hd stack`) with no live run → `track.sh down`
@@ -853,10 +854,10 @@ done
 |---|---|---|---|
 | `client-api` | client | 100 | `track.sh measure`: the probe's share of `net.runelite.api` methods confirmed in the running app against the live test server |
 | `server-content` | fork | 100 | a ledger query: inventory units (`harness/goals/server-content.json`) named in `units:` of a change landed with a passing verdict, over all units |
-| `client-official` | client | 100 | `observe.official`: 100 when a client release tag `<OSRS build>-v<ours>` carries the latest official Android build, else 0; the tree is that build, so a new official build plans its port (the server revision first, then the client port and release) |
+| `client-official` | client | 100 | `observe.official`: 100 when a client release tag `<OSRS build>-v<ours>` carries the latest official Android build, else 0; the tree is that build, so a new official build is archived from Google Play (`archive_due`: a measure job `<build>:archive`, tracks/client/official.py: apkeep with the user's account from `~/.config/osrs-harness/google-play.ini`, each APK Jagex-signed, into `~/osrs-plugins-reverse/<build>/`, never replaced; a failure is an alert, `hd regate client-official` retries) and plans its port (the server revision first, then the client port and release) |
 
 A goal file is `slug`, `track`, `target`, `measure` (`script`: a job `track.sh measure <goal>` whose last act is `hd
-measure <goal> <tree> <value> <report>`; `query`: the pass computes it; `official`: the pass's observation writes it, no job) and a body. A goal is measured on its track's
+measure <goal> <tree> <value> <report>`; `query`: the pass computes it; `official`: the pass's observation writes it, its job archives the build) and a body. A goal is measured on its track's
 live tree (the base branch; staging for a server track): one `measure` row per tree (`measure_due`, keyed
 `<tree>:<recipe>`); a goal below target with no open change naming it (`goal:`) lists one dev run in plan mode
 (`plan_due`, Action change `goal:<slug>`), whose brief is the goal's body and whose hand-back is `filed <slug>`;

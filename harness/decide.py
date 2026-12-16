@@ -563,7 +563,20 @@ def plan_due(C, g):
     return Step("run", f"{g.slug} at {m['value']:g}% of {g.target:g}, nothing open", role="dev", mode="plan", input=digest(g.slug, m["tree"]))
 
 
-GOAL_GUARDS = [measure_due, plan_due]
+def archive_due(C, g):
+    """An official goal: the build observe.official last saw archived from Google Play (tracks/client/official.py, a
+    measure job keyed <build>:archive); a failed download is an alert."""
+    m = C.L.measure(g.slug) if g.measure == "official" else None
+    if not m:
+        return None
+    k = f"{m['tree']}:archive"
+    j = C.L.job("measure", k)
+    if j and j["ok"] == 0:
+        return Step("alert", f"the official build {m['tree']} is not archived: {j['detail']}   → hd regate {g.slug} once fixed", key=f"archive:{m['tree']}")
+    return job_due(C, "measure", k)
+
+
+GOAL_GUARDS = [measure_due, archive_due, plan_due]
 
 
 def owner_live(C, owner) -> bool:

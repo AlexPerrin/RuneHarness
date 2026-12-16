@@ -478,12 +478,19 @@ class Goals(Base):  # T8
         self.db.execute("UPDATE measure SET value=100")
         self.assertEqual([x for x in decide.plan(self.L, [], CFG, [g]) if x.change == "goal:server-content"], [])   # at target
 
-    def test_an_official_goal_lists_no_measure_job_and_plans_the_port_below_target(self):   # observe.official writes its rows
+    def test_an_official_goal_archives_the_build_then_plans_the_port_below_target(self):   # observe.official writes its rows
         g = Goal("client-official", "client", 100, "official")
         cfg = Cfg(agents=2, tracks={**CFG.tracks, "client": Track("client", "x/c", "/nowhere", "refs/remotes/origin/main", "", "client", {}, "origin")})
         self.db.execute("INSERT INTO ref(repo, name, sha, tree) VALUES ('client', 'refs/remotes/origin/main', 'c1', 'tc1')")
         self.assertEqual([x for x in decide.plan(self.L, [], cfg, [g]) if x.change == "goal:client-official"], [])
         self.db.execute("INSERT INTO measure(goal, tree, value, report, at) VALUES ('client-official', '243.2', 0, 'official 243.2, released none', 't')")
+        a = [x for x in decide.plan(self.L, [], cfg, [g]) if x.change == "goal:client-official"]
+        self.assertEqual((a[0].step.kind, a[0].step.key), ("measure", "243.2:archive"))   # h-official-archive-protocol-tables: the build Play serves, archived first
+        self.db.execute("INSERT INTO job(kind, key, change, ok, detail, ended_at) VALUES ('measure', '243.2:archive', 'client-official', 0, 'no Google Play credentials', 't')")
+        a = [x for x in decide.plan(self.L, [], cfg, [g]) if x.change == "goal:client-official"]
+        self.assertEqual((a[0].step.kind, a[0].step.key), ("alert", "archive:243.2"))   # a failed download is an alert
+        self.assertIn("no Google Play credentials", a[0].step.why)
+        self.db.execute("UPDATE job SET ok=1")
         a = [x for x in decide.plan(self.L, [], cfg, [g]) if x.change == "goal:client-official"]
         self.assertEqual((a[0].step.kind, a[0].step.mode), ("run", "plan"))
 

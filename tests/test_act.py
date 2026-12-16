@@ -215,6 +215,20 @@ class Kpi(unittest.TestCase):
                          ["mapping 242: 1 runs, 1 context tokens, archive to tables 2.3 h",   # 8200 s after the 242 archive
                           "mapping 243: 2 runs, 150 context tokens, tables not landed"])   # withdrawn and another number's runs are not its
 
+    def test_regate_a_goal_retries_its_failed_archive(self):   # h-official-archive-protocol-tables: credentials placed since the failed download
+        import argparse
+        from unittest import mock
+        import hd
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        db = store.connect(str(Path(d.name) / "hd.db"))
+        db.execute("INSERT INTO job(kind, key, change, ok, detail, ended_at) VALUES ('measure', '243.3:archive', 'client-official', 0, 'no credentials', 't')")
+        db.execute("INSERT INTO job(kind, key, change, ok, detail, ended_at) VALUES ('measure', '243.2:archive', 'client-official', 1, 'archived', 't')")
+        db.execute("INSERT INTO attempt(kind, key, cause, at) VALUES ('measure', '243.3:archive', 'x', 't')")
+        with mock.patch.object(hd.store, "connect", return_value=db), mock.patch.object(hd.act, "tick_later"):
+            hd.cmd_regate(argparse.Namespace(slug="client-official"))
+        self.assertEqual([r[0] for r in db.execute("SELECT key FROM job")], ["243.2:archive"])
+        self.assertIsNone(db.execute("SELECT 1 FROM attempt").fetchone())
+
 
 if __name__ == "__main__":
     unittest.main()

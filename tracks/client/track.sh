@@ -20,6 +20,7 @@
 #   recipe            one version per verb the pass keys a job by (build, gate, ship): bump a verb's when its output changes
 #   measure GOAL [TCOMMIT]  build and up at the target (origin/HEAD by default), the API probe; state/<goal>/measure.json. When the mobile does not come up, the probe runs on one
 #                     RuneLite desktop on the live stack (fork track live-desktop); the report's first line names the platform
+#   measure GOAL BUILD:archive  official.py BUILD: the official build from Google Play, Jagex-signed, into ~/osrs-plugins-reverse/<BUILD>/ (the client-official goal)
 #   log <slug> PATTERN  logcat since the run's marker, filtered
 #   progress          progress.py on the slug's build copy (after build): docs/progress.md, progress.svg, progress-history.csv and the
 #                     README progress block written into the dev clone, for the dev to commit (check-progress, gate/gate.sh, checks them)
@@ -291,6 +292,7 @@ print("\n".join(sorted(seen)))' "$uid"
   fi
 }
 
+case $verb:$arg in measure:*:archive) exec python3 "$self/official.py" "${arg%%:*}" ;; esac   # the client-official goal's job: the official build from Google Play into the archive
 case $verb in up|avd|measure|measure-desktop) trap '[ $? = 0 ] || down >&2 || true' EXIT ;; esac   # a failed boot leaves no mobile behind
 case $verb in up|down|avd|check-blocked|ship|measure|measure-desktop|log|netqa|progress) "${verb//-/_}" ;;
   *) echo "verbs: build avd up down gate check-blocked check-log check-evidence check-probe check-netqa check-state-doc check-progress tree ship measure log netqa progress" >&2; exit 2 ;; esac

@@ -2,8 +2,8 @@
 
 One file per official OSRS Android build whose tables are derived: `<build>.md` holds the build's protocol tables
 (opcode, RSProt prot, size, how it was identified, the client's read or write layout: the RSProt android module's
-mapping) and its change from the previous mapped build. The builds come from the APKMirror listing
-(harness/goals/client-official.md), archived in `~/osrs-plugins-reverse/<build>/`.
+mapping) and its change from the previous mapped build. The builds come from Google Play
+(harness/goals/client-official.md), archived in `~/osrs-plugins-reverse/<build>/` from the build Play serves on.
 
 | Build | Revision | Tables |
 |---|---|---|
@@ -20,7 +20,8 @@ As run for 242.3; each new build repeats it. A change of a version's mapping nam
 (fork-android-rsprot-242, fork-revision-243, client-port-243): `hd kpi` counts its cost by that name.
 
 1. **Archive.** The build's bundle (base and split configuration APKs) in `~/osrs-plugins-reverse/<build>/`, never
-   replaced. The client-official plan run downloads every listed build missing there.
+   replaced. The pass archives each build its Google Play page names (tracks/client/official.py, the client-official
+   goal's job); Play serves only the current build, so a build missed while current stays missing.
 2. **The .so.** `lib/arm64-v8a/liblibs.hal.system.osclient.so` from the split APK to
    `~/osrs-plugins-reverse/re/<rev>/osclient.so`; a Ghidra project for it beside it (the reverse skill: import,
    auto-analyse, `FixSwitches.java`, auto-analyse again).

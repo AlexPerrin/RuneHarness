@@ -193,8 +193,8 @@ class Observe(unittest.TestCase):
         from decide import Goal
         g = Goal("client-official", "client", 100, "official")
         measure = lambda: [tuple(r) for r in self.db.execute("SELECT tree, value, report FROM measure")]
-        page = '<a href="/apk/j/old-school-runescape/old-school-runescape-243-1-release/"><a href="/apk/j/old-school-runescape/old-school-runescape-243-2-release/">'
-        with mock.patch.object(observe, "listing_page", return_value=page) as p:
+        page = '<x>[[["243.2"]],x</x>'   # the Play page's version cell
+        with mock.patch.object(observe, "play_page", return_value=page) as p:
             sh(self.repo, "tag", "v0.1.2")   # the old scheme names no build
             observe.official(self.db, g, self.T)
             self.assertEqual(measure(), [("243.2", 0.0, "official 243.2, released none")])
@@ -204,14 +204,14 @@ class Observe(unittest.TestCase):
             self.assertEqual(measure(), [("243.2", 100.0, "official 243.2, released 243.2")])
             self.assertEqual(p.call_count, 1)   # once per clock hour
         self.db.execute("UPDATE gh SET at='2000-01-01T00:00:00+00:00'")
-        with mock.patch.object(observe, "listing_page", return_value=page + '<a href="/old-school-runescape-243-10-release/">'):
+        with mock.patch.object(observe, "play_page", return_value='[[["243.10"]]'):
             observe.official(self.db, g, self.T)   # a newer build: 243.10 above 243.2
         self.assertEqual(measure()[-1], ("243.10", 0.0, "official 243.10, released 243.2"))
         self.db.execute("UPDATE gh SET at='2000-01-01T00:00:00+00:00'")
-        with mock.patch.object(observe, "listing_page", return_value="<html>moved</html>"):
+        with mock.patch.object(observe, "play_page", return_value="<html>moved</html>"):
             observe.official(self.db, g, self.T)
         self.assertEqual(self.db.execute("SELECT subject FROM alert WHERE kind='fault'").fetchone()[0], "official")
-        with mock.patch.object(observe, "listing_page", return_value=None):
+        with mock.patch.object(observe, "play_page", return_value=None):
             observe.official(self.db, g, self.T)   # unreachable: the last observation stands
         self.assertEqual(len(measure()), 2)
 

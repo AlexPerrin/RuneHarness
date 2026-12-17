@@ -277,7 +277,7 @@ stateDiagram-v2
 ```python
 @dataclass(frozen=True)
 class Step:
-    kind: str            # done|wait|run|build|gate|merge|card|publish|ship|measure
+    kind: str            # done|wait|run|remake|build|gate|merge|card|publish|ship|measure
     why: str             # printed by `hd`; the event detail
     role: str = ""       # dev|qa for kind == run
     mode: str = ""       # code|criteria|judge|plan
@@ -302,7 +302,10 @@ GUARDS = [
                        # → run dev/code; a first build/gate/ship failure → rerun (store.rerun: the same key once more, event 'rerun' keeps
                        # the first detail); a second unlike the first (a gate: other failing rids) is outside the head → alert (fault, once), no dev; the input digests the tip, the reasons, the answers since the submission and the
                        # deps that have landed, for a change off the server tracks its server deps live (a blocker filed by the dev lands → the dev runs again); a FAIL verdict over another criteria set (a waiver since) or older than a dep's landing goes to judge_due first;
-                       # a FAIL as the only reason while a dep not done has a submission newer than the change's (its head not in the judged candidate) → wait for its landing
+                       # a FAIL as the only reason while a dep not done has a submission newer than the change's (its head not in the judged candidate) → wait for its landing; an event 'candidate-conflict' at the tip since the submission (the remake) → run dev/code
+    remake_due,        # a dep landed (any target) after the submission and after the last 'remade'/'candidate-conflict' event → remake (act.remake:
+                       # hd.make_candidate on the current candidate base and deps; another tree replaces the submission's candidate, which is built,
+                       # gated and judged; the same tree stands; event 'remade', or 'candidate-conflict' on a conflict)
     build_due,         # tracks whose recipe has build: job(build, key) missing → build; running → wait; 3 attempts → wait
     gate_due,          # job(gate, key) missing → gate; running → wait; 3 starts without a result → wait (alert)
     judge_due,         # judged criteria and no verdict(head, digest) → run qa/judge

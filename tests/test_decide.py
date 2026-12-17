@@ -97,6 +97,28 @@ class Tempo(Base):  # T1, T3, T4
         self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('h-dep', 'refs/heads/v9', 's', '3')")
         self.assertIsNone(decide.dev_due(C, ch))   # landed: outdated, judge_due re-judges
 
+    def test_a_dep_landing_remakes_the_candidate_before_the_judge(self):   # alert 115: the re-judge ran on a candidate without the landed dep
+        ch, dep = Change("h-one", "harness", deps=("h-dep",)), Change("h-dep", "harness")
+        C = decide.Ctx(self.L, CFG, {"h-one": ch, "h-dep": dep})
+        self.submit()
+        self.run_row("j1", role="qa", mode="judge", ended_at="t", end_kind="handback")
+        self.db.execute("INSERT INTO criterion(change, rid, kind, text, source, created_at) VALUES ('h-one', 'acc', 'judge', 't', 'seed', 't0')")
+        self.db.execute("INSERT INTO job(kind, key, ok, ended_at) VALUES ('gate', ?, 1, 't')", (f"{TREE}:harness-1",))
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 1, 0, ?, 't2', ?)",
+                        (TIP, decide.judged_digest(C, ch), TREE))
+        self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('h-dep', 'refs/heads/v9', 's', 't3')")
+        s = decide.next(C, ch)
+        self.assertEqual((s.kind, s.key), ("remake", TIP), s.why)
+        self.db.execute("INSERT INTO event(at, kind, change, detail) VALUES ('t4', 'remade', 'h-one', 'unchanged')")
+        s = decide.next(C, ch)
+        self.assertEqual((s.role, s.mode), ("qa", "judge"), s.why)   # the same tree: re-judged as before
+        self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('h-dep', 'live', 's', 't5')")
+        self.assertEqual(decide.next(C, ch).kind, "remake")   # a later landing: made again
+        self.db.execute("INSERT INTO event(at, kind, change, detail) VALUES ('t6', 'candidate-conflict', 'h-one', ?)", (TIP[:7] + " conflicts in a",))
+        s = decide.next(C, ch)
+        self.assertEqual((s.role, s.mode), ("dev", "code"), s.why)   # the head no longer merges: its dev's
+        self.assertIn("candidate conflict: conflicts in a", s.why)
+
     def test_a_waiver_after_a_failed_verdict_rejudges_the_same_head_not_a_dev(self):   # fork-presence-push-not-delivered: acc-4 waived, the dev could only resubmit
         self.submit()
         for rid in ("acc-4", "done-stack"):
@@ -393,6 +415,8 @@ class Server(Base):  # G1, H4: criteria before code, the staging merge, one depl
         step = lambda: {a.change: a.step for a in decide.plan(self.L, [self.ch, dep], CFG)}["genie"]
         self.assertEqual(step().why, "dep base not yet on staging")
         self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('base', 'refs/heads/staging', 's', 't2')")
+        self.assertEqual(step().kind, "remake")   # the candidate again on the staging that now holds the dep
+        self.db.execute("INSERT INTO event(at, kind, change, detail) VALUES ('t3', 'remade', 'genie', 'unchanged')")
         self.assertEqual(step().kind, "merge")
 
     def test_a_composite_candidate_is_keyed_by_the_library_tree_too(self):

@@ -112,6 +112,23 @@ def measure_query(db, g, T, tree) -> None:
 
 # --- candidates and keys ---------------------------------------------------------------------------------------
 
+def remake(db, ch, T, head) -> None:
+    """decide.remake_due: the candidate of the submitted head again on the current base and deps (hd.make_candidate, as
+    hd submit and hd regate make it); another tree is recorded as the submission's candidate, which the pass builds,
+    gates and judges; the same tree stands. Event 'remade', or 'candidate-conflict' (the head's dev fixes it)."""
+    import hd   # the candidate is hd's (make_candidate, shared with hd submit and hd regate)
+    s = db.execute("SELECT * FROM submission WHERE change=? AND head=?", (ch.slug, head)).fetchone()
+    try:
+        tree, tcommit, composite = hd.make_candidate(db, cfg(), ch, T, head, "the remake")
+    except SystemExit as e:   # a conflict: the head no longer merges with the base and its deps
+        event(db, "candidate-conflict", ch.slug, None, f"{head[:7]} {e}")
+        return
+    moved = (tree, composite) != (s["tree"], s["composite_json"])
+    if moved:
+        store.submit(db, ch.slug, head, tree, tcommit, composite, s["run"], s["head_tree"])
+    event(db, "remade", ch.slug, None, f"{head[:7]} candidate {tcommit[:7]} tree {tree[:12]}" + ("" if moved else " (unchanged)"))
+
+
 def candidate(path, base: str, heads: list) -> tuple:
     """(tree, tcommit): the head itself when it descends from base; else merge-tree folded over base and each head,
     committed with the newest parent's date so the same inputs give the same commit. Raises Conflict(files).
@@ -532,6 +549,8 @@ def tick(path=None, dry_run=False, offline=False, defs=None) -> list:
                     event(db, "ended", ch.slug, int(s.key), s.why)
             elif s.kind in ("build", "gate", "ship", "deploy", "measure", "publish"):
                 start(db, s, ch, T)
+            elif s.kind == "remake":
+                remake(db, ch, T, s.key)
             elif s.kind == "rerun":
                 kind, k = s.key.split(" ", 1)
                 j = L.job(kind, k)

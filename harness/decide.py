@@ -78,7 +78,7 @@ class Cfg:
 
 @dataclass(frozen=True)
 class Step:
-    kind: str               # done|wait|run|withdraw|build|gate|rerun|alert|merge|card|publish|ship|measure|release
+    kind: str               # done|wait|run|withdraw|remake|build|gate|rerun|alert|merge|card|publish|ship|measure|release
     why: str                # printed by `hd`; the event detail
     role: str = ""          # dev|qa for kind == run
     mode: str = ""          # code|criteria|judge|plan
@@ -319,6 +319,9 @@ def dev_due(C, ch):
         e = C.L.last_event(ch.slug, "merge-conflict") if stages(C, ch) else None
         if e and e["detail"].split()[:2] == [t[:7], (C.L.ref(C.cfg.tracks[ch.track].name, STAGING) or "")[:7]]:   # a moved staging is merged again first
             why.append(f"merge conflict on staging: {e['detail']}")
+        e = C.L.last_event(ch.slug, "candidate-conflict")
+        if e and e["detail"].startswith(t[:7]) and e["at"] >= s["at"]:   # the remake on a landed dep (act.remake): the head no longer merges
+            why.append(f"candidate conflict: {e['detail'][8:]}")
         e = C.L.last_event(ch.slug, "ci-failed")
         if e and e["detail"].startswith(t[:7]):
             why.append(f"CI failed at {t[:7]}: {e['detail'][8:]}")
@@ -336,6 +339,21 @@ def dev_due(C, ch):
     if ch.track not in SERVER:
         landed += [d for d in server_deps(C, ch) if C.L.landed(d, "live")]   # a server dep live on the test server is its dependent's new fact
     return Step("run", "; ".join(why), role="dev", mode="code", input=digest(t, why, answers, landed))   # a dep landing is a new fact: the dev runs again
+
+
+def remake_due(C, ch):
+    """A dep landed since the submission: the candidate holds the dep as it stood then (hd submit merges the deps' heads),
+    so it is made again on the current base and deps (act.remake, hd.make_candidate) before it is built, gated or judged."""
+    s = sub(C, ch)
+    if not s or not ch.deps:
+        return None
+    marks = "SELECT max(at) a FROM event WHERE change=? AND kind IN ('remade', 'candidate-conflict')"
+    seen = max(s["at"], C.L.one(marks, ch.slug)["a"] or "")
+    for dep in ch.deps:
+        at = C.L.one("SELECT max(at) a FROM landed WHERE change=?", dep)["a"]
+        if at and at > seen:
+            return Step("remake", f"dep {dep} landed since the candidate of {s['head'][:7]}: made again", key=s["head"])
+    return None
 
 
 def build_due(C, ch):
@@ -633,7 +651,7 @@ def release_due(C) -> list:
             for kind, key, owners in C.L.artifacts() if not any(owner_live(C, o) for o in owners)]
 
 
-GUARDS = [closed, deps_live, ask_open, criteria_due, dev_due, build_due, gate_due, judge_due, stage_due, live_wait, ship_due]
+GUARDS = [closed, deps_live, ask_open, criteria_due, dev_due, remake_due, build_due, gate_due, judge_due, stage_due, live_wait, ship_due]
 PACKAGE_GUARDS = [closed, members_wait, ask_open, dev_due, build_due, gate_due, judge_due, texts_due, sisters_wait,
                   feature_card, published_wait]
 

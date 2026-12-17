@@ -229,6 +229,36 @@ class Kpi(unittest.TestCase):
         self.assertEqual([r[0] for r in db.execute("SELECT key FROM job")], ["243.2:archive"])
         self.assertIsNone(db.execute("SELECT 1 FROM attempt").fetchone())
 
+    def test_remake_records_the_candidate_on_the_landed_dep(self):   # alert 115: a dep landed since; the judge must see it
+        from unittest import mock
+        import hd
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        repo = Path(d.name) / "r"
+        g = lambda *a: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True, text=True).stdout.strip()
+        repo.mkdir(); g("init", "-q", "-b", "main")
+        (repo / "a").write_text("1"); g("add", "a"); g("commit", "-qm", "base")
+        g("checkout", "-qb", "harness/x"); (repo / "b").write_text("head"); g("add", "b"); g("commit", "-qm", "head")
+        head = g("rev-parse", "HEAD")
+        g("checkout", "-q", "main")
+        db = store.connect(str(Path(d.name) / "hd.db"))
+        T = decide.Track("harness", "a/b", str(repo), "refs/heads/main", prefix="harness")
+        ch = decide.Change("x", "harness", deps=("dep",))
+        cfg = decide.Cfg(tracks={"harness": T})
+        stale = act.candidate(str(repo), g("rev-parse", "main"), [head])
+        store.submit(db, "x", head, stale[0], stale[1], None, None)
+        with mock.patch.object(act, "cfg", return_value=cfg), mock.patch.object(hd, "change", return_value=decide.Change("dep", "harness")):
+            act.remake(db, ch, T, head)   # nothing landed: the same tree stands
+            self.assertEqual(db.execute("SELECT tree FROM submission").fetchone()[0], stale[0])
+            (repo / "a").write_text("2"); g("commit", "-qam", "the dep lands")
+            act.remake(db, ch, T, head)
+            tree, tcommit = db.execute("SELECT tree, tcommit FROM submission").fetchone()
+            self.assertNotEqual(tree, stale[0])
+            self.assertTrue(act.is_ancestor(str(repo), g("rev-parse", "main"), tcommit))   # the candidate carries the landed dep
+            (repo / "b").write_text("conflict"); g("add", "b"); g("commit", "-qm", "conflict")
+            act.remake(db, ch, T, head)
+        kinds = [r[0] for r in db.execute("SELECT kind FROM event ORDER BY id")]
+        self.assertEqual(kinds, ["remade", "remade", "candidate-conflict"])
+
     def test_regate_remakes_the_candidate_when_its_base_moved(self):   # h-regate-recomputes-candidate: a fix landed on the base after the submission
         import argparse
         import os

@@ -14,7 +14,7 @@ official build, else 0, its tree the official build.
 Every official build the pass sees is archived in `~/osrs-plugins-reverse/<build>/` (base.apk and its configuration
 splits), never replaced or pruned, so each build's RSProx mapping is derived by diffing it against its predecessor: the
 pass's measure job `<build>:archive` runs tracks/client/official.py, which downloads the split APKs from Google Play
-with apkeep and the user's account (`~/.config/osrs-harness/google-play.ini`, outside every repo) and verifies each one
+with apkeep and the user's account (`~/.config/RuneHarness/google-play.ini`, outside every repo) and verifies each one
 Jagex-signed and the base's versionName equal to the build before archiving it. Play serves only the current build:
 one missed while it was current stays missing. A failed download is an alert (`hd regate client-official` once fixed).
 

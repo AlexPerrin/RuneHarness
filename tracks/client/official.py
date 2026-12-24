@@ -16,7 +16,7 @@ from pathlib import Path
 
 APP = "com.jagex.oldscape.android"
 JAGEX = "074caa8213170d3f08c56614e029e589dd30b1bbc5e02b4ff2acde20622605a6"   # O=Jagex Ltd, L=Cambridge: the signer of every official build archived
-CREDENTIALS = Path(os.environ.get("OFFICIAL_PLAY_INI", Path.home() / ".config/osrs-harness/google-play.ini"))
+CREDENTIALS = Path(os.environ.get("OFFICIAL_PLAY_INI", Path.home() / ".config/RuneHarness/google-play.ini"))
 FORMAT = "apkeep's ini, mode 600: '[google]' then 'email = <account>' and 'aas_token = <AAS token>'"
 
 

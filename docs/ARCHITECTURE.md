@@ -21,7 +21,8 @@ harness/kpi.py         hd kpi: one query per harness goal metric
 harness/hook.py        SessionStart/End (the orchestrator's session), PreToolUse/PostToolUse (bind a run on its brief, two
                        denials, the scope line, the context limit), SubagentStop (the hand-back line)
 harness/orchestrator.sh  the supervisor (§13)
-harness/start.sh       the user's one command: Docker up, the tmux session `rune` with both panes, attach (§13)
+harness/driver.sh      the driver's console (§13)
+.claude/roles/         the session settings of each role: the plugins, project MCP servers and skills it does not load (§13)
 hd.yaml                repos {name, path, base, prefix?, upstream?, remote?, pins? (branch or {branch: superseding slug})}, builds, free, agents, context_limit, hold
 tracks/<repo>/         track.sh (recipe | build | up | down | gate | ship | measure | log | test), track.md (rules, seed
                        criteria), the repo's scripts (the harness: replay.sh); the product repos hold product code only
@@ -836,11 +837,15 @@ while :; do
 done
 ```
 
-- **Two panes**: `harness/start.sh` starts Docker Desktop if its engine is down, then opens the tmux session `rune` (or
-  attaches to it, from any terminal or ssh) holding the orchestrator's pane (`harness/orchestrator.sh`), whose agent panel
-  opens the transcript of every run it spawned and shows it coordinating, and the driver's pane (`claude --agent driver
-  --remote-control driver`), the one the user types in; a missing pane is started again, and it refuses while an
-  orchestrator runs outside `rune`. Nothing else runs a session.
+- **Two terminals**: the user runs `harness/orchestrator.sh` in one (a VS Code pane, a termux tab), whose agent panel opens
+  the transcript of every run it spawned and shows it coordinating, and `harness/driver.sh` in the other, the one the user
+  types in. Each runs in its own tmux session (`rune-orchestrator`, `rune-driver`), attached when it already runs, so a
+  dropped ssh keeps both; orchestrator.sh refuses while another orchestrator runs and starts Docker Desktop if its engine
+  is down. Nothing else runs a session.
+- **Loaded per role**: each session runs with `ENABLE_CLAUDEAI_MCP_SERVERS=false` (no claude.ai connectors) and `--settings
+  .claude/roles/<role>.json`, which turns off every installed plugin and the skills the role does not use. The orchestrator
+  keeps the project MCP servers, context7 and the track skills, which its runs inherit; the driver keeps context7,
+  `context7-mcp` and `update-config`. A plugin or skill installed later loads in both until it is listed there.
 - **Bind**: the SessionStart hook writes the `session` row with the claude pid, the role (agent_type `orchestrator`;
   any other top-level session in the checkout is the `driver`) and the digest of `orchestrator.md` and `.mcp.json` it
   loaded (Claude Code reads both once, at start); a resumed session keeps its session id, so its row is rebound to the

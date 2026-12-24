@@ -60,8 +60,8 @@ python3 harness/hd.py tick --dry-run  # the view, changing nothing
 python3 -m unittest discover -s tests
 ```
 
-Start everything: `harness/start.sh` (Docker, then the tmux session `rune`: the orchestrator's pane beside the driver's,
-which you chat with; run it again to reattach).
+Run the loop in one terminal: `harness/orchestrator.sh`. Chat with the driver in another: `harness/driver.sh`. Each runs
+in its own tmux session; run it again to reattach.
 Public acts wait for your explicit approval, given in the driver console.
 
 ## Documentation

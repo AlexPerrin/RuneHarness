@@ -30,7 +30,7 @@ tests/         python3 -m unittest discover -s tests   (decide over recorded led
 ```
 
 Runs are spawned by the orchestrator session only (`harness/orchestrator.sh`, which runs `claude --agent orchestrator`, autonomous: no chat), each by the path of its brief (a run may spawn its own `reader`).
-The user chats with the driver console (`claude --agent driver` in the checkout, the pane beside the orchestrator's), which does only what the user says. A write to OpenRune and a client release is shown as a card in the driver's chat
+The user chats with the driver console (`harness/driver.sh`, the terminal beside the orchestrator's), which does only what the user says. A write to OpenRune and a client release is shown as a card in the driver's chat
 (its head, acts and exact texts) and published by `hd publish` only after the user's yes: their own
 `! python3 ~/RuneHarness/harness/hd.py approve <feature> <head>` in the driver's window, or, in a remote session where `!`
 cannot be sent, their "approve" in the driver's chat, which the driver runs for that card.

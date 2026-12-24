@@ -21,6 +21,7 @@ harness/kpi.py         hd kpi: one query per harness goal metric
 harness/hook.py        SessionStart/End (the orchestrator's session), PreToolUse/PostToolUse (bind a run on its brief, two
                        denials, the scope line, the context limit), SubagentStop (the hand-back line)
 harness/orchestrator.sh  the supervisor (§13)
+harness/start.sh       the user's one command: Docker up, the tmux session `rune` with both panes, attach (§13)
 hd.yaml                repos {name, path, base, prefix?, upstream?, remote?, pins? (branch or {branch: superseding slug})}, builds, free, agents, context_limit, hold
 tracks/<repo>/         track.sh (recipe | build | up | down | gate | ship | measure | log | test), track.md (rules, seed
                        criteria), the repo's scripts (the harness: replay.sh); the product repos hold product code only
@@ -835,9 +836,11 @@ while :; do
 done
 ```
 
-- **Two panes**: the user's terminal holds the orchestrator's pane (`harness/orchestrator.sh`), whose agent panel opens the
-  transcript of every run it spawned and shows it coordinating, and the driver's pane (`claude --agent driver`), the one the
-  user types in. Nothing else runs a session.
+- **Two panes**: `harness/start.sh` starts Docker Desktop if its engine is down, then opens the tmux session `rune` (or
+  attaches to it, from any terminal or ssh) holding the orchestrator's pane (`harness/orchestrator.sh`), whose agent panel
+  opens the transcript of every run it spawned and shows it coordinating, and the driver's pane (`claude --agent driver
+  --remote-control driver`), the one the user types in; a missing pane is started again, and it refuses while an
+  orchestrator runs outside `rune`. Nothing else runs a session.
 - **Bind**: the SessionStart hook writes the `session` row with the claude pid, the role (agent_type `orchestrator`;
   any other top-level session in the checkout is the `driver`) and the digest of `orchestrator.md` and `.mcp.json` it
   loaded (Claude Code reads both once, at start); a resumed session keeps its session id, so its row is rebound to the

@@ -14,8 +14,8 @@ against the workflow, with the PRD validated. Check every fact here against `hd`
 
 ## Where things are
 
-- **v9 runs from `~/RuneHarness`, branch `main`**, pushed to `origin/main`: `harness/orchestrator.sh` in the user's
-  terminal (peer session, dev and qa on Opus 5.5; `agents: 5`, `builds: 5`), `hd-loop.timer`, `state/hd.db`. The
+- **v9 runs from `~/RuneHarness`, branch `main`**, pushed to `origin/main`: `harness/orchestrator.sh` in the tmux session
+  `rune` that `harness/start.sh` opens beside the driver's pane (peer session, dev and qa on Opus 5.5; `agents: 5`, `builds: 5`), `hd-loop.timer`, `state/hd.db`. The
   checkout is live: develop a decision change in a worktree, replay it, then commit here with `hd commit`; push as you go.
   v8's state and evidence are kept under `state/v8/` and `evidence/v8/`; branches `v8` and `v9` are history.
 - The product repos: `~/osrs-plugins-reverse` (client), `~/src/OpenRune-Server` (fork), `~/src/OpenRune-Central-Server`,

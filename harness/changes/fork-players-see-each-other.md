@@ -2,6 +2,8 @@
 slug: fork-players-see-each-other
 track: fork
 priority: P2
+deps:
+- fork-staging-merges-upstream-main
 ---
 # Two players on the live stack at the same tile do not see each other
 

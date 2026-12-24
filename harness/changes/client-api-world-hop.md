@@ -4,6 +4,7 @@ track: client
 priority: P2
 goal: client-api
 deps:
+- h-live-mobile-world-list
 - server-world-switcher
 ---
 # Client.hopToWorld, openWorldHopper and changeWorld do nothing on Android

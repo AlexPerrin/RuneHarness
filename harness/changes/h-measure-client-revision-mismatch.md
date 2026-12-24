@@ -1,0 +1,14 @@
+---
+slug: h-measure-client-revision-mismatch
+track: harness
+priority: P1
+---
+# A client measure/up of a 241 APK runs against the live stack at revision 242 and hangs at the update server
+
+Observed 2026-11-13 ~04:10 UTC: emulator-5560 (state/client-api: 'track.sh measure client-api dbe1c42e7241...:script' + 'track.sh up client-api', ~15 min) runs com.jagex.oldscape.android versionName 241.4 (installed 23:01 local); the live stack container osrs-openrune started 03:45 UTC logs 'Revision: 242' (fork staging landed revision 242). mobile get_client_state serial emulator-5560 -> gameState UNKNOWN; the device has no established tcp socket to 127.0.0.1:43594 (adb reverse 43594 present), so the client never completes JS5: it sits at 'connecting to update server'. A 241 client cannot load from a 242 server (client-android-242 definition: 'a 242 client cannot load from a revision-241 stack', and the converse). Root cause: the client track's up/measure take 'the live stack' with no check that its revision equals the APK's, so every client measure after the live stack moved to 242 hangs until the job's own timeout and reports a client failure that is a harness mismatch. Fix: record the served revision with the live stack and the APK's revision with the build; track.sh up refuses (names both) when they differ, and the planner holds client measures of a 241 APK until the stack serves 241 or the change is the 242 port (client-android-242). Test with a recorded snapshot.
+
+## owner
+Correction and cause: the stuck emulator-5560 is the harness's own measure job (job kind measure, key dbe1c42e724147e7fcbb2d4d643b6dbfceae03ce:script, change client-api, started 03:42:12 UTC, scope hd-client-api-measure-dbe1c42e7241), measuring client-mobile-live-spawn-cs2's 241.4 APK; staging deploy afdd657032fc (03:44:31 UTC) replaced the live stack with revision 242 while it ran, so no dev run owns it. A deploy of a new live-stack revision must not happen under a running client measure of an APK of the other revision: the measure waits (or the deploy does), or the measure pins its own stack.
+
+## wait
+The stuck measure never ends on its own: tracks/client/mobile_login.py main() loops 'while True' and step() answers ('wait',) for starting/LOGGING_IN/LOADING; it ends only on the app's death, an unknown screen, the start error page (gameState 1000), or the server's 'Game session lost' line for the account (lost(), read only in LOGGING_IN/LOADING). A client that never completes JS5 (a 241 APK against a 242 stack) creates no session, so none of those fires: the loop waits on nothing. The recreated(since) check (a deploy replaced the live stack's containers) runs only after main() returns, so it never gets to end it. Fix on an observable fact, not a timer: evaluate recreated(since) inside the loop and return FAILED naming the recreated containers; test with a recorded snapshot of a recreated stack.

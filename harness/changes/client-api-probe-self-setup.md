@@ -4,6 +4,8 @@ track: client
 priority: P2
 goal: client-api
 deps:
+- fork-friend-add-updates-list
+- h-live-central-cert-mismatch
 - h-mobile-login-page-39-again
 ---
 # api-probe: the measure reaches every set-up-dependent instance by itself, on the slug's own fresh account

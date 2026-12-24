@@ -5,6 +5,7 @@ priority: P1
 deps:
 - h-pin-skip-cs2-spawn
 - h-ref-pins-audit
+- h-staging-follows-moved-pin
 ---
 # local: NameCs2Groups removes the spawn menu's clientscripts from the cache
 

@@ -3,6 +3,7 @@ slug: client-android-242
 track: client
 priority: P2
 deps:
+- fork-242-cs2-group-3741-hash0
 - fork-staging-merges-main-242
 ---
 # The client ships the official Android 242 APK, its native hooks ported to the 242 .so

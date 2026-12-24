@@ -4,6 +4,7 @@ track: filestore
 priority: P2
 deps:
 - h-filestore-build
+- h-filestore-test-cache
 - h-filestore-up-login
 - local-cs2-names-drop-spawn
 ---

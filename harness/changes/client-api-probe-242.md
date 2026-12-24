@@ -3,6 +3,7 @@ slug: client-api-probe-242
 track: client
 priority: P2
 deps:
+- fork-242-cs2-group-3741-hash0
 - fork-staging-merges-main-242
 ---
 # The api-probe and client-state.md re-run on the 242.3 client against the deployed 242 server

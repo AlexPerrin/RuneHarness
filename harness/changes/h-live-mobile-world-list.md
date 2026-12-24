@@ -1,0 +1,8 @@
+---
+slug: h-live-mobile-world-list
+track: harness
+priority: P2
+---
+# the live stack gives the mobile no world list and no second world: the in-game world switcher stays on Loading...
+
+Run 380 (client-api-world-hop, build a5f30957, emulator-5560 on the live stack): Client.openWorldHopper now opens the world switcher (69) through the server (probe pass), but the switcher stays on 'Loading...' (evidence/client-api-world-hop/switcher-loading.png; 69:18 hidden, its 901 children hidden; list_worlds count 0; no logcat 'world list:' line), so Client.hopToWorld has no target (probe row skipped: 'the world list (not loaded) has no world but the current 255'). Two causes, both in the live deploy: (1) the live jav_config (tracks/fork/track.sh central_jav) gives param=17=https://127.0.0.1:8443/worldslist.ws, while up's adb reverse maps the mobile's 127.0.0.1:8443 to host 8084 = osrs-openrune's plain-http 9090 (adb reverse --list: tcp:8443 tcp:8084; curl -k https://127.0.0.1:8084 -> 'wrong version number'): the APK's TLS fetch of the world list never succeeds (params 11/20/22/28 are already rewritten to http for this reason, 17 is not). (2) the live Central's worlds table has world 255 only (curl http://127.0.0.1:8084/worldslist.ws: one entry), while h-up-second-world inserts 256 only on a change's up, so on live a Switch has no world to go to. Repro: track.sh up <slug>; tools/api-probe.sh (or devtools: tap the logout tab's World Switcher) -> Loading... forever. Done when, on the live stack, a mobile's opened world switcher lists 255 and 256 (devtools list_worlds count 2) and the api-probe's hopToWorld row passes (logged in on 256 after the Switch); a desktop's world list keeps working.

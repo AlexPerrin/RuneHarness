@@ -15,6 +15,7 @@
 # host.jar; also embedded in the APK as assets/THIRD_PARTY_NOTICES.md). The split pair stays buildable, not attached.
 set -euo pipefail
 ROOT=${HD_REPO:-$HOME/osrs-plugins-reverse}   # the client repo, as tracks/client/build/build.sh
+HD_ROOT=${HD_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}   # this harness checkout, before the cd
 cd "$ROOT"
 DRY=; [[ ${1:-} == --dry ]] && DRY=1
 die() { echo "release-dev: $*" >&2; exit 1; }
@@ -42,7 +43,7 @@ echo "release-dev: master at ${sha:0:9}"
 # Build (host jar, native lib, repack for the OpenRune test server with local sign-in).
 host/build.sh > "$work/host.log" 2>&1 || { tail -20 "$work/host.log"; die "host/build.sh failed"; }
 ninja -C re/build > "$work/ninja.log" 2>&1 || { tail -20 "$work/ninja.log"; die "ninja failed"; }
-pair=${HD_ROOT:-$HOME/osrs-harness}/state/live/key   # the live stack's key pair: the APK's modulus, its private exponent never in the APK
+pair=$HD_ROOT/state/live/key   # the live stack's key pair: the APK's modulus, its private exponent never in the APK
 MODULUS=$(sed -n 's/^Modulus: //p' "$pair/client.key" 2>/dev/null); [[ ${#MODULUS} -eq 256 ]] || die "no live key pair in $pair"
 MODULUS=$MODULUS SERVER=127.0.0.1:8443 OPENRUNE=1 LOCAL_AUTH=1 tools/repack.sh > "$work/repack.log" 2>&1 || { tail -20 "$work/repack.log"; die "repack failed"; }
 t=$(grep -c '^telemetry:' "$work/repack.log" || true)

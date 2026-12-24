@@ -21,9 +21,9 @@ It is neither product's code; it is the machinery that moves their changes to th
 
 ## How it works
 
-1. **Agree what "done" means.** An evaluator agent writes the criteria before any code exists.
-2. **Build.** A dev agent implements the change in its own worktree and submits a commit.
-3. **Check.** Track scripts build, test and bring the stack up; an evaluator judges the result against the criteria.
+1. **Agree what "done" means.** The **qa** agent (the evaluator) writes the criteria before any code exists.
+2. **Build.** The **dev** agent (the generator) implements the change in its own worktree and submits a commit.
+3. **Check.** Track scripts build, test and bring the stack up; the **qa** agent judges the result against the criteria.
 4. **Approve.** Each public act (an upstream PR, a comment, a release) is shown as one card with its exact texts.
 5. **Publish.** On your approval the harness publishes exactly that card, nothing else.
 6. **Iterate.** Maintainer feedback becomes a new change on the same PR.
@@ -37,8 +37,8 @@ trees, files, GitHub state and processes are.
 |---|---|
 | **driver** | your console: shows cards and questions, does what you say, nothing on its own |
 | **orchestrator** | the autonomous loop: spawns runs, supervises them, restarts when drained |
-| **dev** | builds a change on one track |
-| **qa** | writes the criteria, then judges the head |
+| **dev** (generator) | builds a change on one track |
+| **qa** (evaluator) | writes the criteria, then judges the head; never writes the code it checks |
 | **reader** | read-only lookups for a run |
 
 ## Layout

@@ -11,7 +11,7 @@ Two products, worked on by Claude Code agents overnight and across days, with th
 |---|---|---|
 | **client**: RuneLite plugins inside the official OSRS Android app | AlexPerrin/osrs-plugins-reverse | the change is on `main`; a release is a tagged APK the user approved |
 | **server**: the OpenRune test server the client plays against, and contributions to OpenRune | the fork AlexPerrin/OpenRune-Server and the libraries it depends on, AlexPerrin/OpenRune-Central-Server (accounts, login, world link) and AlexPerrin/OpenRune-FileStore (the cache); each has an upstream under OpenRune/ | a change: live on the test server as soon as it is checked; a feature (the changes the user bundles into one PR per repo): done when upstream `main` holds it |
-| **harness**: this repo | AlexPerrin/osrs-harness | live on the branch the loop runs from |
+| **harness**: this repo | AlexPerrin/RuneHarness | live on the branch the loop runs from |
 
 Each product is a **track**: a lane with its own base branch, its own scripts (build, bring-up, check, deploy,
 publish) and its own skills (how to reverse the app, how to research accuracy, how to write a PR OpenRune accepts).

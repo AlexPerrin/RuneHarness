@@ -646,7 +646,7 @@ decide.py takes a Ledger and never runs a subprocess, so it is tested over real 
 | `fork` AlexPerrin/OpenRune-Server | OpenRune/OpenRune-Server | upstream `main` → `dev/<slug>` | game content and behaviour; the test server |
 | `central` AlexPerrin/OpenRune-Central-Server | OpenRune/OpenRune-Central-Server | upstream `main` → `dev/<slug>` | accounts, sessions, world-link auth, `jav_config.ws`, `worldslist.ws` |
 | `filestore` AlexPerrin/OpenRune-FileStore | OpenRune/OpenRune-FileStore | upstream `main` → `dev/<slug>` | the cache library: I/O, every config codec, gameval references, packing |
-| `harness` AlexPerrin/osrs-harness | — | live branch → `harness/<slug>` | this repo |
+| `harness` AlexPerrin/RuneHarness | — | live branch → `harness/<slug>` | this repo |
 | `lab` AlexPerrin/pr-lab | itself | `main` → `dev/<slug>` | the PR lab: a repo of our own as its own upstream, so every GitHub path of the loop (a PR, CI, comments, a merge landing) runs without a maintainer; its CI fails on a root file named `FAIL` |
 
 ```mermaid
@@ -767,7 +767,7 @@ the one hand-back line: `run <id>: submitted <sha>` | `run <id>: PASS` | `run <i
 Sample brief (`state/briefs/212.md`):
 ```
 # run 212: dev genie-355 (fork, P2)   step: CI failed at 306d7ed (Formatting)
-clone ~/src/OpenRune-Server/.worktrees/genie-355   build copy …/genie-355-build   evidence ~/osrs-harness/evidence/genie-355
+clone ~/src/OpenRune-Server/.worktrees/genie-355   build copy …/genie-355-build   evidence ~/RuneHarness/evidence/genie-355
 rules tracks/fork/track.md   skills accuracy, dupes, pr-text, probe, qa-server
 ## definition               (harness/changes/genie-355.md verbatim)
 ## criteria @candidate 9ac1…   (id  kind  result)

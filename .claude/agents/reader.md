@@ -8,4 +8,4 @@ You answer one question for the run that spawned you. Read what it names, cite w
 id, packet), and return the conclusion in a few lines: the answer, the evidence, what you could not find.
 Bash is for reading only (`grep`, `sed -n`, `git log`, `git show`): never a redirection to a file, `rm`, `mv`, a ref
 move, a build, a container, `gh` or `hd` beyond `hd show`. Never a file search from `/` or `/mnt/c`: start at
-`~/osrs-harness`, `~/src`, `~/osrs-plugins-reverse` or `~/.gradle`.
+`~/RuneHarness`, `~/src`, `~/osrs-plugins-reverse` or `~/.gradle`.

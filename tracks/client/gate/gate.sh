@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # tracks/client/gate/gate.sh <verb> <slug> [arg]: the client track's gate and every verb a scripted criterion runs but check-log
-# (track.sh dispatches them here); the build is build/build.sh's, sourced. The pass keys a gate by the tree and the recipe
-# version. Env from hd: SLUG HEAD T (the tree) TCOMMIT BASE CLONE EVIDENCE BUILD HD_ROOT HD_KEY. Verbs:
+# (track.sh dispatches them here); the build is build/build.sh's, sourced. The pass keys a gate by the tree, the head's
+# tree and the recipe version (HD_KEY), and the result is recorded under that key; a ship's gate has none: <T>:client-1.
+# Env from hd: SLUG HEAD T (the tree) TCOMMIT BASE CLONE EVIDENCE BUILD HD_ROOT HD_KEY. Verbs:
 #   gate TCOMMIT      the build, then every scripted criterion of the change from the build copy (`hd gate`), which records the job
 #   check-evidence | check-probe | check-netqa | check-state-doc | check-progress   the seed criteria
 . "$(dirname "$0")/../build/build.sh"   # verb slug arg self(tools/build) repo root state ev dev copy atomic record tree build check_log
 gate() {  # the build (cached by T), then `hd gate`: every scripted criterion in the build copy; a criterion exiting 75 (its source down) leaves no result and the pass starts the gate again
   tc=${TCOMMIT:-$arg}; T=${T:-$(git -C "$repo" rev-parse "$tc^{tree}")}
-  HD_KEY= "$self/build.sh" build "$slug" "$tc" || { $hd job gate "$T:client-1" fail "build failed at ${T:0:12}: $ev/repack-$T.log"; return 1; }
+  key=${HD_KEY:-$T:client-1}
+  HD_KEY= "$self/build.sh" build "$slug" "$tc" || { $hd job gate "$key" fail "build failed at ${T:0:12}: $ev/repack-$T.log"; return 1; }
   git -C "$copy" reset -q --hard "$tc"
-  BUILD=$copy exec $hd gate "$slug" "$T:client-1" "$copy"
+  BUILD=$copy exec $hd gate "$slug" "$key" "$copy"
 }
 noapk='^(README\.md$|docs/|protmap/|tools/protmap/|tools/ghidra_scripts/)'   # paths the APK never contains: the docs and the reversing tools
 same_apk() {  # <git diff revisions>: they differ in no path the APK contains; a move out of one counts, a diff git cannot take is no answer

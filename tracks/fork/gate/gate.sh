@@ -69,8 +69,10 @@ gradle_check() {  # gradle_check test|spotless [MODULE...]: spotless's JGit cann
   record "$ok" "$kind" < "$out/$kind.log"; grep -E -A1 '^<testsuite|went wrong|violations|FAILED|BUILD' "$out/$kind.log" | grep -v '^--$' || true; [ "$ok" = true ]
 }
 gate() {  # the build (cached by T), then `hd gate`: every scripted criterion in the build copy; a criterion exiting 75 (its source down) leaves no result and the pass starts the gate again
-  tc=${TCOMMIT:-$arg}; OWNER=${HD_KEY:+job:gate:$HD_KEY} HD_KEY= build; git -C "$copy" reset -q --hard "$tc" && git -C "$copy" clean -fdq   # the build records no job under the gate's key
-  BUILD=$copy exec $hd gate "$slug" "${HD_KEY:-$T:fork-1}" "$copy"
+  tree; key=${HD_KEY:-$T:fork-1}   # the build runs as its own process (errexit holds in it) and records no job under the gate's key; its failure is the gate's, the host's (75) no result
+  T=$T TCOMMIT=$tc OWNER=${HD_KEY:+job:gate:$HD_KEY} HD_KEY= "$self/build.sh" build "$slug" "$tc" || { rc=$?; [ $rc = 75 ] || { log=$(find "$state" -maxdepth 1 -name "build-$T-*.log" -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-); $hd job gate "$key" fail "build failed at ${T:0:12}${log:+: $(cause "$log"): $log}"; }; return $rc; }
+  git -C "$copy" reset -q --hard "$tc" && git -C "$copy" clean -fdq
+  BUILD=$copy exec $hd gate "$slug" "$key" "$copy"
 }
 gate_sha() {  # a child of TCOMMIT whose workflows move the ephemeral ports off the game port, and with CENTRAL hold that Central tree at .central/ built in
   set -e   # a command substitution does not inherit it

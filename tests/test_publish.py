@@ -52,6 +52,7 @@ class Publish(unittest.TestCase):
         self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES ('genie', ?, 't', 'c', 't')", (HEAD,))
         observe.wait = lambda s: None
         self.pushes = []
+        self.addCleanup(setattr, publish.subprocess, "run", publish.subprocess.run)   # the module is every test's: the real one back
         publish.subprocess.run = lambda cmd, **k: (self.pushes.append(cmd), type("R", (), {"returncode": 0, "stderr": ""})())[1]   # the push
 
     def card(self, pr=PR, texts=TEXTS, refusal=""):

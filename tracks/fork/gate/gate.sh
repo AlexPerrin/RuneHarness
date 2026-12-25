@@ -4,13 +4,14 @@
 # (the tree) TCOMMIT BASE CLONE EVIDENCE CENTRAL HD_ROOT HD_KEY. Verbs:
 #   test [MODULE...]  build, then each module's tests (and integration tests, where it applies integration-test-suite) and spotlessCheck on the build copy (no module: those holding a file
 #                     the change's tree changes from staging, its candidate's base); log evidence/<slug>/test.log, result state/<slug>/test.json
-#   spotless          spotlessCheck alone on those modules at PR_TCOMMIT, the tree CI's Formatting checks (unset or a conflict: TCOMMIT;
+#   spotless          spotlessCheck alone on those modules at PR_TCOMMIT (hd gate, a member change: the head and each dep that merges
+#                     there on upstream main, not staging), the tree CI's Formatting checks (unset, a package or a head that conflicts: TCOMMIT;
 #                     no TCOMMIT: the working copy's head on upstream main), no build;
 #                     log evidence/<slug>/spotless.log, result state/<slug>/spotless.json
 #   gate TCOMMIT      the build, then every scripted criterion of the change from the build copy (`hd gate`), which records the job
 #   gate-ci           fork CI and Formatting green on gate/<slug> (blocks until both conclude: one conditional read of the
-#                     sha's runs, free while unchanged; a GitHub quota refusal holds until its reset) at a child of the PR's own
-#                     candidate PR_TCOMMIT (hd gate: the head and its deps on upstream main, not staging; a conflict fails; unset: TCOMMIT) whose
+#                     sha's runs, free while unchanged; a GitHub quota refusal holds until its reset) at a child of TCOMMIT
+#                     (a package's candidate, on upstream main; no member change carries the row) whose
 #                     workflows first move the runner's ephemeral ports above the game port 43594 (an outgoing socket on it
 #                     fails the boot's bind) and point origin at upstream (Formatting's ratchet base), and with CENTRAL build that Central in, as build does (the change's head unchanged)
 #                     and whose CI restores the game data from the fork release asset game-data-<game.example.yml blob12>
@@ -37,7 +38,7 @@ spotless() {  # the check row: spotlessCheck on every module the head changes, s
   tree; [ -d "$copy" ] || { git -C "$repo" worktree add -q --detach "$copy" "$tc"; $hd own worktree "$copy" "$slug"; }
   # on the tree CI's Formatting checks: the PR's candidate on upstream main (a dev: its own head), never the merge with staging, whose imports differ
   trap "git -C '$copy' reset -q --hard '$tc'" EXIT   # the build copy back at the gate's tree for the criteria after this one (a trap: errexit holds in gradle_check)
-  case ${PR_TCOMMIT:-} in ""|conflict:*) tc=${snap:-$tc} ;; *) tc=$PR_TCOMMIT ;; esac
+  tc=${PR_TCOMMIT:-${snap:-$tc}}
   gradle_check spotless
 }
 gradle_check() {  # gradle_check test|spotless [MODULE...]: spotless's JGit cannot open a linked worktree: the container sees the copy's .git as a plain repo of T, its objects borrowed
@@ -104,7 +105,6 @@ gate_ci() {  # pushes T (gate_sha) to gate/<slug>; the newest run of each workfl
   # a run failed at a step the head does not touch is the source's, not the head's: re-run once that source answers; held (exit 75: hd records no result) after 3 attempts,
   # and at once on a dispatch GitHub refuses (dispatch)
   R=$(git -C "$repo" remote get-url fork | sed -E 's#.*github.com[:/]##; s#\.git$##')
-  case ${PR_TCOMMIT:-} in "") ;; conflict:*) echo "the PR's head does not merge with upstream main, $PR_TCOMMIT"; return 1 ;; *) TCOMMIT=$PR_TCOMMIT ;; esac   # the scratch merge: the PR on upstream main, never staging's other heads (G4)
   seeded=; if seed; then seeded=1; fi   # no asset of the tree's revision (no image holds it yet: a head on upstream main's newer revision): CI restores none, freshCache reads openrs2
   sha=$(gate_sha); git -C "$repo" push -q --force fork "$sha:refs/heads/gate/$slug"
   q="repos/$R/actions/runs?branch=gate/$slug&head_sha=$sha&per_page=100" etag= runs= ran= rr=; declare -A zn=()

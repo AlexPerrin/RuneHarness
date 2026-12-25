@@ -221,7 +221,8 @@ def stage(db, ch, T, head: str) -> None:
 
 
 def seed(db, ch, T):
-    """INSERT OR IGNORE the track's seed criteria (tracks/<t>/track.md '## Seed criteria': `- rid | text | script: cmd`)."""
+    """INSERT OR IGNORE the track's seed criteria (tracks/<t>/track.md '## Seed criteria': `- rid | text | script: cmd`); a
+    seed the line's flag gives to the other kind of change, seeded before the flag, is waived (past verdicts name its row)."""
     path = os.path.join(ROOT, "tracks", T.name, "track.md")
     if not os.path.exists(path):
         return
@@ -238,8 +239,9 @@ def seed(db, ch, T):
         kind, _, cmd = how.partition(":")
         if kind == "judge" and not cmd.strip():
             cmd = None
-        if "upstream" in flags and not ch.members or "change" in flags and ch.members:
-            continue   # upstream: the package's (upstream's rules, the PR texts); change: the member's (accuracy, in game)
+        if "upstream" in flags and not ch.members or "change" in flags and ch.members:   # upstream: the package's (upstream's rules, the PR texts); change: the member's (accuracy, in game)
+            db.execute("UPDATE criterion SET waived=1 WHERE change=? AND rid=? AND source='seed' AND waived=0", (ch.slug, rid))
+            continue
         db.execute("INSERT OR IGNORE INTO criterion(change, rid, kind, text, cmd, source, upstream_only, created_at) VALUES (?,?,?,?,?,'seed',?,?)",
                    (ch.slug, rid, kind, text, cmd.strip() if cmd else None, int("upstream" in flags), now()))
 

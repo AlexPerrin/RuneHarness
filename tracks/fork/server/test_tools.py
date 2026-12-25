@@ -1500,8 +1500,6 @@ for t; do m=${{t#:}}; m=${{m%:spotlessCheck}}; ! grep -rq 'fun  ' {copy}/$m/src 
         r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env={**os.environ, "EVIDENCE": "", "PR_TCOMMIT": pr, "PATH": f"{root}/bin:{os.environ['PATH']}"})
         s.assertEqual(r.returncode, 1, r.stderr + r.stdout)
         s.assertEqual(git(str(copy), "rev-parse", "HEAD"), tc2)   # the build copy back at the gate's tree
-        r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env={**os.environ, "EVIDENCE": "", "PR_TCOMMIT": "conflict: a.kt", "PATH": f"{root}/bin:{os.environ['PATH']}"})
-        s.assertEqual(r.returncode, 0, r.stderr + r.stdout)   # a conflict is the ci row's to fail: spotless checks TCOMMIT
 
     def test_a_pack_directory_is_the_project_settings_names(s):  # quest-ernestthechicken: no module named ran :content:areas:city:draynor:pack:test, a project settings names draynor-pack
         fns = "\n".join(l for l in SRC.splitlines() if l.startswith(("projects()", "projdir()")))
@@ -1574,14 +1572,6 @@ class GateCi(Repo):
         s.assertEqual(len(api), 4); s.assertTrue(all("actions/runs?branch=gate/s1&head_sha=" in c for c in api))
         s.assertNotIn("If-None-Match", api[0]); s.assertTrue(all('If-None-Match: W/"running"' in c for c in api[1:]), api)  # a 304 keeps the ETag
         s.assertFalse([c for c in calls if c.startswith(("run list", "workflow run"))])  # runs were listed: nothing dispatched
-
-    def test_ci_runs_the_prs_own_candidate_not_stagings(s):  # h-fork-candidate-on-staging: proved on staging, the PR's CI on upstream main
-        for f in ("ci", "format"): s.write(f".github/workflows/{f}.yml", s.WF)
-        pr = s.commit("the PR on main"); s.write("staged.kt", "x")   # gate()'s own commit (TCOMMIT) holds more: staging's
-        r, _, _ = s.gate(s.GREEN, env={"PR_TCOMMIT": pr})
-        s.assertEqual(r.returncode, 0, r.stdout + r.stderr); s.assertIn(f"(T {pr})", r.stdout)
-        r, calls, _ = s.gate(s.GREEN, env={"PR_TCOMMIT": "conflict: a.kt"})
-        s.assertEqual(r.returncode, 1); s.assertIn("does not merge with upstream main, conflict: a.kt", r.stdout); s.assertEqual(calls, [])
 
     def test_a_quota_refusal_holds_the_row_until_githubs_reset(s):  # genie-355-bank-lamp's gate failed 'HTTP 403: API rate limit exceeded'
         r, calls, sleeps = s.gate(['HTTP/2.0 403 Forbidden\nX-Ratelimit-Remaining: 0\nX-Ratelimit-Reset: 9999999999\n\n{"message":"API rate limit exceeded"}', s.RUNS("success")])
@@ -1737,7 +1727,7 @@ class GateCi(Repo):
         fork = tempfile.mkdtemp(); git(fork, "init", "-q", "--bare"); git(s.repo, "remote", "add", "fork", fork)
         bin = Path(tempfile.mkdtemp()); s.fake_gh(bin, s.GREEN); root = tempfile.mkdtemp(); change(root, "s1")
         r = subprocess.run(["bash", str(HERE.parent / "track.sh"), "gate-ci"], capture_output=True, text=True,
-                           env={**os.environ, **s.env, "HD_ROOT": root, "TCOMMIT": staging, "HD_TCOMMIT": staging, "PR_TCOMMIT": main, "T": "tk",
+                           env={**os.environ, **s.env, "HD_ROOT": root, "TCOMMIT": main, "HD_TCOMMIT": main, "T": "tk",
                                 "BASE": staging, "HEAD": staging, "PATH": f"{bin}:{os.environ['PATH']}"})
         s.assertEqual(r.returncode, 0, r.stdout + r.stderr); s.assertIn("no game-data-", r.stdout)
         calls = (bin / "calls").read_text(); s.assertNotIn("release upload", calls)

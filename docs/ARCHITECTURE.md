@@ -574,7 +574,7 @@ sequenceDiagram
 | `hd stack <slug> <up.json>\|--clear` | track scripts (`up`, `down`, `live-desktop`) | the stack row: the change's running containers, desktops, token, modulus, live; a live row is written under state/tick.lock, between passes, and its up then waits on state/live/stack.lock shared, which act.start holds for a deploy from inside its pass to the deploy's exit |
 | `hd own <kind> <key> <owner>` | track scripts | artifact: refuses a path outside a .worktrees/ or state/ directory |
 | `hd job <kind> <key> ok\|fail [detail]`, `hd step <slug> <script> <step> start\|done` | track scripts | job; step_log; a deploy ok marks every change then on staging landed `live`, and each library change whose head is in the library head it built in |
-| `hd gate <slug> <key> <dir>` | track scripts (`track.sh gate`, a ship on a new tree) | check_result per scripted criterion at the key's built T (tree and composite), then job(gate); a candidate on staging also gives its criteria `PR_TCOMMIT`, the head with its deps on base alone (or `conflict: <files>`), where the fork CI runs the PR |
+| `hd gate <slug> <key> <dir>` | track scripts (`track.sh gate`, a ship on a new tree) | check_result per scripted criterion at the key's built T (tree and composite), then job(gate); a candidate on staging also gives its criteria `PR_TCOMMIT`, the head on base with each same-track dep that merges there (a dep that conflicts with base serves staging alone and is left out; unset when the head itself conflicts, its package's step), the tree `spotless` checks |
 | `hd candidate <slug> [--base sha] [--head sha] [--composite]` | track scripts (`track.sh ship`, the builds), anyone | nothing: prints `<tree> <tcommit>` of the head on base (default the candidate base) with its same-track deps not yet in it, as `hd submit` builds it; `--composite`: `CENTRAL=<clone>:<head>` / `FILESTORE=…` lines, the libraries it builds in (on staging: `staging_composite` with each dep head not yet in a library's merged onto it), as `submission.composite_json` records them |
 | `hd fault <run> <what>` | any run | alert(kind='fault') |
 | `hd dismiss <alert id> <why>` | orchestrator | alert.disposition |
@@ -722,7 +722,8 @@ flowchart LR
   hides the card of every feature it is a member of).
 - The fork track's seed criteria (tracks/fork/track.md): judged ones each naming its skill, and scripted ones;
   `upstream` seeds only the packages (upstream's rules, the PR texts, CI on upstream main), `change` only the member
-  changes (accuracy, in game), unmarked both (act.seed). A dev pushes `dev/<slug>` to the fork before `hd submit`, which
+  changes (accuracy, in game), unmarked both (act.seed; a seed row of the other kind, from before its mark, is waived).
+  A dev pushes `dev/<slug>` to the fork before `hd submit`, which
   refuses a local branch ahead of the pushed ref.
 - The server-content inventory is `harness/goals/server-content.json`, a committed definition (one row per content unit
   of the cache: unit, source); the pass measures the goal by query (§14). The harness itself stays standard-library Python.

@@ -25,6 +25,23 @@ class Act(unittest.TestCase):
         self.assertTrue({"claims", "texts", "ci", "dupes", "style", "spotless"} <= rids("pr-feat-x-fork"))
         self.assertFalse({"accuracy", "playable", "gamevals"} & rids("pr-feat-x-fork"))
 
+    def test_a_member_seeded_before_the_marks_loses_the_packages_criteria_alone(self):   # fork-friend-add-updates-list: ci failed a member's gate
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        db = store.connect(str(Path(d.name) / "hd.db"))
+        T = decide.Track("fork", "a/b", "/nowhere", "refs/heads/main", "up/b")
+        member, package = decide.Change("m", "fork", feature="feat/x"), decide.Change("pr-feat-x-fork", "fork", feature="feat/x", members=("m",))
+        for c in (member, package):
+            for rid, source in (("ci", "seed"), ("claims", "seed"), ("spotless", "seed"), ("texts", "user")):
+                db.execute("INSERT INTO criterion(change, rid, kind, text, source, created_at) VALUES (?,?,'judge','t',?,'t')", (c.slug, rid, source))
+        v = db.execute("INSERT INTO check_result(criterion_id, tree, ok, at) SELECT id, 't', 1, 't' FROM criterion")   # a row in use
+        self.assertEqual(v.rowcount, 8)
+        for _ in range(2):
+            act.seed(db, member, T); act.seed(db, package, T)
+        rids = lambda c: {r["rid"] for r in store.Ledger(db).criteria(c)}
+        self.assertFalse({"ci", "claims"} & rids("m"))
+        self.assertTrue({"spotless", "texts", "accuracy"} <= rids("m"))   # its own and the unmarked stay
+        self.assertTrue({"ci", "claims", "spotless", "texts", "style"} <= rids("pr-feat-x-fork"))
+
     def test_every_step_kind_the_pass_lists_is_acted_on(self):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
         self.addCleanup(setattr, act, "STATE", act.STATE); self.addCleanup(setattr, store, "DB", store.DB)

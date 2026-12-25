@@ -372,6 +372,38 @@ class Hd(unittest.TestCase):
         self.assertFalse(hd.act.is_ancestor(repo, fork_only, head))   # the PR head holds no staged commit
         self.assertEqual(Track("central", "x/y", repo, "refs/heads/main", "o/y").candidate_base(), "refs/heads/main")   # no deploy: base
 
+    def test_a_members_gate_leaves_out_a_dep_that_serves_staging_alone(self):   # fork-friend-add-updates-list: c45667f31, landed on staging, conflicts with upstream main
+        import os, subprocess, types
+        from decide import Change, Cfg, Track
+        repo = os.path.join(self.dir.name, "repo")
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        def git(*a): subprocess.run(["git", "-C", repo, *a], check=True, env=env, capture_output=True)
+        def commit(branch, f, text):
+            git("checkout", "-q", "-B", branch, "root"); Path(repo, f).write_text(text); git("add", f); git("commit", "-qm", branch)
+            return hd.act.git(repo, "rev-parse", "HEAD")
+        os.makedirs(repo); git("init", "-q", "-b", "root")
+        Path(repo, "x").write_text("0"); git("add", "x"); git("commit", "-qm", "root")
+        heads = {"stale": commit("stale", "x", "staging"), "needed": commit("needed", "needed", "n"), "m": commit("m", "mine", "m"), "clash": commit("clash", "x", "clash")}
+        commit("main", "x", "upstream")
+        git("checkout", "-q", "-B", "staging", "stale"); git("merge", "-q", "--no-edit", "needed")
+        T = Track("fork", "x/y", repo, "refs/heads/main", "o/y", recipes={"deploy": "fork-1"})
+        defs = {"stale": Change("stale", "fork"), "needed": Change("needed", "fork", deps=("stale",)), "m": Change("m", "fork", deps=("needed",)), "clash": Change("clash", "fork")}
+        for obj, name, fake in ((hd, "change", defs.get), (hd.act, "cfg", lambda: Cfg(tracks={"fork": T})), (hd.act, "tick_later", lambda: None)):
+            self.addCleanup(setattr, obj, name, getattr(obj, name)); setattr(obj, name, fake)
+        db = store.connect()
+        for s, h in heads.items():
+            db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES (?,?,?,?,'t')", (s, h, f"tree{s}", h))
+            db.execute("INSERT INTO criterion(change, rid, kind, text, cmd, source, created_at) VALUES (?,'see','script','t',?,'user','t')", (s, f'printf %s "${{PR_TCOMMIT-unset}}" > {self.dir.name}/{s}.pr'))
+        def gate(s):
+            with self.assertRaises(SystemExit) as e:
+                hd.cmd_gate(types.SimpleNamespace(slug=s, key=f"tree{s}:g", dir=self.dir.name))
+            self.assertEqual(e.exception.code, 0)
+            return Path(self.dir.name, f"{s}.pr").read_text()
+        pr = gate("m")
+        self.assertNotIn("conflict", pr)
+        self.assertEqual({f: hd.act.git(repo, "show", f"{pr}:{f}") for f in ("x", "needed", "mine")}, {"x": "upstream", "needed": "n", "mine": "m"})
+        self.assertEqual(gate("clash"), "unset")   # the head itself conflicts: its package's step, spotless reads the staging candidate
+
     def test_a_staged_library_dep_merges_onto_the_library_staging(self):   # h-dep-composite-merges-staging: tokenLogin only on Central's staging
         import os, subprocess
         from decide import Change, Cfg, Track

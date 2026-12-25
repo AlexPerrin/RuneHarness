@@ -549,6 +549,19 @@ def cmd_job(a):
     act.tick_later()
 
 
+def pr_candidate(T, base, deps, head) -> str | None:
+    """The commit of head on base with every dep head that merges there: one that conflicts with base serves staging alone
+    (its conflict was settled there) and is left out. None when head itself does not merge: its package's step (G4)."""
+    joined = []
+    for h in deps + [head]:
+        try:
+            tcommit = act.candidate(T.path, base, joined + [h])[1]
+            joined.append(h)
+        except act.Conflict as c:
+            print(f"PR candidate: {h[:7]} left out, it conflicts with {T.base} in {' '.join(c.args[0])}", flush=True)
+    return tcommit if head in joined else None
+
+
 def cmd_gate(a):
     """Run every scripted criterion of the change in the candidate dir; check_result per criterion at the key's tree;
     then the gate job's result."""
@@ -560,12 +573,11 @@ def cmd_gate(a):
     s = db.execute("SELECT * FROM submission WHERE change=? AND tree=? ORDER BY head=? DESC, id DESC LIMIT 1", (a.slug, tree, os.environ.get("HD_HEAD", ""))).fetchone()
     s = Ledger(db).following(s) if s else {"tree": tree, "tcommit": os.environ.get("HD_TCOMMIT", ""), "head": os.environ.get("HD_HEAD", "")}
     env = act.job_env(db, ch, T, s, BUILD=a.dir)
-    if T.candidate_base(ch) != T.base and s["head"]:   # proved on staging; the PR's own candidate, on base alone, is what its CI runs (G4)
+    if T.candidate_base(ch) != T.base and s["head"]:   # proved on staging; upstream's formatting is checked on base (G4)
         base = act.git(T.path, "rev-parse", T.base)
-        try:
-            env["PR_TCOMMIT"] = act.candidate(T.path, base, dep_inputs(db, act.cfg(), ch, base)[0] + [s["head"]])[1]
-        except act.Conflict as c:
-            env["PR_TCOMMIT"] = f"conflict: {' '.join(c.args[0])}"
+        pr = pr_candidate(T, base, dep_inputs(db, act.cfg(), ch, base)[0], s["head"])
+        if pr:
+            env["PR_TCOMMIT"] = pr
     fails = []
     for c in Ledger(db).criteria(a.slug, "script"):
         print(f"== {c['rid']}: {c['cmd']}", flush=True)

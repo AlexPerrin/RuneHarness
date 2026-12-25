@@ -38,7 +38,8 @@ of the feature.
   its head), so it is proved on what the test server runs; upstream it reaches only its feature's package (G4).
 - **H5** Every process a run starts is the run's: stopped with it, bounded by one count of builds and one of agents,
   named after its change or run. No mobile or desktop contacts Jagex, checked by its bring-up.
-- **H6** Harness and client changes ship one at a time by fast-forward of the live branch to a checked candidate.
+- **H6** Harness and client changes ship one at a time by fast-forward of the live branch to a checked candidate,
+  each dependency in it landed or closed first; a change has landed only once it passed its own checks.
 - **H7** A build artifact (image, volume, container, clone, build copy, context) exists only while a fact names it:
   each is recorded with its owners (a change, a tree a change still names, a job, a run), and the pass releases it
   once none holds (a new head, close, merge, withdrawal, a job's or run's end, a kill included), ending on its observed

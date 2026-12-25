@@ -400,6 +400,30 @@ class Hands(Base):  # H6
         self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('h-one', 'refs/heads/v9', 'd', 't2')")
         self.assertEqual(self.step().kind, "done")
 
+    def test_a_ship_waits_for_every_same_track_dep_in_its_candidate(self):   # 78fdd8a carried an unjudged dep and its FAILed dep to main
+        a, b, c = Change("h-one", "harness", deps=("h-b",)), Change("h-b", "harness", deps=("h-c",)), Change("h-c", "harness")
+        plan = lambda: {x.change: x.step for x in decide.plan(self.L, [a, b, c], CFG)}["h-one"]
+        land = lambda slug: self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES (?, 'refs/heads/v9', 's', 't1')", (slug,))
+        self.submit()
+        self.db.execute("INSERT INTO job(kind, key, ok, ended_at) VALUES ('gate', ?, 1, 't')", (f"{TREE}:harness-1",))
+        self.run_row("j", role="qa", mode="judge", ended_at="t", end_kind="handback")
+        self.db.execute("INSERT INTO criterion(change, rid, kind, text, source, created_at) VALUES ('h-one', 'x', 'judge', 't', 'user', 't0')")
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 1, 1, ?, 't2', ?)",
+                        (TIP, decide.judged_digest(decide.Ctx(self.L, CFG, {}), a), TREE))
+        for slug in ("h-b", "h-c"):
+            self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES (?, ?, 't', 'c', 't0')", (slug, slug))
+        self.assertEqual((plan().kind, plan().why), ("wait", "dep h-c not landed on refs/heads/v9"))
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at) VALUES ('h-c', 'h-c', 1, 0, 'd', 't1')")
+        self.assertEqual(plan().why, "dep h-c not landed on refs/heads/v9")   # a FAIL verdict
+        land("h-b")
+        self.assertEqual(plan().why, "dep h-c not landed on refs/heads/v9")   # two deps down alone
+        land("h-c")
+        self.assertEqual(plan().kind, "ship")
+        self.db.execute("DELETE FROM landed WHERE change='h-b'")
+        self.assertEqual((plan().kind, plan().why), ("wait", "dep h-b not landed on refs/heads/v9"))   # the direct dep alone
+        self.db.execute("INSERT INTO change_state(slug, closed_at) VALUES ('h-b', 't')")
+        self.assertEqual(plan().kind, "ship")   # closed
+
     def test_one_ship_per_branch(self):
         self.submit()
         self.db.execute("INSERT INTO job(kind, key, ok, ended_at) VALUES ('gate', ?, 1, 't')", (f"{TREE}:harness-1",))

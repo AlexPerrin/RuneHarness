@@ -248,9 +248,9 @@ stateDiagram-v2
   Judge --> Stage : verdict.ok = 1
   state Stage <<fork>>
   Stage --> TestServer : tracks with a deploy recipe and the libraries, head not in ref staging → merge, conflict → Dev
-  Stage --> Ship : harness or client, not landed(live branch)
+  Stage --> Ship : harness or client, not landed(live branch), every same-track dep in the candidate landed there or closed
   TestServer --> Done : landed(change, staging) and landed(change, live): the test server runs it (or landed on upstream main)
-  Ship --> Done : landed(change, live branch)
+  Ship --> Done : landed(change, live branch): the head there, its verdict ok or its own ship done
   Judge --> Done : a track with an upstream and no staging (nothing to land on, not a library), verdict ok
   Done --> [*]
   Closed --> [*]
@@ -295,7 +295,7 @@ def next(C: Ctx, ch: Change) -> Step:     # Ctx = (Ledger, Cfg, every definition
 
 GUARDS = [
     closed,            # change_state.closed_at or folded_into → done; landed where done → done unless a section was appended after the last submission (reopened)
-    deps_live,         # a dep with no submission (not landed, not closed) → wait; a submitted same-track dep joins the candidate with its own, transitively (decide.candidate_deps), unless its head is in its base already (a fork-only dep done on staging always joins);
+    deps_live,         # a dep with no submission (not landed, not closed) → wait; a submitted same-track dep joins the candidate with its own, transitively (decide.candidate_deps), unless its head is in its base already (a fork-only dep done on staging always joins); its landing is waited for by ship_due, stage_due or, for a package, members_wait;
                        # a dep on another track (a harness fix, a library) must land or close; a server dep on another track (a change
                        # off the server tracks: any, a library included; else a staged one) must be live with its own server deps, transitively (landed 'live': the test
                        # server runs it, the only server a mobile reaches), its PR held in the outbound queue or not
@@ -317,7 +317,7 @@ GUARDS = [
                        # the stale verdict's id; the re-judge's own verdict is newer than every submission, dep landing and waiver before it, so a FAIL again is dev_due's
     stage_due,         # tracks with a deploy recipe and the libraries (central, filestore: their own staging): no landed(change, staging) → merge (act.stage) once every staged dep is on staging (staging runs the head, not its candidate); a recorded conflict is dev_due's
     live_wait,         # on staging, no landed(change, live) → wait for the deploy (a change is done once the test server runs it)
-    ship_due,          # harness/client: not landed(base) → ship (one job(ship) in flight per branch); shipped → wait landed
+    ship_due,          # harness/client: not landed(base) → ship (one job(ship) in flight per branch) once every same-track dep in the candidate (decide.candidate_deps) has landed(base) or closed, else wait; shipped → wait landed
 ]
 PACKAGE_GUARDS = [     # a Change with members (decide.packages): the feature's PR on one repo
     closed,            # closed, its feature closed, every member closed, or landed(upstream main)
@@ -385,7 +385,8 @@ replay check (§9). Every writing command and every run end starts a pass withou
 
 ```python
 def fetch(db, T) -> set[str]:           # git fetch --all --prune; for-each-ref → UPSERT ref; returns names whose sha changed
-def landed(db, T, changes):             # every pass, each target (moved or not): merge-base --is-ancestor per open change with no landed row since its last submission → INSERT landed
+def landed(db, T, changes):             # every pass, each target (moved or not): merge-base --is-ancestor per open change with no landed row since its last submission → INSERT landed;
+                                        # a track without upstream: only a head whose last verdict is ok or, with none, whose own job(ship) is ok (another change's ship can carry an unchecked head there)
 def procs(db):                          # a job whose (pid, pid_start) is gone: a result recorded → ended_at; else ended_at,
                                         # pid NULL and an attempt row (the log's last line, hex runs dropped) so the pass
                                         # starts it again, up to three attempts (alert 'attempts')

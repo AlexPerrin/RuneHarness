@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Replay changes' scenarios on the merged tree (docs/ARCHITECTURE.md "Stack"): its server, the clients the scenarios name, then
+nothing left. Run by land.py in the merged worktree, which ./check has built.
+
+  stack/replay.py <change>...
+exit 0 all passed · 1 FAIL lines · 75 no server, no client
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
+import desktop  # noqa: E402
+import facts  # noqa: E402
+import server  # noqa: E402
+
+START = {"desktop": [], "admin": ["admin"]}   # hd.yaml `clients`: what each adds to desktop.py start
+
+
+def clients(name: str, on: list) -> dict:
+    """What tells verify.py each client's port; all start at once."""
+    runs = {c: subprocess.Popen([sys.executable, os.path.join(HERE, "desktop.py"), "start", name, *START[c]], stdout=subprocess.PIPE, text=True) for c in on}
+    said = {c: p.communicate()[0] for c, p in runs.items()}
+    if bad := [c for c, p in runs.items() if p.returncode]:
+        raise server.Failed(said[bad[0]].strip())
+    return {f"HD_{c.upper()}": json.dumps({"port": int(re.search(r"devtools port (\d+)", said[c])[1])}) for c in on}
+
+
+def main(slugs: list) -> int:
+    checkout = os.getcwd()
+    name, changes = os.path.basename(checkout), facts.changes(facts.config())
+    on = sorted({c for s in slugs for x in changes[s].criteria if x.get("steps") for c in x.get("on", ["desktop"])})
+    try:
+        if missing := [c for c in on if c not in START]:
+            raise server.Failed(f"no bring-up for the client {', '.join(missing)}")
+        server.up(name, server.built(checkout, os.environ["HD_LIVE"]))
+        env = clients(name, on)
+        return subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, **env}).returncode
+    except server.Failed as e:
+        print(e)
+        return 75
+    finally:
+        desktop.stop(name)
+        server.down(name)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

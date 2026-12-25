@@ -90,11 +90,11 @@ def check(repo, w: str, live: str) -> None:
     open(passed, "w").close()
 
 
-def verify(cfg, w: str, repo, slugs: list) -> None:
+def verify(cfg, w: str, repo, live: str, slugs: list) -> None:
     """Replay the scenarios of these changes on the merged tree."""
     slugs = [s for s in slugs if any(x.get("steps") for x in facts.Change(s, repo, os.path.join(cfg.changes, s), s).criteria)]
     if slugs:
-        run(f"python3 {ROOT}/stack/verify.py {' '.join(slugs)}", w, HD_TREE=git(w, "rev-parse", "HEAD^{tree}"), HD_CONFIG=facts.CONFIG)
+        run(f"{repo.replay} {' '.join(slugs)}", w, HD_LIVE=live, HD_TREE=git(w, "rev-parse", "HEAD^{tree}"), HD_CONFIG=facts.CONFIG)
 
 
 def push(repo, w: str, live: str) -> bool:
@@ -125,7 +125,7 @@ def land(cfg, repo, name: str, build, slugs, check_only=False) -> str:
             git(w, "add", "-u")
             git(w, "commit", "-q", "--allow-empty", "--no-verify", "-m", message)
             check(repo, w, live)
-            verify(cfg, w, repo, slugs(live))
+            verify(cfg, w, repo, live, slugs(live))
             head = git(w, "rev-parse", "HEAD")
             if check_only or push(repo, w, live):
                 break

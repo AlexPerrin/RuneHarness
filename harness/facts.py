@@ -44,6 +44,7 @@ class Repo:
     upstream: str = ""   # owner/name on GitHub, where a feature's PR goes
     pins: tuple = ()
     check: str = "./check"   # run in the merged tree
+    replay: str = 'python3 "$HD_ROOT/stack/verify.py"'   # replays the changes it is given on the merged tree, run in it
     deploy: str = ""     # makes what runs equal live
     running: str = ""    # prints the commit that runs
     server: bool = False   # its changes are live once the test server runs them

@@ -5,9 +5,9 @@ import unittest
 from tests.sandbox import Sandbox
 
 TALK = [{"id": "talk", "text": "it says so", "source": "Transcript:Doomsayer", "on": ["desktop"],
-         "steps": [{"tool": "interact_npc", "arguments": {"name": "Doomsayer", "option": "Talk-to"}},
-                   {"tool": "wait_for", "arguments": {"condition": "dialogue", "textContains": "Dooooom!"}},
-                   {"tool": "get_dialogue", "arguments": {}, "expect": {"open": True, "text": "Doo"}}]},
+         "steps": [{"tool": "interact_npc", "arguments": {"npcName": "Doomsayer", "option": "Talk-to"}},
+                   {"tool": "wait_for", "arguments": {"condition": "dialogue"}},
+                   {"tool": "get_dialogue", "arguments": {}, "expect": {"open": True, "text": "Dooooom!"}}]},
         {"id": "judged", "text": "it reads well", "source": "Doomsayer"}]
 
 
@@ -57,10 +57,26 @@ class Loop(Sandbox):
         self.judge("doom")
         (self.d / "dialogue").write_text("Hello.")
         before = self.live()
-        self.assertIn("FAIL verify/talk@desktop doom: step 2 wait_for: never happened", self.land("doom", ok=1))
+        self.assertIn("FAIL verify/talk@desktop doom: step 3 get_dialogue: text is 'Hello.', without 'Dooooom!'", self.land("doom", ok=1))
         self.assertEqual(self.live(), before)
         self.assertIn("run Agent(dev", self.next("doom"))
         self.assertIn("verify/talk@desktop", self.hd("show", "doom"))
+
+    def test_a_step_with_an_argument_its_tool_ignores_refuses_the_landing(self):
+        blind = [{**TALK[0], "steps": [{"tool": "wait_for", "arguments": {"condition": "dialogue", "textContains": "never said"}}]}]
+        self.change("doom", criteria=blind)
+        self.commit("doom", a_txt="1\n")
+        self.assertIn("step 1: wait_for dialogue does not read textContains", self.land("doom", "--check", ok=1))
+
+    def test_a_repo_replays_on_what_its_own_command_brings_up_in_the_merged_tree(self):
+        self.write_config(replay=f'ls > {self.d}/merged; echo "$HD_LIVE" >> {self.d}/merged; echo >> {self.d}/merged')
+        self.change("doom", criteria=TALK)
+        self.commit("doom", a_txt="1\n")
+        self.hd("ready", "doom")
+        self.judge("doom")
+        before = self.live()
+        self.land("doom")
+        self.assertEqual((self.d / "merged").read_text().split(), ["a.txt", "check", "code.txt", "stack.lock", before, "doom"])
 
     def test_a_dependency_must_land_and_for_a_client_must_run(self):
         self.passed("srv", a_txt="1\n")

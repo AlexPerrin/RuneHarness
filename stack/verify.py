@@ -4,7 +4,8 @@
   stack/verify.py <change>...
 A criterion with `steps` runs on each client it names, one devtools call after another over that client's MCP server
 (hd.yaml `clients`). A step fails on what it observed: a tool error, a wait_for that was not met, or a value that is not
-the one `expect` names. exit 0 all passed · 1 FAIL lines · 75 a client never answered
+the one `expect` names. A step with an argument its tool does not read fails unplayed: the tool would ignore it, and the
+scenario pass on less than it says. exit 0 all passed · 1 FAIL lines · 75 a client never answered
 """
 import json
 import os
@@ -14,6 +15,17 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
 import facts  # noqa: E402
+
+
+# What each wait_for condition reads (OpenRune-Developer-Tools de754c1, McpTools.checkCondition); a condition not named reads nothing.
+NPC = {"npcIndex", "npcName", "actorName"}
+READS = {"at_tile": {"x", "y", "range"}, "npc_dead": NPC, "interface_open": {"interfaceId"}, "interface_closed": {"interfaceId"},
+         "chat_message": {"textContains"}, "hitsplat": {"actorName"}, "projectile": {"projectileId"}, "animation": NPC | {"animationId"},
+         "spotanim": NPC | {"animationId"}, "var": {"type", "id", "value"}, "stat": {"skill"}, "game_state": {"state"},
+         "object_spawn": {"objectId", "objectName"}, "object_despawn": {"objectId", "objectName"}, "interacting": {"source", "target"},
+         "gfx": {"gfxId"}, "prayer": {"prayer", "on"}, "ticks": {"value"}, "spawn": {"npcName", "actorName"}, "despawn": {"npcName", "actorName"},
+         "transform": {"npcName", "actorName"}, "loot": {"actorName"}, "overhead": {"actorName", "textContains"}, "xp": {"skill", "amount"},
+         "container": {"containerId", "itemId"}, "action": {"filter"}}
 
 
 class NoClient(Exception):
@@ -49,6 +61,20 @@ class Client:
                 return msg["result"]
         raise NoClient(f"{self.name}: its server ended")
 
+    def unread(self, steps: list) -> str:
+        """'' when every step's tool reads every argument the step gives it, else the first that does not."""
+        self.tools = getattr(self, "tools", None) or {t["name"]: set(t.get("inputSchema", {}).get("properties", {})) for t in self.ask("tools/list", {})["tools"]}
+        for n, s in enumerate(steps, 1):
+            tool, given = s["tool"], s.get("arguments", {})
+            if tool not in self.tools:
+                return f"step {n}: the client has no tool {tool}"
+            reads, what = self.tools[tool], tool
+            if tool == "wait_for":
+                reads, what = reads & READS.get(given.get("condition"), set()) | {"condition", "timeoutMs"}, f"wait_for {given.get('condition')}"
+            if lost := sorted(set(given) - reads):
+                return f"step {n}: {what} does not read {', '.join(lost)}: say it with a step whose answer `expect` checks"
+        return ""
+
     def call(self, tool: str, arguments: dict):
         """(ok, value): the tool's own word on whether it worked, and its answer parsed where it is JSON."""
         r = self.ask("tools/call", {"name": tool, "arguments": arguments})
@@ -71,6 +97,8 @@ def differs(want, got, at="") -> str:
         if not isinstance(got, dict):
             return f"{at or 'answer'} is {got!r}, not an object"
         return next((d for k, v in want.items() if (d := differs(v, got.get(k), f"{at}.{k}".lstrip(".")))), "")
+    if isinstance(want, list) and isinstance(got, list):   # each wanted item is among those there
+        return next((f"{at or 'answer'} has no {w!r}" for w in want if all(differs(w, g) for g in got)), "")
     if isinstance(want, str) and isinstance(got, str):
         return "" if want in got else f"{at or 'answer'} is {got[:120]!r}, without {want!r}"
     return "" if want == got else f"{at or 'answer'} is {got!r}, not {want!r}"
@@ -102,7 +130,7 @@ def main(slugs: list) -> int:
                         if on not in cfg.clients:
                             raise NoClient(f"hd.yaml names no client {on}")
                         clients[on] = Client(on, cfg.clients[on])
-                    why = replay(clients[on], json.loads(os.environ.get(f"HD_{on.upper()}", "{}")), x["steps"])
+                    why = clients[on].unread(x["steps"]) or replay(clients[on], json.loads(os.environ.get(f"HD_{on.upper()}", "{}")), x["steps"])
                     print(f"FAIL verify/{x['id']}@{on} {slug}: {why} -> {x['source']}" if why else f"ok {slug} {x['id']}@{on}")
                     failed += bool(why)
     except NoClient as e:

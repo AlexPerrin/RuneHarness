@@ -15,6 +15,9 @@ repos:
     pins: [local/android, local/test-commands, local/world-settings, local/skip-cs2-packs, local/checks]   # what staging carries besides the changes: the user's list
     server: true
     gamevals: true
+    replay: python3 "$HD_ROOT/stack/replay.py"   # on a server of the merged tree, with clients of its own
+    deploy: python3 stack/server.py deploy live ~/src/OpenRune-Server $HD_LIVE 43594 8443 8084
+    running: python3 stack/server.py running live
   central:
     {path: ~/src/OpenRune-Central-Server, remote: fork, live: staging, base: refs/remotes/origin/main, upstream: OpenRune/OpenRune-Central-Server, check: bash ./gradlew build, server: true, locked_in: fork}
   filestore:
@@ -25,7 +28,8 @@ repos:
     {path: ~/src/pr-lab, remote: origin, live: staging-v10, base: refs/remotes/origin/main, upstream: AlexPerrin/pr-lab, check: "test ! -e FAIL || { echo 'FAIL lint/fail-file FAIL exists -> delete it'; exit 1; }"}
 
 clients:                    # the MCP server a scenario's calls go to
-  desktop: [mcp/serve.py, osrs-devtools-desktop]
+  desktop: [mcp/serve.py, osrs-devtools-desktop]   # a member
+  admin: [mcp/serve.py, osrs-devtools-desktop]     # the same with administrator rights, for a scenario set up by commands
   mobile: [mcp/serve.py, osrs-devtools-mobile]
 
 bots: []                    # upstream logins whose comments are never triaged, besides those GitHub marks as bots

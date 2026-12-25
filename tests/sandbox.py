@@ -25,12 +25,13 @@ import json, os, sys
 for line in sys.stdin:
     m = json.loads(line)
     if "id" not in m: continue
-    r = {}
+    r = {"tools": [{"name": n, "inputSchema": {"properties": dict.fromkeys(a)}} for n, a in
+         {"interact_npc": ["npcName", "option"], "wait_for": ["condition", "timeoutMs", "textContains"], "get_dialogue": []}.items()]}
     if m["method"] == "tools/call":
         a = m["params"]["arguments"]
         with open(os.environ["SANDBOX"] + "/played", "a") as f: f.write(json.dumps(m["params"]) + "\\n")
         said = open(os.environ["SANDBOX"] + "/dialogue").read()
-        if m["params"]["name"] == "wait_for": r = {"met": a["textContains"] in said}
+        if m["params"]["name"] == "wait_for": r = {"met": bool(said)}
         elif m["params"]["name"] == "get_dialogue": r = {"open": True, "text": said}
         else: r = {"done": True}
         r = {"content": [{"type": "text", "text": json.dumps(r)}]}

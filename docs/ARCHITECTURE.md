@@ -109,7 +109,8 @@ flowchart LR
 `stack/server.py image` packs `server:<tree>` from the checkout `./check` built, as upstream's release bundle; nothing is
 built twice. `up <name> <tree>` runs it as `server-of-<name>` on free ports of 127.0.0.1, with its own key pair, database
 and sign-in; the container's labels are the only record. It refuses a client config that names another host. `down` stops
-it, its players saved; `resume` starts the same tree on the same database.
+it and removes its database; `resume` starts the same tree on the same database. Its files are copied into the container and
+its database is a docker volume: Docker Desktop's bind mounts do not outlive a WSL restart.
 
 What differs from upstream's example `game.yml`, and why: `central.http-port` 9090 (the example leaves Central's http on
 another port than upstream's own test server), no idle logout (a run's client idles while its agent reads), quests
@@ -122,9 +123,18 @@ that is known of it: `owner`, `guard` (the token its devtools endpoint requires)
 carrying that desktop's marker and no other, then removes the directory. It opens no URL (stack/DevtoolsOwner.java), its
 launcher takes a local target only, and one found connected to an address of a Jagex host is stopped.
 
+`stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
+tree's server and one desktop per client the scenarios name (`desktop`, a member; `admin`, an administrator), runs
+`stack/verify.py` on them, and leaves nothing up.
+
+`stack/server.py deploy` runs a commit's server on fixed ports, with `<name>`'s own keys and database. It first stops what
+runs, copies the database and renames the old container; a server that does not get ready, or a deploy cut short, is answered
+by putting both back. `running` reads the commit from the label of a running container.
+
 ## Verify
 
-`stack/verify.py <slug>...` runs each criterion that has `steps` on every client it names: one devtools call after another
+A repo's `replay` command runs on the merged tree with the changes to replay; the default is `stack/verify.py` on the clients
+that run. `stack/verify.py <slug>...` runs each criterion that has `steps` on every client it names: one devtools call after another
 over that client's MCP server. A step fails on a tool error, a `wait_for` answered `met: false`, or an answer without what
 `expect` names (an object: those keys; a string: contained). A client that never answers is exit 75.
 

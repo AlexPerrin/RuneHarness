@@ -184,12 +184,12 @@ def start(name: str, admin: bool = False) -> tuple:
     if rev not in RUNELITE:
         raise Failed(f"no RuneLite for client revision {rev}: add its commit to RUNELITE in stack/desktop.py")
     classpath, agent = compiled()
-    account = "h" + hashlib.sha1(name.encode()).hexdigest()[:9] + str(len(mine(name)) + 1)   # a login name takes 12
-    session, character = sign_in(state, on["hd.https"], account)
-    if admin:   # read at the login
-        server.sql(name, f"update accounts set rights = 'ADMINISTRATOR' where lower(account_name) = '{account}'")
     n, d = claim(name)
     try:
+        account = "h" + hashlib.sha1(name.encode()).hexdigest()[:9] + n   # a login name takes 12
+        session, character = sign_in(state, on["hd.https"], account)
+        if admin:   # read at the login
+            server.sql(name, f"update accounts set rights = 'ADMINISTRATOR' where lower(account_name) = '{account}'")
         launch(name, n, d, state, on, classpath, agent, account, session, character)
         port = 7779 + int(n)
         got = desktop_login.act(port, "login")

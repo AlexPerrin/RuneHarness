@@ -4,8 +4,11 @@
   stack/server.py image <checkout>            server:<tree> from what ./check built there, as upstream's release bundle
   stack/server.py up <name> <tree> [quests]   server-of-<name> on free ports; quests: respect-progress (default) or assume-completed
   stack/server.py resume <name>               the same again on its database
-  stack/server.py down <name>                 gone, its database kept until the next up
+  stack/server.py down <name>                 gone, its database too
   stack/server.py log <name> [regex]
+  stack/server.py deploy <name> <repo> <commit> <game> <https> <http>   that commit's server on those ports, on <name>'s database
+                                              as it is; what ran before is put back when it does not get ready
+  stack/server.py running <name>              the commit a deploy left running
 The container's labels are the only record of what runs. exit 0 done · 75 the host's fault or the server's: the last line says
 """
 import json
@@ -65,6 +68,16 @@ def image(checkout: str) -> str:
     return tree
 
 
+def built(checkout: str, base: str) -> str:
+    """The tree's image, its server built here when no check of this checkout has."""
+    tree = sh("git", "-C", checkout, "rev-parse", "HEAD^{tree}")
+    if not sh("docker", "images", "-q", f"server:{tree}") and not os.path.exists(os.path.join(checkout, "server/app/build/libs/server.jar")):
+        r = subprocess.run(["./check", "--base", base, "cache", "build"], cwd=checkout, capture_output=True, text=True)
+        if r.returncode:
+            raise Failed(f"{checkout} does not build: {r.stdout.strip()[-300:]}")
+    return image(checkout)
+
+
 def container(name: str) -> str:
     return f"server-of-{name}"
 
@@ -119,15 +132,18 @@ def free_ports(n: int) -> list:
 
 
 def game_yml(tree: str, quests: str, token: str) -> str:
-    """The image's, with the quest mode, no idle logout (a run's client idles while its agent reads) and the sign-in's secret."""
+    """The image's with the sign-in's secret; a test's (quests) also with that quest mode and no idle logout: a run's client
+    idles while its agent reads."""
     y = sh("docker", "run", "--rm", "--entrypoint", "cat", f"server:{tree}", "/app/game.yml")
-    y, n = re.subn(r'(?ms)^(  quest-requirements:.*?^    mode: *)"[^"]*"', rf'\1"{quests}"', y, count=1)
-    if n != 1:
-        raise Failed("game.yml has no quest-requirements mode")
+    if quests:
+        y, n = re.subn(r'(?ms)^(  quest-requirements:.*?^    mode: *)"[^"]*"', rf'\1"{quests}"', y, count=1)
+        if n != 1:
+            raise Failed("game.yml has no quest-requirements mode")
+        y = re.sub(r"(?m)^( *idle-logout: *)\S+", r"\1false", y)
     y, n = re.subn(r"(?m)^central:$", "central:\n  http-port: 9090", y, count=1)   # the port upstream's test server serves
     if n != 1:
         raise Failed("game.yml has no central block")
-    return re.sub(r"(?m)^( *idle-logout: *)\S+", r"\1false", y) + "\n" + token + "\n"
+    return y + "\n" + token + "\n"
 
 
 def jav_config(rev: str, https: int) -> str:
@@ -147,36 +163,44 @@ def keys(d: str) -> None:
         open(f"{d}/client.key", "w").write(f"Exponent: 10001\nModulus: {n}")
 
 
-def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = False) -> dict:
-    if quests not in ("respect-progress", "assume-completed"):
+def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = False, commit: str = "", ports: list = ()) -> dict:
+    """ports: a deploy's, open to the network as the phone needs; a test's are free ones of this host alone."""
+    if quests not in ("respect-progress", "assume-completed") and not commit:
         raise Failed(f'quests "{quests}": respect-progress or assume-completed')
     if not sh("docker", "images", "-q", f"server:{tree}"):
         raise Failed(f"no image server:{tree}: stack/server.py image <checkout>")
-    down(name)
-    d = os.path.join(STATE, name)
-    if not keep:
-        shutil.rmtree(d, ignore_errors=True)
-    os.makedirs(f"{d}/postgres", mode=0o700, exist_ok=True)
+    d, volume = os.path.join(STATE, name), container(name)
+    if keep:
+        gone(name)
+    else:
+        down(name)
+        shutil.rmtree(d, ignore_errors=True) if not commit else None   # a deploy's keys are every client's
+        sh("docker", "run", "--rm", "-u", "0", "-v", f"{volume}:/v", "--entrypoint", "chown", f"server:{tree}", "1000:1000", "/v")
+    os.makedirs(d, exist_ok=True)
     keys(d)
     yml = game_yml(tree, quests, issuer.key(f"{d}/token"))
     open(f"{d}/game.yml", "w").write(yml)
     sh("openssl", "pkcs12", "-export", "-in", f"{d}/token/tls.pem", "-inkey", f"{d}/token/tls.key", "-passout", "pass:changeit", "-out", f"{d}/token/tls.p12")
     rev = re.search(r"(?m)^revision: *(\d+)", yml)[1]
-    game, https, http = free_ports(3)
+    game, https, http = ports or free_ports(3)
+    at = "" if ports else "127.0.0.1:"
     jav = jav_config(rev, https)
     foreign = javcheck.foreign(jav)
     if foreign:
         raise Failed(f"jav_config names {', '.join(foreign)}: no client is pointed at a foreign host")
     open(f"{d}/jav_config.ws", "w").write(jav)
-    mark = {"hd.stack": name, "hd.tree": tree, "hd.quests": quests, "hd.revision": rev, "hd.game": game, "hd.https": https, "hd.http": http}
-    sh("docker", "run", "-d", "--name", container(name), "--cpus=4", "--memory=4g",
+    mark = {"hd.stack": name, "hd.tree": tree, "hd.quests": quests, "hd.revision": rev, "hd.game": game, "hd.https": https, "hd.http": http, "hd.commit": commit}
+    # Its files are copied in, its database a volume: Docker Desktop's bind mounts do not outlive a WSL restart or a replaced file.
+    sh("docker", "create", "--name", container(name), *(["--restart", "unless-stopped"] if commit else ["--cpus=4", "--memory=4g"]),
        *(x for k, v in mark.items() for x in ("--label", f"{k}={v}")),
-       "-p", f"127.0.0.1:{game}:43594", "-p", f"127.0.0.1:{https}:8443", "-p", f"127.0.0.1:{http}:9090",
-       "-v", f"{d}/postgres:/app/.data/postgres", "-v", f"{d}/game.key:/app/.data/game.key:ro", "-v", f"{d}/client.key:/app/.data/client.key:ro",
-       "-v", f"{d}/game.yml:/app/game.yml:ro", "-v", f"{d}/jav_config.ws:/app/jav_config.ws:ro", "-v", f"{d}/token/tls.p12:/app/.data/central-tls.p12:ro",
+       "-p", f"{at}{game}:43594", "-p", f"{at}{https}:8443", "-p", f"{at}{http}:9090", "-v", f"{volume}:/app/.data/postgres",
        "-e", f"OPENRUNE_SIGN_IN_TOKEN_SECRET={open(f'{d}/token/secret').read()}", "-e", "OPENRUNE_HTTP_TLS_PORT=8443",
        "-e", "OPENRUNE_HTTP_TLS_KEYSTORE=/app/.data/central-tls.p12", "-e", "OPENRUNE_HTTP_TLS_KEYSTORE_PASSWORD=changeit",
        "-e", "OPENRUNE_JAV_CONFIG_URL_TEMPLATE=file:///app/jav_config.ws", f"server:{tree}")
+    for f, to in {"game.key": ".data/game.key", "client.key": ".data/client.key", "game.yml": "game.yml", "jav_config.ws": "jav_config.ws",
+                  "token/tls.p12": ".data/central-tls.p12"}.items():
+        sh("docker", "cp", "-a", f"{d}/{f}", f"{container(name)}:/app/{to}")
+    sh("docker", "start", container(name))
     ready(name)
     if not keep:   # both are read at boot
         columns = sql(name, "select string_agg(column_name, ', ') from information_schema.columns where table_name = 'worlds' "
@@ -190,11 +214,66 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
     return labels(name)
 
 
-def down(name: str) -> None:
+def gone(name: str) -> None:
     """Stopped, so the server saves its players, then removed."""
     if labels(name):
         sh("docker", "stop", "-t", "-1", container(name))
         sh("docker", "rm", container(name))
+
+
+def down(name: str) -> None:
+    gone(name)
+    sh("docker", "volume", "rm", "-f", container(name))
+
+
+def copy(old: str, new: str) -> None:
+    """A volume's content, exactly, in another."""
+    sh("docker", "run", "--rm", "-v", f"{old}:/old:ro", "-v", f"{new}:/new", "postgres:16-alpine", "sh", "-c",
+       "find /new -mindepth 1 -delete && cp -a /old/. /new/")
+
+
+def put_back(name: str) -> None:
+    """What ran before a deploy that did not finish: its database, then its container, whose old name says it is not back yet."""
+    c = container(name)
+    if not sh("docker", "ps", "-aq", "-f", f"name=^{c}-before$"):
+        return
+    if labels(name):
+        sh("docker", "rm", "-f", c)
+    copy(f"{c}-before", c)
+    sh("docker", "rename", f"{c}-before", c)
+    sh("docker", "start", c)
+    ready(name)
+
+
+def deploy(name: str, repo: str, commit: str, ports: list) -> None:
+    put_back(name)
+    if running(name) == commit:
+        return
+    repo = os.path.expanduser(repo)
+    w = os.path.join(repo, ".worktrees", f"deploy-{name}")
+    sh("git", "-C", repo, "worktree", "remove", "--force", w, check=False)
+    sh("git", "-C", repo, "worktree", "add", "-q", "--detach", w, commit)
+    tree = built(w, commit)
+    sh("git", "-C", repo, "worktree", "remove", "--force", w)
+    if labels(name):
+        sh("docker", "stop", "-t", "-1", container(name))   # its players are saved
+        copy(container(name), f"{container(name)}-before")
+        sh("docker", "rename", container(name), f"{container(name)}-before")
+    try:
+        up(name, tree, "", keep=bool(sh("docker", "volume", "ls", "-q", "-f", f"name=^{container(name)}$")), commit=commit, ports=ports)
+    except Failed as e:
+        put_back(name)
+        if not running(name):   # a first deploy: no database is left half made
+            down(name)
+        raise Failed(f"{commit[:9]} did not get ready, {running(name)[:9] or 'nothing'} runs: {e}")
+    if sh("docker", "ps", "-aq", "-f", f"name=^{container(name)}-before$"):
+        sh("docker", "rm", f"{container(name)}-before")
+    sh("docker", "volume", "rm", "-f", f"{container(name)}-before")
+
+
+def running(name: str) -> str:
+    on = sh("docker", "inspect", "-f", "{{.State.Running}}", container(name), check=False) == "true"
+    return labels(name).get("hd.commit", "") if on else ""
 
 
 def main(a: list) -> int:
@@ -213,6 +292,11 @@ def main(a: list) -> int:
         elif a[:1] == ["down"] and len(a) == 2:
             down(a[1])
             print(f"down {a[1]}")
+        elif a[:1] == ["deploy"] and len(a) == 7:
+            deploy(a[1], a[2], a[3], [int(x) for x in a[4:]])
+            print(f"{a[1]} runs {a[3][:9]}")
+        elif a[:1] == ["running"] and len(a) == 2:
+            print(running(a[1]))
         elif a[:1] == ["log"] and len(a) in (2, 3):
             print("\n".join(x for x in logs(a[1]).splitlines() if len(a) == 2 or re.search(a[2], x)))
         else:

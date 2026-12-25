@@ -122,7 +122,7 @@ of the feature.
   per head move.
 - **T5** The orchestrator is a visible session with the lifecycle of a run: bound when it starts, shown only what is
   new since its last view (its first: since its role's last session's, plus what is still open), drained when its context nears the limit or its definition moved, ended by its own exit,
-  replaced by a supervisor; it holds no state, spawns what `hd` lists, inspects every run's transcript, processes and
+  replaced by a supervisor; its view, its passes and its restart are its own, never an agent's; it holds no state, spawns what `hd` lists, inspects every run's transcript, processes and
   stack, corrects or stops an agent not moving its change toward its brief, prints the updates (runs, landings, alerts) in its
   own console, and never chats or waits on the user. The driver is the console the user chats with: it shows only what
   needs the user (cards, questions, triage lines) and does what the user says, nothing on its own.

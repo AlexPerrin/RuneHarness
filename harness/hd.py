@@ -825,6 +825,8 @@ def main(argv=None) -> int:
     sub.add_parser("restart")
     s = sub.add_parser("session-ended"); s.add_argument("pid", nargs="?")
     a = p.parse_args(argv)
+    if os.environ.get("HD_AGENT") and (a.command in (None, "restart") or a.command == "tick" and not a.dry_run):
+        sys.exit("hd: the view, an acting pass and restart are the session's own, not its agents'; `hd show <slug>` prints a brief, `hd tick --dry-run` a plan")
     globals()[f"cmd_{(a.command or 'view').replace('-', '_')}"](a)
     return 0
 

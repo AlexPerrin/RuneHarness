@@ -109,11 +109,15 @@ class Hook(unittest.TestCase):
         self.assertEqual([r["session_id"] for r in live], ["s42"])
 
     def process(self, agent):
-        """A live process whose argv carries `--agent <agent>`, standing in for that claude."""
+        """A live process whose argv carries `--agent <agent>`, standing in for that claude. Returned once it prints its
+        line: Popen returns while the exec is still under way, when /proc/<pid>/cmdline can read empty."""
         import subprocess
-        p = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()", "--agent", agent], stdin=subprocess.PIPE)
+        p = subprocess.Popen([sys.executable, "-c", "import sys; print('up', flush=True); sys.stdin.read()", "--agent", agent],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.addCleanup(p.wait)
+        self.addCleanup(p.stdout.close)
         self.addCleanup(p.stdin.close)
+        self.assertEqual(p.stdout.readline(), "up\n")
         return p.pid
 
     def as_process(self, pid):

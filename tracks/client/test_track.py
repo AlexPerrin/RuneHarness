@@ -132,7 +132,7 @@ case "$*" in *wait-for-device*) sleep 0.5 ;; *"emu kill"*) touch {s.ev}/killed; 
   *"dumpsys package"*) n=$(cat "$PENDING" 2>/dev/null || echo 0); [ "$n" = 0 ] || {{ echo $((n - 1)) > "$PENDING"; [ "$n" -gt 2 ] && exit 0; }}
     printf 'Active install sessions:\\n'; [ "$n" = 0 ] || printf '  Session 1:\\n    mAppPackageName=com.jagex.oldscape.andro\\n    id\\n'; printf 'Finalized install sessions:\\n' ;;
   *" install "*) echo "${{INSTALL:-Failure [INSTALL_FAILED_DUPLICATE_PACKAGE]}}" ;; *libosrsrl*) echo 1 ;;
-  *"reverse --list"*) [ -n "$NOREVERSE" ] || printf 'emulator-5560 tcp:8443 tcp:8084\nemulator-5560 tcp:8084 tcp:8084\nemulator-5560 tcp:43594 tcp:43594\n' ;;
+  *"reverse --list"*) [ -n "$NOREVERSE" ] || {{ printf 'emulator-5560 tcp:8443 tcp:8084\nemulator-5560 tcp:8084 tcp:8084\nemulator-5560 tcp:43594 tcp:43594\n'; yes 'emulator-5560 tcp:1 tcp:1' | head -c 200000; }} ;;
   *dumpsys*) echo '  NetworkAgentInfo{{network{{101}}  ni{{MOBILE[NR] CONNECTED extra: }}' ;;
   *"hello-"*) [ -z "$BOOTS" ] || for h in api.runelite.net static.runelite.net; do echo "$h  16"; done ;;
   *"nc -w 15"*) [ -z "$BOOTS" ] || for h in {HOSTS}; do echo "nc: $h:443: No address associated with hostname"; done ;;
@@ -196,6 +196,12 @@ case "$*" in *wait-for-device*) sleep 0.5 ;; *"emu kill"*) touch {s.ev}/killed; 
         tk = s.ev / "sys32/taskkill.exe"; tk.write_text(tk.read_text() + f"\ntouch {s.ev}/killed\n")
         rc, out = s.row("down"); s.assertEqual((rc, out.strip()), (0, "restored"))
         s.assertIn("taskkill /F /PID 7300 /FI IMAGENAME eq qemu*", log.read_text()); s.assertTrue((s.ev / "killed").exists())
+
+    def test_the_emulator_exit_wait_reads_the_whole_listing(s):  # fault 695: grep -q's early exit SIGPIPEd tasklist, and pipefail read a listed qemu as gone
+        n = s.ev / "n"; tl = s.ev / "tasklist.exe"; fn = "kill_emu() {" + TRACK.read_text().split("\nkill_emu() {")[1].split("\n}")[0] + "\n}"
+        tl.write_text(f'#!/bin/bash\nset -e\necho >> {n}; [ $(wc -l < {n}) -lt 3 ] || {{ echo "INFO: No tasks"; exit; }}\necho \'"qemu-system-x86_64.exe","7300"\'; for i in {{1..20000}}; do echo "another line"; done\n'); tl.chmod(0o755)
+        r = subprocess.run(["bash", "-c", f"set -euo pipefail; sys32={s.ev}\nA() {{ echo OK; }}; sleep() {{ :; }}\n{fn}\nkill_emu 7300; echo gone"], capture_output=True, text=True)
+        s.assertEqual((r.stdout, len(n.read_text())), ("gone\n", 3), r.stderr)   # listed twice, then gone
 
     def test_install_waits_for_a_pending_install(s):  # INSTALL_FAILED_DUPLICATE_PACKAGE: install once the dump shows no session of the app
         log = s.fake_windows(); s.env["INSTALL"] = "Success"

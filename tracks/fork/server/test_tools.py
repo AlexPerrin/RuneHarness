@@ -237,6 +237,7 @@ class RSProtModule(unittest.TestCase):  # h-rsprot-module-versioned: the module 
         c1 = commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.2"\n', "protocol/osrs-243/osrs-243-android/build.gradle.kts": ""})
         c2 = commit(rsprot, **{"protocol/osrs-243/osrs-243-android/A.kt": ""})   # a module commit still stating X.2
         pin = commit(fork, **{"settings.gradle.kts": 'maven { url = uri(".m2-rsprot") }\n', "gradle/libs.versions.toml": 'rsprot = "1.0.0-X.2"\n'})
+        long = commit(fork, **{"settings.gradle.kts": 'maven { url = uri(".m2-rsprot") }\n' + "// a line\n" * 100000})   # past the pipe's buffer after the match (fault 695)
         plain = commit(fork, **{"settings.gradle.kts": "mavenCentral()\n"})
         Path(home, ".cache/hd/rsprot", c1).mkdir(parents=True)   # published already: no container
         def sh(cmd):
@@ -252,6 +253,7 @@ class RSProtModule(unittest.TestCase):  # h-rsprot-module-versioned: the module 
         s.assertEqual(sh("rsprot 1.0.0-X.2").stdout.split()[2], c1)
         tree = git(fork, "rev-parse", f"{pin}^{{tree}}")
         s.assertEqual(sh(f"module {tree}_c0123456789ab").stdout, f"1.0.0-X.2 {c1}\n")   # the key names the module commit, a composite suffix or not
+        s.assertEqual(sh(f"module {long}^{{tree}}").stdout, f"1.0.0-X.2 {c1}\n")
         s.assertEqual(sh(f"module {plain}^{{tree}}").stdout, "")   # a tree pinning a published RSProt names none
         b = SRC.split("\nbuild_locked() {")[1].split("\n}")[0]
         s.assertIn('rsprot "$(version_of < "$copy/gradle/libs.versions.toml")"', b); s.assertIn('cp -a "$rdir" "$copy/.m2-rsprot"', b)
@@ -1928,6 +1930,7 @@ class TokenLogin(unittest.TestCase):  # a desktop's token login (auth type 7) th
         s.assertEqual(run().stdout, "242\n")   # the top-level key alone
         other = Path(tempfile.mkdtemp()); s.addCleanup(shutil.rmtree, other); (other / "game.yml").write_text("revision: 243\n")
         s.assertEqual(subprocess.run(["bash", "-c", f"set -euo pipefail; state={st}\n{fn}\nrevision {other}"], capture_output=True, text=True).stdout, "243\n")   # fault 420: another state dir's (live-desktop's state/live)
+        (st / "game.yml").write_text("revision: 244\n" * 100000); s.assertEqual(run().stdout, "244\n")   # the first, however many follow (fault 695)
         (st / "game.yml").write_text("name: x\n"); out = run()
         s.assertEqual((out.returncode, out.stdout), (1, "")); s.assertIn("no revision:", out.stderr)   # no tree's revision: no literal stands in
         s.assertNotRegex(Path(HERE / "jav_config.ws.template").read_text() + Path(HERE / "docker-compose.yml").read_text() + re.sub(r"\nrunelite\(\) \{.*?\n  \*\)", "", SRC, flags=re.S) + Path(HERE / "OsrsTestLauncher.java").read_text(), r"\b24[0-9]\b")

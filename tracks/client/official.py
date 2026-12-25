@@ -10,7 +10,12 @@ CREDENTIALS, apkeep's ini format, outside every repo and readable by its owner o
     aas_token = <its AAS token>
 Neither value is printed: apkeep's output is passed through with both replaced. Play serves the current build only,
 so a build Play no longer serves is not archived. Each APK is verified Jagex-signed (apksigner, the certificate's
-SHA-256 against JAGEX) and the base's versionName equal to BUILD before anything is moved into the archive."""
+SHA-256 against JAGEX) and the base's versionName equal to BUILD before anything is moved into the archive.
+
+The archive's index.tsv (one row per build, written by the archive repo's tools/protmap/index.py) answers whether a
+build is archived and which directory holds it (242/ holds 242.3), never a hash of an APK; with no index.tsv yet it
+is written first. After a build is moved in, index.py rewrites index.tsv so the build has its row; a missing or
+failing index.py is named in the detail and never undoes the archive."""
 import configparser, os, re, shutil, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 
@@ -65,11 +70,41 @@ def download(out: Path) -> str:
     return "" if r.returncode == 0 else f"apkeep exited {r.returncode}: {text.strip().splitlines()[-1] if text.strip() else 'no output'}"
 
 
+def reindex(repo: Path) -> str:
+    """Rewrite repo/index.tsv with the archive repo's tools/protmap/index.py; '' when written, else why not."""
+    script = repo / "tools/protmap/index.py"
+    if not script.is_file():
+        return f"no {script}"
+    r = subprocess.run([sys.executable, str(script), str(repo)], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if r.returncode:
+        return f"{script} exited {r.returncode}: {(r.stderr or r.stdout).strip().splitlines()[-1:] or 'no output'}"
+    return ""
+
+
+def index(repo: Path) -> tuple:
+    """({build: row}, why): repo/index.tsv's rows by build, written first when absent; why is '' when read."""
+    tsv = repo / "index.tsv"
+    why = "" if tsv.is_file() else reindex(repo)
+    if not tsv.is_file():
+        return {}, why or f"index.py wrote no {tsv}"
+    head, *body = [l.split("\t") for l in tsv.read_text().splitlines() if l]
+    return {r["build"]: r for r in (dict(zip(head, l)) for l in body) if r.get("build")}, ""
+
+
+def held(rows: dict, build: str, repo: Path):
+    """The archive directory holding BUILD's base.apk per the index, else None."""
+    d = rows.get(build, {}).get("archive", "-")
+    return d if d != "-" and (repo / d / "base.apk").is_file() else None
+
+
 def archive(build: str, repo: Path) -> tuple:
-    """(ok, detail): BUILD in repo/<BUILD>/, downloaded, verified and moved there unless already archived."""
+    """(ok, detail): BUILD downloaded, verified and moved into repo/<BUILD>/ unless the index holds it already."""
     dest = repo / build
-    if (dest / "base.apk").is_file():
-        return True, f"{build} already archived"
+    rows, why = index(repo)
+    if why:
+        return False, f"index.tsv unreadable ({why}): whether {build} is archived is unknown; nothing downloaded"
+    if held(rows, build, repo):
+        return True, f"{build} already archived in {repo / held(rows, build, repo)}"
     with tempfile.TemporaryDirectory(prefix="official-", dir=repo) as t:   # on the archive's filesystem: the move is a rename
         why = download(Path(t))
         if why:
@@ -85,17 +120,24 @@ def archive(build: str, repo: Path) -> tuple:
             return False, f"not Jagex-signed: {bad}; nothing archived"
         served = version(got[names.index("base.apk")])
         target = repo / served
-        if not re.fullmatch(r"\d+\.\d+", served) or (target / "base.apk").exists():
-            return False, f"Play serves {served or 'no version'}, {'already archived' if served else 'unreadable'}; {build} not archived"
+        if not re.fullmatch(r"\d+\.\d+", served) or held(rows, served, repo):
+            return False, f"Play serves {served or 'no version'}, {'already archived in ' + str(repo / held(rows, served, repo)) if served else 'unreadable'}; {build} not archived"
         target.mkdir(exist_ok=True)
         clash = [n for n in names if (target / n).exists()]
         if clash:
             return False, f"{target} already holds {clash}: never replaced"
         for a, n in zip(got, names):
             os.rename(a, target / n)
+    why = reindex(repo)
+    row = index(repo)[0].get(served, {}) if not why else {}
+    if not why and row.get("archive") != served:
+        why = f"index.tsv has no row for {served} in {served}/"
+    noted = f"index.tsv not rewritten: {why}" if why else "index.tsv row " + " ".join(f"{k}={row.get(k, '-')}" for k in ("build", "revision", "so_sha256", "archive"))
     if served != build:
-        return False, f"Play serves {served} (archived in {target}), no longer {build}: {build} not archived"
-    return True, f"{build}: {', '.join(sorted(names))} archived in {dest}, Jagex-signed"
+        return False, f"Play serves {served} (archived in {target}; {noted}), no longer {build}: {build} not archived"
+    if why:
+        return False, f"{build}: {', '.join(sorted(names))} archived in {dest}, Jagex-signed; {noted}"
+    return True, f"{build}: {', '.join(sorted(names))} archived in {dest}, Jagex-signed; {noted}"
 
 
 def main():

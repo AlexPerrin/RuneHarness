@@ -15,6 +15,7 @@ harness/publish.py  the card, the approval, the publish; reads of GitHub
 harness/store.py    the five tables, live runs
 harness/hook.py     binds a run to its agent, denials, the hand-back line, the context limit
 stack/verify.py     replays scenarios on running clients
+stack/server.py     a test server of one checked tree
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
 hd.yaml             the repos, `drives`, the clients, agents, hold, free, context_limit
@@ -101,6 +102,18 @@ flowchart LR
   closed change leaves. `--deploy`: what runs becomes live.
 - **Custom ids** (a repo with `gamevals`): upstream main's name keeps its id, else the live one. The other gets a free id
   from upstream's own `fix_gameval_conflicts.py`, at most 65534. A permanent varp is refused: saves key it by number.
+
+## Stack
+
+`stack/server.py image` packs `server:<tree>` from the checkout `./check` built, as upstream's release bundle; nothing is
+built twice. `up <name> <tree>` runs it as `server-of-<name>` on free ports of 127.0.0.1, with its own key pair, database
+and sign-in; the container's labels are the only record. It refuses a client config that names another host. `down` stops
+it, its players saved; `resume` starts the same tree on the same database.
+
+What differs from upstream's example `game.yml`, and why: `central.http-port` 9090 (the example leaves Central's http on
+another port than upstream's own test server), no idle logout (a run's client idles while its agent reads), quests
+`respect-progress` (the example skips every quest check), the sign-in's secret. The realm runs at live's rates, with world
+256 beside 255.
 
 ## Verify
 

@@ -43,8 +43,8 @@ name it in the PR notes as unsourced. Each rule is one criterion: `hd criterion 
 
 ## Gameval ids
 Use the official id when the cache has one (`gameval_search`). For new state write `name = -1`, run
-`tracks/fork/server/gamevals.py assign <clone>` (the highest id free in upstream main, every pin of hd.yaml and every
-open dev head) and push at once. The gate runs `gamevals.py check`: of two branches holding one id under two names,
+`tracks/fork/server/gamevals.py assign <clone>` (the highest id below 65535 free in upstream main, staging, every pin of hd.yaml
+and every dev head not yet on upstream main or staging) and push at once. The gate runs `gamevals.py check`: of two branches holding one id under two names,
 the later taker renumbers.
 
 ## Dupe tests (upstream AGENTS.md "Unit tests")
@@ -121,7 +121,7 @@ Scripted criteria run with SLUG, HEAD, T, TCOMMIT, BASE, CLONE, BUILD, EVIDENCE,
 - evidence | pr-title.txt, pr-body.md, pr-comment.md present and non-empty | script: python3 $HD_ROOT/tracks/fork/server/text.py evidence | upstream
 - subject | commit subjects (on an existing PR, those after its live head) start with feat: or fix:; no Claude-Session trailer; the co-author line only | script: python3 $HD_ROOT/tracks/fork/server/text.py commits | upstream
 - texts | template sections present; no fork PR link; pr-comment.md names HEAD | script: python3 $HD_ROOT/tracks/fork/server/text.py texts | upstream
-- gamevals | custom gameval ids unique across upstream main, the pins and open dev heads | script: python3 $HD_ROOT/tracks/fork/server/gamevals.py check | change
+- gamevals | custom gameval ids below 65535 and unique across upstream main, staging, the pins and open dev heads | script: python3 $HD_ROOT/tracks/fork/server/gamevals.py check | change
 - dupe-tests | every module whose main sources gain an item-moving call has a test source added or changed | script: python3 $HD_ROOT/tracks/fork/server/text.py dupes | upstream
 - spotless | spotlessCheck passes on every module the head changes from main | script: bash $HD_ROOT/tracks/fork/track.sh spotless
 - ci | fork CI and Formatting green on gate/<slug> at the candidate | script: bash $HD_ROOT/tracks/fork/track.sh gate-ci | upstream

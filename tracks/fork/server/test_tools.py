@@ -1140,8 +1140,29 @@ class Gamevals(Repo):
         rc, out = s.row("gamevals.py", "check", head)
         s.assertEqual(rc, 1); s.assertIn("varp.quest_c = 102 is varp.quest_b on x", out)
         rc, out = s.row("gamevals.py", "assign", s.repo)
-        s.assertEqual(rc, 0); s.assertIn("varp.quest_d = 65535", out)
-        s.assertIn("quest_d = 65535", (Path(s.repo) / "content/c/gamevals.toml").read_text())
+        s.assertEqual(rc, 0); s.assertIn("varp.quest_d = 65534", out)   # 65535 is the unsigned short -1 the client reads as no id
+        s.assertIn("quest_d = 65534", (Path(s.repo) / "content/c/gamevals.toml").read_text())
+
+    def test_the_sentinel_fails_check(s):  # fault 594: assign gave clientscript.quest_policy_complete_set 65535
+        s.write("content/c/gamevals.toml", "[gamevals.varp]\nquest_c = 65535\n")
+        rc, out = s.row("gamevals.py", "check", s.commit("feat: takes the sentinel"))
+        s.assertEqual(rc, 1); s.assertIn("varp.quest_c = 65535 is the unsigned short -1", out)
+
+    def test_a_dev_ref_on_staging_is_done_and_staging_holds_its_ids(s):  # fault 594: check counted dev refs of done changes as open heads
+        s.write("content/b/gamevals.toml", "[gamevals.varp]\nquest_b = 102\n")
+        old = s.commit("feat: a done change takes 102 under an old name")
+        git(s.repo, "update-ref", "refs/remotes/fork/dev/done", old)
+        s.write("content/b/gamevals.toml", "[gamevals.varp]\nquest_b2 = 102\n")
+        staged = s.commit("feat: staging renames it")
+        git(s.repo, "update-ref", "refs/remotes/fork/staging", staged)
+        rc, out = s.row("gamevals.py", "check", staged)
+        s.assertEqual(rc, 0, out)   # the merged dev ref is no member: its old name is no clash
+        git(s.repo, "reset", "-q", "--hard", s.base)
+        s.write("content/c/gamevals.toml", "[gamevals.varp]\nquest_c = 102\nquest_d = -1\n")
+        rc, out = s.row("gamevals.py", "check", s.commit("feat: a later taker of 102"))
+        s.assertEqual(rc, 1); s.assertIn("varp.quest_c = 102 is varp.quest_b2 on staging", out)
+        rc, out = s.row("gamevals.py", "assign", s.repo)
+        s.assertIn("varp.quest_d = 65534", out)
 
     def test_missing_max_ids_fails_loudly(s):
         git(s.repo, "rm", "-q", ".data/gamevals-binary/max-ids.toml")

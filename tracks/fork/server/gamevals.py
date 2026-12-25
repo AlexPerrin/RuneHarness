@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Custom gameval ids, unique across everything that goes live together: upstream main, the permanent pins and every
-open dev head.
+"""Custom gameval ids, unique across everything that goes live together: upstream main, the permanent pins, staging and
+every open dev head (a dev ref already merged into upstream main or staging is done: its ids are on that member).
   gamevals.py check [<ref>]      ids of <ref> (default $TCOMMIT) that another member holds under another name; exit 1 if any.
                                  Upstream main never renumbers; between two of ours the earlier taker keeps the id.
-  gamevals.py assign <worktree>  every `name = -1` in <worktree> gets the highest id free in every member.
+  gamevals.py assign <worktree>  every `name = -1` in <worktree> gets the highest id free in every member, below 65535
+                                 (the client reads an unsigned short -1 as 65535: no id).
 Env: CLONE (the fork clone, remotes origin = upstream and fork), HD_ROOT (the harness: hd.yaml's `repos.fork.pins`), SLUG.
 The pins are read from hd.yaml, so a hand-run assign and the gate's check see one member list.
 The official ids are the cache's (.data/gamevals-binary/max-ids.toml); every id above a table's max is ours.
@@ -16,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 SECTION = re.compile(r"^\s*\[gamevals\.([^.\]]+)\]\s*$")
 KV = re.compile(r"^(\s*)([^=#\[]+?)(\s*=\s*)(-?\d+)(\s*)$")
 TOP = {"area": 32766}  # the server keeps area ids in a short
-MAX = 65535
+SENTINEL = 65535  # an unsigned short -1: the client's "none"
 CLONE = os.environ.get("CLONE") or os.path.expanduser("~/src/OpenRune-Server")
 
 
@@ -61,10 +62,10 @@ def ids(ref, mx):
 def members():
     own = f"dev/{os.environ.get('SLUG', '')}"
     cfg = os.path.join(os.environ.get("HD_ROOT") or ROOT, "hd.yaml")
-    out = [("upstream main", "origin/main")] + [(p, f"fork/{p}") for p in (next(iter(p)) if isinstance(p, dict) else p for p in yaml.safe_load(open(cfg))["repos"]["fork"].get("pins") or [])]
+    out = [("upstream main", "origin/main"), ("staging", "fork/staging")] + [(p, f"fork/{p}") for p in (next(iter(p)) if isinstance(p, dict) else p for p in yaml.safe_load(open(cfg))["repos"]["fork"].get("pins") or [])]
     for r in git("for-each-ref", "--format=%(refname:short)", "refs/remotes/fork/dev/").split():
         b = r[len("fork/"):]
-        if b != own and subprocess.run(["git", "-C", CLONE, "merge-base", "--is-ancestor", r, "origin/main"]).returncode:
+        if b != own and all(subprocess.run(["git", "-C", CLONE, "merge-base", "--is-ancestor", r, m]).returncode for m in ("origin/main", "fork/staging")):
             out.append((b, r))
     return out
 
@@ -80,11 +81,12 @@ def check(ref):
     bad = [f"area.{n} = {i} is past the server's area limit {TOP['area']}" for (t, i), n in mine.items() if t == "area" and i > TOP["area"]]
     main = ids("origin/main", mx)
     mine = {k: n for k, n in mine.items() if main.get(k) != n}
+    bad += [f"{t}.{n} = {i} is the unsigned short -1 the client reads as no id: renumber (name = -1, then gamevals.py assign)" for (t, i), n in mine.items() if i >= SENTINEL]
     for label, r in members():
         for (t, i), n in ids(r, mx).items():
             if (t, i) in mine and mine[(t, i)] != n and (label == "upstream main" or (first(r, n, i), n) < (first(ref, mine[(t, i)], i), mine[(t, i)])):
                 bad.append(f"{t}.{mine[(t, i)]} = {i} is {t}.{n} on {label}, which had it first: renumber (name = -1, then gamevals.py assign)")
-    print("\n".join(bad) or f"gameval ids at {ref[:9]}: unique across upstream main, the pins and the open dev heads")
+    print("\n".join(bad) or f"gameval ids at {ref[:9]}: unique across upstream main, staging, the pins and the open dev heads")
     return 1 if bad else 0
 
 
@@ -108,7 +110,7 @@ def assign(tree):
                 table = None if s.group(1) == "dbcol" else s.group(1)
                 continue
             if table and (m := KV.match(line.strip() if p.endswith(".rscm") else line)) and m.group(4) == "-1":
-                new = next(i for i in range(TOP.get(table, MAX), mx.get(table, -1), -1) if i not in taken[table])
+                new = next(i for i in range(TOP.get(table, SENTINEL - 1), mx.get(table, -1), -1) if i not in taken[table])
                 taken[table].add(new)
                 lines[k] = re.sub(r"-1(\s*)$", rf"{new}\1", line)
                 changed = True

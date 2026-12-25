@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tracks/fork/track.sh <verb> <slug> [arg]: the server track (docs/ARCHITECTURE.md §11). Env from hd (act.start): HD_ROOT HD_DB
 # HD_SLUG HD_KEY HD_TREE HD_TCOMMIT HD_HEAD HD_BASE HD_REPO HD_CLONE HD_LOG HD_RC HD_BUILDS and the short names the scripts and
-# criteria read: SLUG HEAD T TCOMMIT BASE CLONE BUILD EVIDENCE CENTRAL. build and tree are build/build.sh's (the code a build
+# criteria read: SLUG HEAD T TCOMMIT BASE CLONE BUILD EVIDENCE CENTRAL. build, tree, rsprot and module are build/build.sh's (the code a build
 # runs), test, spotless, gate, gate-ci and ci-step gate/gate.sh's (the code a gate runs). Verbs:
 #   up [N]            server-<slug> from or:<T>, its embedded Central serving the up's jav_config from file:// (an or:<T> whose Central reads
 #                     none: first rebuilt with that Central merged with Central's staging, as the deploy's composite) on the change's ports (quest mode: QUEST_MODE, else the change's front
@@ -15,6 +15,7 @@
 #                     (dev_mode off, xp at 1x), every account a member at rank 0, or with STAFF=N[,M...] those desktops' administrators;
 #                     idle logout off (live keeps it); each desktop logged in again after any logout until down (keep); a failed
 #                     up takes down what it started; one up, restart or down of a slug at a time (a second waits)
+#                     up's line and up.json name the RSProt version and module commit T pins (build.sh module)
 #   up token          up 1 (tracks/central/track.sh up <slug> token)
 #   live-desktop      one desktop on the live stack (EXTRA_PLUGINS: more jars it loads), signed in through the live Central's sign-in
 #                     as this slug's own account (its first sign-in registers it) and logged in by token with Play alone; prints LIVE_DESKTOP <devtools port> <instance dir>
@@ -41,7 +42,7 @@ root=${HD_ROOT:-$(cd "$self/../.." && pwd)}; hd="python3 $root/harness/hd.py"
 repo=${HD_REPO:-$(dirname "$(git -C "${CLONE:-$HOME/src/OpenRune-Server}" rev-parse --path-format=absolute --git-common-dir)")}   # the main checkout, also when CLONE names a worktree of it (a brief's clone)
 case $verb in recipe) printf 'build fork-3\ngate fork-1\ndeploy fork-4-%s\n' "$(cd "$self/server" && cat docker-compose.yml switch.env jav_config.ws.template ../build/build.sh ../build/filestore.init.gradle ../build/central.init.gradle ../../filestore/track.sh "$root"/state/live/token/{secret,tls.pem} 2>/dev/null | sha256sum | cut -c1-12)"; exit 0 ;; esac   # the stack runs these files from this checkout, its image is built by these scripts, and it bakes the sign-in's secret and certificate from state/live/token: a moved one moves the deploy's key
 [ -f "$root/harness/changes/$slug.md" ] || [ -f "$root/harness/goals/$slug.md" ] || grep -qxF -- "${slug%-*}" <(sed -n 's#^feature: *#pr-#p' "$root"/harness/changes/*.md 2>/dev/null | tr / -) || case $slug in live|staging) ;; *) echo "no change or goal \"$slug\": tracks/fork/track.sh <verb> <slug> [arg]" >&2; exit 2 ;; esac
-case $verb in build|tree) exec "$self/build/build.sh" "$@" ;; test|spotless|gate|gate-ci|ci-step) exec "$self/gate/gate.sh" "$@" ;; esac
+case $verb in build|tree|rsprot|module) exec "$self/build/build.sh" "$@" ;; test|spotless|gate|gate-ci|ci-step) exec "$self/gate/gate.sh" "$@" ;; esac
 state=$root/state/$slug; mkdir -p "$state"
 live_image=osrs-openrune:live; compose_dir=$self/server   # the tag the live stack runs; its revision is its tree's
 atomic() { cat > "$1.$$.tmp"; if [ -s "$1.$$.tmp" ]; then mv -f "$1.$$.tmp" "$1"; else rm -f "$1.$$.tmp"; return 1; fi; }   # a state record whole or not at all: hd reads it at any moment
@@ -236,6 +237,7 @@ up() {
   T=${T:-$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["T"])' "$state/build.json")}
   file_central || T=$(central_staged)
   docker image inspect "or:$T" >/dev/null 2>&1 || { echo "no image or:$T: build first"; return 1; }
+  rsp=$("$self/build/build.sh" module "$slug" "$T")   # the RSProt version and module commit T pins (none: T pins no locally published RSProt)
   devtools_jar   # the jar every desktop of this up loads
   game=$(port 0); http=$(port 1)
   down >/dev/null   # a previous up's desktops and containers
@@ -246,7 +248,7 @@ up() {
   modulus=$(modulus_of < "$state/key/game.key"); devtoken=$(openssl rand -hex 16)   # the up's devtools token: its desktops' endpoints answer no other caller
   staff=$(for i in $(tr , ' ' <<< "${STAFF:-}"); do account "$i"; done | paste -sd' ')   # STAFF=1,2: those desktops' accounts administrators
   cs="server-$slug"
-  stack started="$(date -u +%FT%TZ)" script="$self/track.sh" repo="$repo" containers="$cs" T="$T" \
+  stack started="$(date -u +%FT%TZ)" script="$self/track.sh" repo="$repo" containers="$cs" T="$T" rsprot="$rsp" \
     modulus="$modulus" game:="$game" http:="$http" desktops= accounts= staff="$staff" token="$devtoken"   # before its first container: down and hd's repair act on what it names
   tpl=$self/server/jav_config.ws.template
   # Central's sign-in: game.yml trusts the secret of server/issuer.py key; Central signs tokens with it and serves https with its certificate
@@ -281,7 +283,7 @@ up() {
   for i in "${!desktops[@]}"; do login "$(cut -d: -f2 <<< "${desktops[$i]}")" "${accounts[$i]}"; done
   [ "$(sql "select count(*) from accounts where lower(account_name) like '$(account)%' and rights <> $rights")" = 0 ] || { echo "up: the accounts' rights did not hold after the login"; return 1; }   # read back once the logins ran: up fails rather than leave a cheat silently refused
   for i in "${!desktops[@]}"; do keep "$(cut -d: -f2 <<< "${desktops[$i]}")" "${accounts[$i]}"; done
-  trap - EXIT; echo "up: game $game http $http desktops ${desktops[*]}${staff:+ administrators $staff}"
+  trap - EXIT; echo "up: game $game http $http desktops ${desktops[*]}${staff:+ administrators $staff}${rsp:+ rsprot $rsp}"
 }
 restart() {  # the server restarted with its database: Central keeps the desktops' sign-in sessions in memory, so it is down and up again, each desktop a new session
   local d; d=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(len(d["desktops"].split()), d.get("T") or "-", d["staff"])' "$state/up.json")

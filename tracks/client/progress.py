@@ -16,8 +16,9 @@ Usage: tracks/client/progress.py [ROOT] [--out DIR] [--no-history] [--dry-run] [
   --dry-run prints the numbers and per-interface API gaps without writing any file (for agents).
   --check compares the metric rows (| **name** | done | total |) of OUT/docs/progress.md with the computed ones; a stale or
   missing row fails, named. The date and commit lines are not compared.
-  The protocol is read from the osrs-*-android sources jar the fork staging pins (gradle/libs.versions.toml of the
-  staging branch in $FORK_REPO, default ~/src/OpenRune-Server, the jar in its .m2-rsprot): the code the live server runs.
+  The protocol is read from the RSProt module commit the fork staging pins (the rsprot version in gradle/libs.versions.toml
+  of the staging branch in $FORK_REPO, default ~/src/OpenRune-Server; the commit tagged android-<version> in $RSPROT, default
+  ~/src/rsprot, which the fork track publishes from): the code the live server runs.
 """
 import atexit
 import csv
@@ -28,13 +29,13 @@ import shutil
 import subprocess
 import tempfile
 import sys
-import zipfile
 
 ARGS = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] != "--out"]
 ROOT = os.path.abspath(ARGS[0] if ARGS else os.environ.get("BUILD") or os.environ.get("CLONE") or ".")
 OUT = os.path.abspath(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else ROOT
 FORK = os.environ.get("FORK_REPO") or os.path.expanduser("~/src/OpenRune-Server")
-ANDROID = None   # the extracted net/rsprot/protocol/android of the staging-pinned sources jar (android_sources)
+RSPROT = os.environ.get("RSPROT") or os.path.expanduser("~/src/rsprot")
+ANDROID = None   # the extracted net/rsprot/protocol/android of the staging-pinned module commit (android_sources)
 S2C_TOTAL, C2S_TOTAL, ZONE_TOTAL = None, None, 15   # the size tables' entries: protocol() reads them
 SDK = os.environ.get("ANDROID_SDK", "/mnt/c/Users/Alex/AppData/Local/Android/Sdk")
 API_PAIRS = [
@@ -254,16 +255,16 @@ def git(*args):
     return subprocess.run(["git", "-C", OUT] + list(args), capture_output=True, text=True).stdout.strip()
 
 
-def android_sources(fork=FORK):
-    """Extracts net/rsprot/protocol/android/*.kt of the osrs-*-android sources jar the fork's staging branch pins."""
+def android_sources(fork=FORK, rsprot=RSPROT):
+    """Extracts net/rsprot/protocol/android/*.kt of the osrs-*-android module at the commit the fork's staging branch pins."""
     toml = subprocess.run(["git", "-C", fork, "show", "staging:gradle/libs.versions.toml"], capture_output=True, text=True, check=True).stdout
     version = re.search(r'^rsprot = "([^"]+)"', toml, re.M).group(1)
-    module = re.search(r'"net\.rsprot:(osrs-\d+-android)"', toml).group(1)
-    jar = os.path.join(fork, ".m2-rsprot/net/rsprot", module, version, f"{module}-{version}-sources.jar")
+    rev = re.search(r'"net\.rsprot:osrs-(\d+)-android"', toml).group(1)
+    src = f"protocol/osrs-{rev}/osrs-{rev}-android/src/main/kotlin/net/rsprot/protocol/android"
     tmp = tempfile.mkdtemp(prefix="progress-rsprot-"); atexit.register(shutil.rmtree, tmp, True)
-    with zipfile.ZipFile(jar) as z:
-        z.extractall(tmp, [n for n in z.namelist() if re.fullmatch(r"net/rsprot/protocol/android/[^/]+\.kt", n)])
-    return os.path.join(tmp, "net/rsprot/protocol/android")
+    tar = subprocess.run(["git", "-C", rsprot, "archive", f"refs/tags/android-{version}", src], capture_output=True, check=True).stdout
+    subprocess.run(["tar", "-x", "-C", tmp, "--wildcards", "--no-wildcards-match-slash", f"{src}/*.kt"], input=tar, check=True)
+    return os.path.join(tmp, src)
 
 
 def stale(md, head):

@@ -103,7 +103,7 @@ The steps in order, each with its tool. The client side's protocol tables are do
    head until the build passes; `tracks/fork/track.sh test <slug>` then runs the modules the merge touches.
 3. **The android RSProt module.** `osrs-<rev>-android` in `~/src/rsprot-<rev>` (blurite/rsprot at the commit that
    published upstream's `rsprot` version, with `local/android`'s module) from the official build's tables, as
-   docs/protocol/README.md steps 4 and 6 make and check them, published to `<server repo>/.m2-rsprot` at the version
+   docs/protocol/README.md steps 3 and 5 make and check them, published to `<server repo>/.m2-rsprot` at the version
    `local/android` pins; `local/android` moves to that version.
 4. **Gamevals.** The new cache takes ids our custom entries held: `python3 tracks/fork/server/gamevals.py check` in the
    build copy names each clash, `gamevals.py assign <clone>` renumbers (`name = -1` first), pushed at once.
@@ -115,7 +115,7 @@ The steps in order, each with its tool. The client side's protocol tables are do
    the tree's revision (accepted) and the one before (refused 6), exit 0 only then. The revision change's criterion
    `handshake` (judge: qa-server) is that command's output on the judged up, in the evidence dir.
 7. **The client.** The official Android build of the revision logs in and plays on that up: the client track's port
-   change (`client-port-<rev>`, docs/protocol/README.md step 7).
+   change (`client-port-<rev>`, docs/protocol/README.md step 6).
 
 ## The reviewer
 Never writes the code it checks. Judges every criterion from the same build (`tracks/fork/track.sh up <slug>`), in

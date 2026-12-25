@@ -38,7 +38,7 @@ def doc(build, d, prev_build=None, prev_d=None) -> str:
     cur, anchors = rows(d), json.loads(Path(d, "anchors.json").read_text())
     how = Counter(v[2] for v in cur.values())
     out = [f"# Android protocol, official build {build}", "",
-           f"Revision {os.path.basename(os.path.normpath(d))}, from `{anchors['so']}` (dispatcher {anchors['dispatcher']}), "
+           f"Build {build}, revision {anchors.get('revision') or os.path.basename(os.path.normpath(d)).split('.')[0].rstrip('r')}, from `{anchors['so']}` (dispatcher {anchors['dispatcher']}), "
            f"protmap tables `{d.replace(os.path.expanduser('~'), '~', 1)}` (the RSProt android module's mapping). "
            + ", ".join(f"{n} {k}" for k, n in how.most_common()) + ".", "",
            f"## Change from {prev_build}" if prev_build else "## Change from the previous build", ""]

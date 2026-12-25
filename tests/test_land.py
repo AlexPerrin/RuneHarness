@@ -59,7 +59,7 @@ class Land(Sandbox):
         sh(w, "git", "add", ".", env=self.env)
         sh(w, "git", "commit", "-qm", "theirs", env=self.env)
         code = KILL.replace('if {when!r} == "after": real(*a, **k)\n    os.kill(os.getpid(), signal.SIGKILL)',
-                            'if not hasattr(land, "once"):\n        land.once = 1; os.system("git -C {w} push -q origin staging")\n    return real(*a, **k)')
+                            'if not hasattr(land, "moved"):\n        land.moved = 1; os.system("git -C {w} push -q origin staging")\n    return real(*a, **k)')
         r = subprocess.run([sys.executable, "-c", code.format(harness=str(ROOT / "harness"), step="push", when="", w=w)], env=self.env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual((self.at_live("a.txt"), self.at_live("other.txt")), ("1", "theirs"))

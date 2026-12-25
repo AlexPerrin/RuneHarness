@@ -11,6 +11,8 @@ exit 0 landed (or checked) · 1 the change fails, one line each · 75 could not 
 import argparse
 import contextlib
 import fcntl
+import hashlib
+import json
 import os
 import re
 import subprocess
@@ -79,22 +81,27 @@ def run(cmd: str, w: str, **env) -> None:
     raise CouldNotRun(f"{cmd}: exit {r.returncode}{'' if r.returncode != 1 else ' and no FAIL line'}\n{r.stdout[-600:]}")
 
 
-def check(repo, w: str, live: str) -> None:
-    """The repo's own checks on the merged tree; a tree that passed is not checked again."""
+def once(repo, w: str, what: str, cmd: str, **env) -> None:
+    """A command on the merged tree, not run again on a tree it passed."""
     tree = git(w, "rev-parse", "HEAD^{tree}")
-    passed = os.path.join(STATE, "ok", repo.key, tree)
+    passed = os.path.join(STATE, "ok", repo.key, tree + what)
     if os.path.exists(passed):
         return
-    run(f"{repo.check} --base {live}" if repo.check == "./check" else repo.check, w, HD_TREE=tree, HD_LIVE=live)
+    run(cmd, w, HD_TREE=tree, **env)
     os.makedirs(os.path.dirname(passed), exist_ok=True)
     open(passed, "w").close()
 
 
+def check(repo, w: str, live: str) -> None:
+    """The repo's own checks."""
+    once(repo, w, "", f"{repo.check} --base {live}" if repo.check == "./check" else repo.check, HD_LIVE=live)
+
+
 def verify(cfg, w: str, repo, live: str, slugs: list) -> None:
-    """Replay the scenarios of these changes on the merged tree."""
-    slugs = [s for s in slugs if any(x.get("steps") for x in facts.Change(s, repo, os.path.join(cfg.changes, s), s).criteria)]
-    if slugs:
-        run(f"{repo.replay} {' '.join(slugs)}", w, HD_LIVE=live, HD_TREE=git(w, "rev-parse", "HEAD^{tree}"), HD_CONFIG=facts.CONFIG)
+    """The scenarios of these changes, replayed; an edited scenario is another one."""
+    plays = {s: [x for x in facts.Change(s, repo, os.path.join(cfg.changes, s), s).criteria if x.get("steps")] for s in slugs}
+    if plays := {s: p for s, p in plays.items() if p}:
+        once(repo, w, "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12], f"{repo.replay} {' '.join(plays)}", HD_LIVE=live, HD_CONFIG=facts.CONFIG)
 
 
 def push(repo, w: str, live: str) -> bool:

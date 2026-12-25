@@ -13,6 +13,11 @@ replayed, upstream, a revert), custom ids, scenario replay, runs and the hook, p
 and `stack/desktop.py` two desktops on it, a member and an administrator, driven through the devtools bridge and by
 `verify.py`'s replay.
 
+On a private copy of the server repo (`~/src/openrune-copy`: bare folders as remotes, `. env` points `hd` and `land.py` at it) a
+change to Hans's greeting went from `hd new` to landed and deployed: refused by its scenario with the wrong words, passed with
+the right ones (11.5 min a new tree, its replay included), pushed, and running on `server-of-deploy-try`, whose accounts were
+kept. `server.py deploy` also put back what ran when the new server died at boot and when the deploy itself was killed.
+
 The server's `./check` ran on real trees: it refuses ffa30243b (symbols) and 4436be2a5 (boot), and passes trees
 0e3de57af6d7 (its four failures are upstream's), 4e9f9f6c6311 and 4ccfe04a1569. Three older trees qa passed are refused for
 `mesanim.scared` alone, and 76c29530c33b for LevelUpGuideTest, a defect of its own that 768c98b13 fixes.
@@ -21,9 +26,9 @@ The server's `./check` ran on real trees: it refuses ffa30243b (symbols) and 443
 
 1. `local/checks` (pushed to the server fork, not in staging): its merge into staging with a `stack.lock`, and the filling of
    `~/.cache/openrune-check` (RSProt by version, FileStore and Central by commit), without which `./check` answers 75.
-2. `stack/`: the mobiles of a `stack/server.py` server, who brings one up for a run and for `land.py`'s scenario replay, the
-   deploy, and what puts the live client's devtools plugin at `state/devtools-desktop.jar` (copied by hand from v9). `tracks/*` still holds v9's scripts,
-   which call commands v10 does not have (`hd job`, `own`, `step`, `candidate`, `stack`).
+2. `stack/`: the mobiles of a `stack/server.py` server, and a server for a run to play on by hand. The live client's devtools plugin
+   at `state/devtools-desktop.jar` is a copy made by hand from v9: the client's check is to leave it there. `tracks/*` still
+   holds v9's scripts, which call commands v10 does not have (`hd job`, `own`, `step`, `candidate`, `stack`).
 3. Libraries: landing a Central or FileStore change through `stack.lock`; `land.py` refuses them.
 4. The client's `./check` and bring-up in its own repo. `tracks/*/track.md` as v10's standing criteria.
 5. Clean-up of what no open change, live tree or live run names; goals; client releases as cards; the KPI script.
@@ -33,10 +38,12 @@ The server's `./check` ran on real trees: it refuses ffa30243b (symbols) and 443
 Run on the lab with real sessions: dependent changes from definition to `staging-v10`, upstream main landed with no run, the
 orchestrator killed under a dev run and replaced, a package approved and published as AlexPerrin/pr-lab#5, a wrong commit
 failed by qa and fixed, a conflict refused at the landing, resolved by a dev and replayed at the next. Never run yet: a
-maintainer's comment through `hd triage`; `driver.sh`; `verify.py` from a change's own criteria on a real client.
+maintainer's comment through `hd triage`; `driver.sh`; a deploy on v9's live database and keys.
 
 ## Before the cutover, end to end
 
 1. The lab, with real sessions: a change from `hd new` to a published PR on AlexPerrin/pr-lab, the orchestrator killed midway.
-2. The server beside v9, not driven: `land.py --check` of real changes against staging, then a landing on a copy of it.
-3. One track at a time: add it to `drives` here as it leaves v9's hd.yaml.
+2. The server beside v9, not driven: `land.py --check` of v9's real changes on the copy.
+3. The live server's change of hands: v9's stopped, its database volume copied to `server-of-live`, `state/live/key` and
+   `state/live/token` to `state/stack/live/`, then `land.py --deploy fork`.
+4. One track at a time: add it to `drives` here as it leaves v9's hd.yaml.

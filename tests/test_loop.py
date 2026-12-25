@@ -62,6 +62,18 @@ class Loop(Sandbox):
         self.assertIn("run Agent(dev", self.next("doom"))
         self.assertIn("verify/talk@desktop", self.hd("show", "doom"))
 
+    def test_a_scenario_that_passed_on_a_tree_is_not_played_there_again_until_edited(self):
+        played = lambda: len((self.d / "played").read_text().splitlines())
+        self.change("doom", criteria=TALK)
+        self.commit("doom", a_txt="1\n")
+        self.land("doom", "--check")
+        once = played()
+        self.land("doom", "--check")
+        self.assertEqual(played(), once)
+        (self.d / "changes/doom/criteria.json").write_text(json.dumps([{**TALK[0], "steps": TALK[0]["steps"][1:]}]))
+        self.land("doom", "--check")
+        self.assertGreater(played(), once)
+
     def test_a_step_with_an_argument_its_tool_ignores_refuses_the_landing(self):
         blind = [{**TALK[0], "steps": [{"tool": "wait_for", "arguments": {"condition": "dialogue", "textContains": "never said"}}]}]
         self.change("doom", criteria=blind)

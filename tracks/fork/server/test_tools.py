@@ -52,6 +52,30 @@ class Slug(unittest.TestCase):
         shutil.rmtree(root)
 
 
+GRADLE9 = "/g/wrapper/dists/gradle-9.0.0-bin/*/gradle-9.0.0/bin/gradle"   # the fork's wrapper Gradle, as a build slot's volume holds it
+def gradle9():
+    if not shutil.which("docker"): return False
+    r = subprocess.run(["docker", "run", "--rm", "-v", "gradle-1:/g:ro", "eclipse-temurin:21", "sh", "-c", f"ls {GRADLE9}"], capture_output=True, text=True)
+    return r.returncode == 0 and r.stdout.strip()
+
+
+class FilestoreInit(unittest.TestCase):
+    @unittest.skipUnless(gradle9(), "no docker, or no Gradle 9.0.0 in the gradle-1 volume")
+    def test_the_heads_version_resolves_whatever_the_catalog_pins(s):  # fault 585: a head publishing or2 3.0.9 never resolved for staging's pinned 3.0.8
+        d = Path(tempfile.mkdtemp()); m2 = d / "m2"; proj = d / "proj"; proj.mkdir()
+        for m, dep in (("filestore", ""), ("all", "<dependencies><dependency><groupId>dev.or2</groupId><artifactId>filestore</artifactId><version>3.0.9</version></dependency></dependencies>")):
+            p = m2 / f"dev/or2/{m}/3.0.9"; p.mkdir(parents=True)
+            (p / f"{m}-3.0.9.pom").write_text(f"<project><modelVersion>4.0.0</modelVersion><groupId>dev.or2</groupId><artifactId>{m}</artifactId><version>3.0.9</version><packaging>pom</packaging>{dep}</project>")
+        (proj / "settings.gradle").write_text("rootProject.name = 'p'\ndependencyResolutionManagement { versionCatalogs { libs { version('or2', '3.0.8'); "
+                                              "library('or2-all', 'dev.or2', 'all').versionRef('or2'); library('or2-filestore', 'dev.or2', 'filestore').versionRef('or2') } } }\n")
+        (proj / "build.gradle").write_text("plugins { id 'java' }\ndependencies { implementation(libs.or2.all); implementation(libs.or2.filestore) }\n")
+        r = subprocess.run(["docker", "run", "--rm", "-u", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", "GRADLE_USER_HOME=/tmp/g", "-e", "FDIR=/m2",
+                            "-v", "gradle-1:/g:ro", "-v", f"{m2}:/m2:ro", "-v", f"{proj}:/proj", "-v", f"{HERE.parent / 'build/filestore.init.gradle'}:/i.gradle:ro", "-w", "/proj",
+                            "eclipse-temurin:21", "sh", "-c", f"{GRADLE9} -q --offline --init-script /i.gradle dependencies --configuration runtimeClasspath"], capture_output=True, text=True)
+        s.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        s.assertIn("dev.or2:all:3.0.8 -> 3.0.9", r.stdout); s.assertIn("dev.or2:filestore:3.0.8 -> 3.0.9", r.stdout); s.assertNotIn("FAILED", r.stdout)
+        shutil.rmtree(d, ignore_errors=True)
+
 
 class Log(unittest.TestCase):
     def setUp(s):

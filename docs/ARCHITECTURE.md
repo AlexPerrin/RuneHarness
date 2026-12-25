@@ -674,7 +674,7 @@ flowchart LR
   `build/central.init.gradle`, substituting the three artefacts explicitly; FileStore through
   `build/filestore.init.gradle`: the head is not included (its Gradle 7 build and its `filestore` project clash with the
   fork's type-safe accessors) but published by `tracks/filestore/track.sh publish` to a Maven directory, from which alone
-  every `dev.or2` module it holds resolves, the `all` POM included), and the key, the jobs' `T` and the image carry `_c<tree12>` / `_f<tree12>`. The test server image carries
+  every `dev.or2` module it holds resolves at the version the head published, whatever `or2` the fork pins, the `all` POM included), and the key, the jobs' `T` and the image carry `_c<tree12>` / `_f<tree12>`. The test server image carries
   the composite. A library change that passed its gate and verdict merges into its own repo's staging (act.stage, no
   pins) on its own, dependents or not; that staging is the deploy's composite (a library with no staging yet: the heads
   staging's server changes were built with), so the next deploy carries it and marks it `live`. A server change's

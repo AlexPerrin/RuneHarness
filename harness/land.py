@@ -128,7 +128,7 @@ def land(cfg, repo, name: str, build, slugs, check_only=False) -> str:
             w = worktree(repo, name, live)
             message = build(w)
             if repo.gamevals:
-                ids.renumber(repo, w, live, Refused, CouldNotRun)
+                ids.renumber(repo, w, live, CouldNotRun)
             git(w, "add", "-u")
             git(w, "commit", "-q", "--allow-empty", "--no-verify", "-m", message)
             check(repo, w, live)

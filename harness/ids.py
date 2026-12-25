@@ -1,10 +1,10 @@
 """Custom ids on a server merge (docs/ARCHITECTURE.md "Custom ids"): our side of a clash gets a free id from upstream's own
-fix_gameval_conflicts.py. A permanent varp is never moved: saves key it by number."""
+fix_gameval_conflicts.py. Saves key varps, inventories and items by name
+(GamePersistenceRscmKeys), so a moved id loses nothing."""
 import importlib.util
 import os
 import subprocess
 import tempfile
-import tomllib
 from pathlib import Path
 
 LIMIT = 65534   # the client reads 65535 as none
@@ -31,16 +31,6 @@ def names_at(repo_path: str, ref: str, tool) -> set:
         return set(tool.collect_entries(Path(d)))
 
 
-def permanent_varps(root: str) -> set:
-    names = set()
-    r = subprocess.run(["git", "-C", root, "grep", "-l", "-F", "[[varp]]", "--", "*.toml"], capture_output=True, text=True)
-    for f in r.stdout.splitlines():
-        for v in tomllib.load(open(os.path.join(root, f), "rb")).get("varp", []):
-            if v.get("scope") == "Perm" and str(v.get("id", "")).startswith("varp."):
-                names.add(v["id"].removeprefix("varp."))
-    return names
-
-
 def losers(entries: dict, value, upstream: set, live: set) -> list:
     """The names that must move: past the limit, or sharing an id with a name that has the better claim to it: upstream's,
     then live's, then the first by name."""
@@ -58,15 +48,13 @@ def losers(entries: dict, value, upstream: set, live: set) -> list:
     return out
 
 
-def renumber(repo, w: str, live: str, Refused, CouldNotRun) -> dict:
+def renumber(repo, w: str, live: str, CouldNotRun) -> dict:
     """Rewrite the clashing ids of the merged worktree; returns {(table, name): (old, new)}."""
     root, tool = Path(w), upstream_tool(w)
     entries = tool.collect_entries(root)
     move = losers(entries, tool.preferred_value, names_at(repo.path, repo.base, tool), names_at(repo.path, live, tool))
     if not move:
         return {}
-    if stuck := {n for t, n in move if t == "varp"} & permanent_varps(w):
-        raise Refused([("ids/permanent-varp", f"varp.{n} clashes and saves key it by number -> move it by hand with its saved values") for n in sorted(stuck)])
     if not (root / MANIFEST).is_file():
         raise CouldNotRun(f"{MANIFEST} is missing in {w}: :or-cache:freshCache writes it")
     old = {k: tool.preferred_value(entries[k]) for k in move}

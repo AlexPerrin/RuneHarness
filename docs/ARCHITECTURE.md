@@ -103,7 +103,7 @@ flowchart LR
 - `--from <ref>`: a moved pin or upstream main, with every landed change's scenarios in place of a verdict. `--revert`: a
   closed change leaves. `--deploy`: what runs becomes live.
 - **Custom ids** (a repo with `gamevals`): upstream main's name keeps its id, else the live one. The other gets a free id
-  from upstream's own `fix_gameval_conflicts.py`, at most 65534. A permanent varp is refused: saves key it by number.
+  from upstream's own `fix_gameval_conflicts.py`, at most 65534. Saves key ids by name.
 
 ## Stack
 

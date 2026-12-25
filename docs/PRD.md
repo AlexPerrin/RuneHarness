@@ -62,8 +62,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   goes. Login works for any client: every desktop and the APK sign in by that one path, each proved on the live stack. Each
   remaining deviation is named with its reason in docs/ARCHITECTURE.md; Privacy outranks the reference.
 - **H9** A landing gives a custom id that clashes, or exceeds the client's limit, a free one, with no dev run: the name
-  upstream `main` holds keeps its id, else the name already live. A permanent varp, which saves key by number, is never
-  moved: the landing refuses and names it. A package is renumbered the same way before its card.
+  upstream `main` holds keeps its id, else the name already live. Saves key ids by name, so
+  none is lost. A package is renumbered the same way before its card.
 - **H10** A moved pin or upstream `main` lands on staging with no dev or qa run once the merge passes its checks and
   the scenarios of every landed change replay. A conflict or a failure becomes a change.
 

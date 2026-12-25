@@ -442,7 +442,7 @@ def key(C, ch, kind, submission) -> str:
 def start(db, step, ch, T):
     """systemd-run --user --scope --unit hd-<slug>-<kind>-<key12> -- tracks/<repo>/track.sh <verb> <slug> <key>, with
     HD_ROOT, HD_DB, HD_SLUG, HD_KEY, HD_TREE, HD_TCOMMIT, HD_HEAD, HD_BASE, HD_REPO, HD_CLONE, HD_LOG, HD_RC in its
-    environment; INSERT job(kind, key, change, pid, pid_start, scope, log). The script's last act is `hd job <kind>
+    environment, over the host's own names alone (observe.host_env: a pass started by a job's end holds that job's); INSERT job(kind, key, change, pid, pid_start, scope, log). The script's last act is `hd job <kind>
     <key> ok|fail <detail>` (a gate: `hd gate <slug> <key> <dir>`, which runs every scripted criterion in the
     candidate's files and records a check_result per criterion); the wrapper writes its exit to
     state/<slug>/<kind>-<key12>.rc. Builds take one of hd.yaml `builds` slots (flock on ~/.cache/hd/build.<i>.lock, machine-wide as the gradle-<i> volume is)."""
@@ -628,7 +628,7 @@ flowchart LR
 ```
 The harness track's seed criteria are `tests`, `replay` (`tracks/harness/replay.sh`, run with the candidate's files as
 cwd: the candidate's plan against its merge base's, both over the live definitions (`--defs`), so only the change's own
-effect shows), `fork-tools` and `client-tools` (the track scripts' suites, which drop the gate's `HD_*` environment). A candidate that must plan differently
+effect shows), `fork-tools` and `client-tools` (the track scripts' suites, which keep only the host's own environment names: no caller's `HD_*`, composite or port reaches a script). A candidate that must plan differently
 writes `evidence/<slug>/replay.md`, read from the live checkout, saying what differs and why.
 
 The replay is a function of the snapshot and the code alone, so the same candidate and base give the same answer at

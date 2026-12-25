@@ -18,7 +18,11 @@ replayed, upstream, a revert), custom ids, scenario replay, runs and the hook, p
 3. Libraries: landing a Central or FileStore change through `stack.lock`; `land.py` refuses them.
 4. The client's `./check` and bring-up in its own repo. `tracks/*/track.md` as v10's standing criteria.
 5. Clean-up of what no open change, live tree or live run names; goals; client releases as cards; the KPI script.
-6. The move of v9's open changes into `changes/`.
+6. The move of v9's open changes into `changes/`; committing change folders (the commands only write the files).
+7. docs/PROBLEM.md, docs/ACCEPTANCE.json and five skills (accuracy, dupes, pr-text, probe, qa-server) still speak of v9.
+
+Never run yet: `orchestrator.sh`, `driver.sh` and the agent definitions with real sessions; `land.py` or `hd publish`
+against a remote on GitHub; `verify.py` on a real client. The lab's `staging-v10` branch does not exist yet.
 
 ## Before the cutover, end to end
 

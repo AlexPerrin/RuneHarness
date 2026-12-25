@@ -688,7 +688,8 @@ flowchart LR
 - The fork's Android RSProt module (a `local/android` pin of `net.rsprot:osrs-<rev>-*` resolved from the build copy's
   `.m2-rsprot`) is a commit of the RSProt clone (`RSPROT`, branch `android/<rev>`), tagged `android-<version>` with the
   version its `build.gradle.kts` states; a tag never moves, so the tree's pinned version names one commit and the build's
-  key names the module. `build.sh rsprot` publishes a commit to `~/.cache/hd/rsprot/<commit>` (once, in a build slot),
+  key names the module. An untagged version is tagged on its first read, on the one commit of an `android/<rev>` branch
+  bringing it in (`build.sh commit_of`), so no version committed waits on a separate tagging step. `build.sh rsprot` publishes a commit to `~/.cache/hd/rsprot/<commit>` (once, in a build slot),
   the build copies it into `.m2-rsprot`, `build.sh module <T>` prints the version and commit T pins, and `up` records it.
 - `tracks/central/track.sh` and `tracks/filestore/track.sh`: `build` (gradle assemble in a container, the shared
   Gradle home; `bash ./gradlew`, upstream commits it 100644), `test`, `publish` (FileStore: the head to its Maven directory), `gate` (`hd gate`), `up` (Central: the fork's staging built with the head; FileStore: the fork's and Central's staging built with the head;

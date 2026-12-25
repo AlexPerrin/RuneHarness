@@ -16,7 +16,7 @@
 #                     fails the boot's bind) and point origin at upstream (Formatting's ratchet base), and with CENTRAL build that Central in, as build does (the change's head unchanged)
 #                     and whose CI restores the game data from the fork release asset game-data-<game.example.yml blob12>
 #                     (seeded once from or:<T>) on an actions/cache miss, never openrs2 (no asset fails that step, the runner's);
-#                     a revision no image holds (T's is staging's, the PR's upstream main's newer) seeds none: CI restores no asset and
+#                     a T with no image here seeds none: CI restores no asset and
 #                     freshCache reads openrs2, the runner's step (re-run once openrs2 answers),
 #                     unless the head changes the revision (game.example.yml): then neither restores and the CI runs :or-cache:freshCache,
 #                     the head's step; every other head packs on the restored revision (its cache inputs': the head's step);
@@ -105,7 +105,7 @@ gate_ci() {  # pushes T (gate_sha) to gate/<slug>; the newest run of each workfl
   # a run failed at a step the head does not touch is the source's, not the head's: re-run once that source answers; held (exit 75: hd records no result) after 3 attempts,
   # and at once on a dispatch GitHub refuses (dispatch)
   R=$(git -C "$repo" remote get-url fork | sed -E 's#.*github.com[:/]##; s#\.git$##')
-  seeded=; if seed; then seeded=1; fi   # no asset of the tree's revision (no image holds it yet: a head on upstream main's newer revision): CI restores none, freshCache reads openrs2
+  seeded=; if seed; then seeded=1; fi   # no asset of the tree's revision and no image of T to seed it from: CI restores none, freshCache reads openrs2
   sha=$(gate_sha); git -C "$repo" push -q --force fork "$sha:refs/heads/gate/$slug"
   q="repos/$R/actions/runs?branch=gate/$slug&head_sha=$sha&per_page=100" etag= runs= ran= rr=; declare -A zn=()
   while :; do
@@ -167,11 +167,10 @@ y = y.replace("if: steps.gamecache.outputs.cache-hit == \x27true\x27\n", "if: st
 print(timed(y))' "$1"
 }
 seed() {  # the fork release asset game-data-<k> (k: game.example.yml's blob, which names the revision and so openrs2's cache id) from the image of T, once per k: CI reads it on an actions/cache miss;
-  # status 0 when the asset stands after it, 1 when none does (no k, or no image of that revision to seed from)
+  # status 0 when the asset stands after it, 1 when none does (no k, or no image of T to seed from)
   local k a f; k=$(git -C "$repo" rev-parse -q --verify "$TCOMMIT:game.example.yml" | cut -c1-12) && [ -n "$k" ] || return 1; a=game-data-$k.tar.gz; f=$state/$a
   asset() { gh release view game-data -R "$R" --json assets -q '.assets[].name' 2>/dev/null | grep -x "$a" >/dev/null; }
   asset && return 0
-  [ "$(git -C "$repo" rev-parse -q --verify "${HD_TCOMMIT:-$TCOMMIT}:game.example.yml" | cut -c1-12)" = "$k" ] || { echo "or:${T:-} is built on another game.example.yml than $k: no $a seeded from it"; return 1; }   # staging's revision may differ from the PR's
   docker image inspect "or:${T:-}" >/dev/null 2>&1 || { echo "no or:${T:-} to seed $a from"; return 1; }
   docker run --rm --entrypoint tar "or:$T" -cz -C /app/.data cache/LIVE gamevals-binary/gamevals.dat gamevals-binary/gamevals_generated.dat > "$f.tmp" || { rm -f "$f.tmp"; echo "seeding $a failed"; return 1; }
   mv -f "$f.tmp" "$f"

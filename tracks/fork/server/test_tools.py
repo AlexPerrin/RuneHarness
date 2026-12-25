@@ -1721,15 +1721,14 @@ class GateCi(Repo):
         s.assertEqual(step("Rebuild sources from cached game data"), 1)                  # the packing is the head's
         for d in (fork, bin, root): shutil.rmtree(d)
 
-    def test_a_revision_no_image_holds_restores_no_asset_and_never_waits(s):  # fork-friend-add-updates-list: its PR tree on upstream main is rev 242, or:<T> staging's 241; gate-ci waited 2h13m on an asset none could seed
-        s.write(".github/workflows/ci.yml", s.CI); s.write(".github/workflows/format.yml", s.WF); s.write("game.example.yml", "revision: 241\n"); staging = s.commit("ci")
-        s.write("game.example.yml", "revision: 242\n"); main = s.commit("upstream main's revision")   # the PR's candidate: the head on upstream main, which moved the revision
+    def test_a_tree_with_no_image_restores_no_asset_and_never_waits(s):  # fork-friend-add-updates-list: gate-ci waited 2h13m on an asset none could seed
+        s.write(".github/workflows/ci.yml", s.CI); s.write(".github/workflows/format.yml", s.WF); s.write("game.example.yml", "revision: 242\n"); main = s.commit("ci")
         fork = tempfile.mkdtemp(); git(fork, "init", "-q", "--bare"); git(s.repo, "remote", "add", "fork", fork)
         bin = Path(tempfile.mkdtemp()); s.fake_gh(bin, s.GREEN); root = tempfile.mkdtemp(); change(root, "s1")
         r = subprocess.run(["bash", str(HERE.parent / "track.sh"), "gate-ci"], capture_output=True, text=True,
-                           env={**os.environ, **s.env, "HD_ROOT": root, "TCOMMIT": main, "HD_TCOMMIT": main, "T": "tk",
-                                "BASE": staging, "HEAD": staging, "PATH": f"{bin}:{os.environ['PATH']}"})
-        s.assertEqual(r.returncode, 0, r.stdout + r.stderr); s.assertIn("no game-data-", r.stdout)
+                           env={**os.environ, **s.env, "HD_ROOT": root, "TCOMMIT": main, "T": "tk",
+                                "BASE": main, "HEAD": main, "PATH": f"{bin}:{os.environ['PATH']}"})
+        s.assertEqual(r.returncode, 0, r.stdout + r.stderr); s.assertIn("no or:tk to seed game-data-", r.stdout)
         calls = (bin / "calls").read_text(); s.assertNotIn("release upload", calls)
         y = git(fork, "show", "gate/s1:.github/workflows/ci.yml")
         s.assertNotIn("game-data-", y); s.assertNotIn("if: false", y)                     # actions/cache, else freshCache on openrs2: no step waits on an asset

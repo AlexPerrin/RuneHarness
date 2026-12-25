@@ -257,6 +257,31 @@ class RSProtModule(unittest.TestCase):  # h-rsprot-module-versioned: the module 
         s.assertIn('rsp=$("$self/build/build.sh" module "$slug" "$T")', SRC); s.assertIn("${rsp:+ rsprot $rsp}", SRC)   # up reports it
         for d in (rsprot, fork, root, home): shutil.rmtree(d)
 
+    def test_a_version_committed_on_an_android_branch_is_tagged_when_read(s):  # fault 610: the cutover tagged the versions it found, not .94 committed after it
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        def commit(repo, **files):
+            for n, t in files.items(): (Path(repo) / n).parent.mkdir(parents=True, exist_ok=True); (Path(repo) / n).write_text(t)
+            git(repo, "add", ".", env=env); git(repo, "commit", "-qm", "c", env=env); return git(repo, "rev-parse", "HEAD")
+        rsprot, fork, root, home = (tempfile.mkdtemp() for _ in range(4)); change(root, "s1")
+        git(rsprot, "init", "-q", "-b", "master"); git(fork, "init", "-q")
+        commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X"\n'})
+        git(rsprot, "checkout", "-qb", "android/243")
+        c3 = commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.3"\n', "protocol/osrs-243/osrs-243-android/build.gradle.kts": ""})   # the commit bringing X.3 in
+        commit(rsprot, **{"protocol/osrs-243/osrs-243-android/A.kt": ""})   # a later one still stating it: not the module
+        git(rsprot, "checkout", "-q", "master"); commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.4"\n'})   # off the android branches
+        pin = lambda v: commit(fork, **{"settings.gradle.kts": 'maven { url = uri(".m2-rsprot") }\n', "gradle/libs.versions.toml": f'rsprot = "{v}"\n'})
+        def sh(cmd):
+            return subprocess.run(["bash", "-c", '. "$1" tree s1 && ' + cmd, "_", str(HERE.parent / "build/build.sh")], capture_output=True, text=True,
+                                  env={**env, "HD_ROOT": root, "CLONE": fork, "RSPROT": rsprot, "HOME": home})
+        p3 = pin("1.0.0-X.3")
+        r = sh(f"module {p3}^{{tree}}"); s.assertEqual(r.stdout, f"1.0.0-X.3 {c3}\n", r.stderr)
+        s.assertEqual(git(rsprot, "rev-parse", "android-1.0.0-X.3^{commit}"), c3)   # tagged: it never moves after
+        r = sh(f"module {pin('1.0.0-X.4')}^{{tree}}"); s.assertNotEqual(r.returncode, 0); s.assertIn("no commit of an android/<rev> branch brings version 1.0.0-X.4 in", r.stderr)
+        git(rsprot, "checkout", "-q", "android/243"); commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.5"\n'})
+        commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.6"\n'}); commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.5"\n'})
+        r = sh(f"module {pin('1.0.0-X.5')}^{{tree}}"); s.assertNotEqual(r.returncode, 0); s.assertIn("brought in by several commits", r.stderr)   # ambiguous: named by rsprot <commit>
+        for d in (rsprot, fork, root, home): shutil.rmtree(d)
+
 
 class BuildLock(unittest.TestCase):
     def test_a_second_build_of_a_slug_waits_then_reuses_the_image(s):  # a dev's build was refused: the pass's build-<slug> container was running

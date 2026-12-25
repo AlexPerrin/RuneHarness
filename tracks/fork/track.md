@@ -84,9 +84,10 @@ id>.md` (the reply alone: the finding quoted with `> `, @ only its author). Run 
 
 The Android RSProt module is a commit: `~/src/rsprot` (`RSPROT`) holds one branch `android/<rev>` per revision (its
 worktrees `~/src/rsprot-<rev>`), and each version the fork pins is the tag `android-<version>` on the commit whose
-`build.gradle.kts` states that version. A module change is a commit on `android/<rev>` with a new version; `tracks/fork/track.sh
-rsprot <slug> <version> <commit>` tags and publishes it (a tag never moves: a published version is never another commit), then the
-tree pins that version in `gradle/libs.versions.toml`. The build publishes the version the tree pins from its commit into the
+`build.gradle.kts` states that version. A module change is a commit on `android/<rev>` with a new version, then the tree pins that
+version in `gradle/libs.versions.toml`: the first read of an untagged version (`module`, the build) tags the one commit of an
+`android/<rev>` branch that brings it in (a tag never moves: a published version is never another commit); `tracks/fork/track.sh
+rsprot <slug> <version> <commit>` tags and publishes a commit off those branches, or one of several bringing the same version in. The build publishes the version the tree pins from its commit into the
 build copy's `.m2-rsprot`, so the key (the tree) names the module commit: `module <slug> <T>` prints it, and `up` prints and
 records it (`rsprot` in its line and in `up.json`). Read the module at that commit, never from an image or a patch.
 

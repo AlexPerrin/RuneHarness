@@ -10,7 +10,8 @@
 #   rsprot VERSION [COMMIT]  publishes the RSProt module commit of VERSION (given COMMIT: tags it android-VERSION first) to its Maven
 #                     directory; prints VERSION, the commit and the directory. RSPROT: the RSProt clone (~/src/rsprot), one branch
 #                     android/<rev> per revision, the tag android-<version> on the commit each version is published from, whose
-#                     build.gradle.kts states that version: a tag never moves, so the tree's pin names the module commit
+#                     build.gradle.kts states that version: a tag never moves, so the tree's pin names the module commit; a version
+#                     untagged is the commit of an android/<rev> branch bringing it in, tagged when first read (commit_of)
 #   module T          prints the version and module commit tree T pins (nothing: it pins no locally published RSProt)
 set -euo pipefail
 verb=$1; slug=${2:-${SLUG:-}}; arg=${3:-}   # a criterion passes no slug: hd exports SLUG
@@ -73,16 +74,30 @@ module() {  # module <tree-ish>: the version and the module commit its pin names
   local t=${1%%_*} ver c   # a T less its composite suffix
   git -C "$repo" cat-file -e "$t:settings.gradle.kts" 2>/dev/null && git -C "$repo" show "$t:settings.gradle.kts" | grep -q '\.m2-rsprot' || return 0
   ver=$(git -C "$repo" show "$t:gradle/libs.versions.toml" | version_of)
-  c=$(git -C "$RSPROT" rev-parse -q --verify "refs/tags/android-$ver^{commit}") || { echo "no tag android-$ver in $RSPROT: the module commit of RSProt $ver is published by tracks/fork/track.sh rsprot <slug> $ver <commit>" >&2; return 1; }
+  c=$(commit_of "$ver") || return 1
   echo "$ver $c"
+}
+stated() { git -C "$RSPROT" show "$1:build.gradle.kts" 2>/dev/null | sed -nE 's/^    version = "([^"]+)"$/\1/p'; }   # stated <commit>: the version its build.gradle.kts states
+commit_of() {  # commit_of <version>: the module commit of version, its tag; untagged, the one commit of an android/<rev> branch that brings it in
+  # (its build.gradle.kts states the version, its parent's does not), tagged android-<version> then: a version committed is a version published, whoever pinned it
+  local ver=$1 t=android-$1 c x found=
+  c=$(git -C "$RSPROT" rev-parse -q --verify "refs/tags/$t^{commit}") && { echo "$c"; return; }
+  for x in $(git -C "$RSPROT" log --format=%H --branches='android/*' -G"^    version = \"$ver\"\$" -- build.gradle.kts); do
+    if [ "$(stated "$x")" = "$ver" ] && [ "$(stated "$x^")" != "$ver" ]; then found+=" $x"; fi; done
+  found=${found# }
+  case $found in
+    "") echo "no tag $t in $RSPROT and no commit of an android/<rev> branch brings version $ver in: a module change is a commit stating a new version (tracks/fork/track.sh rsprot <slug> $ver <commit> publishes one off the branches)" >&2; return 1 ;;
+    *" "*) echo "version $ver is brought in by several commits of the android/<rev> branches ($found): tracks/fork/track.sh rsprot <slug> $ver <commit> names its module commit" >&2; return 1 ;;
+  esac
+  git -C "$RSPROT" tag "$t" "$found"; echo "$found"
 }
 rsprot() {  # rsprot <version> [commit]: rver, rcommit and rdir, the Maven directory published from the module commit of version (given a commit: tagged first)
   local ver=$1 c=${2:-} t=android-$1 have src mods m r x y
   have=$(git -C "$RSPROT" rev-parse -q --verify "refs/tags/$t^{commit}" || true)
   if [ -n "$c" ]; then c=$(git -C "$RSPROT" rev-parse -q --verify "$c^{commit}") || { echo "$2 is not a commit of $RSPROT" >&2; return 1; }
     [ -z "$have" ] || [ "$have" = "$c" ] || { echo "$t names $have, not $c: a module commit is published under a version of its own" >&2; return 1; }
-  else c=$have; [ -n "$c" ] || { echo "no tag $t in $RSPROT: tracks/fork/track.sh rsprot <slug> $ver <commit> publishes a module commit" >&2; return 1; }; fi
-  [ "$(git -C "$RSPROT" show "$c:build.gradle.kts" | sed -nE 's/^    version = "([^"]+)"$/\1/p')" = "$ver" ] || { echo "$c's build.gradle.kts does not state version $ver" >&2; return 1; }
+  else c=$(commit_of "$ver") || return 1; have=$c; fi
+  [ "$(stated "$c")" = "$ver" ] || { echo "$c's build.gradle.kts does not state version $ver" >&2; return 1; }
   [ -n "$have" ] || git -C "$RSPROT" tag "$t" "$c"
   rver=$ver rcommit=$c rdir=$HOME/.cache/hd/rsprot/$c; mkdir -p "${rdir%/*}"
   exec {r}> "$rdir.lock"; flock "$r"   # one publish of a commit at a time: the second finds it published

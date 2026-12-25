@@ -662,16 +662,18 @@ class DesktopInstance(unittest.TestCase):
         s.assertNotIn("OPENRUNE_ENDPOINT", src); s.assertIn('getJavConfigUrl().matches("https?://(127\\\\.0\\\\.0\\\\.1|localhost):[0-9]+/jav_config\\\\.ws")', src)   # a non-local target is refused
 
     def test_the_desktop_runs_the_runelite_of_the_served_revision(s):  # h-desktop-runelite-242: every desktop ran the 241 RuneLite, a 242 server answered CLIENT_OUT_OF_DATE and up waited forever
-        for slug, rev, commit in (("a", 242, "b4dab8e7cfdef726c45d2772d60d8a633d397361"), ("b", 241, "e617bef1a7f5c39fbe8768994d27d638941efd5d")):
+        for slug, rev, commit in (("a", 242, "b4dab8e7cfdef726c45d2772d60d8a633d397361"), ("b", 241, "e617bef1a7f5c39fbe8768994d27d638941efd5d"), ("d", 243, "3607010f98483ce274c7314324b2243233726bf2")):   # h-desktop-runelite-243: a 243 tree's up started no desktop
             p = s.sh(slug, f"rev={rev}; desktop_start; echo $inst"); n = p.communicate(timeout=60)[0].split()[-1][len("desktop"):]
             s.assertIn(f"    runelite_bootstrap_commithash: {commit}", (s.t / f"desk/run/{n}/home/.rsprox/proxy-targets.yaml").read_text().splitlines())
         p = s.sh("c", "rev=240; desktop_start", stderr=subprocess.PIPE); err = p.communicate(timeout=60)[1]
         s.assertEqual(p.returncode, 1); s.assertIn("no RuneLite for client revision 240", err)
-        s.assertEqual(sorted(o.read_text().split()[0] for o in (s.t / "desk/run").glob("*/owner")), ["a", "b"])   # no instance claimed
+        s.assertEqual(sorted(o.read_text().split()[0] for o in (s.t / "desk/run").glob("*/owner")), ["a", "b", "d"])   # no instance claimed
         pin = re.search(r'^rsprox_commit=([0-9a-f]{12})', SRC, re.M)[1]
         s.assertTrue(all(f"rsprox\\lib-{pin}\\*" in f.read_text() for f in s.t.glob("win/*.jvm")))   # the pinned RSProx, whose osrs-<rev> modules decode each revision's login
         s.assertIn('desktop_template.sh" "$desk" "$rsprox_commit"', SRC)   # a template without that RSProx builds it
         s.assertIn(".runelite/repository2:/E", (HERE.parent / "track.sh").read_text())   # the template keeps each revision's jars: a mirror would drop the other's
+        launcher = (HERE / "OsrsTestLauncher.java").read_text()   # h-desktop-runelite-243: RSProx 95bc1dd5 strips JX_* from a yaml target's client, whose token login then never starts
+        s.assertIn("cfg.getBinaryFolder(), cfg.getGameServerPort(), token));", launcher); s.assertNotIn("target.getConfig() != cfg", launcher)   # RSProx initializes a copy of the config
 
     def test_a_fresh_home_opens_on_the_welcome_page_and_existing_user_on_the_form(s):  # run 136: the terms page took no key and the Jagex Account prompt ate the typed login; a fixed-coordinate click opened a Jagex page
         src = (HERE / "OsrsTestLauncher.java").read_text()

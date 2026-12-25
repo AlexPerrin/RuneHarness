@@ -155,8 +155,13 @@ public final class OsrsTestLauncher
 			service.allocatePort();
 		}
 		int port = service.allocatePort();
-		ProxyTarget target = service.initializeHttpServer(port);
-		if (target.getConfig() != cfg)
+		// RSProx strips every JX_* variable from the client it starts unless its target supports Jagex accounts, which a
+		// proxy-targets.yaml entry cannot say: a token login starts the target as one that does, so the client inherits ours
+		ProxyTarget target = service.initializeHttpServer(port, new ProxyTargetConfig(cfg.getId(), cfg.getName(), cfg.getJavConfigUrl(), cfg.getModulus(),
+			cfg.getVarpCount(), cfg.getRevision(), cfg.getRuneliteBootstrapUrl(), cfg.getRuneliteBootstrapCommitHash(), cfg.getRuneliteGamepackUrl(),
+			cfg.getBinaryFolder(), cfg.getGameServerPort(), token));
+		ProxyTargetConfig got = target.getConfig();   // RSProx's copy of that config, its RuneLite fields resolved from the jav_config's revision
+		if (got.getId() != cfg.getId() || !TARGET.equals(got.getName()) || !cfg.getJavConfigUrl().equals(got.getJavConfigUrl()) || !cfg.getModulus().equals(got.getModulus()))
 		{
 			die("initialized target is not " + TARGET);
 		}

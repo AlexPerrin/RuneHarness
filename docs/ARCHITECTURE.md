@@ -728,7 +728,8 @@ flowchart LR
   (id, name, `jav_config_url` the embedded Central's `/jav_config.ws`, `varp_count`, `revision`, the stack's modulus).
   Deviations: `game_server_port` (each up's own host port), `runelite_bootstrap_commithash` (the RuneLite of the served
   tree's revision, `track.sh runelite()`; RSProx maps none for ours; an unmapped revision starts no desktop), `binary_folder` (the recordings' folder), and RSProx (blurite/rsprox at `track.sh rsprox_commit`, built once into the template) run headless by `OsrsTestLauncher.java`, which selects
-  that target and refuses one whose `jav_config_url` is not local (Privacy).
+  that target and refuses one whose `jav_config_url` is not local (Privacy); for a token login it starts the target as
+  one supporting Jagex accounts (a yaml entry cannot say so, and RSProx strips the client's `JX_*` variables otherwise).
 - The reference deployment's (PRD H8) deviations beyond those above, each kept for its reason: the clients' `jav_config.ws`
   is the deploy's local template served by Central, not upstream's client.blurite.io (that config names Jagex hosts, and
   no client contacts Jagex: Privacy); Central's sign-in (OIDC, game-session) and token login are the fork's, not yet

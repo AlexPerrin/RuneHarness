@@ -21,9 +21,10 @@ replayed, upstream, a revert), custom ids, scenario replay, runs and the hook, p
 6. The move of v9's open changes into `changes/`.
 7. docs/PROBLEM.md, docs/ACCEPTANCE.json and five skills (accuracy, dupes, pr-text, probe, qa-server) still speak of v9.
 
-Run on the lab with real sessions: two dependent changes from definition to `staging-v10`, upstream main landed with no run,
-the orchestrator killed under a dev run and replaced, the package to its card, approved and published as
-AlexPerrin/pr-lab#5. Never run yet: a maintainer's comment through `hd triage`; `driver.sh`; a failed verdict or a conflict with real agents; `verify.py` on a real client.
+Run on the lab with real sessions: dependent changes from definition to `staging-v10`, upstream main landed with no run, the
+orchestrator killed under a dev run and replaced, a package approved and published as AlexPerrin/pr-lab#5, a wrong commit
+failed by qa and fixed, a conflict refused at the landing, resolved by a dev and replayed at the next. Never run yet: a
+maintainer's comment through `hd triage`; `driver.sh`; `verify.py` on a real client.
 
 ## Before the cutover, end to end
 

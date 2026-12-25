@@ -1,0 +1,147 @@
+"""A throwaway world: a server with its upstream and fork, a client, a library, a test server that is one file, and a fake
+devtools client. Real git, the real commands, no network."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "harness"), str(ROOT / "stack")]
+
+CHECK = """#!/bin/sh
+# exit 0 | 1 with FAIL lines | 75
+echo "$HD_TREE" >> "$SANDBOX/checked"
+[ -e down ] && { echo "docker is down"; exit 75; }
+[ -e BAD ] && { echo "FAIL lint/bad BAD exists -> delete it"; exit 1; }
+exit 0
+"""
+
+DEVTOOLS = """
+import json, os, sys
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m: continue
+    r = {}
+    if m["method"] == "tools/call":
+        a = m["params"]["arguments"]
+        with open(os.environ["SANDBOX"] + "/played", "a") as f: f.write(json.dumps(m["params"]) + "\\n")
+        said = open(os.environ["SANDBOX"] + "/dialogue").read()
+        if m["params"]["name"] == "wait_for": r = {"met": a["textContains"] in said}
+        elif m["params"]["name"] == "get_dialogue": r = {"open": True, "text": said}
+        else: r = {"done": True}
+        r = {"content": [{"type": "text", "text": json.dumps(r)}]}
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+"""
+
+
+def sh(cwd, *args, **kw) -> str:
+    r = subprocess.run([str(a) for a in args], cwd=cwd, capture_output=True, text=True, **kw)
+    if r.returncode:
+        raise AssertionError(f"{args}: {r.stdout}{r.stderr}")
+    return r.stdout.strip()
+
+
+class Sandbox(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        d = self.d = Path(self.tmp.name)
+        self.env = {**os.environ, "HD_CONFIG": str(d / "hd.yaml"), "HD_STATE": str(d / "state"), "SANDBOX": str(d),
+                    "GIT_CONFIG_GLOBAL": str(d / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+        (d / "gitconfig").write_text("[user]\nname=dev\nemail=dev@example.invalid\n[init]\ndefaultBranch=main\n[advice]\ndetachedHead=false\n")
+        (d / "dialogue").write_text("Dooooom!")
+        (d / "devtools.py").write_text(DEVTOOLS)
+        (d / "running").write_text("")
+        for name in ("server", "client", "library"):
+            self.repo(name)
+        sh(self.server, "git", "push", "-q", "fork", "main:staging", env=self.env)
+        sh(self.server, "git", "fetch", "-q", "fork", env=self.env)
+        self.write_config()
+
+    def repo(self, name):
+        for remote in (f"{name}-up.git", f"{name}-fork.git"):
+            sh(self.d, "git", "init", "-q", "--bare", remote, env=self.env)
+        p = self.d / name
+        sh(self.d, "git", "init", "-q", name, env=self.env)
+        (p / "check").write_text(CHECK)
+        (p / "check").chmod(0o755)
+        (p / "code.txt").write_text("one\ntwo\nthree\n")
+        (p / ".gitignore").write_text(".worktrees/\n")
+        if name == "server":
+            (p / "stack.lock").write_text("library: none\n")
+        self.git(name, "add", ".")
+        self.git(name, "commit", "-qm", "base")
+        for remote, url in (("origin", f"{name}-up.git"), ("fork", f"{name}-fork.git")):
+            self.git(name, "remote", "add", remote, self.d / url)
+            self.git(name, "push", "-q", remote, "main")
+            self.git(name, "fetch", "-q", remote)
+        setattr(self, name, p)
+
+    def write_config(self, **server):
+        self.cfg = {
+            "drives": ["server", "client"], "agents": 3, "hold": "P2", "context_limit": 1000,
+            "clients": {"desktop": [sys.executable, str(self.d / "devtools.py")]},
+            "repos": {
+                "server": {"path": "server", "remote": "fork", "live": "staging", "base": "refs/remotes/origin/main", "upstream": "Up/server", "server": True,
+                           "deploy": f'echo "$HD_LIVE" > {self.d}/running', "running": f"cat {self.d}/running", **server},
+                "client": {"path": "client", "remote": "origin", "live": "main", "base": "refs/remotes/origin/main", "prefix": "client"},
+                "library": {"path": "library", "remote": "fork", "live": "main", "base": "refs/remotes/origin/main", "server": True, "locked_in": "server"}}}
+        (self.d / "hd.yaml").write_text(json.dumps(self.cfg))
+
+    def git(self, repo, *args):
+        return sh(self.d / repo, "git", *args, env=self.env)
+
+    def hd(self, *args, ok=0):
+        return self.run_py("harness/hd.py", *args, ok=ok)
+
+    def land(self, *args, ok=0):
+        return self.run_py("harness/land.py", *args, ok=ok)
+
+    def run_py(self, script, *args, ok=0):
+        r = subprocess.run([sys.executable, str(ROOT / script), *map(str, args)], capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, ok, f"{script} {args}\n{r.stdout}\n{r.stderr}")
+        return r.stdout + r.stderr
+
+    def change(self, slug, track="server", criteria=None, **kw):
+        flags = [x for k, v in kw.items() for x in (f"--{k}", *(v if isinstance(v, list) else [v]))]
+        self.hd("new", slug, "--track", track, "--title", f"feat: {slug}", *flags)
+        if criteria is not False:
+            (self.d / "changes" / slug / "criteria.json").write_text(json.dumps(criteria or [{"id": "judged", "text": "it reads well", "source": "the user"}]))
+
+    def commit(self, slug, repo="server", branch="", **files) -> str:
+        """A dev commit on the change's branch, made in its own worktree as a dev does. files: name (_ for .) = text."""
+        branch = branch or f"{'client' if repo == 'client' else 'dev'}/{slug}"
+        w = self.d / repo / ".worktrees" / slug
+        if not w.exists():
+            self.git(repo, "worktree", "add", "-q", "-b", branch, w, "refs/remotes/origin/main")
+        for name, text in files.items():
+            (w / name.replace("_", ".")).write_text(text)
+        sh(w, "git", "add", ".", env=self.env)
+        sh(w, "git", "commit", "-qm", f"feat: {slug}", env=self.env)
+        return sh(w, "git", "rev-parse", "HEAD", env=self.env)
+
+    def judge(self, slug, ok=True, rows=None):
+        f = self.d / "rows.json"
+        f.write_text(json.dumps(rows or [{"id": "judged", "ok": ok, "note": "" if ok else "it does not"}]))
+        return self.hd("verdict", slug, f)
+
+    def passed(self, slug, **files):
+        self.change(slug)
+        self.commit(slug, **files)
+        self.hd("ready", slug)
+        self.judge(slug)
+
+    def live(self, repo="server"):
+        remote, branch = ("fork", "staging") if repo == "server" else ("origin", "main")
+        return sh(self.d / f"{repo}-{'fork' if remote == 'fork' else 'up'}.git", "git", "rev-parse", branch, env=self.env)
+
+    def at_live(self, path, repo="server"):
+        return sh(self.d / f"{repo}-{'fork' if repo == 'server' else 'up'}.git", "git", "show", f"{self.live(repo)}:{path}", env=self.env)
+
+    def next(self, slug):
+        """The change's line in the list, or ''."""
+        return next((" ".join(x.split()) for x in self.hd().splitlines() if f" {slug} " in x.replace("  ", " ") + " "), "")

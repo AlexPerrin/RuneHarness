@@ -1,269 +1,164 @@
-"""Claude Code hooks (docs/ARCHITECTURE.md §12, §13): bind the orchestrator session and each run, end a run on its
-one-line hand-back, deny the user's two commands to agents, put each run's shell in its scope, tell a run or the
-session when its context passes the limit. stdin: the hook's JSON; stdout: the answer. Wired in .claude/settings.json."""
+"""Claude Code hooks: bind a run to its agent, deny what is not an agent's to do, end a run on its hand-back line, say
+when a context is past the limit. stdin: the hook's JSON; stdout: the answer. Wired in .claude/settings.json."""
 import json
 import os
 import re
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-import act  # noqa: E402
-import observe  # noqa: E402
+import facts  # noqa: E402
 import store  # noqa: E402
-from store import ROOT, event, now  # noqa: E402
 
-BRIEF = re.compile(r"state/briefs/(\d+)\.md")
-DENY = re.compile(r"\bhd(\.py)?\s+(approve|close)\b")
-QUOTED = re.compile(r"""(?<!c )(?<!eval )("[^"]*"|'[^']*')""")   # a quoted argument is text (a grep pattern, a title); after -c or eval it runs
+ROLE = {"code": "dev", "plan": "dev", "criteria": "qa", "judge": "qa"}
+BIND = re.compile(r"\bhd(?:\.py)?\s+show\s+([\w.-]+)\s+(code|criteria|judge|plan)\b")
+USERS_OWN = re.compile(r"\bhd(?:\.py)?\s+(?:approve|close)\b")
+PUBLIC = re.compile(r"\bgh\s+(?:pr|issue|release)\s+(?:create|comment|edit|ready|merge|close|reopen|review|upload|delete)\b|\bgh\s+api\b.*(?:-X\s*(?!GET)[A-Z]|--method\s+(?!GET)[A-Z]|\s-[fF]\s|--input)")
+LIVE_PUSH = re.compile(r"\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*(?:[\s:/](?:main|master|staging)(?=\s|$)|--mirror|--all)")
+QUOTED = re.compile(r"""(?<!c )(?<!eval )("[^"]*"|'[^']*')""")   # a quoted argument is text; after -c or eval it runs
 HEREDOC = re.compile(r"""^(?P<line>[^\n]*<<-?\s*(?P<q>['"]?)(?P<tag>\w+)(?P=q)[^\n]*)\n(?P<body>.*?)(?:^\s*(?P=tag)\s*$|\Z)""", re.M | re.S)
 SHELL = re.compile(r"(?:^|[\s|;&(])(?:\S*/)?(?:ba|z|da)?sh(?:\s|$)")
+LINE = re.compile(r"^(?P<slug>[\w.-]+): (?P<what>ready [0-9a-f]{7,40}|PASS|FAIL|criteria|filed [\w.-]+|ask|handoff)$")
 
 
 def commands(text: str) -> str:
-    """The command text a shell runs: a heredoc body fed to a non-shell (python3 -, cat > file) is data and a quoted
-    argument is text (a grep pattern, a title); a heredoc into a shell, or a quote after -c or eval, runs."""
+    """What a shell would run: a heredoc fed to a non-shell and a quoted argument are data."""
     text = HEREDOC.sub(lambda m: m.group(0) if SHELL.search(m.group("line")) else m.group("line") + "\n", text)
     return QUOTED.sub("", text)
-HD = f"python3 {ROOT}/harness/hd.py"
 
 
-def claude_pid():
-    """The nearest ancestor that is the claude process: (pid, start) or None."""
+def claude() -> tuple:
+    """The nearest claude process above this one: (pid, the agent it runs), or (0, '')."""
     pid = os.getppid()
     while pid > 1:
         try:
-            argv0 = open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0")[0].decode()
-            if os.path.basename(argv0) == "claude":
-                return pid
+            argv = open(f"/proc/{pid}/cmdline", "rb").read().decode(errors="replace").split("\0")
+            if os.path.basename(argv[0]) == "claude":
+                return pid, next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--agent"), "")
             pid = int(open(f"/proc/{pid}/status").read().split("PPid:")[1].split()[0])
         except (OSError, IndexError, ValueError):
-            return None
-    return None
+            break
+    return 0, ""
 
 
-def context_tokens(path) -> int:
-    """The context size from the transcript's last usage record (input + cache read + cache creation)."""
+def transcript(e: dict) -> str:
+    if e.get("agent_transcript_path"):
+        return e["agent_transcript_path"]
+    return os.path.join(os.path.dirname(e.get("transcript_path", "")), e.get("session_id", ""), "subagents", f"agent-{e['agent_id']}.jsonl") if e.get("agent_id") else e.get("transcript_path", "")
+
+
+def context_tokens(path: str) -> int:
+    """The context's size from the transcript's last usage record."""
     try:
         with open(path, "rb") as f:
             f.seek(max(0, os.path.getsize(path) - 262144))
             for line in reversed(f.read().decode(errors="replace").splitlines()):
-                if '"usage"' not in line:
-                    continue
-                u = json.loads(line).get("message", {}).get("usage")
-                if u:
-                    return u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
+                if '"usage"' in line and (u := json.loads(line).get("message", {}).get("usage")):
+                    return sum(u.get(k, 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
     except (OSError, ValueError):
         pass
     return 0
 
 
-def run_of(db, agent_id):
-    return db.execute("SELECT * FROM run WHERE agent_id=? AND ended_at IS NULL", (agent_id,)).fetchone()
+def deny(why: str) -> dict:
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}
 
 
-def agent_of(pid, e):
-    """The agent a session runs: the claude process's own `--agent <name>` (the fact for every SessionStart source, which
-    a compact or resume event may lack), else the event's agent_type."""
-    try:
-        with open(f"/proc/{pid}/cmdline", "rb") as f:
-            argv = f.read().decode(errors="replace").split("\0")
-    except OSError:
-        argv = []
-    for i, a in enumerate(argv):
-        if a == "--agent" and i + 1 < len(argv):
-            return argv[i + 1]
-        if a.startswith("--agent="):
-            return a.split("=", 1)[1]
-    return e.get("agent_type")
+def run_of(db, agent):
+    return db.execute("SELECT * FROM run WHERE agent_id=?", (agent,)).fetchone() if agent else None
 
 
-def session_start(e):
-    """A top-level session binds: a session row with the claude pid, its role (`orchestrator` when that process runs
-    `--agent orchestrator`; any other top-level session in this checkout is the driver, the user's chat) and the
-    definition it loaded. One process owns one live row: a SessionStart of the row's own process again (compact, resume,
-    clear of the same id) changes nothing, so its started_at and role stay; a session whose nearest claude already owns
-    another live row is nested (a claude run inside a session) and gets none, unless it is that process's /clear. A
-    resumed session id in a new process rebinds its row (live again, its drain cleared) only once the old process is
-    gone; while that one lives the row stays its."""
-    pid = claude_pid()
-    if not pid:
-        return {}
-    db = store.connect()
-    start = observe.pid_start(pid)
-    mine = db.execute("SELECT * FROM session WHERE session_id=?", (e["session_id"],)).fetchone()
-    if mine and mine["ended_at"] is None and (mine["pid"], mine["pid_start"]) == (pid, start):
-        return {}
-    if mine and mine["ended_at"] is None and observe.alive(mine["pid"], mine["pid_start"]):
-        return {}
-    other = db.execute("SELECT id FROM session WHERE pid=? AND pid_start=? AND session_id!=? AND ended_at IS NULL", (pid, start, e["session_id"])).fetchone()
-    if other:
-        if e.get("source") != "clear":
-            return {}
-        db.execute("UPDATE session SET ended_at=?, end_kind='exit' WHERE id=?", (now(), other["id"]))
-    role = "orchestrator" if agent_of(pid, e) == "orchestrator" else "driver"
-    db.execute("INSERT INTO session(pid, pid_start, session_id, definition, started_at, role) VALUES (?,?,?,?,?,?) "
-               "ON CONFLICT(session_id) DO UPDATE SET pid=excluded.pid, pid_start=excluded.pid_start, definition=excluded.definition, "
-               "started_at=excluded.started_at, role=excluded.role, ended_at=NULL, end_kind=NULL, drain_at=NULL, drain_why=NULL",
-               (pid, start, e["session_id"], act.definition_blob(), now(), role))
-    return {}
+def unrecorded(r, line: str) -> str:
+    """'' when the hand-back line is backed by what it claims, else what is missing."""
+    m = LINE.match(line)
+    if not m or m["slug"] != r["change"]:
+        return f"hand back exactly one line, {r['change']}: ready <sha> | PASS | FAIL | criteria | filed <slug> | ask | handoff"
+    cfg = facts.config()
+    all = facts.changes(cfg)
+    c, what = {**all, **facts.packages(cfg, all)}.get(r["change"]), m["what"].split()
+    if not c or what[0] == "handoff":
+        return ""
+    if what[0] == "ready":
+        mark = facts.ready(c)
+        return "" if mark and mark.commit.startswith(what[1]) and mark.commit == facts.tip(c) else f"{c.branch}'s tip is not marked: hd ready {c.slug}"
+    if what[0] in ("PASS", "FAIL"):
+        v = facts.current_verdict(c)
+        landed = facts.landing(cfg, c) if not c.members else ""
+        return "" if (what[0] == "PASS" and landed) or (v and v.data["ok"] == (what[0] == "PASS")) else f"no such verdict on the current mark: hd verdict {c.slug} <rows.json>"
+    if what[0] == "criteria":
+        return "" if c.criteria else f"{c.dir}/criteria.json is missing"
+    if what[0] == "ask":
+        return "" if any(not a.get("answer") for a in c.asks) else f"no open question: hd ask {c.slug}"
+    return "" if what[1] in all else f"no change {what[1]}"
 
 
-def session_end(e):
-    """A session's row ends on its own process's SessionEnd only: a nested or resumed claude ending under the same
-    session id (another process) leaves it open."""
-    db = store.connect()
-    pid = claude_pid()
-    db.execute("UPDATE session SET ended_at=?, end_kind='exit' WHERE session_id=? AND ended_at IS NULL AND (? IS NULL OR pid=?)",
-               (now(), e["session_id"], pid, pid))
-    return {}
+def end(db, r, line: str) -> None:
+    db.execute("UPDATE run SET ended_at=?, end_kind=?, record=? WHERE id=? AND ended_at IS NULL", (store.now(), "handoff" if line.endswith(": handoff") else "handback", line, r["id"]))
 
 
-def agent_transcript(e) -> str:
-    """The subagent's transcript file: beside the session's, under <session id>/subagents/."""
-    if e.get("agent_transcript_path"):
-        return e["agent_transcript_path"]
-    if e.get("transcript_path") and e.get("session_id") and e.get("agent_id"):
-        return os.path.join(os.path.dirname(e["transcript_path"]), e["session_id"], "subagents", f"agent-{e['agent_id']}.jsonl")
-    return ""
-
-
-def bind(db, agent, run_id, transcript=""):
-    """An agent that names its brief (or its record line) is the run's agent; the run starts then. Its transcript path is
-    recorded so the pass can see the agent die in its console (observe.runs)."""
-    if db.execute("UPDATE run SET agent_id=?, started_at=?, transcript=? WHERE id=? AND agent_id IS NULL AND ended_at IS NULL",
-                  (agent, now(), transcript, run_id)).rowcount:
-        r = run_of(db, agent)
-        event(db, "started", r["change"], r["id"], f"{r['role']} agent {agent}")
-        return r
-    return None
-
-
-def tool_text(e) -> str:
-    ti, name = e.get("tool_input", {}), e.get("tool_name")
-    return ti.get("command", "") if name == "Bash" else ti.get("message", "") if name == "SubagentHandback" else ti.get("file_path", "")
-
-
-def end(db, r, line, m, tpath=""):
-    """The run ends on its record line: end_kind handback (or handoff), its usage recorded (peak context, the first-edit
-    measure), its scope stopped, a pass started."""
-    import kpi
-    tpath = tpath or r["transcript"] or ""
-    db.execute("UPDATE run SET ended_at=?, end_kind=?, record=?, usage_json=?, transcript=? WHERE id=?",
-               (now(), "handoff" if m.group(2) == "handoff" else "handback", line,
-                json.dumps({"context_tokens": context_tokens(tpath), "first_edit": kpi.measure(tpath)}), tpath, r["id"]))
-    event(db, "ended", r["change"], r["id"], line)
-    act.stop_scope(r["id"])
-    act.tick_later()
-
-
-def pre_tool_use(e):
-    """`hd approve` / `hd close` are the user's own → deny. In a run: bind on the first read of its brief; every
-    Bash command runs after `hd scope <run>` so its processes sit in the run's scope."""
-    ti, name, text = e.get("tool_input", {}), e.get("tool_name"), tool_text(e)
-    if name == "Bash" and DENY.search(commands(text)):
-        db = store.connect()
-        r = run_of(db, e.get("agent_id")) if e.get("agent_id") else None
-        event(db, "denied", r["change"] if r else None, r["id"] if r else None, text[:200])
-        store.alert(db, "denied", f"{r['id'] if r else 'orchestrator'}:approve-close", text[:200])
-        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                       "permissionDecisionReason": "hd approve and hd close are the user's own commands (typed with !)"}}
-    agent = e.get("agent_id")
+def pre_tool_use(e: dict) -> dict:
+    agent, tool, given = e.get("agent_id"), e.get("tool_name"), e.get("tool_input", {})
+    cmd = commands(given.get("command", "")) if tool == "Bash" else ""
+    if USERS_OWN.search(cmd) and (agent or claude()[1] == "orchestrator"):
+        return deny("hd approve and hd close are the user's own")
+    if agent and PUBLIC.search(cmd):
+        return deny("a write to GitHub is published only by an approved card")
+    if (agent or claude()[1] == "orchestrator") and LIVE_PUSH.search(cmd):
+        return deny("a live branch moves only by harness/land.py")
     if not agent:
         return {}
     db = store.connect()
     r = run_of(db, agent)
+    if r and r["ended_at"]:
+        return deny(f"this run has ended ({r['end_kind']}). Stop now, with nothing else.")
     if not r:
-        gone = db.execute("SELECT * FROM run WHERE agent_id=? AND end_kind IN ('close','stop') ORDER BY id DESC LIMIT 1", (agent,)).fetchone()
-        if gone:   # the run ended under the agent: nothing it does counts
-            why = "its change was closed by the user" if gone["end_kind"] == "close" else "the orchestrator stopped it"
-            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                           "permissionDecisionReason": f"run {gone['id']} ended: {why}. Stop now, with no hand-back and nothing else."}}
-        m = BRIEF.search(text)
-        r = bind(db, agent, int(m.group(1)), agent_transcript(e)) if m else None
-        if not r:
-            return {}
-    if name == "SubagentHandback":   # the hand-back as a tool call: its message is the line
-        line = text.strip().splitlines()[-1].strip() if text.strip() else ""
-        m = store.RECORD.match(line)
-        if m and int(m.group(1)) == r["id"]:
-            end(db, r, line, m, os.path.join(os.path.dirname(e["transcript_path"]), e["session_id"], "subagents", f"agent-{agent}.jsonl"))
-            return {}
-        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                       "permissionDecisionReason": f"Hand back exactly one line and nothing beside it: run {r['id']}: <record>, as the brief's last section says."}}
-    if name == "Bash":
-        return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
-                                       "updatedInput": {**ti, "command": f"{HD} scope {r['id']}; {ti['command']}"}}}
+        if m := BIND.search(cmd):
+            live = next((x for x in store.live_runs(db) if x["change"] == m[1]), None)
+            if live:
+                return deny(f"{m[1]} already has a live {live['role']} run. Stop now, with nothing else.")
+            store.start_run(db, m[1], ROLE[m[2]], m[2], claude()[0], agent, transcript(e))
+        return {}
+    if tool == "SubagentHandback":
+        line = (given.get("message", "").strip().splitlines() or [""])[-1].strip()
+        if why := unrecorded(r, line):
+            return deny(why)
+        end(db, r, line)
     return {}
 
 
-def post_tool_use(e):
-    """Context past hd.yaml context_limit: a run is told once to hand off; the orchestrator session drains."""
-    import yaml
-    limit = yaml.safe_load(open(os.path.join(ROOT, "hd.yaml")))["context_limit"]
-    agent = e.get("agent_id")
-    path = e["transcript_path"]
-    if agent:
-        path = os.path.join(os.path.dirname(path), e["session_id"], "subagents", f"agent-{agent}.jsonl")
-        db = store.connect()
-        m = BRIEF.search(tool_text(e))
-        if m and not run_of(db, agent):
-            bind(db, agent, int(m.group(1)))
-    tokens = context_tokens(path)
+def post_tool_use(e: dict) -> dict:
+    limit, tokens = facts.config().context_limit, context_tokens(transcript(e))
     if tokens < limit:
         return {}
-    db = store.connect()
-    if not agent:
-        if db.execute("UPDATE session SET drain_at=?, drain_why='context limit' WHERE session_id=? AND ended_at IS NULL AND drain_at IS NULL",
-                      (now(), e["session_id"])).rowcount:
-            event(db, "drain", None, None, f"context at {tokens} tokens: spawn nothing, hd restart once no run is live")
-        return {}
-    r = run_of(db, agent)
-    if not r or db.execute("SELECT 1 FROM event WHERE kind='context' AND run=?", (r["id"],)).fetchone():
-        return {}
-    event(db, "context", r["change"], r["id"], f"{tokens} tokens")
-    return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext":
-            f"Your context is at {tokens} tokens, past the limit of {limit}. Hand off now: commit your work on your dev branch, "
-            f"stop the processes you started, write evidence/{r['change']}/handoff.md (what is done, what is left, where things are), "
-            f"then hand back exactly: run {r['id']}: handoff"}}
-
-
-def subagent_stop(e):
-    """The last line is the run's record → end the run (its scope stopped, a pass started). No record: a run with a
-    background task pending is waiting for it (its notification resumes the agent), left alone; an idle one is asked
-    once for the line, and a second idle stop ends the run without a record."""
-    db = store.connect()
-    msg = (e.get("last_assistant_message") or "").strip()
-    line = msg.splitlines()[-1].strip() if msg else ""
-    m = store.RECORD.match(line)
-    r = run_of(db, e.get("agent_id")) or (m and bind(db, e.get("agent_id"), int(m.group(1)), agent_transcript(e)))
-    if not r:
-        return {}
-    if m and int(m.group(1)) == r["id"]:
-        end(db, r, line, m, e.get("agent_transcript_path", ""))
-        return {}
-    elif e.get("background_tasks"):
-        return {}
-    elif not e.get("stop_hook_active"):
-        return {"decision": "block", "reason": f"Hand back exactly one line and nothing beside it: run {r['id']}: <record>, as the brief's last section says."}
+    if not e.get("agent_id"):
+        say = f"Your context is at {tokens} tokens, past {limit}: spawn nothing more, and once hd shows no live run, hd restart." if claude()[1] == "orchestrator" else ""
     else:
-        db.execute("UPDATE run SET ended_at=?, end_kind='console' WHERE id=?", (now(), r["id"]))
-        event(db, "ended", r["change"], r["id"], f"no hand-back line: {line[:120]}")
-    act.stop_scope(r["id"])
-    act.tick_later()
+        db = store.connect()
+        r = run_of(db, e["agent_id"])
+        say = r and not r["ended_at"] and (f"Your context is at {tokens} tokens, past {limit}. Hand off now: commit your work, stop the processes you started, "
+                                           f"write what is done and what is left to handoff.md in the change's folder, then hand back exactly: {r['change']}: handoff")
+    return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": say}} if say else {}
+
+
+def subagent_stop(e: dict) -> dict:
+    """A run ends on its line. One waiting on a background task is left alone; an idle one is asked once, then it is lost."""
+    db = store.connect()
+    r = run_of(db, e.get("agent_id"))
+    if not r or r["ended_at"]:
+        return {}
+    line = ((e.get("last_assistant_message") or "").strip().splitlines() or [""])[-1].strip()
+    why = unrecorded(r, line)
+    if not why:
+        end(db, r, line)
+    elif not e.get("background_tasks"):
+        if not e.get("stop_hook_active"):
+            return {"decision": "block", "reason": why}
+        db.execute("UPDATE run SET ended_at=?, end_kind='lost', record=? WHERE id=?", (store.now(), line[:200], r["id"]))
     return {}
 
 
-HANDLERS = {"SessionStart": session_start, "SessionEnd": session_end, "PreToolUse": pre_tool_use,
-            "PostToolUse": post_tool_use, "SubagentStop": subagent_stop}
-
-
-def main() -> None:
-    e = json.load(sys.stdin)
-    handler = HANDLERS.get(e.get("hook_event_name", ""))
-    print(json.dumps(handler(e) if handler else {}))
-
+HANDLERS = {"PreToolUse": pre_tool_use, "PostToolUse": post_tool_use, "SubagentStop": subagent_stop}
 
 if __name__ == "__main__":
-    main()
+    event = json.load(sys.stdin)
+    handler = HANDLERS.get(event.get("hook_event_name", ""))
+    print(json.dumps(handler(event) if handler else {}))

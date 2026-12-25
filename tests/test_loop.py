@@ -1,0 +1,120 @@
+"""One change through the whole loop by the real commands, and what each fact makes the next step."""
+import json
+import unittest
+
+from tests.sandbox import Sandbox
+
+TALK = [{"id": "talk", "text": "it says so", "source": "Transcript:Doomsayer", "on": ["desktop"],
+         "steps": [{"tool": "interact_npc", "arguments": {"name": "Doomsayer", "option": "Talk-to"}},
+                   {"tool": "wait_for", "arguments": {"condition": "dialogue", "textContains": "Dooooom!"}},
+                   {"tool": "get_dialogue", "arguments": {}, "expect": {"open": True, "text": "Doo"}}]},
+        {"id": "judged", "text": "it reads well", "source": "Doomsayer"}]
+
+
+class Loop(Sandbox):
+    def test_from_definition_to_the_test_server(self):
+        self.change("doom", criteria=False)
+        self.assertIn('Agent(qa, "hd show doom criteria")', self.next("doom"))
+        (self.d / "changes/doom/criteria.json").write_text(json.dumps(TALK))
+        self.assertIn('Agent(dev, "hd show doom code")', self.next("doom"))
+        head = self.commit("doom", doom_txt="Dooooom!\n")
+        self.assertIn("is not marked ready", self.next("doom"))
+        self.assertIn("checked", self.land("doom", "--check"))
+        self.assertEqual(self.hd("ready", "doom").strip(), f"doom: ready {head}")
+        self.assertIn('Agent(qa, "hd show doom judge")', self.next("doom"))
+        self.assertIn("PASS", self.judge("doom"))
+        self.assertIn("land.py doom", self.next("doom"))
+        self.land("doom")
+        self.assertEqual(self.next("doom"), "")   # done
+        self.assertEqual(self.at_live("doom.txt"), "Dooooom!")
+        self.assertEqual((self.d / "running").read_text().strip(), self.live())
+        self.assertEqual(self.git("server", "ls-remote", "fork", "refs/hd/*"), "")   # the marks never left
+
+    def test_a_failing_verdict_lists_the_dev_and_a_new_mark_voids_it(self):
+        self.change("x")
+        self.commit("x", a_txt="1\n")
+        self.hd("ready", "x")
+        self.assertIn("FAIL", self.judge("x", ok=False))
+        self.assertIn("run Agent(dev", self.next("x"))
+        self.assertIn("failed at", self.next("x"))
+        self.hd("ready", "x")   # the same commit again: the environment was fixed
+        self.assertIn("Agent(qa", self.next("x"))
+        self.judge("x")
+        self.assertIn("land.py x", self.next("x"))
+        self.commit("x", a_txt="2\n")
+        self.assertIn("is not marked ready", self.next("x"))
+
+    def test_edited_criteria_void_the_verdict(self):
+        self.passed("x", a_txt="1\n")
+        (self.d / "changes/x/criteria.json").write_text('[{"id": "other", "text": "t", "source": "s"}]')
+        self.assertIn("Agent(qa", self.next("x"))
+        self.land("x", ok=1)
+
+    def test_a_scenario_that_does_not_happen_refuses_the_landing(self):
+        self.change("doom", criteria=TALK)
+        self.commit("doom", a_txt="1\n")
+        self.hd("ready", "doom")
+        self.judge("doom")
+        (self.d / "dialogue").write_text("Hello.")
+        before = self.live()
+        self.assertIn("FAIL verify/talk@desktop doom: step 2 wait_for: never happened", self.land("doom", ok=1))
+        self.assertEqual(self.live(), before)
+        self.assertIn("run Agent(dev", self.next("doom"))
+        self.assertIn("verify/talk@desktop", self.hd("show", "doom"))
+
+    def test_a_dependency_must_land_and_for_a_client_must_run(self):
+        self.passed("srv", a_txt="1\n")
+        self.change("app", track="client", deps=["srv"])
+        self.assertIn("wait app client P2 runs 0 dep srv has not landed", self.next("app"))
+        self.land("srv")
+        self.assertIn("Agent(dev", self.next("app"))
+        (self.d / "running").write_text("")
+        self.assertIn("dep srv is not on the test server yet", self.next("app"))
+        self.assertIn("deploy", self.hd())
+        self.land("--deploy", "server")
+        self.assertIn("Agent(dev", self.next("app"))
+
+    def test_an_open_question_waits_and_its_answer_applies(self):
+        self.change("x")
+        self.hd("ask", "x", "is it in scope?", "--option", "w:drop it:waive judged", "--option", "k:keep it", "--recommend", "w")
+        self.assertIn("ask: is it in scope?", self.next("x"))
+        self.hd("answer", "x", "w", "fine")
+        self.assertIn("Agent(qa", self.next("x"))   # its one criterion is waived: none are left
+        self.hd("ask", "x", "again?", "--option", "a:b:launch", ok=1)
+
+    def test_holds_tiers_and_the_agent_count(self):
+        for n in range(5):
+            self.change(f"c{n}")
+        self.change("later", priority="P3")
+        self.assertEqual(self.hd().count("Agent("), 3)
+        self.assertEqual(self.next("later"), "")
+        self.change("needs", priority="P0", deps=["later"])
+        self.assertIn(" P0 ", self.next("later"))   # it takes the tier of what waits on it
+        self.hd("hold", "c0", "not now")
+        self.assertIn("held: not now", self.next("c0"))
+        self.hd("hold", "c0", "--lift")
+        self.hd("close", "c0", "no")
+        self.assertEqual(self.next("c0"), "")
+
+    def test_a_repo_it_does_not_drive_is_neither_listed_nor_moved(self):
+        self.passed("x", a_txt="1\n")
+        self.cfg["drives"] = ["client"]
+        (self.d / "hd.yaml").write_text(json.dumps(self.cfg))
+        before = self.live()
+        self.assertEqual(self.next("x"), "")
+        self.assertIn("another one does", self.land("x", ok=75))
+        self.land("--deploy", "server", ok=75)
+        self.assertEqual(self.live(), before)
+        self.land("x", "--check")   # reading is allowed
+
+    def test_the_list_changes_nothing(self):
+        self.passed("x", a_txt="1\n")
+        refs = lambda: self.git("server", "for-each-ref")
+        files = lambda: sorted((str(p), p.stat().st_mtime_ns) for p in (self.d / "changes").rglob("*"))
+        before = refs(), files()
+        self.assertEqual(self.hd(), self.hd())
+        self.assertEqual((refs(), files()), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

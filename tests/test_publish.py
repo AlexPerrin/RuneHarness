@@ -1,155 +1,132 @@
-"""publish() over a fake GitHub transport: the card's acts and texts, the approval, a publish killed after step n resumes
-at n+1 with the card's texts, a refused write spends the approval."""
+"""A feature's package to its card, the user's approval and the publish, by the real commands over a fake `gh`."""
 import json
-import sys
-import tempfile
+import os
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
-import observe  # noqa: E402
-import publish  # noqa: E402
-import store  # noqa: E402
-from decide import Track  # noqa: E402
+from tests.sandbox import Sandbox, sh
 
-F = Track("fork", "AlexPerrin/OpenRune-Server", "/nowhere", "refs/remotes/origin/main", "OpenRune/OpenRune-Server", "dev", {}, "fork")
-TRACKS = {"fork": F}
-FEAT = "content/genie"
-HEAD = "a" * 40
-PR = {"number": 5, "state": "open", "draft": True, "head": "b" * 40, "title": "old", "body": "old body", "merged_at": None}
-TEXTS = {"pr-title.txt": "feat: x\n", "pr-body.md": "## Summary\nnew body\n", "pr-comment.md": "Head `aaaaaaa`: did x\n",
-         "pr-reply-77.md": "> why?\n\n@m because\n"}
-
-
-class Fake:
-    """Answers GitHub writes; fails every call once `die_after` calls were served."""
-    def __init__(self, die_after=None, refuse=None, checks=("completed", "success")):
-        self.calls, self.die_after, self.refuse, self.checks = [], die_after, refuse, checks
-
-    def __call__(self, method, url, data=None, headers=()):
-        if self.die_after is not None and len(self.calls) >= self.die_after:
-            raise RuntimeError("killed")
-        self.calls.append((method, url, data))
-        if self.refuse and url.endswith(self.refuse):
-            return 422, {}, '{"message": "Validation Failed"}'
-        if url.endswith("/check-runs?per_page=100"):
-            return 200, {"etag": "e1"}, json.dumps({"check_runs": [{"name": "build", "status": self.checks[0], "conclusion": self.checks[1]}]})
-        if url.endswith("/status"):
-            return 200, {"etag": "e2"}, json.dumps({"statuses": []})
-        if url.endswith("/pulls/5"):
-            return 200, {"etag": "e3"}, json.dumps({"node_id": "N5"})
-        if url.endswith("/pulls") and method == "POST":
-            return 201, {}, json.dumps({"number": 9, "html_url": "u", "node_id": "N9"})
-        if url.endswith("/pulls/9"):
-            return 200, {}, json.dumps({"node_id": "N9"})
-        return 201 if method == "POST" else 200, {}, json.dumps({"id": 1})
+GH = r"""#!/usr/bin/env python3
+import json, os, sys
+d = os.environ["SANDBOX"]; a = sys.argv[1:]
+method, url = a[a.index("-X") + 1], a[a.index("-X") + 2]
+data = json.load(sys.stdin) if "--input" in a else None
+S = d + "/github.json"
+s = json.load(open(S)) if os.path.exists(S) else {"pr": None, "comments": [], "writes": [], "check": "success"}
+def out(code, body, save=True):
+    if save: json.dump(s, open(S, "w"))
+    print(f"HTTP/2.0 {code} X\r\n\r\n" + json.dumps(body), end=""); sys.exit(0 if code < 400 else 1)
+if method != "GET":
+    if os.path.exists(d + "/refuse"): out(422, {"message": "refused"})
+    s["writes"].append([method, url.split("/", 3)[-1] if "repos" in url else url, data])
+if url.endswith("/pulls") and method == "POST":
+    s["pr"] = {"number": 7, "state": "open", "draft": True, "title": data["title"], "body": data["body"], "merged_at": None, "node_id": "N7",
+               "head": {"sha": os.popen(f"git -C {d}/server-fork.git rev-parse " + data["head"].split(":")[1]).read().strip()}}
+    out(201, s["pr"])
+if "/pulls?" in url: out(200, [s["pr"]] if s["pr"] else [])
+if url.endswith("/pulls/7") and method == "PATCH": s["pr"].update(data); out(200, s["pr"])
+if url.endswith("/pulls/7"): out(200, s["pr"])
+if url.endswith("/issues/7/comments") and method == "POST":
+    s["comments"].append({"id": 100 + len(s["comments"]), "body": data["body"], "user": {"login": "AlexPerrin", "type": "User"}, "created_at": f"2026-12-25T0{len(s['comments'])}", "html_url": "u"})
+    out(201, s["comments"][-1])
+if url.endswith("/issues/7/comments"): out(200, s["comments"])
+if url.endswith("/pulls/7/comments"): out(200, [])
+if "/check-runs" in url: out(200, {"check_runs": [{"name": "build", "status": "completed", "conclusion": s["check"]}]})
+if url.endswith("/status"): out(200, {"statuses": []})
+if url == "graphql": s["pr"]["draft"] = False; out(200, {"data": {}})
+out(404, {})
+"""
 
 
-class Publish(unittest.TestCase):
+class Publish(Sandbox):
     def setUp(self):
-        self.dir = tempfile.TemporaryDirectory()
-        self.db = store.connect(str(Path(self.dir.name) / "hd.db"))
-        self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES ('genie', ?, 't', 'c', 't')", (HEAD,))
-        observe.wait = lambda s: None
-        self.pushes = []
-        publish.subprocess.run = lambda cmd, **k: (self.pushes.append(cmd), type("R", (), {"returncode": 0, "stderr": ""})())[1]   # the push
+        super().setUp()
+        (self.d / "bin").mkdir()
+        (self.d / "bin/gh").write_text(GH)
+        (self.d / "bin/gh").chmod(0o755)
+        self.env["PATH"] = f"{self.d}/bin:{os.environ['PATH']}"
 
-    def card(self, pr=PR, texts=TEXTS, refusal=""):
-        return publish.card(self.db, FEAT, [{"slug": "genie", "track": "fork", "head": HEAD, "pr": pr, "texts": texts}], TRACKS, HEAD, refusal)
+    def github(self):
+        return json.loads((self.d / "github.json").read_text())
 
-    def tearDown(self):
-        self.db.close()
-        self.dir.cleanup()
+    def package(self, texts=True):
+        """A landed member, and its package marked and passed."""
+        self.change("x", feature="feat/x")
+        self.commit("x", a_txt="1\n")
+        self.hd("ready", "x")
+        self.judge("x")
+        self.assertIn("members not landed: x", self.next("pr-feat-x-server"))
+        self.land("x")
+        d = self.d / "changes/pr-feat-x-server"
+        d.mkdir(parents=True)
+        (d / "criteria.json").write_text('[{"id": "judged", "text": "claims hold", "source": "upstream"}]')
+        if texts:
+            (d / "pr-title.txt").write_text("feat: x\n")
+            (d / "pr-body.md").write_text("## Summary\nx\n")
+            (d / "pr-comment.md").write_text("Did x.\n")
+        self.assertIn('Agent(dev, "hd show pr-feat-x-server code")', self.next("pr-feat-x-server"))
+        head = self.commit("pr-feat-x-server", branch="feat/x", a_txt="1\n")
+        self.hd("ready", "pr-feat-x-server")
+        self.judge("pr-feat-x-server")
+        return head
 
-    def test_card_lists_the_acts_and_texts_for_an_existing_draft_pr(self):
-        cid = self.card()
-        c = self.db.execute("SELECT * FROM card WHERE id=?", (cid,)).fetchone()
-        self.assertEqual([s["name"] for s in json.loads(c["steps_json"])], ["push", "edit", "ci", "comment", "ready"])
-        t = json.loads(c["texts_json"])["genie"]
-        self.assertEqual(t["title"], "feat: x")
-        self.assertTrue(t["comment"].startswith("Head `aaaaaaa`: did x\n\n> why?"))
-        self.assertEqual(self.card(), cid)   # same digest, same card
-        rendered = publish.render(self.db, c, TRACKS)
-        self.assertIn("OpenRune/OpenRune-Server#5", rendered)
-        self.assertIn("hd.py approve content/genie aaaaaaa", rendered)
+    def test_nothing_is_written_before_the_approval_and_only_the_card_after(self):
+        head = self.package()
+        self.assertIn(f"card feat/x @{head[:7]} is ready to draw", self.next("feat/x"))
+        card = self.hd("card", "feat/x")
+        for text in ("push " + head[:7], "open draft PR feat/x", "## Summary", "Did x.", "ready for review", f"approve feat/x {head[:7]}"):
+            self.assertIn(text, card)
+        self.hd("publish", "feat/x", ok=1)
+        self.assertEqual(self.github()["writes"], [])
+        self.hd("approve", "feat/x", "0" * 7, ok=1)
+        self.hd("approve", "feat/x", head[:7])
+        (self.d / "changes/pr-feat-x-server/pr-comment.md").write_text("Changed after the yes.\n")
+        self.assertIn("publish feat/x", self.next("feat/x"))
+        self.assertIn("published: Up/server#7", self.hd("publish", "feat/x"))
+        g = self.github()
+        self.assertEqual([w[0] for w in g["writes"]], ["POST", "POST", "POST"])   # the PR, the comment, ready
+        self.assertEqual((g["pr"]["draft"], g["comments"][0]["body"]), (False, "Did x."))
+        self.assertEqual(sh(self.d / "server-fork.git", "git", "rev-parse", "feat/x", env=self.env), head)
 
-    def test_a_finding_we_already_answered_gets_no_second_reply(self):   # A3: #367 re-posted three answered replies
-        cs = [{"id": 77, "node_id": "IC_77", "user": {"login": "m"}, "created_at": "2026-11-01T00:00:00Z"},
-              {"id": 78, "node_id": "IC_78", "user": {"login": publish.OWNER}, "created_at": "2026-11-02T00:00:00Z"},
-              {"id": 79, "node_id": "IC_79", "user": {"login": "m"}, "created_at": "2026-11-03T00:00:00Z"}]
-        self.db.execute("INSERT INTO gh(url, body) VALUES (?, ?)", ("repos/OpenRune/OpenRune-Server/issues/5/comments", json.dumps(cs)))
-        texts = dict(TEXTS, **{"pr-reply-79.md": "> new?\n\n@m fixed\n"})
-        cid = self.card(texts=texts)
-        c = self.db.execute("SELECT * FROM card WHERE id=?", (cid,)).fetchone()
-        self.assertEqual([s.get("findings") for s in json.loads(c["steps_json"]) if s["name"] == "comment"], [["79"]])
-        self.assertNotIn("why?", json.loads(c["texts_json"])["genie"]["comment"])
-
-    def test_new_pr_card(self):
-        cid = self.card(pr=None)
-        c = self.db.execute("SELECT * FROM card WHERE id=?", (cid,)).fetchone()
-        self.assertEqual([s["name"] for s in json.loads(c["steps_json"])], ["push", "pr", "ci", "comment", "ready"])
-
-    def test_approve_needs_the_latest_card_at_that_head(self):
-        cid = self.card()
-        with self.assertRaises(SystemExit):
-            publish.approve(self.db, FEAT, "b" * 7)
-        self.assertEqual(publish.approve(self.db, FEAT, HEAD[:7]), cid)
-        with self.assertRaises(SystemExit):
-            publish.approve(self.db, FEAT, HEAD[:7])
-
-    def test_killed_after_a_step_resumes_with_the_cards_texts(self):
-        cid = self.card()
-        publish.approve(self.db, FEAT, HEAD[:7])
-        observe.transport = Fake(die_after=1)   # the edit happens, the ci read dies
-        with self.assertRaises(RuntimeError):
-            publish.publish(self.db, cid, TRACKS)
-        done = [r["name"] for r in self.db.execute("SELECT name FROM publish_step WHERE card=? AND done_at IS NOT NULL ORDER BY n", (cid,))]
-        self.assertEqual(done, ["push", "edit"])
-        fake = observe.transport = Fake()
-        publish.publish(self.db, cid, TRACKS)
-        self.assertEqual([m for m, _, _ in fake.calls], ["GET", "GET", "POST", "GET", "POST"])   # checks, status, comment, pr node, ready
-        self.assertEqual(fake.calls[2][2]["body"], json.loads(self.db.execute("SELECT texts_json FROM card WHERE id=?", (cid,)).fetchone()[0])["genie"]["comment"])
-        self.assertEqual(self.db.execute("SELECT spent_why FROM approval WHERE card=?", (cid,)).fetchone()[0], "published")
-
-    def test_ci_failure_keeps_the_approval_and_records_the_failure(self):
-        cid = self.card()
-        publish.approve(self.db, FEAT, HEAD[:7])
-        observe.transport = Fake(checks=("completed", "failure"))
-        publish.publish(self.db, cid, TRACKS)
-        self.assertIsNone(self.db.execute("SELECT spent_at FROM approval WHERE card=?", (cid,)).fetchone()[0])
-        self.assertEqual(self.db.execute("SELECT detail FROM event WHERE kind='ci-failed'").fetchone()[0], "aaaaaaa ['build']")
-        self.assertEqual(len(store.Ledger(self.db).undone_steps(cid)), 3)
-
-    def test_a_rejected_push_spends_the_approval_and_the_next_card_names_it(self):
-        cid = self.card()
-        publish.approve(self.db, FEAT, HEAD[:7])
-        publish.subprocess.run = lambda cmd, **k: type("R", (), {"returncode": 1, "stderr": "! [rejected] non-fast-forward"})()
-        observe.transport = Fake()
-        publish.publish(self.db, cid, TRACKS)
-        why = self.db.execute("SELECT spent_why FROM approval WHERE card=?", (cid,)).fetchone()[0]
-        self.assertIn("non-fast-forward", why)
-        cid2 = self.card(refusal=why)
-        self.assertNotEqual(cid2, cid)
-        self.assertIn("refused", publish.render(self.db, self.db.execute("SELECT * FROM card WHERE id=?", (cid2,)).fetchone(), TRACKS))
-
-    def test_a_read_that_fails_spends_nothing(self):
-        cid = self.card()
-        publish.approve(self.db, FEAT, HEAD[:7])
-        fake = Fake()
-        real = fake.__call__
-        def flaky(method, url, data=None, headers=()):
-            return (503, {}, "") if url.endswith("/pulls/5") and method == "GET" else real(method, url, data, headers)
-        observe.transport = flaky
-        publish.publish(self.db, cid, TRACKS)
-        self.assertIsNone(self.db.execute("SELECT spent_at FROM approval WHERE card=?", (cid,)).fetchone()[0])
-        self.assertEqual(len(store.Ledger(self.db).undone_steps(cid)), 1)   # ready is left for the next publish
+    def test_a_stopped_publish_goes_on_from_its_next_step(self):
+        head = self.package()
+        self.hd("card", "feat/x")
+        self.hd("approve", "feat/x", head[:7])
+        (self.d / "github.json").write_text(json.dumps({"pr": None, "comments": [], "writes": [], "check": "failure"}))
+        self.assertIn("CI at", self.hd("publish", "feat/x"))
+        g = self.github()
+        self.assertEqual(len(g["writes"]), 1)
+        g["check"] = "success"
+        (self.d / "github.json").write_text(json.dumps(g))
+        self.assertIn("published", self.hd("publish", "feat/x"))
+        self.assertEqual([w[0] for w in self.github()["writes"]], ["POST", "POST", "POST"])   # the PR was opened once
 
     def test_a_refused_write_spends_the_approval(self):
-        cid = self.card()
-        publish.approve(self.db, FEAT, HEAD[:7])
-        observe.transport = Fake(refuse="/issues/5/comments")
-        publish.publish(self.db, cid, TRACKS)
-        self.assertTrue(self.db.execute("SELECT spent_why FROM approval WHERE card=?", (cid,)).fetchone()[0].startswith("refused: POST"))
+        head = self.package()
+        self.hd("card", "feat/x")
+        self.hd("approve", "feat/x", head[:7])
+        (self.d / "refuse").write_text("")
+        self.assertIn("refused", self.hd("publish", "feat/x"))
+        self.hd("publish", "feat/x", ok=1)
+        self.assertIn("the last publish was refused", self.hd("card", "feat/x"))
+
+    def test_a_held_feature_has_no_card(self):
+        self.package()
+        self.hd("hold", "feat/x", "later")
+        self.assertIn("is held: later", self.hd("card", "feat/x", ok=1))
+
+    def test_a_maintainers_comment_is_triaged_into_a_change_of_the_feature(self):
+        head = self.package()
+        self.hd("card", "feat/x")
+        self.hd("approve", "feat/x", head[:7])
+        self.hd("publish", "feat/x")
+        g = self.github()
+        g["comments"].append({"id": 900, "body": "Why two?", "user": {"login": "m", "type": "User"}, "created_at": "2026-12-26", "html_url": "https://x/900"})
+        (self.d / "github.json").write_text(json.dumps(g))
+        self.assertIn("triage 900 #7 m: 'Why two?'", self.next("900"))
+        self.hd("triage", "900", "finding")
+        self.assertIn("> Why two?", (self.d / "changes/server-7-c900/change.md").read_text())
+        self.assertIn("members not landed: server-7-c900", self.next("pr-feat-x-server"))
+        self.assertNotIn("triage", self.hd())
 
 
 if __name__ == "__main__":

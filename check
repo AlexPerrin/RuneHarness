@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# The harness's checks (docs/ARCHITECTURE.md "Check"): exit 0 passed, 1 with FAIL lines, 75 could not run.
+# ./check [test name part]: every test case, or those whose name holds the part.
+cd "$(dirname "$(readlink -f "$0")")" || exit 75
+[ "$1" = --base ] && shift 2
+python3 -c 'import yaml' 2>/dev/null || { echo "python3 with PyYAML is missing"; exit 75; }
+# Cases share nothing, so they run side by side; six at once leaves the machine to the runs that share it.
+python3 - "$1" <<'P'
+import concurrent.futures, subprocess, sys, unittest
+def cases(s):
+    for t in s:
+        yield from cases(t) if isinstance(t, unittest.TestSuite) else [t.id()]
+names = [n for n in cases(unittest.defaultTestLoader.discover("tests", top_level_dir=".")) if sys.argv[1] in n]
+def run(n):
+    r = subprocess.run([sys.executable, "-m", "unittest", "-q", n], capture_output=True, text=True)
+    return n, r.returncode, r.stderr
+failed = 0
+with concurrent.futures.ThreadPoolExecutor(6) as pool:
+    for n, rc, err in pool.map(run, names):
+        if rc:
+            failed += 1
+            print(err, file=sys.stderr)
+            why = [x for x in err.strip().splitlines() if x.strip() and not x.startswith(("-", "Ran", "FAILED"))][-1:]
+            print(f"FAIL test/{n} {why[0].strip() if why else ''} -> python3 -m unittest {n}")
+print(f"{len(names) - failed} of {len(names)} passed")
+sys.exit(1 if failed or not names else 0)
+P

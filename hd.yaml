@@ -1,19 +1,35 @@
-# hd: the facts the harness cannot derive. A repo's path is relative to this file; base is the full ref a candidate
-# starts from and (for the tracks without an upstream) the branch a ship fast-forwards; prefix names dev branches; remote is where
-# dev refs are pushed (in the product clones `origin` is upstream and `fork` the fork); none: the dev ref stays local. Scripts, rules and skills live in this repo (tracks/<repo>/, .claude/skills/);
-# the product repos hold product code only. Per-change clones and build copies are worktrees under <repo>/.worktrees/.
-repos:
-  client:    {name: AlexPerrin/osrs-plugins-reverse,   path: ~/osrs-plugins-reverse,        base: refs/remotes/origin/main,   prefix: client, remote: origin}
-  fork:      {name: AlexPerrin/OpenRune-Server,         path: ~/src/OpenRune-Server,         base: refs/remotes/origin/main,   upstream: OpenRune/OpenRune-Server,         remote: fork,
-              pins: [local/android, local/test-commands, local/world-settings, local/skip-cs2-packs]}   # fork branches every staging tree carries besides the changes, in merge order: the user's list; {pin: slug} leaves staging as that change's head merges, a dropped local/* pin and a moved pin at the next pass; each pin's reason: docs/ARCHITECTURE.md "The pins"
-  central:   {name: AlexPerrin/OpenRune-Central-Server, path: ~/src/OpenRune-Central-Server, base: refs/remotes/origin/main,   upstream: OpenRune/OpenRune-Central-Server, remote: fork}
-  filestore: {name: AlexPerrin/OpenRune-FileStore,      path: ~/src/OpenRune-FileStore,      base: refs/remotes/origin/main,   upstream: OpenRune/OpenRune-FileStore,      remote: fork}
-  harness:   {name: AlexPerrin/RuneHarness,             path: .,                             base: refs/heads/main,            prefix: harness}
-  lab:       {name: AlexPerrin/pr-lab,                 path: ~/src/pr-lab,                  base: refs/remotes/origin/main,   upstream: AlexPerrin/pr-lab,                remote: origin}   # the PR lab: our own repo as its own upstream, the loop's GitHub paths tested against it
+# The facts the harness cannot derive. Paths are relative to this file.
+# drives: the repos whose live branch this harness may push, deploy and publish. A repo is driven by one harness: v9 (branch
+# main) drives every repo not named here, until its cutover.
+drives: [lab]
 
-bots: []                  # upstream logins whose comments never file a finding, besides those GitHub marks as bots
-free: 100                 # GB free on ~/src's volume and /mnt/c below which no build starts and the driver is told compaction is due
-builds: 5                 # builds and container steps at once (an N-slot flock semaphore): the user's word (2026-11-07)
-agents: 5                 # runs alive at once: the user's word (2026-11-03)
-context_limit: 800000     # tokens; past it the hook tells a run to hand off (the user's word: the window is large on their plan)
-hold: P2                  # P3 (new quests, stretch goals) held: the user's word (2026-11-01) "Work on P2s. Exclude P3s"
+repos:
+  client:
+    {path: ~/osrs-plugins-reverse, remote: origin, live: main, base: refs/remotes/origin/main, prefix: client}
+  fork:
+    path: ~/src/OpenRune-Server
+    remote: fork
+    live: staging
+    base: refs/remotes/origin/main
+    upstream: OpenRune/OpenRune-Server
+    pins: [local/android, local/test-commands, local/world-settings, local/skip-cs2-packs, local/checks]   # what staging carries besides the changes: the user's list
+    server: true
+    gamevals: true
+  central:
+    {path: ~/src/OpenRune-Central-Server, remote: fork, live: staging, base: refs/remotes/origin/main, upstream: OpenRune/OpenRune-Central-Server, check: bash ./gradlew build, server: true, locked_in: fork}
+  filestore:
+    {path: ~/src/OpenRune-FileStore, remote: fork, live: staging, base: refs/remotes/origin/main, upstream: OpenRune/OpenRune-FileStore, check: bash ./gradlew build, server: true, locked_in: fork}
+  harness:
+    {path: ., remote: origin, live: main, base: refs/remotes/origin/main, prefix: harness, deploy: "git merge --ff-only $HD_LIVE", running: git rev-parse HEAD}
+  lab:                      # our own repo as its own upstream: every GitHub path of the loop, with no maintainer in it
+    {path: ~/src/pr-lab, remote: origin, live: staging-v10, base: refs/remotes/origin/main, upstream: AlexPerrin/pr-lab, check: "test ! -e FAIL || { echo 'FAIL lint/fail-file FAIL exists -> delete it'; exit 1; }"}
+
+clients:                    # the MCP server a scenario's calls go to
+  desktop: [mcp/serve.py, osrs-devtools-desktop]
+  mobile: [mcp/serve.py, osrs-devtools-mobile]
+
+bots: []                    # upstream logins whose comments are never triaged, besides those GitHub marks as bots
+free: 100                   # GB below which no build starts
+agents: 5                   # runs alive at once
+context_limit: 800000       # tokens past which a run hands off
+hold: P2                    # the last tier that runs: P3 and P4 are held

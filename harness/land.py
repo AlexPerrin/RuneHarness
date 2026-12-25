@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""The only way onto a live branch (docs/ARCHITECTURE.md "Land"): merge with live, check that merge, replay the scenarios,
+push. Nothing is live before the push, which git refuses if live moved. Killed anywhere and run again, it is right.
+
+  land.py <change> [--check]            --check: the same merge and checks, no verdict needed, nothing pushed
+  land.py --from <ref> --repo <repo>    a moved pin, or upstream main: no verdict; every landed change's scenarios replay
+  land.py --revert <change> --why <w>   a closed change leaves live
+  land.py --deploy <repo>               make what runs equal live
+exit 0 landed (or checked) · 1 the change fails, one line each · 75 could not run, nothing recorded about the change
+"""
+import argparse
+import contextlib
+import fcntl
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import facts  # noqa: E402
+import ids  # noqa: E402
+from facts import git  # noqa: E402
+from store import ROOT, STATE  # noqa: E402
+
+RERERE = ("-c", "rerere.enabled=true", "-c", "rerere.autoupdate=true")
+FAIL = re.compile(r"^FAIL (?P<rule>\S+) (?P<note>.*)$", re.M)
+
+
+class Refused(Exception):
+    """The change fails: [(rule, note)]."""
+    def __init__(self, rows):
+        super().__init__("\n".join(f"FAIL {r} {n}" for r, n in rows))
+        self.rows = rows
+
+
+class CouldNotRun(Exception):
+    pass
+
+
+@contextlib.contextmanager
+def only_one(name: str):
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, f"{name}.lock"), "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)   # freed when the process dies
+        yield
+
+
+def worktree(repo, name: str, at: str) -> str:
+    """A detached worktree at a commit, made afresh. What a dev resolved in the last one is in git's rerere record."""
+    w = os.path.join(repo.path, ".worktrees", f"land-{name}")
+    drop(repo, w)
+    git(repo.path, "worktree", "add", "-q", "--detach", w, at)
+    return w
+
+
+def drop(repo, w: str) -> None:
+    if os.path.exists(w):
+        subprocess.run(["git", "-C", w, *RERERE, "rerere"], capture_output=True)
+        git(repo.path, "worktree", "remove", "--force", w)
+    git(repo.path, "worktree", "prune")
+
+
+def merge(w: str, commit: str) -> None:
+    """Merge without committing; a conflict git has seen resolved before is resolved the same way."""
+    git(w, *RERERE, "merge", "--no-ff", "--no-commit", commit, ok=(0, 1))
+    if files := git(w, "diff", "--name-only", "--diff-filter=U"):
+        raise Refused([("land/conflict", f"{f} conflicts with live -> resolve it in {w}, git add and commit there, then land --check again") for f in files.splitlines()])
+
+
+def run(cmd: str, w: str, **env) -> None:
+    """A check or replay command under the one contract: 0 passed, 1 FAIL lines, anything else could not run."""
+    r = subprocess.run(cmd, shell=True, cwd=w, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, "HD_ROOT": ROOT, **env})
+    sys.stderr.write(r.stdout)
+    if r.returncode == 0:
+        return
+    rows = [(m["rule"], m["note"]) for m in FAIL.finditer(r.stdout)]
+    if r.returncode == 1 and rows:
+        raise Refused(rows)
+    raise CouldNotRun(f"{cmd}: exit {r.returncode}{'' if r.returncode != 1 else ' and no FAIL line'}\n{r.stdout[-600:]}")
+
+
+def check(repo, w: str, live: str) -> None:
+    """The repo's own checks on the merged tree; a tree that passed is not checked again."""
+    tree = git(w, "rev-parse", "HEAD^{tree}")
+    passed = os.path.join(STATE, "ok", repo.key, tree)
+    if os.path.exists(passed):
+        return
+    run(f"{repo.check} --base {live}" if repo.check == "./check" else repo.check, w, HD_TREE=tree, HD_LIVE=live)
+    os.makedirs(os.path.dirname(passed), exist_ok=True)
+    open(passed, "w").close()
+
+
+def verify(cfg, w: str, repo, slugs: list) -> None:
+    """Replay the scenarios of these changes on the merged tree."""
+    slugs = [s for s in slugs if any(x.get("steps") for x in facts.Change(s, repo, os.path.join(cfg.changes, s), s).criteria)]
+    if slugs:
+        run(f"python3 {ROOT}/stack/verify.py {' '.join(slugs)}", w, HD_TREE=git(w, "rev-parse", "HEAD^{tree}"), HD_CONFIG=facts.CONFIG)
+
+
+def push(repo, w: str, live: str) -> bool:
+    """The commit point. False: live moved since the merge, so go round again."""
+    r = subprocess.run(["git", "-C", w, "push", "-q", repo.remote, f"HEAD:refs/heads/{repo.live}"], capture_output=True, text=True)
+    if r.returncode == 0:
+        return True
+    facts.fetch(repo)
+    if facts.live_commit(repo) != live:
+        return False
+    raise CouldNotRun(f"push to {repo.remote}/{repo.live}: {r.stderr.strip()[-400:]}")
+
+
+def land(cfg, repo, name: str, build, slugs, check_only=False) -> str:
+    """build(worktree) makes the merge and returns its message; slugs(live): the changes whose scenarios replay."""
+    if repo.locked_in:
+        raise CouldNotRun(f"{repo.key} lands through {repo.locked_in}'s stack.lock, which is not built yet")
+    if not check_only and not repo.drives:
+        raise CouldNotRun(f"hd.yaml does not let this harness drive {repo.key}: another one does")
+    with only_one(f"land.{repo.key}"):
+        while True:
+            facts.fetch(repo)
+            live = facts.live_commit(repo)
+            w = worktree(repo, name, live)
+            message = build(w)
+            if repo.gamevals:
+                ids.renumber(repo, w, live, Refused, CouldNotRun)
+            git(w, "add", "-u")
+            git(w, "commit", "-q", "--allow-empty", "--no-verify", "-m", message)
+            check(repo, w, live)
+            verify(cfg, w, repo, slugs(live))
+            head = git(w, "rev-parse", "HEAD")
+            if check_only or push(repo, w, live):
+                break
+    drop(repo, w)
+    if not check_only:
+        facts.fetch(repo)
+        deploy(repo)
+    return head
+
+
+def deploy(repo) -> None:
+    """Make what runs equal live. Safe to repeat; hd lists it while the two differ."""
+    if not repo.drives:
+        raise CouldNotRun(f"hd.yaml does not let this harness drive {repo.key}: another one does")
+    if repo.deploy:
+        with only_one(f"deploy.{repo.key}"):
+            run(repo.deploy, ROOT, HD_LIVE=facts.live_commit(repo))
+
+
+def land_change(cfg, c, check_only=False) -> str:
+    """A change. A refusal is a failed verdict carrying its lines, so the next step is the dev's."""
+    if c.members:
+        raise SystemExit(f"{c.slug} is a feature's package: it goes to a card, not to live")
+    at = facts.tip(c)
+    if not at:
+        raise SystemExit(f"{c.slug}: no branch {c.branch}")
+    if not check_only:
+        v = facts.current_verdict(c)
+        if not v or not v.data["ok"] or v.commit != at:
+            raise SystemExit(f"{c.slug}: no passing verdict at {at[:7]}")
+
+    def build(w):
+        merge(w, at)
+        return f"{c.title}\n\nChange: {c.slug}"
+    try:
+        return land(cfg, c.repo, c.slug, build, lambda live: [c.slug], check_only)
+    except Refused as e:
+        if not check_only:
+            facts.add_verdict(c, False, [{"id": r, "ok": False, "note": n} for r, n in e.rows], "land")
+        raise
+
+
+def land_ref(cfg, repo, ref: str) -> str:
+    """A pin or upstream main, with no run: its checks and every landed change's scenarios stand in for the verdict."""
+    at = git(repo.path, "rev-parse", "--verify", f"{ref}^{{commit}}")
+
+    def build(w):
+        merge(w, at)
+        return f"Merge {ref} {at[:9]}"
+    return land(cfg, repo, "ref-" + re.sub(r"\W+", "-", ref), build, lambda live: sorted(facts.landings(repo, live)))
+
+
+def revert(cfg, c, why: str) -> str:
+    def build(w):
+        sha = facts.landings(c.repo, git(w, "rev-parse", "HEAD")).get(c.slug)
+        if not sha:
+            raise SystemExit(f"{c.slug} is not on {c.repo.live}")
+        git(w, "revert", "--no-commit", "-m", "1", sha, ok=(0, 1))
+        if files := git(w, "diff", "--name-only", "--diff-filter=U"):
+            raise Refused([("land/conflict", f"{f}: the revert conflicts with what landed since") for f in files.splitlines()])
+        return f"Revert {c.title}\n\n{why}\n\nReverts-Change: {c.slug}"
+    return land(cfg, c.repo, f"revert-{c.slug}", build, lambda live: [])
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("change", nargs="?")
+    p.add_argument("--check", action="store_true")
+    p.add_argument("--from", dest="ref")
+    p.add_argument("--repo")
+    p.add_argument("--revert", metavar="CHANGE")
+    p.add_argument("--deploy", metavar="REPO")
+    p.add_argument("--why", default="closed by the user")
+    a = p.parse_args()
+    if sum(map(bool, (a.change, a.ref, a.revert, a.deploy))) != 1 or bool(a.ref) != bool(a.repo) or (a.check and not a.change):
+        p.error("one of: <change> [--check] | --from <ref> --repo <repo> | --revert <change> | --deploy <repo>")
+    cfg = facts.config()
+    try:
+        if a.deploy:
+            deploy(cfg.repos[a.deploy])
+            return 0
+        if a.ref:
+            head = land_ref(cfg, cfg.repos[a.repo], a.ref)
+        else:
+            c = facts.changes(cfg).get(a.change or a.revert)
+            if not c:
+                p.error(f"no change {a.change or a.revert}")
+            head = revert(cfg, c, a.why) if a.revert else land_change(cfg, c, a.check)
+    except Refused as e:
+        print(e)
+        return 1
+    except (CouldNotRun, facts.GitError) as e:
+        print(f"could not run: {e}")
+        return 75
+    print(f"{'checked' if a.check else 'landed'} {head}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

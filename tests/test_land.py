@@ -1,0 +1,149 @@
+"""Landing: what live holds after a refusal, a race, a kill at each step, a conflict and a revert."""
+import subprocess
+import sys
+import unittest
+
+from tests.sandbox import ROOT, Sandbox, sh
+
+KILL = """
+import os, signal, sys
+sys.path.insert(0, {harness!r})
+import land
+real = getattr(land, {step!r})
+def dies(*a, **k):
+    if {when!r} == "after": real(*a, **k)
+    os.kill(os.getpid(), signal.SIGKILL)
+setattr(land, {step!r}, dies)
+sys.argv = ["land.py", "x"]
+land.main()
+"""
+
+
+class Land(Sandbox):
+    def killed(self, step, when):
+        self.passed("x", a_txt="1\n")
+        base = self.live()
+        (self.d / "running").write_text(base + "\n")
+        r = subprocess.run([sys.executable, "-c", KILL.format(harness=str(ROOT / "harness"), step=step, when=when)], env=self.env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, -9, r.stdout + r.stderr)
+        pushed = (step, when) in (("push", "after"), ("deploy", "before"), ("deploy", "after"))
+        self.assertEqual(self.live() != base, pushed)
+        self.git("server", "fetch", "-q", "fork")
+        if pushed:   # live is right; only the deployment may be behind
+            self.assertEqual("deploy" in self.hd(), (step, when) != ("deploy", "after"))
+            self.land("--deploy", "server")
+        else:
+            self.assertIn("land.py x", self.next("x"))
+            self.land("x")
+        self.assertEqual(self.at_live("a.txt"), "1")
+        self.assertEqual((self.d / "running").read_text().strip(), self.live())
+        self.assertEqual(self.next("x"), "")
+        self.assertEqual(self.git("server", "log", "--first-parent", "--format=%s", "fork/staging").splitlines(), ["feat: x", "base"])
+
+    def test_two_at_once_both_land(self):
+        for s in ("x", "y"):
+            self.passed(s, **{f"{s}_txt": "1\n"})
+        ps = [subprocess.Popen([sys.executable, ROOT / "harness/land.py", s], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for s in ("x", "y")]
+        for p in ps:
+            out = p.communicate()[0]
+            self.assertEqual(p.returncode, 0, out)
+        self.assertEqual((self.at_live("x.txt"), self.at_live("y.txt")), ("1", "1"))
+        self.assertEqual((self.d / "running").read_text().strip(), self.live())
+
+    def test_live_moved_under_the_merge_goes_round_again(self):
+        """Someone else pushes between the merge and the push: the landing merges with that and checks it."""
+        self.passed("x", a_txt="1\n")
+        w = self.d / "other"
+        sh(self.d, "git", "clone", "-q", "-b", "staging", "server-fork.git", "other", env=self.env)
+        (w / "other.txt").write_text("theirs\n")
+        sh(w, "git", "add", ".", env=self.env)
+        sh(w, "git", "commit", "-qm", "theirs", env=self.env)
+        code = KILL.replace('if {when!r} == "after": real(*a, **k)\n    os.kill(os.getpid(), signal.SIGKILL)',
+                            'if not hasattr(land, "once"):\n        land.once = 1; os.system("git -C {w} push -q origin staging")\n    return real(*a, **k)')
+        r = subprocess.run([sys.executable, "-c", code.format(harness=str(ROOT / "harness"), step="push", when="", w=w)], env=self.env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.at_live("a.txt"), self.at_live("other.txt")), ("1", "theirs"))
+        self.assertEqual(len(set((self.d / "checked").read_text().split())), 2)   # each merge was checked
+
+    def test_a_failed_check_is_a_verdict_and_a_host_fault_is_not(self):
+        self.passed("x", BAD="1\n")
+        before = self.live()
+        self.assertIn("FAIL lint/bad", self.land("x", ok=1))
+        self.assertIn("failed at", self.next("x"))
+        self.passed("y", down="1\n")
+        self.assertIn("could not run", self.land("y", ok=75))
+        self.assertIn("land.py y", self.next("y"))
+        self.assertEqual(self.live(), before)
+
+    def test_a_tree_that_passed_is_not_checked_twice(self):
+        self.change("x")
+        self.commit("x", a_txt="1\n")
+        self.land("x", "--check")
+        self.hd("ready", "x")
+        self.judge("x")
+        self.land("x")
+        self.assertEqual(len((self.d / "checked").read_text().split()), 1)
+
+    def test_nothing_lands_without_a_current_pass(self):
+        self.change("x")
+        self.commit("x", a_txt="1\n")
+        self.land("x", ok=1)
+        self.hd("ready", "x")
+        self.land("x", ok=1)
+        self.judge("x")
+        self.commit("x", a_txt="2\n")
+        self.land("x", ok=1)
+
+    def test_a_conflict_resolved_once_is_replayed_at_the_landing(self):
+        self.passed("x", code_txt="one\nX\nthree\n")
+        self.land("x")
+        self.change("y")
+        head = self.commit("y", code_txt="one\nY\nthree\n")
+        out = self.land("y", "--check", ok=1)
+        self.assertIn("FAIL land/conflict code.txt", out)
+        w = self.d / "server/.worktrees/land-y"
+        (w / "code.txt").write_text("one\nX and Y\nthree\n")
+        sh(w, "git", "add", ".", env=self.env)
+        sh(w, "git", "commit", "-qm", "resolved", env=self.env)
+        self.land("y", "--check")
+        self.hd("ready", "y")
+        self.judge("y")
+        self.land("y")
+        self.assertEqual(self.at_live("code.txt"), "one\nX and Y\nthree")
+        self.assertEqual(self.git("server", "rev-parse", "dev/y"), head)   # the branch never took staging in
+
+    def test_upstream_lands_with_no_run_and_a_revert_reopens_nothing(self):
+        self.passed("x", a_txt="1\n")
+        self.land("x")
+        self.commit("up", up_txt="1\n")
+        self.git("server", "push", "-q", "origin", "dev/up:main")
+        self.git("server", "fetch", "-q", "origin")
+        self.assertIn("--from refs/remotes/origin/main --repo server", self.hd())
+        self.land("--from", "refs/remotes/origin/main", "--repo", "server")
+        self.assertNotIn("--from", self.hd())
+        self.assertEqual((self.at_live("a.txt"), self.at_live("up.txt")), ("1", "1"))
+        self.hd("close", "x", "not wanted")
+        self.land("--revert", "x", "--why", "not wanted")
+        with self.assertRaises(AssertionError):
+            self.at_live("a.txt")
+        self.assertEqual(self.at_live("up.txt"), "1")
+        self.assertEqual(self.next("x"), "")
+
+    def test_a_trailer_in_a_dev_commit_claims_nothing(self):
+        self.change("ghost")
+        self.passed("x", a_txt="1\n")
+        w = self.d / "server/.worktrees/x"
+        sh(w, "git", "commit", "-q", "--allow-empty", "-m", "sly\n\nChange: ghost", env=self.env)
+        self.hd("ready", "x")
+        self.judge("x")
+        self.land("x")
+        self.assertIn("Agent(dev", self.next("ghost"))
+
+
+for _step in ("worktree", "merge", "check", "verify", "push", "deploy"):
+    for _when in ("before", "after"):
+        setattr(Land, f"test_killed_{_when}_{_step}", lambda self, s=_step, w=_when: self.killed(s, w))
+
+
+if __name__ == "__main__":
+    unittest.main()

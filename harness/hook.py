@@ -10,6 +10,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import act  # noqa: E402
+import observe  # noqa: E402
 import store  # noqa: E402
 from store import ROOT, event, now  # noqa: E402
 
@@ -62,24 +63,60 @@ def run_of(db, agent_id):
     return db.execute("SELECT * FROM run WHERE agent_id=? AND ended_at IS NULL", (agent_id,)).fetchone()
 
 
+def agent_of(pid, e):
+    """The agent a session runs: the claude process's own `--agent <name>` (the fact for every SessionStart source, which
+    a compact or resume event may lack), else the event's agent_type."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            argv = f.read().decode(errors="replace").split("\0")
+    except OSError:
+        argv = []
+    for i, a in enumerate(argv):
+        if a == "--agent" and i + 1 < len(argv):
+            return argv[i + 1]
+        if a.startswith("--agent="):
+            return a.split("=", 1)[1]
+    return e.get("agent_type")
+
+
 def session_start(e):
-    """A top-level session binds: a session row with the claude pid, its role (the orchestrator by agent type; any other
-    session in this checkout is the driver, the user's chat) and the definition it loaded. A resumed session keeps its
-    session id: its row is rebound to the new process (live again, its drain cleared), never left ended."""
+    """A top-level session binds: a session row with the claude pid, its role (`orchestrator` when that process runs
+    `--agent orchestrator`; any other top-level session in this checkout is the driver, the user's chat) and the
+    definition it loaded. One process owns one live row: a SessionStart of the row's own process again (compact, resume,
+    clear of the same id) changes nothing, so its started_at and role stay; a session whose nearest claude already owns
+    another live row is nested (a claude run inside a session) and gets none, unless it is that process's /clear. A
+    resumed session id in a new process rebinds its row (live again, its drain cleared) only once the old process is
+    gone; while that one lives the row stays its."""
     pid = claude_pid()
-    if pid:
-        db = store.connect()
-        role = "orchestrator" if e.get("agent_type") == "orchestrator" else "driver"
-        db.execute("INSERT INTO session(pid, pid_start, session_id, definition, started_at, role) VALUES (?,?,?,?,?,?) "
-                   "ON CONFLICT(session_id) DO UPDATE SET pid=excluded.pid, pid_start=excluded.pid_start, definition=excluded.definition, "
-                   "started_at=excluded.started_at, role=excluded.role, ended_at=NULL, end_kind=NULL, drain_at=NULL, drain_why=NULL",
-                   (pid, int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[19]), e["session_id"], act.definition_blob(), now(), role))
+    if not pid:
+        return {}
+    db = store.connect()
+    start = observe.pid_start(pid)
+    mine = db.execute("SELECT * FROM session WHERE session_id=?", (e["session_id"],)).fetchone()
+    if mine and mine["ended_at"] is None and (mine["pid"], mine["pid_start"]) == (pid, start):
+        return {}
+    if mine and mine["ended_at"] is None and observe.alive(mine["pid"], mine["pid_start"]):
+        return {}
+    other = db.execute("SELECT id FROM session WHERE pid=? AND pid_start=? AND session_id!=? AND ended_at IS NULL", (pid, start, e["session_id"])).fetchone()
+    if other:
+        if e.get("source") != "clear":
+            return {}
+        db.execute("UPDATE session SET ended_at=?, end_kind='exit' WHERE id=?", (now(), other["id"]))
+    role = "orchestrator" if agent_of(pid, e) == "orchestrator" else "driver"
+    db.execute("INSERT INTO session(pid, pid_start, session_id, definition, started_at, role) VALUES (?,?,?,?,?,?) "
+               "ON CONFLICT(session_id) DO UPDATE SET pid=excluded.pid, pid_start=excluded.pid_start, definition=excluded.definition, "
+               "started_at=excluded.started_at, role=excluded.role, ended_at=NULL, end_kind=NULL, drain_at=NULL, drain_why=NULL",
+               (pid, start, e["session_id"], act.definition_blob(), now(), role))
     return {}
 
 
 def session_end(e):
+    """A session's row ends on its own process's SessionEnd only: a nested or resumed claude ending under the same
+    session id (another process) leaves it open."""
     db = store.connect()
-    db.execute("UPDATE session SET ended_at=?, end_kind='exit' WHERE session_id=? AND ended_at IS NULL", (now(), e["session_id"]))
+    pid = claude_pid()
+    db.execute("UPDATE session SET ended_at=?, end_kind='exit' WHERE session_id=? AND ended_at IS NULL AND (? IS NULL OR pid=?)",
+               (now(), e["session_id"], pid, pid))
     return {}
 
 

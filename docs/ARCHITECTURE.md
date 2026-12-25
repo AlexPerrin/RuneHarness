@@ -776,8 +776,8 @@ flowchart LR
 
 A run is bound by the hook on its first Read or Bash naming `state/briefs/<id>.md` (or, failing that, on the run id
 of its hand-back line), its transcript path recorded; from then on every Bash command of the run is prefixed with `hd scope
-<id>`. An agent interrupted in its console (the transcript's last line) ends its run as a console death and its successor
-is listed. An agent whose run
+<id>`. An agent interrupted in its console (the transcript's last line), or a run started before the earliest live
+orchestrator row (none live: every started run), ends as a console death and its successor is listed. An agent whose run
 ended by close or stop is denied every tool (the run's `ended` line tells the orchestrator to TaskStop it). The run ends
 on its record: a `SubagentHandback` call whose message is the line (a wrong line is denied with the reason), or a
 last message whose last line is the line at SubagentStop. An agent that stops without it while a background task is
@@ -873,10 +873,14 @@ done
   .claude/roles/<role>.json`, which turns off every installed plugin and the skills the role does not use. The orchestrator
   keeps the project MCP servers, context7 and the track skills, which its runs inherit; the driver keeps context7,
   `context7-mcp` and `update-config`. A plugin or skill installed later loads in both until it is listed there.
-- **Bind**: the SessionStart hook writes the `session` row with the claude pid, the role (agent_type `orchestrator`;
-  any other top-level session in the checkout is the `driver`) and the digest of `orchestrator.md` and `.mcp.json` it
-  loaded (Claude Code reads both once, at start); a resumed session keeps its session id, so its row is rebound to the
-  new process (live again, drain cleared). `hd` finds its session by the calling pid's ancestry. A driver is
+- **Bind**: the SessionStart hook writes the `session` row with the claude pid, the role (`orchestrator` when that
+  claude process's argv carries `--agent orchestrator`, else the event's agent_type; any other top-level session in the
+  checkout is the `driver`) and the digest of `orchestrator.md` and `.mcp.json` it loaded (Claude Code reads both once,
+  at start). One process owns one live row: a SessionStart of the row's own process again (any source: compact, resume)
+  changes nothing, so its started_at and role stay; a session whose nearest claude already owns another live row is a
+  nested claude and gets no row, except that process's /clear, which ends the old row and binds the new id. A resumed
+  session id in a new process rebinds its row (live again, drain cleared) only once the old process is gone. `hd` finds
+  its session by the calling pid's ancestry. A driver is
   never drained for a moved definition. The supervisor runs the session in a user scope so that a run's shell can be moved into
   the run's own scope, and starts the minute timer `hd-loop.timer` once, replacing one that runs another checkout's `hd` (its briefs would name that checkout's paths).
 - **Delta view**: `hd` prints only lines with `event.id > session.seen_event` and advances it; a card is shown once
@@ -885,7 +889,8 @@ done
   definition or MCP config differs from the session's blob. While draining, `plan` lists no spawn (runs die with
   their session), everything else proceeds, `hd` prints `drain` with the reason.
 - **End**: `hd restart` once no run of the session is live writes `end_kind` and terminates the claude process; the
-  SessionEnd hook writes `exit` for the user's own /exit. The supervisor asks the ledger why and loops or stops. A crash is seen by `procs` (pid gone, no end row) and looped. Listed,
+  SessionEnd hook writes `exit` for the user's own /exit, on the row of its own process only (a nested or resuming claude
+  ending under the same id leaves the row open). The supervisor asks the ledger why and loops or stops. A crash is seen by `procs` (pid gone, no end row) and looped. Listed,
   unspawned runs survive as rows; the successor's first `hd` spawns them. There is no hand-off file: the ledger holds
   every card shown, question asked and alert disposed.
 

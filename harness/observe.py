@@ -83,8 +83,8 @@ def runs(db) -> None:
     their session) or whose agent was interrupted there (its transcript's last line) ended as a console death: nothing
     else ever fires for it; the pass lists its successor."""
     import act
-    s = db.execute("SELECT started_at FROM session WHERE role='orchestrator' AND ended_at IS NULL").fetchone()
-    for r in db.execute("SELECT id, change FROM run WHERE started_at IS NOT NULL AND ended_at IS NULL AND started_at < ?", (s["started_at"] if s else "9",)).fetchall():
+    s = db.execute("SELECT min(started_at) started_at FROM session WHERE role='orchestrator' AND ended_at IS NULL").fetchone()
+    for r in db.execute("SELECT id, change FROM run WHERE started_at IS NOT NULL AND ended_at IS NULL AND started_at < ?", (s["started_at"] or "9",)).fetchall():
         db.execute("UPDATE run SET ended_at=?, end_kind='console' WHERE id=?", (now(), r["id"]))
         event(db, "ended", r["change"], r["id"], f"run {r['id']}: its orchestrator session is gone")
         act.stop_scope(r["id"])

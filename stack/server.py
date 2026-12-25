@@ -157,6 +157,11 @@ def jav_config(rev: str, https: int) -> str:
 
 
 def keys(d: str) -> None:
+    """The pair of state/key, which our APK carries; a new one where there is none, for desktops alone."""
+    shared = os.path.join(os.path.dirname(STATE), "key")
+    if os.path.exists(f"{shared}/client.key") and not os.path.exists(f"{d}/client.key"):
+        for f in ("game.key", "client.key"):
+            shutil.copy2(f"{shared}/{f}", d)
     if not os.path.exists(f"{d}/client.key"):
         sh("openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:1024", "-out", f"{d}/game.key")
         n = sh("openssl", "rsa", "-noout", "-modulus", "-in", f"{d}/game.key").split("=")[1].lower()

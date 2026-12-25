@@ -118,7 +118,7 @@ def compiled() -> tuple:
 
 def plugin() -> str:
     """OpenRune-Developer-Tools as the live client's build leaves it."""
-    jar = os.environ.get("DEVTOOLS_JAR") or os.path.join(os.path.dirname(HERE), "state", "devtools-desktop.jar")
+    jar = os.environ.get("DEVTOOLS_JAR") or os.path.join(os.path.dirname(HERE), "state", "client", "devtools-desktop.jar")
     if not os.path.exists(jar):
         raise Failed(f"no devtools plugin {jar}: the client's build makes it")
     return jar

@@ -17,6 +17,7 @@ harness/hook.py     binds a run to its agent, denials, the hand-back line, the c
 stack/verify.py     replays scenarios on running clients
 stack/server.py     a test server of one checked tree
 stack/desktop.py    its desktops: RuneLite through RSProx on Windows
+stack/mobile.py     its mobile: our APK on an Android emulator on Windows
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
 hd.yaml             the repos, `drives`, the clients, agents, hold, free, context_limit
@@ -123,8 +124,13 @@ that is known of it: `owner`, `guard` (the token its devtools endpoint requires)
 carrying that desktop's marker and no other, then removes the directory. It opens no URL (stack/DevtoolsOwner.java), its
 launcher takes a local target only, and one found connected to an address of a Jagex host is stopped.
 
+`stack/mobile.py start <name>` boots the server's one mobile from the prepared Agent_Lite, read-only, so nothing of a run stays on
+it. Its only resolver and way out are stack/allow.py (two RuneLite hosts); before the APK is installed, every other host is seen
+not to resolve and no public address to connect. The APK (`state/client/`) must carry the server's key pair, `state/key`, and be
+of its revision. `stop` ends the emulator while it still holds its port, and its DNS relay.
+
 `stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
-tree's server and one desktop per client the scenarios name (`desktop`, a member; `admin`, an administrator), runs
+tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`), all at once, runs
 `stack/verify.py` on them, and leaves nothing up.
 
 `stack/server.py deploy` runs a commit's server on fixed ports, with `<name>`'s own keys and database. It first stops what
@@ -136,7 +142,8 @@ by putting both back. `running` reads the commit from the label of a running con
 A repo's `replay` command runs on the merged tree with the changes to replay; the default is `stack/verify.py` on the clients
 that run. `stack/verify.py <slug>...` runs each criterion that has `steps` on every client it names: one devtools call after another
 over that client's MCP server. A step fails on a tool error, a `wait_for` answered `met: false`, or an answer without what
-`expect` names (an object: those keys; a string: contained). A client that never answers is exit 75.
+`expect` names (an object: those keys; a string: contained; a list: each item is among those there). A step with an argument its
+tool does not read is refused unplayed, for the tool would ignore it, and a `walk_to` ends on arrival. A client that never answers is exit 75.
 
 ## Runs and sessions
 

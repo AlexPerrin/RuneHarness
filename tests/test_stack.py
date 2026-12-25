@@ -8,6 +8,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))
 import desktop  # noqa: E402
 import javcheck  # noqa: E402
+import mobile  # noqa: E402
 import server  # noqa: E402
 
 
@@ -33,6 +34,21 @@ class Stack(unittest.TestCase):
         with mock.patch.object(desktop, "marked", return_value=["11"]), mock.patch.object(desktop, "windows", return_value=netstat), \
                 mock.patch.object(desktop.socket, "getaddrinfo", return_value=[(0, 0, 0, "", ("203.0.113.7", 443))]):
             self.assertEqual(["203.0.113.7:443"], desktop.foreign("1"))
+
+    def test_a_mobile_with_any_way_out_but_the_allowed_one_is_refused(self):
+        def phone(resolves="", opens="", silent=""):
+            def adb(_, command):
+                if "hello-$h" in command:
+                    return "".join(f"{h}  16\n" for h in mobile.ALLOWED if h != silent)
+                if "$h 443 </dev/null" in command:
+                    return "".join(f"nc: {h}:443: No address associated with hostname\n" for h in mobile.BLOCKED if h != resolves)
+                return (f"open {opens}\n" if opens else "") + "done\n" if "nc -w 5" in command else ""
+            return mobile.reachable(adb)
+        self.assertEqual("", phone())
+        self.assertEqual("auth.jagex.com resolves", phone(resolves="auth.jagex.com"))
+        self.assertEqual("8.8.8.8", phone(opens="8.8.8.8"))
+        self.assertEqual("static.runelite.net does not answer", phone(silent="static.runelite.net"))
+        self.assertIn("were not tried", mobile.reachable(lambda *a: ""))   # adb that answers nothing proves nothing
 
 
 if __name__ == "__main__":

@@ -18,6 +18,9 @@ change to Hans's greeting went from `hd new` to landed and deployed: refused by 
 the right ones (11.5 min a new tree, its replay included), pushed, and running on `server-of-deploy-try`, whose accounts were
 kept. `server.py deploy` also put back what ran when the new server died at boot and when the deploy itself was killed.
 
+`stack/mobile.py` logged our APK in on such a server and played the same scenario. On a mobile `interact_npc` answers "invoked" and
+does nothing for an NPC that is not on screen (the client's `menuAction`): a mobile scenario starts beside its target.
+
 The server's `./check` ran on real trees: it refuses ffa30243b (symbols) and 4436be2a5 (boot), and passes trees
 0e3de57af6d7 (its four failures are upstream's), 4e9f9f6c6311 and 4ccfe04a1569. Three older trees qa passed are refused for
 `mesanim.scared` alone, and 76c29530c33b for LevelUpGuideTest, a defect of its own that 768c98b13 fixes.
@@ -26,8 +29,9 @@ The server's `./check` ran on real trees: it refuses ffa30243b (symbols) and 443
 
 1. `local/checks` (pushed to the server fork, not in staging): its merge into staging with a `stack.lock`, and the filling of
    `~/.cache/openrune-check` (RSProt by version, FileStore and Central by commit), without which `./check` answers 75.
-2. `stack/`: the mobiles of a `stack/server.py` server, and a server for a run to play on by hand. The live client's devtools plugin
-   at `state/devtools-desktop.jar` is a copy made by hand from v9: the client's check is to leave it there. `tracks/*` still
+2. `stack/`: a server for a run to play on by hand. The live client's build in `state/client/` (client.apk, devtools.jar,
+   devtools-desktop.jar) and the live key pair in `state/key` are copies made by hand from v9: the client's check is to leave the
+   first there. `tracks/*` still
    holds v9's scripts, which call commands v10 does not have (`hd job`, `own`, `step`, `candidate`, `stack`).
 3. Libraries: landing a Central or FileStore change through `stack.lock`; `land.py` refuses them.
 4. The client's `./check` and bring-up in its own repo. `tracks/*/track.md` as v10's standing criteria.

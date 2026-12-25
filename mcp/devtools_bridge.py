@@ -6,7 +6,7 @@
 `initialize` is answered here; `tools/list` and every other request run `<backend> --call <method> <params>` one at a
 time (the Android bridge takes it, its `ANDROID_SERIAL` a call's
 `serial` argument: one bridge serves every run's mobile, so a call naming none is refused; `tools/list` uses any up's
-mobile, state/*/serial), or are POSTed to the desktop client's devtools endpoint (the bring-up's ports 7780+;
+mobile), or are POSTed to the desktop client's devtools endpoint (the bring-up's ports 7780+;
 a tool's `port` argument names the client, and a call naming none is refused: one bridge serves every run; each call carries the
 token of the up owning that desktop, the only caller its endpoint answers), so a client started after the session is used
 on its next call. Desktop requests run each in its own thread: one session's runs share this process, and a call
@@ -121,8 +121,8 @@ def backend(cmd, method, params):
 
 
 def mobiles():
-    """The serials of the ups' mobiles (track.sh up writes state/<slug>/serial as its emulator starts)."""
-    return [s for f in sorted(glob.glob(os.path.join(os.path.dirname(HERE), "state", "*", "serial")))
+    """The serials of the ups' mobiles (stack/mobile.py)."""
+    return [s for f in sorted(glob.glob(os.path.join(os.path.dirname(HERE), "state", "stack", "*", "mobile", "serial")))
             if (s := open(f).read().strip())]
 
 
@@ -231,7 +231,7 @@ def listed(name, cmd):
     else:
         for x in t.get("tools", []):
             x.setdefault("inputSchema", {"type": "object"}).setdefault("properties", {})["serial"] = {
-                "type": "string", "description": "adb serial of your mobile (track.sh up's LOGGED_IN line, state/<slug>/serial); a call naming none is refused"}
+                "type": "string", "description": "adb serial of your mobile (stack/mobile.py start prints it); a call naming none is refused"}
     return t
 
 
@@ -263,7 +263,7 @@ def answer(name, cmd, msg):
         if desk and not port:   # the URL's port is any run's desktop, never the caller's by default
             return reply(msg["id"], error={"code": -32602, "message": "name your desktop's devtools `port` (stack/desktop.py start prints it)"})
         if not cmd[0].startswith("http") and method == "tools/call" and not a.get("serial"):   # likewise any run's mobile
-            return reply(msg["id"], error={"code": -32602, "message": "name your mobile's adb `serial` (track.sh up's LOGGED_IN line, state/<slug>/serial)"})
+            return reply(msg["id"], error={"code": -32602, "message": "name your mobile's adb `serial` (stack/mobile.py start prints it)"})
         r = walk(cmd, params) if desk and params.get("name") == "walk_to" else backend(cmd, method, params)
         if desk and params.get("name") != "get_client_state" and "result" in r:
             r = session(cmd, port, r)

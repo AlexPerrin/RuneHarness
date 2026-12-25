@@ -108,6 +108,8 @@ def replay(client: Client, where: dict, steps: list) -> str:
     """'' when every step holds, else the first that does not. where: the arguments naming this change's own client."""
     for n, s in enumerate(steps, 1):
         ok, got = client.call(s["tool"], {**where, **s.get("arguments", {})})
+        if ok and s["tool"] == "walk_to":   # a mobile's answers as it sets off, a desktop's on arrival
+            ok, got = client.call("wait_for", {**where, "condition": "at_tile", "x": s["arguments"]["x"], "y": s["arguments"]["y"], "range": 1, "timeoutMs": 60000})
         if not ok:
             why = str(got)[:200]
         elif isinstance(got, dict) and got.get("met") is False:

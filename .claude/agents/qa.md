@@ -10,7 +10,8 @@ run and prints all you need of the change. Then read `tracks/<repo>/track.md` an
 section of the definition, the track's standing criteria, and what the recordings and the wiki show. `source` names the
 recording or page, never another player's name or chat. Give every criterion a program can replay its `steps`
 (`{tool, arguments, expect?}` devtools calls; `on`: desktop, a
-member; admin, one that can use commands; mobile). What is said or shown is a reading step's `expect`, not a wait's. Each must be checkable from the change's own build.
+member; admin, one that can use commands; mobile). What is said or shown is a reading step's `expect`, not a wait's. On mobile, walk
+until the target is on screen first. Each must be checkable from the change's own build.
 **judge**: compare each scenario with its source, and check every criterion without steps, in game where a player would
 see it. Then `hd verdict <slug> <rows.json>`, a row `{id, ok, note}` for each: never ok on one you did not check, and the
 note of a failure says what you saw. A failure in a text alone: fix the text and pass it. On PASS run the `land.py` command

@@ -15,18 +15,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
 import desktop  # noqa: E402
 import facts  # noqa: E402
+import mobile  # noqa: E402
 import server  # noqa: E402
 
-START = {"desktop": [], "admin": ["admin"]}   # hd.yaml `clients`: what each adds to desktop.py start
+START = {"desktop": ("desktop.py", "port"), "admin": ("desktop.py", "port", "admin"), "mobile": ("mobile.py", "serial")}   # hd.yaml `clients`: what
+# starts each, and what of its answer names it to its devtools
 
 
 def clients(name: str, on: list) -> dict:
     """What tells verify.py each client's port; all start at once."""
-    runs = {c: subprocess.Popen([sys.executable, os.path.join(HERE, "desktop.py"), "start", name, *START[c]], stdout=subprocess.PIPE, text=True) for c in on}
+    runs = {c: subprocess.Popen([sys.executable, os.path.join(HERE, START[c][0]), "start", name, *START[c][2:]], stdout=subprocess.PIPE, text=True) for c in on}
     said = {c: p.communicate()[0] for c, p in runs.items()}
     if bad := [c for c, p in runs.items() if p.returncode]:
         raise server.Failed(said[bad[0]].strip())
-    return {f"HD_{c.upper()}": json.dumps({"port": int(re.search(r"devtools port (\d+)", said[c])[1])}) for c in on}
+    named = {c: re.search(rf"\b{START[c][1]} (\S+)", said[c])[1] for c in on}
+    return {f"HD_{c.upper()}": json.dumps({START[c][1]: int(v) if v.isdigit() else v}) for c, v in named.items()}
 
 
 def main(slugs: list) -> int:
@@ -44,6 +47,7 @@ def main(slugs: list) -> int:
         return 75
     finally:
         desktop.stop(name)
+        mobile.stop(name)
         server.down(name)
 
 

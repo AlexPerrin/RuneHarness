@@ -71,6 +71,17 @@ line each, `FAIL <stage>/<rule> <what> -> <fix>`. Anything else, 75 by conventio
 about the change; so does exit 1 without a FAIL line. A pass is an empty file `state/ok/<repo>/<tree>`; the checks are in
 the tree, so the tree is the whole key.
 
+The server's stages, cheapest first, each run only when the one before it passed (`local/checks`):
+
+| stage | refuses |
+|---|---|
+| lint | RSProt of another revision than the game's; a comment or a module dependency upstream rejects, on the change's own lines (not live's, not the merged upstream main's); upstream's formatting |
+| cache | a cache or gamevals that do not pack |
+| symbols | a symbol the code names that has an id and no definition in the built cache; `api/checks/undefined.txt` holds those known |
+| build | what does not compile |
+| test | a failed test of a module the change touches. One that also fails on live or on the merged upstream main is named and refuses nothing |
+| boot | a server that does not reach "Server ready", in a network of its own |
+
 ## Land
 
 ```mermaid

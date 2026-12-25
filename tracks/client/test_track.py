@@ -657,6 +657,10 @@ class Official(unittest.TestCase):  # h-official-archive-protocol-tables: the of
                           f'python3 -c \'import sys; sys.path.insert(0, "{Path(__file__).parent}"); import test_track as t; t.official_apks(sys.argv[1], sys.argv[2])\' "$out/com.jagex.oldscape.android" "$SERVED"\n')
         s.fake.chmod(0o755); s.m.apkeep = lambda: str(s.fake)
         s.m.signer = lambda apk: s.m.JAGEX
+        s.indexer(FAKE_INDEX)
+
+    def indexer(s, text):   # the archive repo's tools/protmap/index.py (client-reverse-archive-243-rest): its columns, a row per base.apk by versionName
+        (s.repo / "tools/protmap").mkdir(parents=True, exist_ok=True); (s.repo / "tools/protmap/index.py").write_text(text)
 
     def run_(s, build="243.3"):
         os.environ["SERVED"] = s.served
@@ -685,20 +689,59 @@ class Official(unittest.TestCase):  # h-official-archive-protocol-tables: the of
         s.assertNotIn("someone@example.com", out.getvalue()); s.assertIn("<redacted>", out.getvalue())   # the account never reaches the log
         s.assertEqual(s.m.version(s.repo / "243.3/base.apk"), "243.3")
         before = (s.repo / "243.3/base.apk").stat().st_mtime_ns
-        s.assertEqual(s.run_(), (True, "243.3 already archived"))
+        s.assertEqual(s.run_(), (True, f"243.3 already archived in {s.repo / '243.3'}"))
         s.assertEqual((s.repo / "243.3/base.apk").stat().st_mtime_ns, before)
-        s.assertEqual(sorted(os.listdir(s.repo)), ["243.3"])   # no download dir left behind
+        s.assertEqual(sorted(os.listdir(s.repo)), ["243.3", "index.tsv", "tools"])   # no download dir left behind
+
+    def test_index_rewritten_with_the_new_build(s):  # h-official-reads-index
+        s.creds()
+        ok, detail = s.run_()
+        s.assertTrue(ok, detail); s.assertIn("index.tsv row build=243.3 revision=243 so_sha256=", detail); s.assertIn("archive=243.3", detail)
+        rows = s.m.index(s.repo)[0]
+        s.assertEqual((rows["243.3"]["archive"], rows["243.3"]["revision"]), ("243.3", "243"))
+
+    def test_index_answers_archived_and_where_never_hashing(s):  # h-official-reads-index: 242/ holds 242.3; no index.tsv yet is written first
+        s.creds(); (s.repo / "242").mkdir()
+        official_apks(s.repo / "242", "242.3"); os.rename(s.repo / "242/com.jagex.oldscape.android.apk", s.repo / "242/base.apk")
+        s.m.signer = lambda apk: s.fail("hashed an APK")
+        s.assertFalse((s.repo / "index.tsv").exists())
+        s.assertEqual(s.run_("242.3"), (True, f"242.3 already archived in {s.repo / '242'}"))
+        s.assertTrue((s.repo / "index.tsv").is_file()); s.assertFalse((s.repo / "242.3").exists())
+        s.m.signer = lambda apk: s.m.JAGEX; s.served = "242.3"
+        ok, why = s.run_("242.4")   # Play still serving 242.3: the index names its directory, nothing moved
+        s.assertFalse(ok); s.assertIn(f"Play serves 242.3, already archived in {s.repo / '242'}", why); s.assertFalse((s.repo / "242.3").exists())
+
+    def test_index_py_absent_or_failing_is_reported_and_keeps_the_archive(s):  # h-official-reads-index
+        s.creds(); (s.repo / "index.tsv").write_text("build\trevision\tso_sha256\tpredecessor\tarchive\n")
+        s.indexer("import sys; sys.exit('broken')")
+        ok, why = s.run_()
+        s.assertFalse(ok); s.assertIn("archived in", why); s.assertIn("index.tsv not rewritten", why); s.assertIn("broken", why)
+        s.assertTrue((s.repo / "243.3/base.apk").is_file())
+        os.remove(s.repo / "index.tsv"); os.remove(s.repo / "tools/protmap/index.py")
+        ok, why = s.run_()
+        s.assertFalse(ok); s.assertIn("index.tsv unreadable (no ", why)
 
     def test_not_jagex_signed_archives_nothing(s):
         s.creds(); s.m.signer = lambda apk: "" if "xxhdpi" in str(apk) else s.m.JAGEX
         ok, why = s.run_()
-        s.assertFalse(ok); s.assertIn("not Jagex-signed", why); s.assertEqual(os.listdir(s.repo), [])
+        s.assertFalse(ok); s.assertIn("not Jagex-signed", why); s.assertEqual(sorted(os.listdir(s.repo)), ["index.tsv", "tools"])
 
     def test_play_serving_a_newer_build_archives_that_one_and_fails_the_asked(s):
         s.creds(); s.served = "243.4"
         ok, why = s.run_("243.3")
         s.assertFalse(ok); s.assertIn("Play serves 243.4", why)
         s.assertTrue((s.repo / "243.4/base.apk").is_file()); s.assertFalse((s.repo / "243.3").exists())
+
+
+FAKE_INDEX = """import glob, os, re, sys, zipfile
+a = sys.argv[1]
+rows = []
+for b in sorted(glob.glob(os.path.join(a, '*', 'base.apk'))):
+    d = zipfile.ZipFile(b).read('AndroidManifest.xml').decode('utf-16le', 'replace')
+    v = re.findall(r'(?<![\\d.])(\\d{3}\\.\\d+)(?![\\d.])', d)[0]
+    rows.append('\\t'.join((v, v.split('.')[0], 'f' * 64, '-', os.path.basename(os.path.dirname(b)), '-', '-', '-', '-')))
+open(os.path.join(a, 'index.tsv'), 'w').write('build\\trevision\\tso_sha256\\tpredecessor\\tarchive\\tre\\tprotmap\\tdocs\\tmodule\\n' + ''.join(r + '\\n' for r in rows))
+"""
 
 
 def official_apks(d, build):  # official.py's fake apkeep: a base whose manifest names the build, and two configuration splits

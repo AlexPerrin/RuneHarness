@@ -12,15 +12,16 @@ gate() {  # the build (cached by T), then `hd gate`: every scripted criterion in
   BUILD=$copy exec $hd gate "$slug" "$T:client-1" "$copy"
 }
 noapk='^(README\.md$|docs/|protmap/|tools/protmap/|tools/ghidra_scripts/)'   # paths the APK never contains: the docs and the reversing tools
+same_apk() {  # <git diff revisions>: they differ in no path the APK contains; a move out of one counts, a diff git cannot take is no answer
+  d=$(git -C "$repo" diff --no-renames --name-only "$@") || return 1; [ -z "$d" ] || ! grep -qvE "$noapk" <<< "$d"; }
 untouched() {  # the change's own diff (merge base with BASE to HEAD) touches no APK input: no build or mobile run measures it
-  [ -n "${BASE:-}" ] && [ -n "${HEAD:-}" ] || return 1; d=$(git -C "$repo" diff --name-only "$BASE...$HEAD") || return 1
-  [ -z "$d" ] || ! grep -qvE "$noapk" <<< "$d" || return 1; echo "no APK input changed since ${BASE:0:12}"; }
+  [ -n "${BASE:-}" ] && [ -n "${HEAD:-}" ] && same_apk "$BASE...$HEAD" || return 1; echo "no APK input changed since ${BASE:0:12}"; }
 check_evidence() { untouched && return 0; for p in "$ev"/*logcat*.txt "$ev"/*.dump.* "$ev"/*devtools*.json; do [ -e "$p" ] && { echo "mobile evidence: $(basename "$p")"; return 0; }; done; echo "no logcat extract, dump or devtools JSON in $ev"; return 1; }
 check_probe() { untouched && return 0
   f=$ev/api-probe.tsv; [ -f "$f" ] || { echo "no api-probe.tsv in $ev"; return 1; }
   b=$(grep -oE '^# build: \S*-g[0-9a-f]+' "$f" | grep -oE '[0-9a-f]+$' || true); [ -n "$b" ] || { echo "$f has no '# build:' line"; return 1; }
   case $HEAD in "$b"*) echo "probe built at $HEAD"; return 0 ;; esac
-  d=$(git -C "$repo" diff --name-only "$b" "$HEAD" | grep -v '^docs/' || true); [ -z "$d" ] && echo "probe at $b, only docs differ" || { echo "probe built at $b, not $HEAD: rerun it"; return 1; }
+  same_apk "$b" "$HEAD" && echo "probe at $b, no APK input changed since" || { echo "probe built at $b, not $HEAD: rerun it"; return 1; }
 }
 check_netqa() { grep -qE '^network: true' "$root/harness/changes/$slug.md" 2>/dev/null || { echo "no network QA needed"; return 0; }
   grep -lq 'PASS' "$ev"/netqa*.md 2>/dev/null && echo "network QA PASS" || { echo "network: true and no netqa*.md with PASS in $ev"; return 1; }; }

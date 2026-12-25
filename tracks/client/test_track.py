@@ -73,6 +73,14 @@ class Rows(unittest.TestCase):
         (repo / "host/a.java").write_text("b"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "host"); s.env["HEAD"] = g("rev-parse", "HEAD")
         for v in ("check-evidence", "check-probe", "check-state-doc"):
             s.assertEqual(s.row(v)[0], 1, v)
+        probe = lambda at: (s.ev / "api-probe.tsv").write_text(f"# build: 0.1.2-g{at[:8]}\n# result: pass 1 / 2 = 50.0%\n")
+        probed = s.env["HEAD"]; probe(probed); (repo / "protmap").mkdir()   # fault 755: past the probed build only paths the APK never contains changed, then host/ did
+        for f in ("protmap/243.tsv", "tools/protmap/p.py", "tools/ghidra_scripts/g.py", "docs/d.md", "README.md"): (repo / f).write_text("2")
+        g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "merge"); s.env["HEAD"] = g("rev-parse", "HEAD")
+        rc, out = s.row("check-probe"); s.assertEqual((rc, "no APK input changed" in out), (0, True), out)
+        g("mv", "host/a.java", "docs/a.java"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "move"); s.env["HEAD"] = g("rev-parse", "HEAD")
+        rc, out = s.row("check-probe"); s.assertEqual((rc, "rerun it" in out), (1, True), out)   # a file moved out of the APK's inputs
+        probe("deadbeef"); rc, out = s.row("check-probe"); s.assertEqual((rc, "rerun it" in out), (1, True), out)   # a probed build git does not know
 
     def test_measure_falls_back_to_a_live_desktop(s):  # the mobile did not come up: the probe's classes jar loads in one desktop on the live stack, its report comes back, the desktop goes
         repo = Path(tempfile.mkdtemp()); b = repo / ".worktrees/x-build/host/plugins/api-probe"; b.mkdir(parents=True)

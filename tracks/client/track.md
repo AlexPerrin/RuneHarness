@@ -80,7 +80,7 @@ diff from its merge base touches no APK input (only `README.md`, `docs/`, `protm
 passes mobile-evidence, probe and state-doc with nothing to measure; its criteria are its definition's (qa, mode criteria).
 - repack-log | the repack log has the 7 telemetry lines, patched RSA modulus, patched /jav_config.ws, the appauth line | script: bash $HD_ROOT/tracks/client/track.sh check-log
 - mobile-evidence | a logcat extract, dump or devtools JSON in the evidence dir | script: bash $HD_ROOT/tracks/client/track.sh check-evidence
-- probe | the probe report is built at HEAD (docs-only differences allowed) | script: bash $HD_ROOT/tracks/client/track.sh check-probe
+- probe | the probe report is built at HEAD (differences in no APK input allowed) | script: bash $HD_ROOT/tracks/client/track.sh check-probe
 - network-qa | netqa*.md present and PASS when the change has network: true | script: bash $HD_ROOT/tracks/client/track.sh check-netqa
 - state-doc | docs/client-state.md rewritten from the probe report | script: bash $HD_ROOT/tracks/client/track.sh check-state-doc
 - progress | docs/progress.md carries the numbers progress.py computes at the head | script: bash $HD_ROOT/tracks/client/track.sh check-progress

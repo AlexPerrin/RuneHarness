@@ -62,7 +62,11 @@ if d.get("mobile") or d.get("desktops"): print(json.dumps(d))' "$state/up.json" 
   rm -f "$state/up.json"; $hd stack "$slug" --clear; }
 serial() { cat "$state/serial" 2>/dev/null || { echo "no mobile for $slug: run up"; return 1; }; }
 win() { wslpath -w "$1"; }
-A() { local o; for _ in 1 2 3 4 5; do o=$({ "$adb" -s "$s" "$@" 2>&1 || true; } | tr -d '\r'); [[ $o == *"accept4 failed"* ]] || break; sleep 1; done; printf '%s\n' "$o"; }   # adb on the run's mobile ($s), again while WSL interop drops its stdio ("accept4 failed", as mobile_login.py); callers judge its output
+interop() {  # interop CMD...: a Windows program's output (both streams, no CR) and exit code, run again while WSL interop drops the call ("accept4 failed": its output is lost, whether it ran or not); for calls that may run twice
+  local o rc; while o=$("$@" 2>&1 < /dev/null | tr -d '\r') && rc=0 || rc=$?; [[ $o == *"accept4 failed"* ]]; do echo "WSL interop dropped ${1##*/}: run again" >&2; sleep 1; done
+  printf '%s\n' "$o"; return $rc
+}
+A() { interop "$adb" -s "$s" "$@" || true; }   # adb on the run's mobile ($s); callers judge its output
 poll() {  # poll CMD...: until CMD succeeds (1: not yet; any other failure ends the wait with it), or the emulator is gone: every boot wait ends on that fact
   local rc; until "$@"; do rc=$?; [ $rc = 1 ] || return $rc
     [[ $(A get-state) != *"not found"* ]] || { echo "the emulator $s exited while booting (its log: $state/emulator.log)" >&2; return 1; }; sleep 1; done
@@ -76,12 +80,12 @@ pm_idle() {  # the package manager is up (its dump lists the install sessions) a
 # a Windows process a run started through WSL interop outlives the run's Linux processes: each is recorded, its Windows pid
 # and image, under the run's systemd slice (osrs-harness R5: hd ends them with the run); down drops the record
 winpid() { local sl; sl=$(grep -o 'hd-run-[0-9]*\.scope' /proc/self/cgroup) || return 0; mkdir -p "$root/state/winpids/$sl" && echo "$2" > "$root/state/winpids/$sl/$1"; }   # hd stop ends them with the run
-holder() { "$sys32/netstat.exe" -ano -p TCP | tr -d '\r' | awk -v p="$1" '$4=="LISTENING"{n=split($2,a,":"); if (a[n]==p) {print $5; exit}}' || true; }   # the Windows pid listening on port $1
+holder() { interop "$sys32/netstat.exe" -ano -p TCP | awk -v p="$1" '$4=="LISTENING"{n=split($2,a,":"); if (a[n]==p) {print $5; exit}}' || true; }   # the Windows pid listening on port $1
 kill_emu() {  # kill_emu <winpid or empty>: emu kill to the run's mobile ($s) (taskkill of its recorded process when the console refuses), until that process has exited
-  local o; o=$(A emu kill); [[ $o == *OK* || -z $1 ]] || "$sys32/taskkill.exe" /F /PID "$1" /FI "IMAGENAME eq qemu*" >/dev/null 2>&1 || true
-  while [ -n "$1" ] && "$sys32/tasklist.exe" /FO CSV /NH /FI "PID eq $1" | grep qemu >/dev/null; do sleep 1; done   # no -q: its early exit SIGPIPEs the writer, a pipefail failure
+  local o; o=$(A emu kill); [[ $o == *OK* || -z $1 ]] || interop "$sys32/taskkill.exe" /F /PID "$1" /FI "IMAGENAME eq qemu*" >/dev/null 2>&1 || true
+  while [ -n "$1" ] && interop "$sys32/tasklist.exe" /FO CSV /NH /FI "PID eq $1" | grep qemu >/dev/null; do sleep 1; done   # no -q: its early exit SIGPIPEs the writer, a pipefail failure
 }
-listening() { "$sys32/netstat.exe" -anp TCP | tr -d '\r' | awk '$4=="LISTENING"{n=split($2,a,":");print a[n]}'; }   # the Windows listening ports
+listening() { interop "$sys32/netstat.exe" -anp TCP | awk '$4=="LISTENING"{n=split($2,a,":");print a[n]}'; }   # the Windows listening ports
 
 up() {
   [ ! -f "$state/serial" ] || { echo "the mobile $(cat "$state/serial") of $slug is still recorded: down first" >&2; down >&2 || true; }   # one emulator per slug: a second would overwrite its record and outlive down
@@ -108,21 +112,24 @@ drawn() {  # the screen holds the scene's many colours, not only RuneLite's boxe
   "$adb" -s "$s" exec-out screencap | python3 -c 'import sys;d=sys.stdin.buffer.read();w,h=(int.from_bytes(d[i:i+4],"little") for i in (0,4));p=d[len(d)-w*h*4:]
 sys.exit(w*h==0 or len({p[i:i+3] for i in range(0,len(p),4*97)})<256)'
 }
-udp53() { "$sys32/netstat.exe" -anop UDP | tr -d '\r' | awk '$1=="UDP" && $2 ~ /:53$/ {print $2, $NF}'; }   # each Windows udp 53 bind: address:53 pid
+udp53() { interop "$sys32/netstat.exe" -anop UDP | awk '$1=="UDP" && $2 ~ /:53$/ {print $2, $NF}'; }   # each Windows udp 53 bind: address:53 pid
+bound() { udp53 | awk -v a="$1:53" '$1==a{print $2}'; }   # the Windows pid bound to udp $1:53
 allow() {  # the mobile's resolver and relay (tools/allow.py), one container for every mobile, outliving the run, and the mobile's own
   # DNS relay on Windows (tools/allow-relay.ps1) at the first 127.0.0.N no Windows process holds udp 53 on (Internet Connection
   # Sharing holds 0.0.0.0:53, which a more specific bind overrides; the mirrored loopback carries no UDP from Windows to WSL, nor
   # TCP on port 53, so the relay asks the container over TCP on 127.0.0.1:8053); a Windows DNS query there must get its answer
   # (the emulator asks from Windows), else the container is replaced once, else the holders of udp 53 are named
   local n h held
-  held=$(udp53 | cut -d' ' -f1); dns=$(for n in $(seq 2 254); do grep -qxF "127.0.0.$n:53" <<< "$held" || { echo "127.0.0.$n"; break; }; done)
+  held=$(udp53 | cut -d' ' -f1) || { echo "the Windows udp 53 binds are unread: netstat failed" >&2; return 1; }
+  dns=$(for n in $(seq 2 254); do grep -qxF "127.0.0.$n:53" <<< "$held" || { echo "127.0.0.$n"; break; }; done)
   [ -n "$dns" ] || { echo "no 127.0.0.N free of a Windows udp 53 bind" >&2; return 1; }
-  : > "$state/allow-relay.log"   # a previous up's log is not this relay's
-  (cd /mnt/c && ALLOW_DNS=$dns WSLENV=${WSLENV:+$WSLENV:}ALLOW_DNS exec setsid "$ps" -NoProfile -NonInteractive -EncodedCommand "$(iconv -t UTF-16LE "$self/allow-relay.ps1" | base64 -w0)") \
-    < /dev/null > "$state/allow-relay.log" 2>&1 9>&- &   # its text, never a file Windows runs from the UNC path; its log: "listening", or why it could not bind
-  until grep -q '^listening' "$state/allow-relay.log" || ! kill -0 $! 2>/dev/null; do sleep 1; done   # it prints the line once bound, or ends
-  w=$(udp53 | awk -v a="$dns:53" '$1==a{print $2; exit}')
-  [ -n "$w" ] || { echo "the DNS relay did not bind $dns:53: $(head -c 500 "$state/allow-relay.log")" >&2; return 1; }
+  while :; do
+    (cd /mnt/c && ALLOW_DNS=$dns WSLENV=${WSLENV:+$WSLENV:}ALLOW_DNS exec setsid "$ps" -NoProfile -NonInteractive -EncodedCommand "$(iconv -t UTF-16LE "$self/allow-relay.ps1" | base64 -w0)") \
+      < /dev/null > "$state/allow-relay.log" 2>&1 9>&- &   # its text, never a file Windows runs from the UNC path; its log: "listening", or why it could not bind
+    while sleep 1; w=$(bound "$dns"); [ -z "$w" ] && kill -0 $! 2>/dev/null; do :; done   # up once Windows lists its bind, whatever interop dropped of its start or its log
+    w=${w:-$(bound "$dns")}; [ -z "$w" ] || break   # it ended after that read: its bind, if any, is in this one
+    grep -q 'accept4 failed' "$state/allow-relay.log" || { echo "the DNS relay did not bind $dns:53: $(head -c 500 "$state/allow-relay.log")" >&2; return 1; }
+  done   # dropped and not bound: started again (when the dropped one still binds first, the second ends refused and the first is read)
   winpid "$w" "${ps##*/}"; echo "$w" > "$state/allow-relay.winpid"
   sum=$(sha256sum < "$self/allow.py" | cut -c1-12)   # the container runs the allow.py it started with: one of another text is replaced
   for n in 1 2; do
@@ -132,11 +139,11 @@ allow() {  # the mobile's resolver and relay (tools/allow.py), one container for
       $docker run -d --rm --name mobile-allow --label allow="$sum" --add-host host.docker.internal:host-gateway -p 127.0.0.1:8053:53/tcp -p 127.0.0.1:443:443 -v "$self/allow.py:/allow.py:ro" python:3.13-alpine python /allow.py >/dev/null
       until $docker logs mobile-allow 2>&1 | grep '^listening' >/dev/null; do [ "$($docker inspect -f '{{.State.Running}}' mobile-allow 2>/dev/null)" = true ] || break; sleep 1; done
     fi
-    "$sys32/nslookup.exe" api.runelite.net "$dns" 2>/dev/null | tr -d '\r' | grep '10\.0\.2\.2' >/dev/null && return 0
+    interop "$sys32/nslookup.exe" api.runelite.net "$dns" | grep '10\.0\.2\.2' >/dev/null && return 0
     [ $n = 2 ] || $docker rm -f mobile-allow >/dev/null 2>&1 || true
   done
   h=$(for p in $(udp53 | cut -d' ' -f2 | sort -u); do
-    "$sys32/tasklist.exe" /SVC /FO CSV /NH /FI "PID eq $p" | tr -d '\r"' | awk -F, '{printf "%s (pid %s, %s) ", $1, $2, $3}'; done)
+    interop "$sys32/tasklist.exe" /SVC /FO CSV /NH /FI "PID eq $p" | tr -d '"' | awk -F, '{printf "%s (pid %s, %s) ", $1, $2, $3}'; done)
   echo "mobile-allow does not answer DNS at $dns from Windows (nslookup api.runelite.net $dns; the relay's log: $state/allow-relay.log); Windows udp 53 held by: ${h:-none}" >&2
   return 1
 }
@@ -158,9 +165,9 @@ emu() {  # an Agent_Lite emulator (Google APIs without Play, -lowram: its 2 GB h
   (cd /mnt/c && exec setsid "$sdk/emulator/emulator.exe" -avd Agent_Lite "$@" -lowram -no-boot-anim -gpu host -feature GuestAngle -port "$port" -dns-server "$dns" < /dev/null > "$state/emulator.log" 2>&1 &) 9>&-   # the lock is not inherited; no console window: its log is a file, down is the only stop
   # GuestAngle: the guest's GLES is ANGLE over the host GPU's Vulkan (the emulator turns it off above API 35; its gfxstream GLES offers ES 3.1 but makes only 3.0 contexts, and the game draws a black scene)
   echo "$s" > "$state/serial"
-  "$adb" -s "$s" wait-for-device
+  A wait-for-device >/dev/null
   w=$(holder "$port")   # the emulator's Windows pid: its console port's holder
-  img=$([ -z "$w" ] || "$sys32/tasklist.exe" /FO CSV /NH /FI "PID eq $w" | tr -d '\r"' | awk -F, -v p="$w" '$2==p{print $1}' || true)
+  img=$([ -z "$w" ] || interop "$sys32/tasklist.exe" /FO CSV /NH /FI "PID eq $w" | tr -d '"' | awk -F, -v p="$w" '$2==p{print $1}' || true)
   [ -z "$img" ] || { winpid "$w" "$img"; echo "$w" > "$state/emulator.winpid"; }
   poll booted || return 1   # offline while it boots
   exec 9>&-   # booted: its guest RAM is taken, the next boot's memory wait sees it
@@ -227,7 +234,7 @@ down() {  # judges what the harness put on the mobile (the default plugins, the 
   local p v w s bad   # measure calls down between its value and its report: a global v here emptied it
   for p in $(pgrep -f "mobile_login\.py (seed )?$slug( browser)?\$" || true); do kill $p $(pgrep -P "$p") 2>/dev/null || true; done   # every login of the change's ups, with its adb children; never another change's
   if w=$(cat "$state/allow-relay.winpid" 2>/dev/null); then   # the mobile's DNS relay, by its pid and image (a reused pid is left alone)
-    "$sys32/taskkill.exe" /F /PID "$w" /FI "IMAGENAME eq ${ps##*/}" >/dev/null 2>&1 || true; rm -f "$root"/state/winpids/*/"$w" "$state/allow-relay.winpid"
+    interop "$sys32/taskkill.exe" /F /PID "$w" /FI "IMAGENAME eq ${ps##*/}" >/dev/null 2>&1 || true; rm -f "$root"/state/winpids/*/"$w" "$state/allow-relay.winpid"
   fi
   record -mobile   # deploys go on, unless this slug's live desktop still plays
   s=$(serial) || return 0; need "$adb" ANDROID_SDK

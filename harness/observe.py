@@ -233,6 +233,15 @@ def checks(db, upstream, sha) -> list | None:
     return out
 
 
+HOST_ENV = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "SHLVL", "TZ", "TMPDIR", "XDG_RUNTIME_DIR", "XDG_DATA_DIRS", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK"}
+
+
+def host_env(**more) -> dict:
+    """The environment a track script starts from: the host's own names, as the minute timer's pass has them, and `more`.
+    A pass also starts from a job's last act (tick_later) or an agent's shell, whose names are that job's (its FILESTORE)."""
+    return {**{k: v for k, v in os.environ.items() if k in HOST_ENV or k.startswith("LC_")}, **more}
+
+
 def stacks(db) -> None:
     """A change's running stack (its stack row, mirrored from up.json) with no live run of the change is brought down:
     `track.sh down <slug>` in the scope hd-down-<slug>, once at a time (the scope's name)."""
@@ -243,7 +252,7 @@ def stacks(db) -> None:
         script = tracks_script(db, s["change"])
         if script:
             subprocess.Popen(["systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit", unit, "--", "bash", script, "down", s["change"]],
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, HD_ROOT=ROOT), start_new_session=True)
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=host_env(HD_ROOT=ROOT), start_new_session=True)
             event(db, "down", s["change"], None, "its run ended with the stack up: track.sh down started")
 
 

@@ -108,6 +108,21 @@ class Act(unittest.TestCase):
         self.assertTrue(seen["held"]); self.assertEqual(len(seen["fds"]), 1)
         probe = open(Path(d.name) / "live" / "stack.lock"); fcntl.flock(probe, fcntl.LOCK_SH | fcntl.LOCK_NB)   # the pass's own copy is gone: only the deploy's held it
 
+    def test_a_job_holds_nothing_of_the_job_whose_end_started_its_pass(self):   # a harness gate once ran under another change's FILESTORE
+        import os
+        from unittest import mock
+        db = store.connect(":memory:"); T = decide.Track("harness", "a/b", "/repo", "refs/heads/main", prefix="harness")
+        s = {"tree": "t" * 40, "tcommit": "c" * 40, "head": "d" * 40, "composite_json": None}
+        caller = {n: "/other:abc" for n in ("CENTRAL", "FILESTORE", "HD_KIND", "HD_KEY", "HD_LOG", "HD_RC", "PR_TCOMMIT", "SHIP_LOCK", "OWNER", "OPENRUNE_GAME_PORT")}
+        libs = decide.Cfg(tracks={"filestore": decide.Track("filestore", "a/f", "/fs", "refs/heads/main")})
+        with mock.patch.dict(os.environ, caller), mock.patch.object(act, "git", lambda *a, **k: "b" * 40), \
+             mock.patch.object(act, "clone", lambda T, ch: "/repo/.worktrees/x"), mock.patch.object(act, "cfg", lambda: libs):
+            env = act.job_env(db, decide.Change("x", "harness"), T, s)
+            built = act.job_env(db, decide.Change("x", "harness"), T, {**s, "composite_json": '{"filestore": {"head": "f1", "tree": "f2"}}'}, HD_KEY="own")
+        self.assertFalse(set(caller) & set(env)); self.assertNotIn("/other:abc", env.values())
+        self.assertEqual((env["PATH"], env["HD_SLUG"]), (os.environ["PATH"], "x"))
+        self.assertEqual((built["FILESTORE"], built["HD_KEY"], "CENTRAL" in built), ("/fs:f1", "own", False))
+
     def test_a_released_clone_leaves_its_uncommitted_work_as_evidence(self):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
         self.addCleanup(setattr, act, "ROOT", act.ROOT); act.ROOT = d.name

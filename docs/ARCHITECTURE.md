@@ -440,7 +440,7 @@ def key(C, ch, kind, submission) -> str:
 def start(db, step, ch, T):
     """systemd-run --user --scope --unit hd-<slug>-<kind>-<key12> -- tracks/<repo>/track.sh <verb> <slug> <key>, with
     HD_ROOT, HD_DB, HD_SLUG, HD_KEY, HD_TREE, HD_TCOMMIT, HD_HEAD, HD_BASE, HD_REPO, HD_CLONE, HD_LOG, HD_RC in its
-    environment; INSERT job(kind, key, change, pid, pid_start, scope, log). The script's last act is `hd job <kind>
+    environment, over the host's own names alone (observe.host_env: a pass started by a job's end holds that job's); INSERT job(kind, key, change, pid, pid_start, scope, log). The script's last act is `hd job <kind>
     <key> ok|fail <detail>` (a gate: `hd gate <slug> <key> <dir>`, which runs every scripted criterion in the
     candidate's files and records a check_result per criterion); the wrapper writes its exit to
     state/<slug>/<kind>-<key12>.rc. Builds take one of hd.yaml `builds` slots (flock on ~/.cache/hd/build.<i>.lock, machine-wide as the gradle-<i> volume is)."""

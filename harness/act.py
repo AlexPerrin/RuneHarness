@@ -336,13 +336,14 @@ def db_path(db) -> str:
 
 
 def job_env(db, ch, T, s, **more) -> dict:
-    """The environment of a job and of every scripted criterion: HD_* and the short names the scripts read."""
+    """The environment of a job and of every scripted criterion: the host's names, HD_* and the short names the scripts
+    read; nothing of the caller's, which is another job when that job's end started this pass."""
     base = git(T.path, "rev-parse", T.base)
     pr = store.Ledger(db).pr_on_branch(T.upstream, ch.feature) if ch.members else None
     cl = T.path if ch.slug == "staging" or ch.kind == "goal" else clone(T, ch)   # a job of staging or a goal has no dev clone
     if cl != T.path:
         store.own(db, "worktree", cl, ch.slug)
-    env = dict(os.environ, HD_ROOT=ROOT, HD_DB=db_path(db), HD_SLUG=ch.slug, HD_TREE=s["tree"], HD_TCOMMIT=s["tcommit"],
+    env = observe.host_env(HD_ROOT=ROOT, HD_DB=db_path(db), HD_SLUG=ch.slug, HD_TREE=s["tree"], HD_TCOMMIT=s["tcommit"],
                HD_HEAD=s["head"], HD_BASE=T.base, HD_REPO=T.path, HD_CLONE=cl, HD_BUILDS=str(cfg().builds),
                SLUG=ch.slug, HEAD=s["head"], T=decide.built(s), TCOMMIT=s["tcommit"], BASE=base, CLONE=cl,
                BUILD=os.path.join(T.path, ".worktrees", f"{ch.slug}-build"), EVIDENCE=os.path.join(ROOT, "evidence", ch.slug),

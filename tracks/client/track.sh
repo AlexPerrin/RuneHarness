@@ -79,7 +79,7 @@ winpid() { local sl; sl=$(grep -o 'hd-run-[0-9]*\.scope' /proc/self/cgroup) || r
 holder() { "$sys32/netstat.exe" -ano -p TCP | tr -d '\r' | awk -v p="$1" '$4=="LISTENING"{n=split($2,a,":"); if (a[n]==p) {print $5; exit}}' || true; }   # the Windows pid listening on port $1
 kill_emu() {  # kill_emu <winpid or empty>: emu kill to the run's mobile ($s) (taskkill of its recorded process when the console refuses), until that process has exited
   local o; o=$(A emu kill); [[ $o == *OK* || -z $1 ]] || "$sys32/taskkill.exe" /F /PID "$1" /FI "IMAGENAME eq qemu*" >/dev/null 2>&1 || true
-  while [ -n "$1" ] && "$sys32/tasklist.exe" /FO CSV /NH /FI "PID eq $1" | grep qemu >/dev/null; do sleep 1; done
+  while [ -n "$1" ] && "$sys32/tasklist.exe" /FO CSV /NH /FI "PID eq $1" | grep qemu >/dev/null; do sleep 1; done   # no -q: its early exit SIGPIPEs the writer, a pipefail failure
 }
 listening() { "$sys32/netstat.exe" -anp TCP | tr -d '\r' | awk '$4=="LISTENING"{n=split($2,a,":");print a[n]}'; }   # the Windows listening ports
 
@@ -173,7 +173,7 @@ boot() {  # a -read-only start of the prepared Agent_Lite (avd), the APK in plac
   path=$(A shell pm path "$pkg"); path=${path#package:}
   [ "$(A shell "unzip -l $path | grep -c libosrsrl")" = 1 ] || { echo "the APK carries no libosrsrl" >&2; return 1; }
   for r in $reverse; do A reverse "tcp:${r%:*}" "tcp:${r#*:}" >/dev/null   # the APK's servers on its own loopback, through adb: no address of the host's network
-    A reverse --list | grep -F " tcp:${r%:*} tcp:${r#*:}" >/dev/null || { echo "adb reverse did not map tcp:${r%:*} to tcp:${r#*:} on $s" >&2; return 1; }; done   # grep reads to the end: -q leaves at its match, and a list still being written then fails the pipe (SIGPIPE, pipefail)
+    A reverse --list | grep -F " tcp:${r%:*} tcp:${r#*:}" >/dev/null || { echo "adb reverse did not map tcp:${r%:*} to tcp:${r#*:} on $s" >&2; return 1; }; done
   A shell svc wifi disable >/dev/null   # the wifi path (netsimd) resolves through Windows; the cellular one asks -dns-server
   poll cellular || return 1
   blocked >&2 || return 1

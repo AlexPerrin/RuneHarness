@@ -240,6 +240,7 @@ class RSProtModule(unittest.TestCase):  # h-rsprot-module-versioned: the module 
         c1 = commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.2"\n', "protocol/osrs-243/osrs-243-android/build.gradle.kts": ""})
         c2 = commit(rsprot, **{"protocol/osrs-243/osrs-243-android/A.kt": ""})   # a module commit still stating X.2
         pin = commit(fork, **{"settings.gradle.kts": 'maven { url = uri(".m2-rsprot") }\n', "gradle/libs.versions.toml": 'rsprot = "1.0.0-X.2"\n'})
+        long = commit(fork, **{"settings.gradle.kts": 'maven { url = uri(".m2-rsprot") }\n' + "// a line\n" * 100000})   # past the pipe's buffer after the match (fault 695)
         plain = commit(fork, **{"settings.gradle.kts": "mavenCentral()\n"})
         Path(home, ".cache/hd/rsprot", c1).mkdir(parents=True)   # published already: no container
         def sh(cmd):
@@ -255,6 +256,7 @@ class RSProtModule(unittest.TestCase):  # h-rsprot-module-versioned: the module 
         s.assertEqual(sh("rsprot 1.0.0-X.2").stdout.split()[2], c1)
         tree = git(fork, "rev-parse", f"{pin}^{{tree}}")
         s.assertEqual(sh(f"module {tree}_c0123456789ab").stdout, f"1.0.0-X.2 {c1}\n")   # the key names the module commit, a composite suffix or not
+        s.assertEqual(sh(f"module {long}^{{tree}}").stdout, f"1.0.0-X.2 {c1}\n")
         s.assertEqual(sh(f"module {plain}^{{tree}}").stdout, "")   # a tree pinning a published RSProt names none
         b = SRC.split("\nbuild_locked() {")[1].split("\n}")[0]
         s.assertIn('rsprot "$(version_of < "$copy/gradle/libs.versions.toml")"', b); s.assertIn('cp -a "$rdir" "$copy/.m2-rsprot"', b)
@@ -1511,7 +1513,7 @@ class GateCi(Repo):
     @staticmethod
     def fake_gh(bin, answers):  # `gh api` prints answers[n] at its n-th call (the last repeats), each call's args in bin/calls; sleep is free
         for i, a in enumerate(answers): (bin / f"a{i}").write_text(a)
-        (bin / "gh").write_text(f'#!/bin/sh\nd=$(dirname "$0"); case "$*" in "api repos/"*/runs/[0-9]*" -q .run_attempt") echo "${{GH_ATTEMPT:-99}}"; exit 0 ;; esac; echo "$*" >> "$d/calls"; case "$1 $2" in "release view") cat "$d/assets" 2>/dev/null; exit 0 ;; "release upload") basename "$4" >> "$d/assets"; exit 0 ;; esac; [ "$1" = api ] || exit 0\ncase "$2" in */jobs) cat "$d/step"; exit 0 ;; esac\n'
+        (bin / "gh").write_text(f'#!/bin/sh\nd=$(dirname "$0"); case "$*" in "api repos/"*/runs/[0-9]*" -q .run_attempt") echo "${{GH_ATTEMPT:-99}}"; exit 0 ;; esac; echo "$*" >> "$d/calls"; case "$1 $2" in "release view") cat "$d/assets" 2>/dev/null; exit 0 ;; "release upload") basename "$4" >> "$d/assets"; exit 0 ;; "workflow run") [ -z "$GH_REFUSES" ] || {{ echo "$GH_REFUSES" >&2; exit 1; }} ;; esac; [ "$1" = api ] || exit 0\ncase "$2" in */jobs) cat "$d/step"; exit 0 ;; esac\n'
                                 f'n=$(grep -c "^api" "$d/calls"); [ $n -gt {len(answers)} ] && n={len(answers)}; cat "$d/a$((n-1))"; case $(head -1 "$d/a$((n-1))") in *" 200 "*) ;; *) exit 1 ;; esac\n')
         (bin / "sleep").write_text('#!/bin/sh\necho "$1" >> "$(dirname "$0")/sleeps"\n')
         for f in ("gh", "sleep"): (bin / f).chmod(0o755)
@@ -1595,6 +1597,26 @@ class GateCi(Repo):
         zero = lambda i: f'HTTP/2.0 200 OK\nEtag: W/"z{i}"\n\n' + json.dumps({"workflow_runs": [{"name": "CI", "path": ".github/workflows/ci.yml", "status": "completed", "conclusion": "failure", "id": i, "run_attempt": 1}]})
         r, calls, _ = s.gate([zero(1), zero(1), zero(2), zero(2), zero(3)], step="(no job)", env={"BASE": base, "HEAD": base})  # each read is followed by its run's jobs read, which the fake counts as an api call
         s.assertEqual(r.returncode, 75, r.stdout + r.stderr); s.assertIn("started no job in 3 runs", r.stdout)
+
+    NONE = 'HTTP/2.0 200 OK\nEtag: "0"\n\n{"workflow_runs": []}'
+    DISABLED = "could not create workflow dispatch event: HTTP 422: Actions has been disabled for this repository (https://api.github.com/repos/o/r/actions/workflows/1/dispatches)"
+
+    def test_a_dispatch_refused_outside_the_tree_holds_with_no_result_naming_it(s):  # server-world-switcher's gate asked every 30 s with no end, its output held
+        base = git(s.repo, "rev-parse", "HEAD")
+        for answers, step in (([s.NONE], ""), ([s.FAILED(1)], "(no job)")):   # no run at the sha; a run GitHub started no job of
+            r, calls, sleeps = s.gate(answers, step=step, env={"BASE": base, "HEAD": base, "GH_REFUSES": s.DISABLED})
+            s.assertEqual(r.returncode, 75, r.stdout + r.stderr)
+            note = r.stderr.strip().splitlines()[-1]   # what hd gate notes
+            s.assertIn("ci.yml", note); s.assertIn("Actions has been disabled for this repository", f"== ci: no result ({note})"[:200])
+            s.assertEqual((len([c for c in calls if c.startswith("workflow run")]), sleeps), (1, []))   # asked once
+            git(s.repo, "remote", "remove", "fork")
+
+    def test_a_dispatch_refused_for_the_heads_own_workflow_fails_the_row(s):
+        base = git(s.repo, "rev-parse", "HEAD"); s.write(".github/workflows/x.yml", "on: push\n"); head = s.commit("a workflow")
+        for h, code in ((head, 1), (base, 75)):   # upstream's own workflow is not the head's
+            r, _, _ = s.gate([s.NONE], env={"BASE": base, "HEAD": h, "GH_REFUSES": "could not create workflow dispatch event: HTTP 422: Workflow does not have 'workflow_dispatch' trigger"})
+            s.assertEqual(r.returncode, code, r.stdout + r.stderr); s.assertIn("'workflow_dispatch' trigger", r.stderr.strip().splitlines()[-1])
+            git(s.repo, "remote", "remove", "fork")
 
     def test_a_run_with_no_job_is_the_heads_when_the_head_changes_a_workflow(s):  # GitHub cannot start a workflow the head broke
         base = git(s.repo, "rev-parse", "HEAD"); s.write(".github/workflows/x.yml", "on: [\n"); head = s.commit("breaks a workflow")
@@ -1911,6 +1933,7 @@ class TokenLogin(unittest.TestCase):  # a desktop's token login (auth type 7) th
         s.assertEqual(run().stdout, "242\n")   # the top-level key alone
         other = Path(tempfile.mkdtemp()); s.addCleanup(shutil.rmtree, other); (other / "game.yml").write_text("revision: 243\n")
         s.assertEqual(subprocess.run(["bash", "-c", f"set -euo pipefail; state={st}\n{fn}\nrevision {other}"], capture_output=True, text=True).stdout, "243\n")   # fault 420: another state dir's (live-desktop's state/live)
+        (st / "game.yml").write_text("revision: 244\n" * 100000); s.assertEqual(run().stdout, "244\n")   # the first, however many follow (fault 695)
         (st / "game.yml").write_text("name: x\n"); out = run()
         s.assertEqual((out.returncode, out.stdout), (1, "")); s.assertIn("no revision:", out.stderr)   # no tree's revision: no literal stands in
         s.assertNotRegex(Path(HERE / "jav_config.ws.template").read_text() + Path(HERE / "docker-compose.yml").read_text() + re.sub(r"\nrunelite\(\) \{.*?\n  \*\)", "", SRC, flags=re.S) + Path(HERE / "OsrsTestLauncher.java").read_text(), r"\b24[0-9]\b")

@@ -549,7 +549,7 @@ class Server(Base):  # G1, H4: criteria before code, the staging merge, one depl
     def test_a_job_that_failed_is_not_relaunched(self):
         self.db.execute("INSERT INTO ref(repo, name, sha, tree) VALUES ('fork', 'refs/heads/staging', 's1', 'tr1')")
         self.db.execute("INSERT INTO job(kind, key, ok, detail, ended_at) VALUES ('deploy', 'tr1:fork-1', 0, 'port in use', 't')")
-        a = [x.step for x in decide.plan(self.L, [], CFG) if x.change == "fork:staging"]   # not relaunched: an alert the driver sees, once per key
+        a = [x.step for x in decide.plan(self.L, [], CFG) if x.change == "fork:staging"]   # not relaunched: an alert the orchestrator sees, once per key
         self.assertEqual([(x.kind, x.key) for x in a], [("alert", "deploy:tr1:fork-1")])
         self.assertIn("port in use", a[0].why)
 

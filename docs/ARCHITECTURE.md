@@ -373,7 +373,7 @@ flowchart TD
     D --> M["merge gated server heads into staging"]
     D --> R["release each artifact no live owner names<br/>(the verb, then its absence observed → DELETE artifact)"]
     D --> E["INSERT event where the Step differs from the change's last;<br/>UPSERT alert rows from the anomaly queries"]
-    E --> W["rewrite state/wake.orchestrator when a spawn, ended, drain or decide line is new"]
+    E --> W["rewrite state/wake.orchestrator when a spawn, ended, drain, decide or alert line is new"]
   end
 ```
 Writes happen in short transactions inside act. A pass that raises (a definition it cannot read, an act that fails)
@@ -555,7 +555,7 @@ sequenceDiagram
 
 | command | caller | writes |
 |---|---|---|
-| `hd` | orchestrator, driver | a pass, then the session's view, only lines newer than its `seen_event`: the orchestrator's `drain` or `spawn` (`Agent(dev, "Read and follow state/briefs/17.md")`), `ended`, runs (each live run's line, under it its unfinished agents and background shell tasks: id, started, last moved, transcript or output, read from Claude Code's `subagents/*.meta.json` and the run's transcript); the driver's `card`, `question`, `triage`, `alert`, `state`, `landed`, `attempt`, `ended`, runs, goals |
+| `hd` | orchestrator, driver | a pass, then the session's view, only lines newer than its `seen_event`: the orchestrator's `drain` or `spawn` (`Agent(dev, "Read and follow state/briefs/17.md")`), `ended`, runs (each live run's line, under it its unfinished agents and background shell tasks: id, started, last moved, transcript or output, read from Claude Code's `subagents/*.meta.json` and the run's transcript), `landed`, `alert`, `decide`; the driver's `card`, `question`, `triage`, runs, goals |
 | `hd tick [--dry-run] [--db F] [--offline] [--defs D]` | timer, hook | the pass; `--dry-run` prints plan() and writes nothing; `--defs` reads another tree's `changes/` and `goals/` (the replay, the fixtures) |
 | `hd new <slug> --track --title --body [--deps] [--blocks <c>] [--on <c>] [--feature <f>] [--goal] [--units] [--from-alert <id>]` | orchestrator, dev, user | harness/changes/<slug>.md; `--on` appends to an open change (with `--blocks`, that change blocks the named ones); `--feature` only for a fix of a feature's PR (a package's dev, a finding) or the user's word; `--from-alert` carries the alert's evidence |
 | `hd fold <a> --into <b>` | orchestrator | change_state.folded_into; a's text appended to b |
@@ -773,7 +773,7 @@ flowchart LR
 | judged criteria | **qa**, mode `judge` | skepticism separate from the generator |
 | a bulky lookup | **reader**, a run's sub-agent | context economy; read-only by its tool list |
 | spawn, stop, restart | **orchestrator** | the autonomous loop's hands: one visible session that spawns exactly what `hd` lists; holds no state |
-| the user's console: cards, questions, triage, alerts; the user's words; one-off changes the user directs | **driver** | manual: acts only on the user's word; `claude --agent driver` in the checkout, beside the orchestrator's pane |
+| the user's console: cards, questions, triage; the user's words; one-off changes the user directs | **driver** | manual: acts only on the user's word; `claude --agent driver` in the checkout, beside the orchestrator's pane |
 
 A run is bound by the hook on its first Read or Bash naming `state/briefs/<id>.md` (or, failing that, on the run id
 of its hand-back line), its transcript path recorded; from then on every Bash command of the run is prefixed with `hd scope
@@ -785,10 +785,10 @@ last message whose last line is the line at SubagentStop. An agent that stops wi
 pending is left alone (its notification resumes it); an idle one is asked once, and a second idle stop ends the run
 without a record. `.claude/agents/orchestrator.md` is the whole definition: arm the inotify watch on `state/wake.orchestrator`; on a
 wake, a hand-back or the watch's expiry run `hd` and act on each line: spawn as printed, take a `decide` line's recommended option by its printed `hd answer` once the fact it rests on holds, TaskStop an agent at its
-one-line hand-back or its run's `ended` line, act on an alert; for each `live` line (the run, its agent, how long since its transcript moved, the transcript's path) judge whether the agent is moving its change toward its brief, inspecting transcript, processes and stack, and SendMessage or `hd stop` one that is not: a step that never ends sends no notification, so the judgment is the orchestrator's and no threshold stands in for it; on `drain` spawn nothing and run `hd restart` once no run of yours is live.
+one-line hand-back or its run's `ended` line, act on an alert (one only the user can clear becomes an `hd ask`), print one line per ended run, landing and alert, the user's updates; for each `live` line (the run, its agent, how long since its transcript moved, the transcript's path) judge whether the agent is moving its change toward its brief, inspecting transcript, processes and stack, and SendMessage or `hd stop` one that is not: a step that never ends sends no notification, so the judgment is the orchestrator's and no threshold stands in for it; on `drain` spawn nothing and run `hd restart` once no run of yours is live.
 It never approves, closes but by a `decide` line, writes code, chats or waits on the user. `.claude/agents/driver.md` is the user's console
-(`claude --agent driver` in the checkout, the pane beside the orchestrator's): it shows each card, question, triage line
-and alert as `hd` prints it, records the user's words (`hd new`, `hd answer`, `hd hold`, `hd triage`, `hd dismiss`,
+(`claude --agent driver` in the checkout, the pane beside the orchestrator's): it shows each card, question and
+triage line as `hd` prints it, and no update unless asked, records the user's words (`hd new`, `hd answer`, `hd hold`, `hd triage`, `hd dismiss`,
 `hd commit`) and makes the one-off changes the user directs. It acts on nothing by itself and spawns nothing. dev.md, qa.md and reader.md hold each role's steps, one wait rule (a step runs in the foreground; one still
 running at 180 s is backgrounded by Claude Code and its notification resumes the run; game events by `wait_for`), and
 the one hand-back line: `run <id>: submitted <sha>` | `run <id>: PASS` | `run <id>: FAIL <n> criteria` |
@@ -828,9 +828,10 @@ Harness defects are facts the pass computes into `alert` rows, one per `(kind, s
 | `quota` | api | GitHub refused on quota, or refused gh's login; a gate's CI read holds on either |
 | `disk` | path | free space on a build disk below hd.yaml `free`: no build starts; the detail names the compaction |
 
-`hd` prints an alert without a disposition once, to the driver; the user disposes of it once: a one-off fix by the
-driver, then `hd dismiss <id> <why>` naming it; a harness change, `hd new --track harness --from-alert <id>` (carrying
-the evidence, fixed by a dev run and checked by the replay); or a dismissal. An alert whose subject recurs after its
+`hd` prints an alert without a disposition once, to the orchestrator, which disposes of it once: a harness change,
+`hd new --track harness --from-alert <id>` (carrying the evidence, fixed by a dev run and checked by the replay); a
+dismissal, `hd dismiss <id> <why>`; or, when only the user can clear it, an `hd ask` the driver shows. The user may name
+one to the driver, which then does what they say. An alert whose subject recurs after its
 fix landed reprints as a regression. `hd kpi` is one query per metric of the harness goal (docs/PROBLEM.md §6), and, per track, the orientation of dev code runs before their first edit (an Edit, Write or Bash write): calls (median, mean) by category (search, read, `hd show`, git, brief and rules, other), the context tokens at that edit, the search-or-read share, and the runs calling `hd show` and how often, recorded in `run.usage_json` (`first_edit`) when the run ends; and per feature the runs of its members and packages and its cards; the `kpi` alert is its daily
 roll-up.
 

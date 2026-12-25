@@ -1508,7 +1508,7 @@ class GateCi(Repo):
     @staticmethod
     def fake_gh(bin, answers):  # `gh api` prints answers[n] at its n-th call (the last repeats), each call's args in bin/calls; sleep is free
         for i, a in enumerate(answers): (bin / f"a{i}").write_text(a)
-        (bin / "gh").write_text(f'#!/bin/sh\nd=$(dirname "$0"); case "$*" in "api repos/"*/runs/[0-9]*" -q .run_attempt") echo "${{GH_ATTEMPT:-99}}"; exit 0 ;; esac; echo "$*" >> "$d/calls"; case "$1 $2" in "release view") cat "$d/assets" 2>/dev/null; exit 0 ;; "release upload") basename "$4" >> "$d/assets"; exit 0 ;; esac; [ "$1" = api ] || exit 0\ncase "$2" in */jobs) cat "$d/step"; exit 0 ;; esac\n'
+        (bin / "gh").write_text(f'#!/bin/sh\nd=$(dirname "$0"); case "$*" in "api repos/"*/runs/[0-9]*" -q .run_attempt") echo "${{GH_ATTEMPT:-99}}"; exit 0 ;; esac; echo "$*" >> "$d/calls"; case "$1 $2" in "release view") cat "$d/assets" 2>/dev/null; exit 0 ;; "release upload") basename "$4" >> "$d/assets"; exit 0 ;; "workflow run") [ -z "$GH_REFUSES" ] || {{ echo "$GH_REFUSES" >&2; exit 1; }} ;; esac; [ "$1" = api ] || exit 0\ncase "$2" in */jobs) cat "$d/step"; exit 0 ;; esac\n'
                                 f'n=$(grep -c "^api" "$d/calls"); [ $n -gt {len(answers)} ] && n={len(answers)}; cat "$d/a$((n-1))"; case $(head -1 "$d/a$((n-1))") in *" 200 "*) ;; *) exit 1 ;; esac\n')
         (bin / "sleep").write_text('#!/bin/sh\necho "$1" >> "$(dirname "$0")/sleeps"\n')
         for f in ("gh", "sleep"): (bin / f).chmod(0o755)
@@ -1592,6 +1592,26 @@ class GateCi(Repo):
         zero = lambda i: f'HTTP/2.0 200 OK\nEtag: W/"z{i}"\n\n' + json.dumps({"workflow_runs": [{"name": "CI", "path": ".github/workflows/ci.yml", "status": "completed", "conclusion": "failure", "id": i, "run_attempt": 1}]})
         r, calls, _ = s.gate([zero(1), zero(1), zero(2), zero(2), zero(3)], step="(no job)", env={"BASE": base, "HEAD": base})  # each read is followed by its run's jobs read, which the fake counts as an api call
         s.assertEqual(r.returncode, 75, r.stdout + r.stderr); s.assertIn("started no job in 3 runs", r.stdout)
+
+    NONE = 'HTTP/2.0 200 OK\nEtag: "0"\n\n{"workflow_runs": []}'
+    DISABLED = "could not create workflow dispatch event: HTTP 422: Actions has been disabled for this repository (https://api.github.com/repos/o/r/actions/workflows/1/dispatches)"
+
+    def test_a_dispatch_refused_outside_the_tree_holds_with_no_result_naming_it(s):  # server-world-switcher's gate asked every 30 s with no end, its output held
+        base = git(s.repo, "rev-parse", "HEAD")
+        for answers, step in (([s.NONE], ""), ([s.FAILED(1)], "(no job)")):   # no run at the sha; a run GitHub started no job of
+            r, calls, sleeps = s.gate(answers, step=step, env={"BASE": base, "HEAD": base, "GH_REFUSES": s.DISABLED})
+            s.assertEqual(r.returncode, 75, r.stdout + r.stderr)
+            note = r.stderr.strip().splitlines()[-1]   # what hd gate notes
+            s.assertIn("ci.yml", note); s.assertIn("Actions has been disabled for this repository", f"== ci: no result ({note})"[:200])
+            s.assertEqual((len([c for c in calls if c.startswith("workflow run")]), sleeps), (1, []))   # asked once
+            git(s.repo, "remote", "remove", "fork")
+
+    def test_a_dispatch_refused_for_the_heads_own_workflow_fails_the_row(s):
+        base = git(s.repo, "rev-parse", "HEAD"); s.write(".github/workflows/x.yml", "on: push\n"); head = s.commit("a workflow")
+        for h, code in ((head, 1), (base, 75)):   # upstream's own workflow is not the head's
+            r, _, _ = s.gate([s.NONE], env={"BASE": base, "HEAD": h, "GH_REFUSES": "could not create workflow dispatch event: HTTP 422: Workflow does not have 'workflow_dispatch' trigger"})
+            s.assertEqual(r.returncode, code, r.stdout + r.stderr); s.assertIn("'workflow_dispatch' trigger", r.stderr.strip().splitlines()[-1])
+            git(s.repo, "remote", "remove", "fork")
 
     def test_a_run_with_no_job_is_the_heads_when_the_head_changes_a_workflow(s):  # GitHub cannot start a workflow the head broke
         base = git(s.repo, "rev-parse", "HEAD"); s.write(".github/workflows/x.yml", "on: [\n"); head = s.commit("breaks a workflow")

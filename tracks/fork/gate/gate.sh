@@ -24,7 +24,9 @@
 #                     attempts the row exits 75: held, no result (at once when GitHub shows no new attempt of a re-run asked);
 #                     freshCache failing again on a re-run made once openrs2 answered is the tree's (it packs the tree's gamevals);
 #                     a run GitHub started no job of is dispatched again
-#                     (the head's only when it changes a workflow), held the same after 3 such runs; runs are known by workflow file
+#                     (the head's only when it changes a workflow), held the same after 3 such runs; runs are known by workflow file;
+#                     a dispatch GitHub refuses is never retried: the row exits 75 naming the workflow and GitHub's message (Actions disabled, no
+#                     permission, no answer), or fails when the head changes a workflow and GitHub answers that this one takes no dispatch or does not parse
 #   ci-step STEP      the carry's CI wait (hd.py ci_fault) asks of an upstream CI step that failed: exit 0 when STEP reads nothing
 #                     the head (HEAD over BASE) changes, once its source answers (gate-ci's own classifier); 1 when it is the head's
 . "$(dirname "$0")/../build/build.sh"   # verb slug arg self(tools/build) repo root state dev copy atomic record size hosted box tree central build
@@ -99,7 +101,8 @@ gate_sha() {  # a child of TCOMMIT whose workflows move the ephemeral ports off 
   GIT_AUTHOR_DATE=$d GIT_COMMITTER_DATE=$d git -C "$repo" commit-tree "$(GIT_INDEX_FILE=$idx git -C "$repo" write-tree)" -p "$TCOMMIT" -m "gate: $TCOMMIT${CENTRAL:+ with Central ${ccommit:-}}"
 }
 gate_ci() {  # pushes T (gate_sha) to gate/<slug>; the newest run of each workflow at that sha concludes green, or the row fails;
-  # a run failed at a step the head does not touch is the source's, not the head's: re-run once that source answers; held (exit 75: hd records no result) after 3 attempts
+  # a run failed at a step the head does not touch is the source's, not the head's: re-run once that source answers; held (exit 75: hd records no result) after 3 attempts,
+  # and at once on a dispatch GitHub refuses (dispatch)
   R=$(git -C "$repo" remote get-url fork | sed -E 's#.*github.com[:/]##; s#\.git$##')
   case ${PR_TCOMMIT:-} in "") ;; conflict:*) echo "the PR's head does not merge with upstream main, $PR_TCOMMIT"; return 1 ;; *) TCOMMIT=$PR_TCOMMIT ;; esac   # the scratch merge: the PR on upstream main, never staging's other heads (G4)
   seeded=; if seed; then seeded=1; fi   # no asset of the tree's revision (no image holds it yet: a head on upstream main's newer revision): CI restores none, freshCache reads openrs2
@@ -116,7 +119,7 @@ gate_ci() {  # pushes T (gate_sha) to gate/<slug>; the newest run of each workfl
           if [ "$f" = "(no job)" ]; then   # GitHub started no job (an outage): a re-run has no failed job to run, a new dispatch does
             [ "${zn[$wf]:-0}" -lt 2 ] || { echo "$wf started no job in 3 runs on gate/$slug at $sha: no result"; exit 75; }
             echo "$wf $st with no job started on gate/$slug at $sha, not the head's: dispatched again"
-            if gh workflow run "$wf" -R "$R" --ref "gate/$slug"; then rr="$rr $id.$att"; zn[$wf]=$((${zn[$wf]:-0} + 1)); fi; continue
+            dispatch "$wf" || return 1; rr="$rr $id.$att"; zn[$wf]=$((${zn[$wf]:-0} + 1)); continue
           fi
           if [ "$att" -gt 1 ] && [[ $f == "Generate cache"* ]]; then echo "$wf failed at '$f' again on gate/$slug at $sha, re-run after openrs2 answered: the tree's"; return 1; fi
           [ "$att" -lt 3 ] || { echo "$wf failed at '$f' in $att attempts on gate/$slug at $sha, a step the head does not touch: no result"; exit 75; }
@@ -125,11 +128,19 @@ gate_ci() {  # pushes T (gate_sha) to gate/<slug>; the newest run of each workfl
           [ "$(gh api "repos/$R/actions/runs/$id" -q .run_attempt || echo 0)" -gt "$att" ] || { echo "$wf run $id: re-run asked, GitHub still shows attempt $att: no result"; exit 75; }   # GitHub numbers the attempt as it accepts
           rr="$rr $id.$att" ;;
         */completed) echo "$wf $st on gate/$slug at $sha (T $TCOMMIT)"; return 1 ;;
-        "") case " $ran " in *" $wf "*) ;; *) if gh workflow run "$wf" -R "$R" --ref "gate/$slug"; then ran="$ran $wf"; fi ;; esac ;; esac
+        "") case " $ran " in *" $wf "*) ;; *) dispatch "$wf" || return 1; ran="$ran $wf" ;; esac ;; esac
     done
     [ $ok = 2 ] && break
     sleep 30   # the next read is conditional: while no run changes GitHub answers 304, which costs no quota
   done; echo "CI and Formatting green at $sha (T $TCOMMIT)"
+}
+dispatch() {  # workflow $1 started on gate/<slug>. Refused: status 1 when the head changes a workflow and this one takes no dispatch or does not parse, else exit 75 (no result);
+  # the refusal is the last line on stderr, the line hd gate notes, GitHub's message on it
+  local e why=": no result"; e=$(gh workflow run "$1" -R "$R" --ref "gate/$slug" 2>&1) && return 0
+  case $e in *"'workflow_dispatch' trigger"*|*"parse workflow"*) if workflow_input; then why=", a workflow the head changes"; fi ;; esac
+  echo "GitHub refused $1: $(tr -s '\n' ' ' <<< "${e:-no message}")on gate/$slug at $sha$why" >&2
+  [ "$why" != ": no result" ] || exit 75
+  return 1
 }
 game_data() {  # workflow $1 with a step restoring the game data from the fork release asset game-data-<k> on an actions/cache miss, so the gate never downloads openrs2's cache;
   # and the job's timeout on each step, so a slow download never times out in a step that reads the head (cannon's run 41366859771 timed out in 'Compile and run tests')

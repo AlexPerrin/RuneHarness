@@ -17,7 +17,12 @@ It prints the mapped prot, its size and how it was identified; the code read, an
 dispatcher's case and the functions it calls) or each C->S sender found, with its Ghidra address and decompiled file;
 each parsed field with its offset, transform and the first decompiled statements it came from (line numbers in that file);
 and the round-trip of the codec the server uses against the client's layout (pass, fail or not run with the reason).
-Continue from the file and lines it names; `tools/protmap/README.md` maps the module to fix.
+Continue from the file and lines it names; `tools/protmap/README.md` (below) maps the module to fix.
+
+## tools/protmap (the protocol mapping, the generated module, the build-to-build matching)
+For any other question read `tools/protmap/README.md` first; never cat the modules to find your way. It gives each
+module's job, inputs, outputs and the functions a change usually touches, the commands and the data files per build.
+Then open only the module, and in it the functions, your question touches.
 
 ## Ghidra (headless; per build the project `re/<build>/ghidra/osclient`, program `osclient.so`; `re/ghidra` is 241.4's)
 Use `-readOnly` unless the task is to update the project; only one writer at a time.

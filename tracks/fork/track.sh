@@ -55,7 +55,7 @@ except (OSError, ValueError): d = {}
 for a in sys.argv[2:]:
     k, v = a.split("=", 1); d[k.rstrip(":")] = json.loads(v) if k.endswith(":") else v
 print(json.dumps(d))' "$state/up.json" "$@" | atomic "$state/up.json"; $hd stack "$slug" "$state/up.json"; }
-revision() { local f=${1:-$state}/game.yml; sed -nE 's/^revision:[[:space:]]*([0-9]+)[[:space:]]*$/\1/p' "$f" | grep -m1 . || { echo "no revision: in $f" >&2; return 1; }; }   # the client revision of the tree being run (its game.yml, from game.example.yml; $1: another state dir's)
+revision() { local f=${1:-$state}/game.yml r; r=$(sed -nE '/^revision:[[:space:]]*([0-9]+)[[:space:]]*$/{s//\1/p;q}' "$f") && [ -n "$r" ] && echo "$r" || { echo "no revision: in $f" >&2; return 1; }; }   # the client revision of the tree being run (its game.yml, from game.example.yml; $1: another state dir's)
 modulus_of() { openssl rsa -noout -modulus 2>/dev/null | cut -d= -f2 | tr A-F a-f; }   # stdin a private key: its public modulus, lowercase hex as client.key and the APK carry it
 started() { docker inspect -f '{{.State.StartedAt}}' "$1" 2>/dev/null || true; }   # the container's start, by the docker daemon's clock (none: empty)
 ready() {  # ready <container> [was]: blocks until "Server ready in" since its own start or it stops; fails at once when its start is still was, the one seen before a restart or recreate

@@ -90,7 +90,7 @@ push_module() {  # push_module <tag> <commit>: the tag and every android/<rev> b
 version_of() { sed -nE 's/^rsprot = "([^"]+)"$/\1/p'; }   # stdin libs.versions.toml: the RSProt version it pins
 module() {  # module <tree-ish>: the version and the module commit its pin names, from its tags alone (empty: it pins no locally published rsprot)
   local t=${1%%_*} ver c   # a T less its composite suffix
-  git -C "$repo" cat-file -e "$t:settings.gradle.kts" 2>/dev/null && git -C "$repo" show "$t:settings.gradle.kts" | grep -q '\.m2-rsprot' || return 0
+  git -C "$repo" cat-file -e "$t:settings.gradle.kts" 2>/dev/null && git -C "$repo" show "$t:settings.gradle.kts" | grep '\.m2-rsprot' >/dev/null || return 0   # no -q: its early exit SIGPIPEs git, a pipefail failure
   ver=$(git -C "$repo" show "$t:gradle/libs.versions.toml" | version_of)
   c=$(commit_of "$ver") || return 1
   echo "$ver $c"

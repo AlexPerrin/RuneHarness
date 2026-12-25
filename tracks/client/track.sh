@@ -167,7 +167,7 @@ boot() {  # a -read-only start of the prepared Agent_Lite (avd), the APK in plac
   path=$(A shell pm path "$pkg"); path=${path#package:}
   [ "$(A shell "unzip -l $path | grep -c libosrsrl")" = 1 ] || { echo "the APK carries no libosrsrl" >&2; return 1; }
   for r in $reverse; do A reverse "tcp:${r%:*}" "tcp:${r#*:}" >/dev/null   # the APK's servers on its own loopback, through adb: no address of the host's network
-    A reverse --list | grep -qF " tcp:${r%:*} tcp:${r#*:}" || { echo "adb reverse did not map tcp:${r%:*} to tcp:${r#*:} on $s" >&2; return 1; }; done
+    A reverse --list | grep -F " tcp:${r%:*} tcp:${r#*:}" >/dev/null || { echo "adb reverse did not map tcp:${r%:*} to tcp:${r#*:} on $s" >&2; return 1; }; done   # grep reads to the end: -q leaves at its match, and a list still being written then fails the pipe (SIGPIPE, pipefail)
   A shell svc wifi disable >/dev/null   # the wifi path (netsimd) resolves through Windows; the cellular one asks -dns-server
   poll cellular || return 1
   blocked >&2 || return 1
@@ -196,7 +196,7 @@ avd() {  # prepares Agent_Lite once (its config tracks/client/Agent_Lite.ini, th
   A shell pm grant com.android.chrome android.permission.ACCESS_LOCAL_NETWORK >/dev/null
   A shell pm disable-user --user 0 com.google.android.apps.nexuslauncher >/dev/null
   A emu kill >/dev/null; rm -f "$state/serial"; w=$(cat "$state/emulator.winpid" 2>/dev/null || true)
-  while [ -n "$w" ] && "$sys32/tasklist.exe" /FO CSV /NH /FI "PID eq $w" | grep -q qemu; do sleep 1; done   # its snapshot is saved as it exits: a start before that finds none
+  while [ -n "$w" ] && "$sys32/tasklist.exe" /FO CSV /NH /FI "PID eq $w" | grep qemu >/dev/null; do sleep 1; done   # its snapshot is saved as it exits: a start before that finds none
   rm -f "$root"/state/winpids/*/"$w" "$state/emulator.winpid"; echo "prepared $home/Agent_Lite.avd"
 }
 check_blocked() { s=$(serial) && need "$adb" ANDROID_SDK && blocked; }

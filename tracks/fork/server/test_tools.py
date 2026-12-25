@@ -1,5 +1,5 @@
 """The contract's script rows against a throwaway git repo: python3 -m unittest tools/server/test_tools.py"""
-import json, os, re, shutil, subprocess, sys, tempfile, threading, time, unittest, urllib.parse
+import json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, unittest, urllib.parse
 from unittest import mock
 from pathlib import Path
 SUITE_TMP = tempfile.TemporaryDirectory(prefix="tools-suite-", ignore_cleanup_errors=True)   # every temp dir of these tests and of each process they
@@ -9,6 +9,7 @@ HOST_ENV = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TER
             "WSL_DISTRO_NAME", "WSL_INTEROP", "WSLENV", "JAVA_HOME", "DOCKER_HOST", "DOCKER_CONFIG"}
 for k in [k for k in os.environ if k not in HOST_ENV and not k.startswith("LC_")]:
     os.environ.pop(k, None)   # the caller's env is not the tests': a gate's FILESTORE, CENTRAL, HD_* or an exported bash function named another build in every script; only the host's own names pass
+os.environ["SHLVL"] = "1"   # without it a bash whose stdin is a socket (the caller's) takes itself for a remote shell and reads ~/.bashrc first
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 SRC = "\n".join((HERE.parent / f).read_text() for f in ("track.sh", "build/build.sh", "gate/gate.sh"))   # the track script and the code a build and a gate run
@@ -2091,6 +2092,8 @@ class CallerEnv(unittest.TestCase):  # h-gate-tests-read-live-state: a gate's FI
                    "BUILD": "/nonexistent", "self": "/nonexistent", "OPENRUNE_CENTRAL_HTTP_PORT": "9999", "BASH_FUNC_build%%": "() { exit 9; }"}
         tests = ["BuildAttempts.test_two_attempts_keep_two_logs_each_named_in_the_output", "Central.test_a_composite_image_tag_is_a_docker_tag_and_the_pass_key",
                  "Central.test_a_dev_tree_keeps_the_build_version", "Snapshot.test_tree_is_the_rows_tcommit_and_any_checkout_of_the_clone_names_it",
-                 "TestVerb.test_runs_the_touched_modules_tests_and_spotless_with_the_copys_git_readable", "TestVerb.test_the_spotless_row_fails_on_old_lint_in_a_touched_file"]
-        r = subprocess.run([sys.executable, "-m", "unittest", *(f"tracks.fork.server.test_tools.{t}" for t in tests)], cwd=repo, capture_output=True, text=True, env=hostile)
+                 "TestVerb.test_runs_the_touched_modules_tests_and_spotless_with_the_copys_git_readable", "TestVerb.test_the_spotless_row_fails_on_old_lint_in_a_touched_file",
+                 "ShipFailure.test_a_failing_step_names_itself", "TokenLogin.test_a_failed_deploy_records_its_failure_and_checks_the_templates_before_the_live_stack"]
+        hostile.pop("SHLVL", None); a, b = socket.socketpair(); s.addCleanup(a.close); s.addCleanup(b.close)   # a caller whose stdin is a socket (an agent's shell, ssh)
+        r = subprocess.run([sys.executable, "-m", "unittest", *(f"tracks.fork.server.test_tools.{t}" for t in tests)], cwd=repo, stdin=a, capture_output=True, text=True, env=hostile)
         s.assertEqual(r.returncode, 0, r.stderr[-3000:])

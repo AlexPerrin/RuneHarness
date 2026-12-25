@@ -7,6 +7,7 @@ HOST_ENV = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TER
             "WSL_DISTRO_NAME", "WSL_INTEROP", "WSLENV", "JAVA_HOME", "DOCKER_HOST", "DOCKER_CONFIG"}
 for k in [k for k in os.environ if k not in HOST_ENV and not k.startswith("LC_")]:
     os.environ.pop(k, None)   # the caller's env is not the tests': a gate's TCOMMIT, FILESTORE, ANDROID_SDK or an exported bash function reached the scripts; only the host's own names pass
+os.environ["SHLVL"] = "1"   # without it a bash whose stdin is a socket (the caller's) takes itself for a remote shell and reads ~/.bashrc first
 
 TRACK = Path(__file__).resolve().parent / "track.sh"
 GATE, BUILD = TRACK.parent / "gate/gate.sh", TRACK.parent / "build/build.sh"   # the code a gate runs, the code a build runs
@@ -124,7 +125,7 @@ case "$*" in *"pm list packages"*) [ -n "$NOAPP" ] || printf 'package:com.jagex.
         r = subprocess.run([str(TRACK), "netqa", "x", "stop"], env=s.env, capture_output=True, text=True)
         s.assertEqual(r.returncode, 1); s.assertIn("not installed", r.stderr)
 
-    def fake_windows(s):  # adb, the emulator and netstat as scripts; a started emulator's port lists as LISTENING
+    def fake_windows(s):  # adb, the emulator and netstat as scripts; a started emulator's port lists as LISTENING; the reverse list is longer than a pipe holds: a reader that leaves at its match (grep -q under pipefail) fails up every time, not one run in a hundred
         sdk = s.ev / "sdk"; sys32 = s.ev / "sys32"; log = s.ev / "win.log"
         for d in (sdk / "platform-tools", sdk / "emulator", sys32 / "WindowsPowerShell/v1.0", s.ev / "relays"): d.mkdir(parents=True)
         HOSTS = re.search(r'^hosts="([^"]+)"', TRACK.read_text(), re.M).group(1)
@@ -134,7 +135,7 @@ case "$*" in *wait-for-device*) sleep 0.5 ;; *boot_completed*) echo 1 ;;
   *"dumpsys package"*) n=$(cat "$PENDING" 2>/dev/null || echo 0); [ "$n" = 0 ] || {{ echo $((n - 1)) > "$PENDING"; [ "$n" -gt 2 ] && exit 0; }}
     printf 'Active install sessions:\\n'; [ "$n" = 0 ] || printf '  Session 1:\\n    mAppPackageName=com.jagex.oldscape.andro\\n    id\\n'; printf 'Finalized install sessions:\\n' ;;
   *" install "*) echo "${{INSTALL:-Failure [INSTALL_FAILED_DUPLICATE_PACKAGE]}}" ;; *libosrsrl*) echo 1 ;;
-  *"reverse --list"*) [ -n "$NOREVERSE" ] || printf 'emulator-5560 tcp:8443 tcp:8084\nemulator-5560 tcp:8084 tcp:8084\nemulator-5560 tcp:43594 tcp:43594\n' ;;
+  *"reverse --list"*) [ -n "$NOREVERSE" ] || {{ printf 'emulator-5560 tcp:8443 tcp:8084\nemulator-5560 tcp:8084 tcp:8084\nemulator-5560 tcp:43594 tcp:43594\n'; seq -f 'emulator-5560 tcp:%.0f tcp:1' 50000 59999; }} ;;
   *dumpsys*) echo '  NetworkAgentInfo{{network{{101}}  ni{{MOBILE[NR] CONNECTED extra: }}' ;;
   *"hello-"*) [ -z "$BOOTS" ] || for h in api.runelite.net static.runelite.net; do echo "$h  16"; done ;;
   *"nc -w 15"*) [ -z "$BOOTS" ] || for h in {HOSTS}; do echo "nc: $h:443: No address associated with hostname"; done ;;
@@ -753,7 +754,7 @@ def official_apks(d, build):  # official.py's fake apkeep: a base whose manifest
             z.writestr("AndroidManifest.xml", b"\x03\x00\x08\x00" + "theme".encode("utf-16le") + b"\x00\x00" + v.encode("utf-16le") + b"\x00\x00")
 
 
-class CallerEnv(unittest.TestCase):  # h-gate-tests-read-live-state: a caller's OPENRUNE_CENTRAL_HTTP_PORT moved up's adb reverse off the fake's map, so boot never pushed the jar
+class CallerEnv(unittest.TestCase):  # h-gate-tests-read-live-state: a caller's OPENRUNE_CENTRAL_HTTP_PORT would move up's adb reverse off the fake's map
     def test_the_suite_gives_one_result_whatever_the_caller_holds(s):
         repo = str(TRACK.parents[2]); head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         hostile = {**os.environ, "FILESTORE": f"{repo}:{head}", "CENTRAL": f"{repo}:{head}", "HD_ROOT": repo, "TCOMMIT": head, "ADB": "/nonexistent",

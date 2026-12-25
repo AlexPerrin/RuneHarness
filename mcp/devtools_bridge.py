@@ -110,7 +110,16 @@ def post(url, method, params):
 
 
 def backend(cmd, method, params):
-    """The backend's JSON-RPC reply to one request, or an error when it printed none."""
+    """The backend's JSON-RPC reply to one request, a tool's bare answer (the plugin's list_friends and list_ignore) wrapped
+    as the MCP result every other tool answers: a session shows nothing of a result without `content`."""
+    r = request(cmd, method, params)
+    if method == "tools/call" and "result" in r and not (isinstance(r["result"], dict) and "content" in r["result"]):
+        r["result"] = {"content": [{"type": "text", "text": json.dumps(r["result"], separators=(",", ":"))}]}
+    return r
+
+
+def request(cmd, method, params):
+    """The client's own reply to one request, or an error when it printed none."""
     if cmd[0].startswith("http"):
         return post(cmd[0], method, params)
     serial = (params.get("arguments") or {}).pop("serial", None) or next(iter(mobiles()), "")

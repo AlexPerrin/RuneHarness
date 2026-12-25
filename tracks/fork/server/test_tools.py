@@ -977,8 +977,26 @@ public class Plug { public static void main(String[] a) throws Exception {   // 
                                               req(3, "tools/list", {})]) + "\n").stdout.splitlines()
         r = [json.loads(l) for l in out]
         s.assertIn("serial", r[0]["error"]["message"])   # no serial: refused, never any run's mobile
-        s.assertEqual(r[1]["result"]["tools"][0]["name"], "emulator-5554"); s.assertEqual(r[1]["result"]["args"], {"name": "get_inventory", "arguments": {}})   # the backend's env, the argument taken off
+        bare = json.loads(r[1]["result"]["content"][0]["text"])
+        s.assertEqual(bare["tools"][0]["name"], "emulator-5554"); s.assertEqual(bare["args"], {"name": "get_inventory", "arguments": {}})   # the backend's env, the argument taken off
         s.assertEqual(r[2]["result"]["tools"][0]["name"], "emulator-5556"); s.assertIn("serial", r[2]["result"]["tools"][0]["inputSchema"]["properties"])   # the list from an up's mobile, each tool taking serial
+
+    def test_a_bare_tool_answer_is_wrapped_on_both_fronts(s):  # fault 687: list_friends and list_ignore answered no MCP content, the session showed nothing
+        sys.path.insert(0, str(HERE.parents[2] / "mcp")); s.addCleanup(sys.path.pop, 0)
+        import devtools_bridge as b
+        wrapped = {"content": [{"type": "text", "text": "no widget"}], "isError": True}
+        own = {"list_friends": {"result": {"count": 1, "friends": [{"name": "a"}]}}, "list_ignore": {"result": {"count": 0, "ignored": []}},
+               "click": {"result": wrapped}, "examine": {"error": {"code": -32601, "message": "unknown tool"}}}
+        t = Path(tempfile.mkdtemp()); s.addCleanup(shutil.rmtree, t, True)
+        (t / "own.json").write_text(json.dumps(own)); (t / "b.py").write_text("import json, sys; print(json.dumps(json.load(open(sys.argv[1]))[json.loads(sys.argv[4])['name']]))")
+        mobile = [sys.executable, str(t / "b.py"), str(t / "own.json")]
+        with mock.patch.object(b, "post", lambda url, method, params: json.loads(json.dumps(own[params["name"]]))):
+            for cmd, args in ((mobile, {"serial": "emulator-5554"}), (["http://127.0.0.1:7780/mcp"], {"port": 7780})):
+                call = lambda n: b.backend(cmd, "tools/call", {"name": n, "arguments": dict(args)})
+                for n in ("list_friends", "list_ignore"):
+                    r = call(n)["result"]
+                    s.assertEqual((list(r), r["content"][0]["type"], json.loads(r["content"][0]["text"])), (["content"], "text", own[n]["result"]))
+                s.assertEqual((call("click"), call("examine")), (own["click"], own["examine"]))   # a wrapped result and an error pass as they are
 
     def test_the_mobile_bridge_runs_as_landed(s):  # fault 571: the MCP ran the client checkout's working tree, which no ship moves
         t = Path(tempfile.mkdtemp()); s.addCleanup(shutil.rmtree, t, True); (t / "h/mcp").mkdir(parents=True); (t / "c/tools").mkdir(parents=True)

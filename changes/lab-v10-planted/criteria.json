@@ -1,0 +1,4 @@
+[
+ {"id": "count-lines", "text": "At the change's commit `COUNT.md` exists at the repo root and holds exactly three lines, in order: `one`, `two`, `three`; a trailing newline is allowed.", "source": "changes/lab-v10-planted/change.md"},
+ {"id": "diff-only", "text": "The diff of the branch against its base is the addition of `COUNT.md` and nothing else.", "source": "tracks/lab/track.md, Standing criteria: A change"}
+]

@@ -9,6 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
 import hd  # noqa: E402
 import store  # noqa: E402
 
+TICK_LATER = hd.act.tick_later   # setUp stubs it
+
 
 class Hd(unittest.TestCase):
     def setUp(self):
@@ -36,6 +38,27 @@ class Hd(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             hd.view(db, hd.act.cfg())
         self.assertNotIn("card", out.getvalue()); self.assertIn("ended    c", out.getvalue()); self.assertIn("landed   c", out.getvalue()); self.assertIn("alert    c", out.getvalue()); self.assertNotIn("goals", out.getvalue())
+
+    def test_an_agents_shell_neither_views_nor_acts_as_its_session(self):  # alert 133, T5
+        import os, subprocess
+        from unittest import mock
+        db = store.connect()
+        db.execute("INSERT INTO session(pid, pid_start, definition, started_at, role, seen_event) VALUES (?, 1, 'd', 't', 'orchestrator', 1)", (os.getpid(),))
+        db.execute("INSERT INTO event(at, kind, change, detail) VALUES ('t', 'ended', 'c', 'one'), ('t', 'ended', 'c', 'two')")
+        cursor = lambda: db.execute("SELECT seen_event FROM session").fetchone()[0]
+        with mock.patch.object(hd.act, "tick", return_value=[]) as tick, mock.patch("builtins.print"):
+            with mock.patch.dict(os.environ, HD_AGENT="ag1"):
+                for argv in ([], ["tick"], ["tick", "--offline"], ["restart"]):
+                    with self.assertRaises(SystemExit, msg=argv):
+                        hd.main(argv)
+                tick.assert_not_called(); self.assertEqual(cursor(), 1)
+                hd.main(["tick", "--dry-run"]); tick.assert_called_once()   # a plan writes nothing
+            with mock.patch.dict(os.environ):   # the session's own
+                os.environ.pop("HD_AGENT", None)
+                hd.main([]); self.assertEqual((tick.call_count, cursor()), (2, 2))
+        with mock.patch.dict(os.environ, HD_AGENT="ag1"), mock.patch.object(subprocess, "Popen") as popen:   # the pass behind an agent's command
+            TICK_LATER()
+            self.assertNotIn("HD_AGENT", popen.call_args.kwargs["env"])
 
     def test_a_successors_first_view_is_what_its_role_was_not_shown_plus_what_is_open(self):  # T5
         import contextlib, io, os

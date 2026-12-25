@@ -592,6 +592,7 @@ def stop_scope(run_id) -> None:
 
 
 def tick_later() -> None:
-    """Start a pass without waiting for it (after a command, a run end): the flock serialises."""
+    """Start a pass without waiting for it (after a command, a run end): the flock serialises. It is the harness's own,
+    whoever's command it follows, so it drops the agent's mark (HD_AGENT, hook.py)."""
     subprocess.Popen([sys.executable, os.path.join(ROOT, "harness", "hd.py"), "tick"], stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                     env={k: v for k, v in os.environ.items() if k != "HD_AGENT"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

@@ -556,8 +556,8 @@ sequenceDiagram
 
 | command | caller | writes |
 |---|---|---|
-| `hd` | orchestrator, driver | a pass, then the session's view, only lines newer than its `seen_event` (a session's first view: than its role's last, plus what is still open, §13): the orchestrator's `drain` or `spawn` (`Agent(dev, "Read and follow state/briefs/17.md")`), `ended`, runs (each live run's line, under it its unfinished agents and background shell tasks: id, started, last moved, transcript or output, read from Claude Code's `subagents/*.meta.json` and the run's transcript), `landed`, `alert`, `decide`; the driver's `card`, `question`, `triage`, runs, goals |
-| `hd tick [--dry-run] [--db F] [--offline] [--defs D]` | timer, hook | the pass; `--dry-run` prints plan() and writes nothing; `--defs` reads another tree's `changes/` and `goals/` (the replay, the fixtures) |
+| `hd` | orchestrator, driver (refused to an agent, §12) | a pass, then the session's view, only lines newer than its `seen_event` (a session's first view: than its role's last, plus what is still open, §13): the orchestrator's `drain` or `spawn` (`Agent(dev, "Read and follow state/briefs/17.md")`), `ended`, runs (each live run's line, under it its unfinished agents and background shell tasks: id, started, last moved, transcript or output, read from Claude Code's `subagents/*.meta.json` and the run's transcript), `landed`, `alert`, `decide`; the driver's `card`, `question`, `triage`, runs, goals |
+| `hd tick [--dry-run] [--db F] [--offline] [--defs D]` | timer, hook (an agent: `--dry-run` only, §12) | the pass; `--dry-run` prints plan() and writes nothing; `--defs` reads another tree's `changes/` and `goals/` (the replay, the fixtures) |
 | `hd new <slug> --track --title --body [--deps] [--blocks <c>] [--on <c>] [--feature <f>] [--goal] [--units] [--from-alert <id>]` | orchestrator, dev, user | harness/changes/<slug>.md; `--on` appends to an open change (with `--blocks`, that change blocks the named ones); `--feature` only for a fix of a feature's PR (a package's dev, a finding) or the user's word; `--from-alert` carries the alert's evidence |
 | `hd fold <a> --into <b>` | orchestrator | change_state.folded_into; a's text appended to b |
 | `hd show <slug>` | runs, orchestrator | nothing: prints the brief text |
@@ -778,7 +778,9 @@ flowchart LR
 
 A run is bound by the hook on its first Read or Bash naming `state/briefs/<id>.md` (or, failing that, on the run id
 of its hand-back line), its transcript path recorded; from then on every Bash command of the run is prefixed with `hd scope
-<id>`. An agent interrupted in its console (the transcript's last line), or a run started before the earliest live
+<id>`. Every Bash command of any agent, a run's reader included, runs with `HD_AGENT=<agent id>` exported: its shell
+descends from the session's claude, so `hd` would find that session. Under it `hd` refuses the bare view, `hd restart` and
+`hd tick` without `--dry-run`; the pass that `act.tick_later` starts behind an agent's command drops it. An agent interrupted in its console (the transcript's last line), or a run started before the earliest live
 orchestrator row (none live: every started run), ends as a console death and its successor is listed. An agent whose run
 ended by close or stop is denied every tool (the run's `ended` line tells the orchestrator to TaskStop it). The run ends
 on its record: a `SubagentHandback` call whose message is the line (a wrong line is denied with the reason), or a

@@ -159,8 +159,10 @@ def end(db, r, line, m, tpath=""):
 
 
 def pre_tool_use(e):
-    """`hd approve` / `hd close` are the user's own → deny. In a run: bind on the first read of its brief; every
-    Bash command runs after `hd scope <run>` so its processes sit in the run's scope."""
+    """`hd approve` / `hd close` are the user's own → deny. Every agent's Bash command runs with
+    HD_AGENT exported: its shell descends from the session's claude, and hd refuses the session's own commands there. In
+    a run: bind on the first read of its brief; every Bash command runs after `hd scope <run>` so its processes sit in
+    the run's scope."""
     ti, name, text = e.get("tool_input", {}), e.get("tool_name"), tool_text(e)
     if name == "Bash" and DENY.search(commands(text)):
         db = store.connect()
@@ -172,6 +174,8 @@ def pre_tool_use(e):
     agent = e.get("agent_id")
     if not agent:
         return {}
+    marked = lambda pre="": {"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {
+        **ti, "command": f"export HD_AGENT={agent}; {pre}{ti['command']}"}}} if name == "Bash" else {}
     db = store.connect()
     r = run_of(db, agent)
     if not r:
@@ -182,8 +186,8 @@ def pre_tool_use(e):
                                            "permissionDecisionReason": f"run {gone['id']} ended: {why}. Stop now, with no hand-back and nothing else."}}
         m = BRIEF.search(text)
         r = bind(db, agent, int(m.group(1)), agent_transcript(e)) if m else None
-        if not r:
-            return {}
+        if not r:   # an agent of no run, such as a run's reader
+            return marked()
     if name == "SubagentHandback":   # the hand-back as a tool call: its message is the line
         line = text.strip().splitlines()[-1].strip() if text.strip() else ""
         m = store.RECORD.match(line)
@@ -192,10 +196,7 @@ def pre_tool_use(e):
             return {}
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                        "permissionDecisionReason": f"Hand back exactly one line and nothing beside it: run {r['id']}: <record>, as the brief's last section says."}}
-    if name == "Bash":
-        return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
-                                       "updatedInput": {**ti, "command": f"{HD} scope {r['id']}; {ti['command']}"}}}
-    return {}
+    return marked(f"{HD} scope {r['id']}; ")
 
 
 def post_tool_use(e):

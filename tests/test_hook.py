@@ -50,13 +50,14 @@ class Hook(unittest.TestCase):
         self.assertEqual(hook.subagent_stop({"agent_id": "ag1", "last_assistant_message": "ok", "stop_hook_active": False}), {})
 
     def test_bind_on_the_brief_then_scope_each_command(self):
-        self.assertEqual(hook.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": "ls"}, "agent_id": "ag1"}), {})
+        out = hook.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": "ls", "timeout": 5}, "agent_id": "ag1"})
+        self.assertEqual(out["hookSpecificOutput"]["updatedInput"], {"command": "export HD_AGENT=ag1; ls", "timeout": 5})   # no run's: marked only
         hook.pre_tool_use({"tool_name": "Read", "tool_input": {"file_path": "/x/state/briefs/1.md"}, "agent_id": "ag1"})
         r = self.db.execute("SELECT agent_id, started_at FROM run WHERE id=1").fetchone()
         self.assertEqual(r["agent_id"], "ag1")
         self.assertIsNotNone(r["started_at"])
         out = hook.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": "ls"}, "agent_id": "ag1"})
-        self.assertTrue(out["hookSpecificOutput"]["updatedInput"]["command"].endswith("hd.py scope 1; ls"))
+        self.assertRegex(out["hookSpecificOutput"]["updatedInput"]["command"], r"^export HD_AGENT=ag1; .*hd\.py scope 1; ls$")
 
     def test_handback_ends_the_run_once_and_blocks_a_missing_line(self):
         self.db.execute("UPDATE run SET agent_id='ag1', started_at='t' WHERE id=1")

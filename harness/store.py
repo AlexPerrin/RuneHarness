@@ -400,7 +400,22 @@ class Ledger:
         return self.one("SELECT * FROM verdict WHERE change=? AND head=? ORDER BY id DESC LIMIT 1", slug, head)
 
     def job(self, kind, key):
-        return self.one("SELECT * FROM job WHERE kind=? AND key=?", kind, key)
+        """A job's row; a failed gate is read against the criteria as they stand: without those waived since, passed when
+        nothing else failed."""
+        j = self.one("SELECT * FROM job WHERE kind=? AND key=?", kind, key)
+        if kind != "gate" or not j or j["ok"] != 0:
+            return j
+        left = self.unwaived(j["change"], j["detail"])
+        return dict(j, detail=left, ok=int(left == "" != j["detail"]))
+
+    def unwaived(self, slug, detail):
+        """A gate's failure detail ('rid (note); rid (note)', hd.cmd_gate) less the change's waived criteria, '' when they
+        were all of it. Split at the change's own rids: a note may hold '; ' itself. A detail that names none stays whole."""
+        waived = {r["rid"]: r["waived"] for r in self.all("SELECT rid, waived FROM criterion WHERE change=?", slug)}
+        if not detail or not any(waived.values()):
+            return detail
+        parts = re.split(rf"(?:^|; )(?=(?:{'|'.join(map(re.escape, waived))}) \()", detail)
+        return "; ".join(p for p in parts if p and not waived.get(p.split(" (")[0]))
 
     def jobs_in_flight(self, kind, prefix=""):
         return self.all("SELECT * FROM job WHERE kind=? AND key LIKE ? AND pid IS NOT NULL AND ended_at IS NULL", kind, prefix + "%")
@@ -479,10 +494,12 @@ class Ledger:
         return self.one("SELECT * FROM card WHERE change=? ORDER BY id DESC LIMIT 1", slug)
 
     def rerun(self, slug, kind, key):
-        """The first failure's detail of a rerun of (kind, key), or None when it never ran again."""
+        """The first failure's detail of a rerun of (kind, key), a gate's less the criteria waived since; None when it never
+        ran again, or when all that failed then is waived (what fails now is a first failure)."""
         p = f"{kind} {key} "
         r = self.one("SELECT detail FROM event WHERE change=? AND kind='rerun' AND substr(detail, 1, ?)=? ORDER BY id DESC LIMIT 1", slug, len(p), p)
-        return r["detail"][len(p):] if r else None
+        first = r["detail"][len(p):] if r else None
+        return first if kind != "gate" or not first else self.unwaived(slug, first) or None
 
     def last_event(self, slug, kind=None):
         sql = "SELECT * FROM event WHERE change=?" + (" AND kind=?" if kind else "") + " ORDER BY id DESC LIMIT 1"

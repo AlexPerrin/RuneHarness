@@ -66,7 +66,8 @@ of the feature.
   dev runs again, even after the head landed.
 - **G2** Cheapest first, each once: the gate runs every scripted criterion on the candidate before any evaluator
   run; the evaluator runs only where judged criteria exist and judges every one, pass or fail, never passing one it
-  did not check; nothing is checked twice for the same tree, head and criteria.
+  did not check; nothing is checked twice for the same tree, head and criteria. A failed gate counts without the
+  criteria waived since.
 - **G3** A failing verdict lists the dev before anything is built, gated or judged again; a text-only failure is
   fixed in place and re-marked without a new dev run; a failing verdict over criteria since waived, over a dep since
   landed, or followed by the dev submitting the same head again (an environment fact it failed on fixed) is judged

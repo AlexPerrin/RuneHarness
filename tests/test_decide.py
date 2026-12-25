@@ -36,6 +36,9 @@ class Base(unittest.TestCase):
         self.db.execute("INSERT INTO ref(repo, name, sha) VALUES ('harness', 'refs/heads/harness/h-one', ?)", (TIP,))
         self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES ('h-one', ?, ?, ?, 't1')", (TIP, TREE, TC))
 
+    def agreed(self, slug="h-one", at="t"):   # the change's criteria from its definition, agreed before its code
+        self.db.execute("INSERT INTO run(change, role, mode, input, brief, listed_at, ended_at, end_kind, record) VALUES (?,'qa','criteria','c','b',?,?,'handback','run 0: criteria agreed')", (slug, at, at))
+
     def run_row(self, input, **kw):
         cols = {**dict(change="h-one", role="dev", mode="code", input=input, brief="b", listed_at="t"), **kw}
         self.db.execute(f"INSERT INTO run({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", tuple(cols.values()))
@@ -43,6 +46,7 @@ class Base(unittest.TestCase):
 
 class Tempo(Base):  # T1, T3, T4
     def test_new_change_lists_one_dev_run_until_a_run_exists_with_that_input(self):
+        self.agreed()
         s = self.step()
         self.assertEqual((s.kind, s.role, s.mode, s.why), ("run", "dev", "code", "new"))
         self.run_row(s.input, ended_at="t", end_kind="stop")
@@ -230,6 +234,7 @@ class Tempo(Base):  # T1, T3, T4
     def test_a_dep_landing_is_a_new_input_for_the_dev(self):   # a dev that filed its blocker runs again once the blocker lands
         dep = Change("h-dep", "harness")
         ch = Change("h-one", "harness", deps=("h-dep",))
+        self.agreed(); self.agreed("h-dep")
         self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES ('h-dep', 'd1', 'td', 'cd', 't')")
         s1 = {a.change: a.step for a in decide.plan(self.L, [ch, dep], CFG)}["h-one"]
         self.run_row(s1.input, ended_at="t", end_kind="handback", record="run 1: filed h-dep")
@@ -239,12 +244,44 @@ class Tempo(Base):  # T1, T3, T4
         self.assertEqual(s2.kind, "run"); self.assertNotEqual(s1.input, s2.input)
 
     def test_an_appended_section_is_a_new_input_for_the_dev(self):   # the user's word added with hd new --on reaches a parked hand-back
+        self.agreed(at="1")
         s1 = self.step()
         self.run_row(s1.input, ended_at="t", end_kind="handback", record="run 1: ask")
         self.assertIn("ended (handback)", self.step().why)
         store.event(self.db, "new", "h-one", None, "appended: Build the tables and land")
         s2 = self.step()
-        self.assertEqual(s2.kind, "run"); self.assertNotEqual(s1.input, s2.input)
+        self.assertEqual((s2.kind, s2.mode), ("run", "criteria"))   # the section's criteria first
+        self.agreed(at="u")   # after the event's clock time
+        s3 = self.step()
+        self.assertEqual((s3.kind, s3.mode), ("run", "code")); self.assertNotEqual(s1.input, s3.input)
+
+    def test_criteria_from_the_definition_before_code_on_every_track(self):   # client-reverse-archive-243: a client change had only its track's seeds
+        for ch in (self.ch, Change("c-one", "client")):
+            s = decide.plan(self.L, [ch], Cfg(agents=2, hold="P2", tracks={"harness": T, "client": T}))[0].step
+            self.assertEqual((s.kind, s.role, s.mode, s.why), ("run", "qa", "criteria", "criteria before code"), ch.slug)
+        self.submit()
+        self.assertEqual(self.step().kind, "gate")   # code that predates criteria runs, and no section since it: none asked for
+
+    def test_a_section_appended_after_the_submission_reopens_the_change(self):   # 6fccc87 shipped past 8 sections added during its run
+        self.agreed(); self.submit()
+        self.db.execute("INSERT INTO job(kind, key, ok, ended_at) VALUES ('gate', ?, 1, 't')", (f"{TREE}:harness-1",))
+        self.assertEqual(self.step().kind, "ship")
+        self.db.execute("INSERT INTO event(at, kind, change, detail) VALUES ('t2', 'new', 'h-one', 'appended: The generator')")
+        s = self.step()
+        self.assertEqual((s.kind, s.mode, s.why), ("run", "criteria", "criteria: 1 section(s) appended"))   # not the ship
+        self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('h-one', 'refs/heads/v9', ?, 't3')", (TC,))
+        self.assertEqual(self.step().mode, "criteria")   # landed before its section: reopened, not done
+        self.agreed(at="t4")
+        self.db.execute("INSERT INTO criterion(change, rid, kind, text, source, created_at) VALUES ('h-one', 'generator', 'judge', 'g', 'user', 't4')")
+        s = self.step()
+        self.assertEqual((s.role, s.mode), ("dev", "code"))
+        self.assertIn("criteria added since the submission; section appended since the submission", s.why)
+        dep = Change("c-two", "client", deps=("h-one",))
+        cfg = Cfg(agents=2, hold="P2", tracks={"harness": T, "client": T})
+        self.assertNotIn("not landed", {a.change: a.step for a in decide.plan(self.L, [self.ch, dep], cfg)}["c-two"].why)   # what landed is there to build on
+        self.db.execute("UPDATE submission SET at='t5'")   # the dev's head for the section
+        self.db.execute("UPDATE landed SET at='t6'")
+        self.assertIs(self.step(), decide.DONE)
 
     def test_agent_count_and_held_band(self):
         other = [Change(f"h-{i}", "harness") for i in range(3)]

@@ -230,13 +230,14 @@ erDiagram
 ```mermaid
 stateDiagram-v2
   [*] --> Closed : change_state.closed_at or folded_into
+  Done --> Criteria : a section appended (event new 'appended:') after the last submission reopens it
   [*] --> WaitDeps : a dep has no landed row for its target
   WaitDeps --> WaitAsk
   [*] --> WaitAsk : ask without answer
-  WaitAsk --> Criteria : a server change (not a package) with no run(mode=criteria) recorded "criteria agreed"
+  WaitAsk --> Criteria : a change (not a package) with no run(mode=criteria) recorded "criteria agreed" and no submission, or a section appended since that run (none: since the last submission)
   Criteria --> Dev : qa run handed back "criteria agreed"
   WaitAsk --> Dev
-  Dev --> Build : submission(head = dev ref tip), no criterion created after it, no failing verdict at head
+  Dev --> Build : submission(head = dev ref tip), no criterion created and no section appended after it, no failing verdict at head
   Build --> Dev : job(build, candidate).ok = 0
   Build --> Gate : job(build, candidate).ok = 1
   Gate --> Dev : job(gate, candidate).ok = 0 (check_result rows name the failures)
@@ -292,14 +293,15 @@ def next(C: Ctx, ch: Change) -> Step:     # Ctx = (Ledger, Cfg, every definition
     return DONE
 
 GUARDS = [
-    closed,            # change_state.closed_at or folded_into → done
+    closed,            # change_state.closed_at or folded_into → done; landed where done → done unless a section was appended after the last submission (reopened)
     deps_live,         # a dep with no submission (not landed, not closed) → wait; a submitted same-track dep joins the candidate with its own, transitively (decide.candidate_deps), unless its head is in its base already (a fork-only dep done on staging always joins);
                        # a dep on another track (a harness fix, a library) must land or close; a server dep on another track (a change
                        # off the server tracks: any, a library included; else a staged one) must be live with its own server deps, transitively (landed 'live': the test
                        # server runs it, the only server a mobile reaches), its PR held in the outbound queue or not
     ask_open,          # an ask with no answer → wait (the question)
-    criteria_due,      # a server change (not a package), no run(mode=criteria) with record "criteria agreed" → run qa/criteria
-    dev_due,           # no submission at the dev ref's tip, or a criterion created after it, or a failing verdict at head,
+    criteria_due,      # every track, not a package: no run(mode=criteria) with record "criteria agreed" and no submission → run qa/criteria (one criterion per
+                       # definition section); a section appended since that run's listing (none agreed: since the last submission) → run qa/criteria again, its input the appended event ids
+    dev_due,           # no submission at the dev ref's tip, or a criterion created or a section appended after it, or a failing verdict at head,
                        # or a build/gate/ship job ok 0 at the candidate failed twice alike, or a merge conflict at the staging tip / CI failure / missing text
                        # → run dev/code; a first build/gate/ship failure → rerun (store.rerun: the same key once more, event 'rerun' keeps
                        # the first detail); a second unlike the first (a gate: other failing rids) is outside the head → alert (fault, once), no dev; the input digests the tip, the reasons, the answers since the submission and the
@@ -747,7 +749,7 @@ flowchart LR
 |---|---|---|
 | code for one change | **dev**, mode `code` | the work itself |
 | the changes that close a goal's gap | **dev**, mode `plan`, on the goal's track | needs the track's skills; files `hd new`, no code |
-| the criteria before code (server tracks) | **qa**, mode `criteria` | the evaluator states what the generator must meet |
+| the criteria from the definition before code (every track) | **qa**, mode `criteria` | the evaluator states what the generator must meet |
 | judged criteria | **qa**, mode `judge` | skepticism separate from the generator |
 | a bulky lookup | **reader**, a run's sub-agent | context economy; read-only by its tool list |
 | spawn, stop, restart | **orchestrator** | the autonomous loop's hands: one visible session that spawns exactly what `hd` lists; holds no state |

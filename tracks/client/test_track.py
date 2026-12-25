@@ -88,6 +88,20 @@ case "$1" in live-desktop) mkdir -p {inst}/home/.runelite; touch {inst}/owner; e
         fork.write_text(f'#!/bin/sh\necho "$1 $2" >> {log}\ncase "$1" in live-desktop) mkdir -p {inst}/home; touch {inst}/owner; echo "LIVE_DESKTOP 7780 {inst}" ;; esac'); dl.write_text("import sys; print('FAILED: devtools endpoint on 7780: gone'); sys.exit(1)\n")
         rc, out = s.row("measure-desktop"); s.assertEqual(rc, 1, out); s.assertIn("api-probe: no report: the desktop's client is gone", out)
         s.assertEqual(log.read_text().splitlines()[-1], "live-desktop-down x")
+        # the client logged out before its report (a probe call left the game), alive and answering state: the wait ends on that fact, the measure fails naming it, the desktop goes
+        shutil.rmtree(inst); log.unlink()
+        dl.write_text("import sys\nif sys.argv[2] == 'out': print(\"gameState LOGIN_SCREEN, the log's newest session line '[osrs-test] logout'\")\nsys.exit(0)\n")
+        rc, out = s.row("measure-desktop"); s.assertEqual(rc, 1, out)
+        s.assertIn("api-probe: no report: the desktop's client logged out before the probe wrote it (gameState LOGIN_SCREEN", out); s.assertNotIn("is gone", out)
+        s.assertEqual(log.read_text().splitlines()[-1], "live-desktop-down x"); s.assertFalse((s.ev / "api-probe.tsv").exists())
+        # in the game (out exits 1) the wait goes on until the report: the report is copied, the logout path never taken
+        shutil.rmtree(inst); log.unlink()
+        fork.write_text(f'#!/bin/sh\necho "$1 $2" >> {log}\ncase "$1" in live-desktop) mkdir -p {inst}/home; touch {inst}/owner; echo "LIVE_DESKTOP 7780 {inst}" ;; esac')
+        dl.write_text(f"import sys, pathlib\np = pathlib.Path({str(inst)!r}) / 'home/api-probe.tsv'\nif sys.argv[2] == 'out':\n    p.write_text('# result: pass 2 / 2 = 100.0%\\n'); sys.exit(1)\nsys.exit(0)\n")
+        rc, out = s.row("measure-desktop"); s.assertEqual(rc, 0, out); s.assertEqual((s.ev / "api-probe.tsv").read_text(), "# result: pass 2 / 2 = 100.0%\n")
+        # a failed measure_desktop ends measure before its value: set -e, called outside a condition, ahead of measure.json and hd measure
+        src = TRACK.read_text(); m = src.split("\nmeasure() {")[1].split("\n}")[0]
+        s.assertIn("set -euo pipefail", src); s.assertIn("measure_desktop; fi", m); s.assertLess(m.index("measure_desktop; fi"), m.index('atomic "$state/measure.json"')); s.assertLess(m.index("measure_desktop; fi"), m.index("$hd measure"))
 
     def test_down_checks_the_restore(s):  # down judges the harness's baseline, not the app's writes after a first login
         st = Path(s.env["HD_ROOT"]) / "state/x"; st.mkdir(parents=True)

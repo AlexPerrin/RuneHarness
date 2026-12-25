@@ -258,10 +258,11 @@ ship() {  # the candidate on the live tip: the gated one, or a new merge gated h
 measure_desktop() {  # the mobile did not come up: the probe on one RuneLite desktop on the live stack (the fork track's live-desktop), its report where the plugin writes it
   trap '[ $? = 0 ] || down >&2 || true; "$fork" live-desktop-down "$slug" >&2 || true' EXIT
   "$copy/host/plugins/api-probe/build.sh" >/dev/null   # the plugin classes jar, undexed: the desktop loads it beside its devtools plugin
-  local out d dir
+  local out d dir gone
   out=$(EXTRA_PLUGINS="$copy/host/plugins/api-probe/build/api-probe-classes.jar" "$fork" live-desktop "$slug") || return 1
   d=$(tail -1 <<< "$out"); set -- $d; port=$2; dir=$3; dl=$(dirname "$fork")/server/desktop_login.py
-  until r=$(find "$dir/home" -name api-probe.tsv 2>/dev/null | head -1); [ -n "$r" ] || [ ! -f "$dir/owner" ] || ! python3 "$dl" "$port" state >/dev/null 2>&1; do sleep 3; done   # the plugin renames its .part whole; a client gone (stopped, crashed) ends the wait
+  until r=$(find "$dir/home" -name api-probe.tsv 2>/dev/null | head -1); [ -n "$r" ] || [ ! -f "$dir/owner" ] || ! python3 "$dl" "$port" state >/dev/null 2>&1 || gone=$(python3 "$dl" "$port" out 2>/dev/null); do sleep 3; done   # the plugin renames its .part whole; a client gone (stopped, crashed) or logged out (a probe call that left the game: the live client stays up, answering state) ends the wait
+  [ -n "$r" ] || [ -z "${gone:-}" ] || { echo "api-probe: no report: the desktop's client logged out before the probe wrote it ($gone)"; return 1; }
   [ -n "$r" ] || { echo "api-probe: no report: the desktop's client is gone"; return 1; }
   ! grep -q '^# error' "$r" || { echo "api-probe: $(head -1 "$r")"; return 1; }
   cp "$r" "$ev/api-probe.tsv"

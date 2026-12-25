@@ -39,12 +39,38 @@ class Halted(Exception):
     """The game client stopped on a fatal error (a JS5 refusal, CLIENT_OUT_OF_DATE): it prints error_game_<code> to its stdout, the up's desktop<N>.log, and never logs in."""
 
 
+def desktop_log(port):  # the instance's launcher log: state/<owner slug>/desktop<n>.log
+    return f"{os.environ.get('HD_ROOT', ROOT)}/state/{(owner(port) or '').split(' ')[0]}/desktop{int(port) - 7779}.log"
+
+
 def halted(port):  # the client's error_game_ line, None while it has printed none
     try:
-        with open(f"{os.environ.get('HD_ROOT', ROOT)}/state/{(owner(port) or '').split(' ')[0]}/desktop{int(port) - 7779}.log", errors="replace") as f:
+        with open(desktop_log(port), errors="replace") as f:
             return next((l.strip() for l in f if l.startswith("error_game_")), None)
     except OSError:
         return None
+
+
+IN_GAME = ("LOGGED_IN", "LOGGING_IN", "HOPPING", "CONNECTION_LOST")  # in the game, or on the way back into it (a hop, a reconnect)
+
+
+def logged_out(port):
+    """The client is out of the game, its text; None while it is in or entering it. Two facts: the launcher's proxy closed
+    the game connection (the log's newest session line is '[osrs-test] logout') and the client's state is none of IN_GAME.
+    The state is read first: a hop's or reconnect's login line is written while the client is still HOPPING or
+    LOGGING_IN, so a state read out of the game and a log ending on logout after it are one logged-out client."""
+    g = state(port).get("gameState")
+    if g is None or g in IN_GAME:
+        return None
+    try:
+        with open(desktop_log(port), errors="replace") as f:
+            last = None
+            for l in f:
+                if l.startswith(("[osrs-test] login", "[osrs-test] logout")):
+                    last = l
+    except OSError:
+        return None
+    return f"gameState {g}, the log's newest session line '[osrs-test] logout'" if last and last.startswith("[osrs-test] logout") else None
 
 
 class Gone(Exception):
@@ -308,6 +334,14 @@ if __name__ == "__main__":
         sys.exit(0)
     if a[0] == "state":
         rc, text = state_line(port); print(text); sys.exit(rc)
+    if a[0] == "out":  # exit 0 with the facts when the client is logged out (logged_out), 1 while it is in or entering the game or answers no state
+        try:
+            out = logged_out(port)
+        except (OSError, Refused, Gone):
+            out = None
+        if out:
+            print(out)
+        sys.exit(0 if out else 1)
     k = a[0] == "keep"; c, a = (a[1], a[2:]) if k else (None, a)
     act = (lambda: logout(port)) if a[0] == "logout" else (lambda: token(port)) if a[0] == "token" else (lambda: login(port, a[0], a[1]))
     if k:

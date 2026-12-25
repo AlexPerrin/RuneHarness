@@ -1051,6 +1051,25 @@ class DesktopLogin(unittest.TestCase):
         d.call, d.time.sleep = call, lambda _: None
         return d, sent
 
+
+    def test_logged_out_is_the_closed_connection_and_a_state_out_of_the_game(s):  # the client measure's probe wait ends on it: a probe call that left the game, the client alive answering state
+        log = Path(tempfile.mkdtemp()) / "desktop1.log"
+        for g, lines, want in (("LOADING", ["[osrs-test] login: x", "[osrs-test] logout"], True),   # the stuck measure client-api f9b3abcc: LOADING, the log ending on logout
+                               ("LOGIN_SCREEN", ["[osrs-test] login: x", "[osrs-test] logout", "2026 INFO tail"], True),
+                               ("HOPPING", ["[osrs-test] login: x", "[osrs-test] logout"], False),   # a hop: its login line follows
+                               ("LOGGED_IN", ["[osrs-test] login: x", "[osrs-test] logout"], False),
+                               ("LOADING", ["[osrs-test] logout", "[osrs-test] login: x"], False),   # a hop's map load after its login
+                               (None, ["[osrs-test] logout"], False)):   # no state (a busy client)
+            d, sent = s.fake([g] if g else ["x"])
+            if g is None:
+                d.call = lambda port, name, **a: (_ for _ in ()).throw(d.Refused("Cancelled"))
+            s.addCleanup(setattr, d, "desktop_log", d.desktop_log); d.desktop_log = lambda port: str(log)
+            log.write_text("\n".join(lines) + "\n")
+            out = d.logged_out(7780)
+            s.assertEqual(bool(out), want, (g, lines))
+            if want:
+                s.assertEqual(out, f"gameState {g}, the log's newest session line '[osrs-test] logout'")
+
     def test_login_screen_right_after_enter_is_not_a_result(s):  # a fresh account's first login read LOGIN_SCREEN before the attempt began
         d, _ = s.fake(["LOGIN_SCREEN"] * 4 + ["LOGGING_IN", "LOADING", "LOGGED_IN"])  # the wait, the two frame reads, then right after Enter
         s.assertEqual(d.login(1, "u", "p"), "LOGGED_IN")

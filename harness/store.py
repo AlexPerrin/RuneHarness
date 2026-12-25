@@ -219,6 +219,19 @@ def submit(db, slug, head, tree, tcommit, composite, run, head_tree=None) -> boo
     return True
 
 
+def replay_unexplained(db, slug, head) -> str:
+    """The head's last gate failed the replay criterion and evidence/<slug>/replay.md does not explain it: the same head
+    submitted again would replay the same (the replay is a function of the snapshot and the code), so hd submit refuses it
+    until the dev explains the difference or changes the head. The failure's note, or ''."""
+    row = db.execute("""SELECT r.note FROM submission s JOIN criterion c ON c.change=s.change AND c.rid='replay'
+                        JOIN check_result r ON r.criterion_id=c.id AND r.tree LIKE s.tree || '%' AND r.ok=0
+                        WHERE s.change=? AND s.head=? ORDER BY r.at DESC LIMIT 1""", (slug, head)).fetchone()
+    note = os.path.join(ROOT, "evidence", slug, "replay.md")
+    if not row or (os.path.exists(note) and os.path.getsize(note)):
+        return ""
+    return row["note"] or "the replay failed"
+
+
 def regate_failed(db, tree) -> bool:
     """The same head submitted again after its tree's gate failed: what failed was outside the tree (evidence/<slug>/
     replay.md, a tool), so the gate's results go and it runs again. A passed or running gate stays. True when cleared."""

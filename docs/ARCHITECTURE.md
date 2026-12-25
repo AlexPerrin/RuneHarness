@@ -561,7 +561,7 @@ sequenceDiagram
 | `hd show <slug>` | runs, orchestrator | nothing: prints the brief text |
 | `hd criterion add <slug> <rid> --kind script\|judge --text [--cmd] --source [--source-id]` | qa (criteria), the pass (seeds, findings) | criterion (an existing rid corrected in place, its check results dropped) |
 | `hd package <slug>` | a package's dev | nothing in the ledger: in the package's clone, resets to the feature's published branch (or upstream main) unless the branch already descends from it, then cherry-picks every member commit (`rev-list --no-merges` of the member's head, not on base nor a pin) the branch lacks by author, author date and subject, members in dependency order; a conflict stops for the dev |
-| `hd submit <slug>` | dev | submission(head, candidate): the dev ref's tip is done; a package's also writes event('packaged', members_digest); refuses an unpushed ref (product tracks) or a conflicting candidate; the same head with a new candidate (a dep's head moved, its library composite changed) replaces it; the same head and candidate after a failed gate clears that gate (store.regate_failed: the fix was outside the tree, e.g. replay.md), so it runs again; prints the hand-back line |
+| `hd submit <slug>` | dev | submission(head, candidate): the dev ref's tip is done; a package's also writes event('packaged', members_digest); refuses an unpushed ref (product tracks) or a conflicting candidate; the same head with a new candidate (a dep's head moved, its library composite changed) replaces it; refuses a head its replay failed while evidence/<slug>/replay.md is absent (§9); the same head and candidate after a failed gate clears that gate (store.regate_failed: the fix was outside the tree, e.g. replay.md), so it runs again; prints the hand-back line |
 | `hd verdict <slug> <head> <verdict.json>` | qa | verdict, verdict_row; refuses a missing criterion, `pass` on an unchecked one, no live qa run |
 | `hd ask <slug> <text> --option id:text:effect… [--recommend <id>]` | runs | ask (one open per change); a recommended option with an internal effect (dep, waive, close, move-repo) is a `decide` line to the orchestrator, every other ask a `question` to the driver |
 | `hd answer <slug> <option>[,<option>…] [words]` | driver (the user's words); orchestrator (only the recommended option of a `decide` line; answer.by) | answer, and each chosen option's effect in the same transaction: dep (definition edit), waive (criterion.waived), accept-difference (criterion source=user), reply <comment id> (the words → pr-reply-<id>.md; a bare reply records the words only), feature <branch> [slug…] (the user bundles: sets `feature:` on the asked change or the named ones), move-repo, user-act <act> (an act only the user may take, such as a push to a ref other than the run's dev ref: the user takes it, the answer records it), close (closes the change as the user's own close does) |
@@ -618,16 +618,29 @@ flowchart LR
   H --> G["gate on the candidate = merge-tree(live tip, head)"]
   subgraph GR["scripted criteria"]
     G --> T1["tests: unittest on the candidate"]
-    G --> T2["replay: sqlite3 .backup of state/hd.db;<br/>candidate hd tick --dry-run --db snap --offline<br/>versus its merge base's hd; diff"]
+    G --> T2["replay: sqlite3 .backup of state/hd.db at rest,<br/>definitions and HD_ROOT frozen;<br/>candidate hd tick --dry-run --db snap --offline<br/>versus its merge base's hd; diff -u"]
   end
-  T2 --> J{"diff empty, or named by a<br/>criterion 'replay: &lt;expected&gt;'"}
-  J -- no --> DEV["the dev's step: the unexplained diff"]
+  T2 --> J{"diff empty, or explained by<br/>evidence/slug/replay.md"}
+  J -- no --> DEV["the dev's step: replay.md or a new head<br/>(hd submit refuses the same head)"]
   J -- yes --> S["ship: fast-forward the live branch"]
 ```
 The harness track's seed criteria are `tests`, `replay` (`tracks/harness/replay.sh`, run with the candidate's files as
 cwd: the candidate's plan against its merge base's, both over the live definitions (`--defs`), so only the change's own
 effect shows), `fork-tools` and `client-tools` (the track scripts' suites, which drop the gate's `HD_*` environment). A candidate that must plan differently
-writes `evidence/<slug>/replay.md`, read from the live checkout, saying what differs and why. A dev's out-of-scope limit is `hd new … --blocks <own slug>`; a duplicate is folded by the orchestrator.
+writes `evidence/<slug>/replay.md`, read from the live checkout, saying what differs and why.
+
+The replay is a function of the snapshot and the code alone, so the same candidate and base give the same answer at
+every gate (`tests/test_replay.py` replays twice on one snapshot and compares). Everything both passes read is frozen
+once in a work dir before either runs: the ledger is one `.backup` brought to rest (every live run ended as `console`,
+which parks nothing; every job in flight, every live stack mark and every disk row gone: the moment's rows that turn a
+planned step into a wait or nothing while they last, e.g. a deploy in flight hiding a deploy key the candidate moves),
+then copied once per side, so neither pass sees the other's seeds or migrations; `harness/changes` and `harness/goals`
+of the live checkout are copied once (they move while a gate runs); `HD_ROOT` is a frozen root holding a copy of
+`state/live/token` (the fork's deploy recipe digests it). `decide` reads no clock and runs no subprocess; `act.cfg`'s
+`track.sh recipe` reads only the tree's files and that frozen root. On a difference the gate log shows the unified diff
+of the two plans (`--- base <mb>` / `+++ candidate`). Since a replay repeats, `hd submit` refuses a head whose replay
+failed (`store.replay_unexplained`: a failed `replay` check result at its submitted tree) while
+`evidence/<slug>/replay.md` is absent: the dev explains the difference or changes the head. A dev's out-of-scope limit is `hd new … --blocks <own slug>`; a duplicate is folded by the orchestrator.
 
 ## 10 Tests
 

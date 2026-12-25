@@ -294,6 +294,9 @@ def cmd_submit(a):
         sys.exit(f"hd submit: no commit on {ref}")
     if act.is_ancestor(T.path, head, act.git(T.path, "rev-parse", T.base)):
         sys.exit(f"hd submit: {ref} at {head[:7]} adds nothing to {T.base}: commit your work on it first")
+    why = store.replay_unexplained(db, a.slug, head)
+    if why:
+        sys.exit(f"hd submit: {head[:7]} failed the replay ({why}): write evidence/{a.slug}/replay.md saying what differs and why, or change the head")
     tree, tcommit, composite = make_candidate(db, cfg, ch, T, head, "hd submit")
     r = live_run(db, a.slug)
     new = store.submit(db, a.slug, head, tree, tcommit, composite, r["id"] if r else None,

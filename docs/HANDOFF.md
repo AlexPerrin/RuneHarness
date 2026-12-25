@@ -21,6 +21,12 @@ kept. `server.py deploy` also put back what ran when the new server died at boot
 `stack/mobile.py` logged our APK in on such a server and played the same scenario. On a mobile `interact_npc` answers "invoked" and
 does nothing for an NPC that is not on screen (the client's `menuAction`): a mobile scenario starts beside its target.
 
+The live server's change of hands ran on a copy: `pg_basebackup` of its database into the volume `server-of-<name>`, v9's `key/` and
+`token/` files in `state/stack/<name>/`, then `server.py deploy`: 43 s, its 78 accounts there, a desktop logged in.
+
+v9's refusals of December, given to v10: an id past the client's limit and upstream's Vorkath ids (which took a dev run) are
+renumbered at the landing; the formatting failure of server-world-switcher was Maven's 429 in CI, which v10 answers with 75.
+
 The server's `./check` ran on real trees: it refuses ffa30243b (symbols) and 4436be2a5 (boot), and passes trees
 0e3de57af6d7 (its four failures are upstream's), 4e9f9f6c6311 and 4ccfe04a1569. Three older trees qa passed are refused for
 `mesanim.scared` alone, and 76c29530c33b for LevelUpGuideTest, a defect of its own that 768c98b13 fixes.
@@ -42,12 +48,12 @@ The server's `./check` ran on real trees: it refuses ffa30243b (symbols) and 443
 Run on the lab with real sessions: dependent changes from definition to `staging-v10`, upstream main landed with no run, the
 orchestrator killed under a dev run and replaced, a package approved and published as AlexPerrin/pr-lab#5, a wrong commit
 failed by qa and fixed, a conflict refused at the landing, resolved by a dev and replayed at the next. Never run yet: a
-maintainer's comment through `hd triage`; `driver.sh`; a deploy on v9's live database and keys.
+maintainer's comment through `hd triage`; `driver.sh`.
 
 ## Before the cutover, end to end
 
 1. The lab, with real sessions: a change from `hd new` to a published PR on AlexPerrin/pr-lab, the orchestrator killed midway.
 2. The server beside v9, not driven: `land.py --check` of v9's real changes on the copy.
-3. The live server's change of hands: v9's stopped, its database volume copied to `server-of-live`, `state/live/key` and
+3. The live server's change of hands: v9's stopped, its database volume copied to the volume `server-of-live`, `state/live/key` and
    `state/live/token` to `state/stack/live/`, then `land.py --deploy fork`.
 4. One track at a time: add it to `drives` here as it leaves v9's hd.yaml.

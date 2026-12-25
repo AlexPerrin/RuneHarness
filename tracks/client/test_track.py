@@ -221,9 +221,9 @@ case "$*" in *wait-for-device*) sleep 0.5 ;; *"emu kill"*) touch {s.ev}/killed; 
         log = s.fake_windows(); s.env.update(INSTALL="Success", BOOTS="1")
         m = Path(tempfile.mkdtemp()); (m / "tools").mkdir(); place(m / "tools")   # a stub login: never the real adb
         (m / "tools/mobile_login.py").write_text("raise SystemExit(1)\n"); subprocess.run(["git", "init", "-q", str(m)], check=True)
-        subprocess.run([str(m / "tools/track.sh"), "up", "x"], env=s.env, capture_output=True)
+        up = subprocess.run([str(m / "tools/track.sh"), "up", "x"], env=s.env, capture_output=True, text=True)
         pushes = [c for c in log.read_text().splitlines() if "push" in c and "devtools.jar" in c]
-        s.assertEqual(len(pushes), 1); s.assertIn("t.devtools.jar", pushes[0]); s.assertNotIn("plugins-extra", pushes[0])
+        s.assertEqual(len(pushes), 1, up.stdout + up.stderr); s.assertIn("t.devtools.jar", pushes[0]); s.assertNotIn("plugins-extra", pushes[0])
         (s.ev / "t.devtools.jar").unlink()
         rc, out = s.row("up"); s.assertEqual(rc, 1); s.assertIn("no APK or devtools jar for t", out)
 

@@ -28,6 +28,8 @@
 #                     records the live stack; the job's result by `hd job deploy`
 #   recipe            one version per verb the pass keys a job by (build, gate, deploy): bump a verb's when its output changes; deploy's carries the digest of the files the live stack runs from this checkout and the scripts its build runs and of state/live/token's secret and tls.pem
 #   log <slug> PATTERN  the lines of the change's server container matching PATTERN (slug `live`: the live server)
+#   handshake <slug> [REV...]  the up's game port (state/<slug>/up.json) asked by server/handshake.py: the first revision (default: the
+#                     tree's, its game.yml) accepted on JS5 and login, every other (default: the one before it) refused; exit 0 only then
 #   recordings <slug> REGEX  the RSProx transcripts holding a packet type or text (any case: CLANSETTINGS finds clansettings_delta)
 #   transcribe <slug> [ID...]  rewrites those recordings' transcripts (none: every one) with every RSProx filter on (its defaults
 #                     hide clan and friends-chat packets): RSPROX/../bin/<id>.bin (gzip) to RSPROX/<id>.txt, RSProx 1.0.5 in RSPROX_RUNTIME
@@ -356,6 +358,10 @@ log() {  # the container's whole log (up makes it fresh), never since an earlier
   c=server-$slug; [ "$slug" = live ] && c=osrs-openrune
   docker inspect "$c" > /dev/null 2>&1 || { echo "no container $c: up first" >&2; return 1; }   # no server is not a clean log
   docker logs "$c" 2>&1 | grep -E "${arg:-.}" || true; }
+handshake() {  # a revision bump's probe: the running up accepts its own revision and refuses the previous one
+  local game r; game=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["game"])' "$state/up.json" 2>/dev/null) || { echo "no up of $slug: up first" >&2; return 1; }
+  if [ $# -gt 0 ]; then set -- "$@"; else r=$(revision); set -- "$r" $((r - 1)); fi
+  python3 "$self/server/handshake.py" "$game" "$@"; }
 rsprox=${RSPROX:-$HOME/osrs-plugins-reverse/re/ref/rsprox/txt}
 recordings() { grep -liE "$arg" "$rsprox"/*.txt 2>/dev/null | xargs -rn1 basename || echo "no transcript holds /$arg/"; }
 transcribe() {  # a fresh RSProx home: one filter set, active, naming every PropertyFilter true; the index's settings and caches
@@ -391,5 +397,5 @@ case $verb in up|restart|down) [ "${DESKTOPS_LOCK:-}" = "$slug" ] || {   # one u
     flock -n "$state/desktops.lock" true || echo "$verb $slug waits for the running up, restart or down of $slug" >&2
     DESKTOPS_LOCK=$slug exec flock -o "$state/desktops.lock" bash "$0" "$@"; } ;; esac   # -o: no desktop or keeper it starts holds the lock
 case $verb in up|restart|down|deploy|log|recordings) "$verb" ;; live-desktop) live_desktop ;; live-desktop-down) live_desktop_down ;;
-  transcribe) transcribe "${@:3}" ;;
-  *) echo "verbs: recipe build up restart down live-desktop live-desktop-down test spotless gate gate-ci ci-step tree deploy log recordings transcribe" >&2; exit 2 ;; esac
+  transcribe) transcribe "${@:3}" ;; handshake) handshake "${@:3}" ;;
+  *) echo "verbs: recipe build up restart down live-desktop live-desktop-down test spotless gate gate-ci ci-step tree deploy log recordings transcribe handshake" >&2; exit 2 ;; esac

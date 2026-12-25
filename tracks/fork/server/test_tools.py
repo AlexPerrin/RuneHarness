@@ -120,6 +120,37 @@ class Transcribe(unittest.TestCase):
         shutil.rmtree(root)
 
 
+class Handshake(unittest.TestCase):  # every revision bump probed its up with a scratchpad socket script; now one verb
+    def serve(s, revision):
+        """A login channel as RSProt's: JS5 init answers 0 or 6 by revision; game init answers 0 and a session id, then GAMELOGIN's header 69 or 6."""
+        import socket, socketserver, struct
+
+        class H(socketserver.BaseRequestHandler):
+            def handle(h):
+                c = h.request; op = c.recv(1)[0]
+                if op == 15:
+                    rev = struct.unpack(">i", c.recv(20, socket.MSG_WAITALL)[:4])[0]; c.sendall(bytes([0 if rev == revision else 6])); return
+                c.sendall(bytes([0]) + b"\1" * 8); hdr = c.recv(3, socket.MSG_WAITALL); body = c.recv(hdr[1] << 8 | hdr[2], socket.MSG_WAITALL)
+                s.assertEqual(hdr[0], 16)
+                c.sendall(bytes([69 if struct.unpack(">i", body[:4])[0] == revision else 6]))
+        srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), H); srv.daemon_threads = True
+        threading.Thread(target=srv.serve_forever, daemon=True).start(); s.addCleanup(srv.server_close); s.addCleanup(srv.shutdown)
+        return srv.server_address[1]
+
+    def test_the_up_accepts_its_trees_revision_and_refuses_the_previous_one(s):
+        port = s.serve(243); root = Path(tempfile.mkdtemp()); change(root, "x"); st = root / "state/x"; st.mkdir(parents=True)
+        (st / "up.json").write_text(json.dumps({"game": port})); (st / "game.yml").write_text("revision: 243\n")
+        run = lambda *revs: subprocess.run(["bash", str(HERE.parent / "track.sh"), "handshake", "x", *revs], capture_output=True, text=True, env={**os.environ, "HD_ROOT": str(root)})
+        r = run()
+        s.assertEqual(r.returncode, 0, r.stderr)
+        s.assertEqual(r.stdout, "243: js5 accepted, login accepted\n242: js5 refused 6 (out of date), login refused 6 (out of date)\n")
+        r = run("242", "243")   # a server still on 242: the bump's probe fails and says which side
+        s.assertEqual(r.returncode, 1); s.assertIn("242: js5 refused 6 (out of date), login refused 6 (out of date)  (expected accepted)", r.stdout)
+        (st / "up.json").unlink()
+        r = run(); s.assertEqual(r.returncode, 1); s.assertIn("no up of x: up first", r.stderr)
+        shutil.rmtree(root)
+
+
 class NoPowerShell(unittest.TestCase):
     def test_windows_programs_run_from_bash_by_absolute_path(s):  # Windows refuses unsigned .ps1 from the UNC path; a lost PATH loses bare .exe names
         s.assertEqual(list(HERE.parent.rglob("*.ps1")), [])

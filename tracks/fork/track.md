@@ -92,6 +92,31 @@ it names. A client change's mobile (client `up`) and its `live-desktop` share th
 its own fields: the record goes once it names neither. Each desktop's devtools endpoint answers only a request carrying the up's bearer token. Windows processes a
 run starts are recorded under the run's scope (`state/winpids/`), which `hd stop` ends with the run.
 
+## A revision bump (the server side; one change `fork-revision-<rev>`, the client's port after it)
+The steps in order, each with its tool. The client side's protocol tables are docs/protocol/README.md's.
+1. **Versions.** Upstream `main`'s `gradle/libs.versions.toml` at the new revision names `or2` (FileStore) and `rsprot`
+   (the `osrs-<rev>-*` modules). An `or2` the fork's FileStore must change first is a filestore change, its head
+   published by `tracks/filestore/track.sh publish` and named in the revision change's `deps` (the build resolves it
+   from there, whatever `or2` the fork pins).
+2. **Staging merge.** The change's head is upstream `main` at the new revision; `tracks/fork/track.sh build <slug>`
+   merges it onto staging with the pins. Every conflict (the pins' `local/*` branches, staged heads) is resolved in the
+   head until the build passes; `tracks/fork/track.sh test <slug>` then runs the modules the merge touches.
+3. **The android RSProt module.** `osrs-<rev>-android` in `~/src/rsprot-<rev>` (blurite/rsprot at the commit that
+   published upstream's `rsprot` version, with `local/android`'s module) from the official build's tables, as
+   docs/protocol/README.md steps 4 and 6 make and check them, published to `<server repo>/.m2-rsprot` at the version
+   `local/android` pins; `local/android` moves to that version.
+4. **Gamevals.** The new cache takes ids our custom entries held: `python3 tracks/fork/server/gamevals.py check` in the
+   build copy names each clash, `gamevals.py assign <clone>` renumbers (`name = -1` first), pushed at once.
+5. **Desktops.** `runelite()` in `tracks/fork/track.sh` names a RuneLite for the revision (archive.rsprox.net/runelite/index.json
+   names each release's `gameRevision`) and `rsprox_commit` a blurite/rsprox carrying `protocol/osrs-<rev>`; a harness
+   change when either is missing (an up of the tree stops at "no RuneLite for client revision").
+6. **Up and handshake.** `tracks/fork/track.sh up <slug> 1` boots the tree (its log: `revision <rev> | clients: Desktop,
+   Android`) and logs a desktop in; `tracks/fork/track.sh handshake <slug>` then asks its game port for JS5 and login at
+   the tree's revision (accepted) and the one before (refused 6), exit 0 only then. The revision change's criterion
+   `handshake` (judge: qa-server) is that command's output on the judged up, in the evidence dir.
+7. **The client.** The official Android build of the revision logs in and plays on that up: the client track's port
+   change (`client-port-<rev>`, docs/protocol/README.md step 7).
+
 ## The reviewer
 Never writes the code it checks. Judges every criterion from the same build (`tracks/fork/track.sh up <slug>`), in
 game for every player-facing claim, and records `hd verdict <slug> <head> rows.json` with every criterion pass or fail

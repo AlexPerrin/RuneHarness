@@ -8,7 +8,9 @@ candidate (tests, replay) and ships it by fast-forward of the live branch.
 The replay runs the candidate's `hd tick --dry-run --offline` over a snapshot of the live ledger against its base's
 (the candidate's merge base with the live branch, with the live definitions on both sides), so only the change's own
 effect shows. A change that must plan differently (a new guard, a changed reason text) writes
-`evidence/<slug>/replay.md` saying what differs and why; the replay then passes with that note.
+`evidence/<slug>/replay.md` saying what differs and why; the replay then passes with that note. The replay is
+deterministic (the ledger brought to rest, the definitions and HD_ROOT frozen once: docs/ARCHITECTURE.md §9), so a
+replay failure handed back is answered by replay.md or a new head: `hd submit` refuses the same head unexplained.
 
 ## Seed criteria
 - tests  | the suite passes at the candidate | script: python3 -m unittest discover -s tests

@@ -76,7 +76,8 @@ of the feature.
   feature's change holds only the package until that PR merges, never the dev work; a conflict applying a member is
   the package's dev step.
 - **G5** A harness change is checked against reality before it ships: its tests, and its pass replayed over a
-  snapshot of the live ledger, differing from the live pass only where a criterion says so.
+  snapshot of the live ledger, differing from the live pass only where a criterion says so; the replay gives the same
+  answer for the same candidate, so a head it failed comes back explained or changed, never resubmitted as it was.
 
 ## A. Authority
 

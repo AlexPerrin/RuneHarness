@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
 import act  # noqa: E402
 import observe  # noqa: E402
 import store  # noqa: E402
-from decide import Change, Step, Track  # noqa: E402
+from decide import Cfg, Change, Ctx, Step, Track, done  # noqa: E402
 
 
 def sh(path, *args):
@@ -95,6 +95,7 @@ class Observe(unittest.TestCase):
         sh(self.repo, "commit", "-qm", "work")
         head = sh(self.repo, "rev-parse", "HEAD")
         self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES ('h-one', ?, 't', 'c', 't')", (head,))
+        self.db.execute("INSERT INTO job(kind, key, change, ok) VALUES ('ship', 'refs/heads/live:c', 'h-one', 1)")   # no judged criteria: its own ship
         observe.fetch(self.db, self.T)
         observe.landed(self.db, self.T, [self.ch])
         self.assertIsNone(self.db.execute("SELECT 1 FROM landed").fetchone())
@@ -104,9 +105,37 @@ class Observe(unittest.TestCase):
         observe.landed(self.db, self.T, [self.ch])
         self.assertEqual(self.db.execute("SELECT sha FROM landed WHERE change='h-one'").fetchone()[0], head)
 
+    def verdict(self, slug, head, ok):
+        run = self.db.execute("INSERT INTO run(change, role, mode, input, brief, listed_at, ended_at, end_kind) VALUES (?,'qa','judge',?,'b','t','t','handback') RETURNING id", (slug, slug)).fetchone()[0]
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at) VALUES (?, ?, ?, ?, 'd', 't')", (slug, head, run, ok))
+
+    def test_a_dep_a_ship_carries_lands_only_with_a_passing_verdict(self):   # 78fdd8a marked an unjudged and a FAILed dep landed and done
+        sh(self.repo, "checkout", "-qb", "harness/h-one")
+        defs = {}
+        for slug in ("h-failed", "h-unjudged", "h-passed", "h-one"):   # each on the one before
+            sh(self.repo, "commit", "-q", "--allow-empty", "-m", slug)
+            head = sh(self.repo, "rev-parse", "HEAD")
+            self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES (?, ?, 't', ?, '0')", (slug, head, head))
+            defs[slug] = Change(slug, "harness")
+            if slug != "h-unjudged":
+                self.verdict(slug, head, int(slug != "h-failed"))
+        self.db.execute("INSERT INTO job(kind, key, change, ok) VALUES ('ship', ?, 'h-one', 1)", (f"refs/heads/live:{head}",))
+        sh(self.repo, "checkout", "-q", "live")
+        sh(self.repo, "merge", "-q", "--ff-only", head)
+        observe.fetch(self.db, self.T)
+        observe.landed(self.db, self.T, list(defs.values()))
+        self.assertEqual({r[0] for r in self.db.execute("SELECT change FROM landed")}, {"h-one", "h-passed"})
+        self.assertEqual({r[0] for r in self.db.execute("SELECT change FROM event WHERE kind='landed'")}, {"h-one", "h-passed"})
+        C = Ctx(store.Ledger(self.db), Cfg(tracks={"harness": self.T}), defs)
+        self.assertEqual([s for s in defs if done(C, defs[s])], ["h-passed", "h-one"])
+        self.verdict("h-unjudged", self.db.execute("SELECT head FROM submission WHERE change='h-unjudged'").fetchone()[0], 1)
+        observe.landed(self.db, self.T, list(defs.values()))
+        self.assertTrue(done(C, defs["h-unjudged"]))   # judged since, already there: landed with no ship of its own
+
     def test_a_head_resubmitted_already_on_the_target_lands_with_no_ref_move(self):
         head = sh(self.repo, "rev-parse", "HEAD")
         self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES ('h-one', ?, 't', 'c', '0')", (head,))
+        self.verdict("h-one", head, 1)
         self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('h-one', 'refs/heads/live', ?, '1')", (head,))
         observe.fetch(self.db, self.T)
         self.db.execute("UPDATE submission SET at='2000' WHERE change='h-one'")   # the same head resubmitted (store.submit)

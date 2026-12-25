@@ -194,25 +194,26 @@ def server_deps(C, ch) -> list:
 def candidate_deps(get, ch) -> list:
     """ch's deps for its candidate, each after its own: a same-track dep's deps build with it, transitively (a fix two
     deps down is in the candidate too)."""
-    out = []
+    out, seen = [], {ch.slug}
     def walk(c):
         for dep in c.deps:
-            if dep not in out:
+            if dep not in seen:
+                seen.add(dep)
                 d = get(dep)
-                if d.track == ch.track:
+                if d and d.track == ch.track:
                     walk(d)
-                if dep not in out:
-                    out.append(dep)
+                out.append(dep)
     walk(ch)
     return out
 
 
 def deps_live(C, ch):
     """A dep with nothing to build on → wait. A submitted dep of the same track joins the candidate (its landing is
-    waited for before the card or the ship, upstream_dep_wait); a dep on another track (a harness fix the dev filed, a
+    waited for later: before the ship by ship_due, before the staging merge by stage_due, before a package by
+    members_wait); a dep on another track (a harness fix the dev filed, a
     library the server needs) is nothing to build on until it lands or closes. A server fix that runs on the test server
     is there once live: a change on another track builds on it then, its PR held or not (an upstream merge gates only the
-    dep's own track, upstream_dep_wait). Off the server tracks a library dep too is there only once live (a client, the
+    packages of the dep's own track, members_wait). Off the server tracks a library dep too is there only once live (a client, the
     live stack and its desktops reach the test server alone)."""
     for dep in ch.deps:
         d = C.defs.get(dep)
@@ -587,6 +588,9 @@ def published_wait(C, P):
 
 
 def ship_due(C, ch):
+    """A track without upstream: the checked candidate → the live branch, once every same-track dep in it (candidate_deps:
+    a dep's deps too) has landed there or closed: a ship moves the branch to all the candidate holds, and a dep is
+    checked by its own gate and verdict alone."""
     T = C.cfg.tracks[ch.track]
     if T.upstream or C.L.landed(ch.slug, T.base):
         return None
@@ -594,6 +598,10 @@ def ship_due(C, ch):
     j = C.L.job("ship", k)
     if j and j["ok"] == 1:
         return Step("wait", f"shipped {k.split(':')[1][:7]}, not yet landed on {T.base}")
+    for dep in candidate_deps(C.defs.get, ch):
+        d = C.defs.get(dep)
+        if (d is None or d.track == ch.track) and not (C.L.closed(dep) or C.L.landed(dep, T.base)):
+            return Step("wait", f"dep {dep} not landed on {T.base}")
     return job_due(C, "ship", k)
 
 
@@ -747,7 +755,7 @@ def plan(L: Ledger, changes: list, cfg: Cfg, goals: list = ()) -> list:
                 pass   # two library heads: act.start raises it as the deploy's fault
             k = f"{tree}:{T.recipes['deploy']}"
             s, j = job_due(C, "deploy", k), L.job("deploy", k)
-            if j and j["ok"] == 0:   # no change waits on a failed deploy's run: the driver sees it; a fixed script moves the key (its recipe digest)
+            if j and j["ok"] == 0:   # no change waits on a failed deploy's run: the orchestrator sees it; a fixed script moves the key (its recipe digest)
                 s = Step("alert", f"deploy {short(k)} failed: {j['detail']}", key=f"deploy:{k}")
             if s and s.kind == "deploy" and L.jobs_in_flight("deploy"):
                 s = Step("wait", "a deploy is running")

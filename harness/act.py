@@ -445,11 +445,11 @@ def release(db, kind, key) -> bool:
 
 # --- the wake and the pass -------------------------------------------------------------------------------------
 
-WAKE_KINDS = ("run", "ended", "drain", "decide")   # what the orchestrator acts on; the driver watches the ledger itself
+WAKE_KINDS = ("run", "ended", "drain", "decide", "alert")   # what the orchestrator acts on; the driver watches the ledger itself
 
 
 def wake(db) -> None:
-    """Rewrite state/wake.orchestrator when events the orchestrator acts on (a listed run, an ended run, a drain, an internal ask) are newer than the file's header."""
+    """Rewrite state/wake.orchestrator when events the orchestrator acts on (a listed run, an ended run, a drain, an internal ask, an alert) are newer than the file's header."""
     path = os.path.join(STATE, "wake.orchestrator")
     seen = 0
     if os.path.exists(path):
@@ -512,7 +512,7 @@ def tick(path=None, dry_run=False, offline=False, defs=None) -> list:
             seed(db, ch, c.tracks[ch.track])
     try:
         actions = decide.plan(L, defs, c, gs)
-    except Exception as e:   # the pass never dies silently: the fault is an alert the driver sees, the next pass tries again
+    except Exception as e:   # the pass never dies silently: the fault is an alert the orchestrator sees, the next pass tries again
         if dry_run:
             raise
         store.alert(db, "fault", "pass", f"plan raised {type(e).__name__}: {e}"[:300])
@@ -526,7 +526,7 @@ def tick(path=None, dry_run=False, offline=False, defs=None) -> list:
         if s.kind == "release":
             try:
                 release(db, *s.key.split(":", 1))
-            except OSError as e:   # no docker on the host: the driver sees it, the other acts go on
+            except OSError as e:   # no docker on the host: the orchestrator sees it, the other acts go on
                 store.alert(db, "fault", f"release:{s.key}"[:200], f"raised {type(e).__name__}: {e}"[:300])
             continue
         if a.change.endswith(":staging"):

@@ -105,12 +105,12 @@ def read_change(slug):
 
 # --- the view --------------------------------------------------------------------------------------------------
 
-DRIVER_KINDS = ('card', 'question', 'triage', 'alert', 'state', 'landed', 'attempt', 'ended')
+DRIVER_KINDS = ('card', 'question', 'triage')   # what needs the user; every update is the orchestrator's
 
 
 def view(db, cfg):
-    """The session's view, by role (ARCHITECTURE §8): the orchestrator's drain or spawns, ended runs, alerts and the live runs;
-    the driver's cards, questions, triage lines, alerts, states, runs and goals. A session-less caller reads as a driver."""
+    """The session's view, by role (ARCHITECTURE §8): the orchestrator's drain or spawns, ended runs, landings, alerts and the live runs;
+    the driver's cards, questions, triage lines, runs and goals. A session-less caller reads as a driver."""
     s = session_of(db)
     role = s["role"] if s else "driver"
     seen = s["seen_event"] if s else 0
@@ -123,7 +123,7 @@ def view(db, cfg):
                 head = open(os.path.join(ROOT, r["brief"])).readline().split("step: ", 1)
                 pri = next((c.priority for c in act.changes() if c.slug == r["change"]), "goal")
                 out.append(f'spawn    Agent({r["role"]}, "Read and follow {r["brief"]}")   {r["change"]}  {pri}  {r["role"]}: {head[-1].strip()}')
-    kinds = ("ended", "alert", "decide") if role == "orchestrator" else DRIVER_KINDS
+    kinds = ("ended", "landed", "alert", "decide") if role == "orchestrator" else DRIVER_KINDS
     for e in db.execute(f"SELECT * FROM event WHERE id>? AND kind IN ({','.join('?' * len(kinds))}) ORDER BY id", (seen, *kinds)):
         out.append(f"{e['kind']:<9}{e['change'] or '':<24} {e['detail']}")
     live = db.execute("SELECT * FROM run WHERE ended_at IS NULL AND started_at IS NOT NULL ORDER BY id").fetchall()

@@ -30,13 +30,14 @@ README progress block into your clone; commit them (the criterion progress). Run
 
 The mobile side is Windows programs run from bash through WSL interop by absolute path, located by `ANDROID_SDK`
 (default `/mnt/c/Users/Alex/AppData/Local/Android/Sdk`: adb.exe, emulator.exe) and `WINDOWS_SYSTEM32` (default
-`/mnt/c/Windows/System32`); a missing program fails naming its variable. The emulator runs with no console window,
+`/mnt/c/Windows/System32`); a missing program fails naming its variable, and a call WSL
+interop drops ("accept4 failed") is run again (`interop`). The emulator runs with no console window,
 its log in `state/<slug>/emulator.log`; `down` is the only stop; the emulator's Windows pid and image are recorded
 under the run's scope (`state/winpids/`), which `hd stop` ends with the run, and down drops the record. `DOCKER`
 (default `docker`) runs the allowlist container `mobile-allow`, one for every mobile, left running, replaced by `up` when it
 runs another text of `allow.py` (its label `allow`, the file's sha256). Each mobile asks
-DNS of its own relay on Windows (`tracks/client/allow-relay.ps1`, its log `state/<slug>/allow-relay.log`); before
-booting, `up` proves `nslookup api.runelite.net <that address>` from Windows gets 10.0.2.2, replacing the container
+DNS of its own relay on Windows (`tracks/client/allow-relay.ps1`, its log `state/<slug>/allow-relay.log`), up once Windows
+lists its bind and started again when WSL interop dropped its start; before booting, `up` proves `nslookup api.runelite.net <that address>` from Windows gets 10.0.2.2, replacing the container
 once when it does not, then fails naming the Windows holders of udp 53.
 
 ## The reviewer (releases only)

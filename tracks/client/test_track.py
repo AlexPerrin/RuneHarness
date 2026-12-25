@@ -223,7 +223,7 @@ case "$*" in *wait-for-device*) sleep 0.5 ;; *"emu kill"*) touch {s.ev}/killed; 
         s.assertIn("taskkill /F /PID 7300 /FI IMAGENAME eq qemu*", log.read_text()); s.assertTrue((s.ev / "killed").exists())
 
     def test_the_emulator_exit_wait_reads_the_whole_listing(s):  # fault 695: grep -q's early exit SIGPIPEd tasklist, and pipefail read a listed qemu as gone
-        n = s.ev / "n"; tl = s.ev / "tasklist.exe"; fn = "kill_emu() {" + TRACK.read_text().split("\nkill_emu() {")[1].split("\n}")[0] + "\n}"
+        n = s.ev / "n"; tl = s.ev / "tasklist.exe"; fn = "\n".join(f + TRACK.read_text().split("\n" + f)[1].split("\n}")[0] + "\n}" for f in ("interop() {", "kill_emu() {"))
         tl.write_text(f'#!/bin/bash\nset -e\necho >> {n}; [ $(wc -l < {n}) -lt 3 ] || {{ echo "INFO: No tasks"; exit; }}\necho \'"qemu-system-x86_64.exe","7300"\'; for i in {{1..20000}}; do echo "another line"; done\n'); tl.chmod(0o755)
         r = subprocess.run(["bash", "-c", f"set -euo pipefail; sys32={s.ev}\nA() {{ echo OK; }}; sleep() {{ :; }}\n{fn}\nkill_emu 7300; echo gone"], capture_output=True, text=True)
         s.assertEqual((r.stdout, len(n.read_text())), ("gone\n", 3), r.stderr)   # listed twice, then gone
@@ -553,6 +553,19 @@ case "$*" in *push*) ;;
         s.assertIn("-dns-server 127.0.0.3", calls); s.assertNotIn("127.0.0.1 ", calls.split("emulator -avd")[1].split("\n")[0])
         s.assertIn("taskkill /F /PID 423 /FI IMAGENAME eq powershell.exe", calls); s.assertFalse((st / "allow-relay.winpid").exists())
         s.assertNotIn("3070", calls)   # the stale holder is never stopped
+
+    def test_a_dropped_interop_accept_is_asked_again(s):  # run 763: the relay listened, the netstat read of its bind lost its accept, and up failed
+        DROP = '{{ touch {ev}/lost; echo "<3>WSL (1 - ) ERROR: UtilAcceptVsock:273: accept4 failed 110" >&2; exit 1; }}'
+        for name, prog, when in (("the bind read", "netstat.exe", '"$*" = "-anop UDP" -a -n "$(ls {ev}/relays)"'), ("the held addresses", "netstat.exe", '"$*" = "-anop UDP"'),
+                                 ("the relay's start", "WindowsPowerShell/v1.0/powershell.exe", '-n "$ALLOW_DNS"'), ("the free port", "netstat.exe", '"$*" = "-anp TCP"'),
+                                 ("the DNS proof", "nslookup.exe", '-n "$1"'), ("the relay's stop", "taskkill.exe", '-n "$1"')):
+            with s.subTest(name):
+                s.tearDown(); s.setUp(); s.fake_windows(); s.env["STALE"] = "1"; f = s.ev / "sys32" / prog
+                f.write_text(f.read_text().replace("#!/bin/sh\n", "#!/bin/sh\n" + f"[ -e {{ev}}/lost ] || [ ! \\( {when} \\) ] || {DROP}\n".format(ev=s.ev), 1))
+                rc, out = s.row("up"); calls = (s.ev / "win.log").read_text()
+                s.assertTrue((s.ev / "lost").exists()); s.assertIn("install failed", out)   # up reached the install, the fake's own end
+                s.assertEqual(re.findall(r"-dns-server (\S+)", calls), ["127.0.0.3"]); s.assertIn("relay 127.0.0.3\n", calls)   # 127.0.0.2 is held (STALE)
+                s.assertEqual(calls.count("docker run"), 1); s.assertEqual(os.listdir(s.ev / "relays"), [])   # the shared container kept; down left no relay
 
     def test_allow_answers_only_the_allowed_names(s):  # tools/allow.py: DNS and the TLS relay admit api/static.runelite.net alone
         import ssl, struct, sys; from unittest import mock; sys.path.insert(0, str(TRACK.parent)); import allow

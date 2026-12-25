@@ -626,7 +626,7 @@ flowchart LR
 ```
 The harness track's seed criteria are `tests`, `replay` (`tracks/harness/replay.sh`, run with the candidate's files as
 cwd: the candidate's plan against its merge base's, both over the live definitions (`--defs`), so only the change's own
-effect shows), `fork-tools` and `client-tools` (the track scripts' suites, which drop the gate's `HD_*` environment). A candidate that must plan differently
+effect shows), `fork-tools` and `client-tools` (the track scripts' suites, which keep only the host's own environment names: no caller's `HD_*`, composite or port reaches a script). A candidate that must plan differently
 writes `evidence/<slug>/replay.md`, read from the live checkout, saying what differs and why.
 
 The replay is a function of the snapshot and the code alone, so the same candidate and base give the same answer at

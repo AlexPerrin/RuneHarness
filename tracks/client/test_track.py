@@ -1,10 +1,12 @@
 """The client track's check rows against fixture evidence: python3 -m unittest tools/test_track.py"""
-import json, re, os, shutil, subprocess, tempfile, time, unittest
+import json, re, os, shutil, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 SUITE_TMP = tempfile.TemporaryDirectory(prefix="tools-suite-", ignore_cleanup_errors=True)   # every temp dir of these tests and of each process they
 tempfile.tempdir = os.environ["TMPDIR"] = SUITE_TMP.name                          # start (mktemp) is under it, removed at the end, a failed test's too
-for k in [k for k in os.environ if k.startswith("HD_")] + ["SLUG", "HEAD", "T", "TCOMMIT", "BASE", "CLONE", "BUILD", "EVIDENCE", "PR", "PUBLIC_BRANCH", "CENTRAL", "FILESTORE"]:
-    os.environ.pop(k, None)   # hd's env of the gate that runs these tests is not the tests': its TCOMMIT named the candidate in a fixture repo
+HOST_ENV = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TERM", "TZ", "TMPDIR", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
+            "WSL_DISTRO_NAME", "WSL_INTEROP", "WSLENV", "JAVA_HOME", "DOCKER_HOST", "DOCKER_CONFIG"}
+for k in [k for k in os.environ if k not in HOST_ENV and not k.startswith("LC_")]:
+    os.environ.pop(k, None)   # the caller's env is not the tests': a gate's TCOMMIT, FILESTORE, ANDROID_SDK or an exported bash function reached the scripts; only the host's own names pass
 
 TRACK = Path(__file__).resolve().parent / "track.sh"
 GATE, BUILD = TRACK.parent / "gate/gate.sh", TRACK.parent / "build/build.sh"   # the code a gate runs, the code a build runs
@@ -205,9 +207,9 @@ case "$*" in *wait-for-device*) sleep 0.5 ;; *boot_completed*) echo 1 ;;
         log = s.fake_windows(); s.env.update(INSTALL="Success", BOOTS="1")
         m = Path(tempfile.mkdtemp()); (m / "tools").mkdir(); place(m / "tools")   # a stub login: never the real adb
         (m / "tools/mobile_login.py").write_text("raise SystemExit(1)\n"); subprocess.run(["git", "init", "-q", str(m)], check=True)
-        subprocess.run([str(m / "tools/track.sh"), "up", "x"], env=s.env, capture_output=True)
+        r = subprocess.run([str(m / "tools/track.sh"), "up", "x"], env=s.env, capture_output=True, text=True)
         pushes = [c for c in log.read_text().splitlines() if "push" in c and "devtools.jar" in c]
-        s.assertEqual(len(pushes), 1); s.assertIn("t.devtools.jar", pushes[0]); s.assertNotIn("plugins-extra", pushes[0])
+        s.assertEqual(len(pushes), 1, r.stdout + r.stderr); s.assertIn("t.devtools.jar", pushes[0]); s.assertNotIn("plugins-extra", pushes[0])
         (s.ev / "t.devtools.jar").unlink()
         rc, out = s.row("up"); s.assertEqual(rc, 1); s.assertIn("no APK or devtools jar for t", out)
 
@@ -749,6 +751,15 @@ def official_apks(d, build):  # official.py's fake apkeep: a base whose manifest
     for n, v in (("com.jagex.oldscape.android.apk", build), ("config.arm64_v8a.apk", ""), ("config.xxhdpi.apk", "")):
         with zipfile.ZipFile(Path(d) / n, "w") as z:
             z.writestr("AndroidManifest.xml", b"\x03\x00\x08\x00" + "theme".encode("utf-16le") + b"\x00\x00" + v.encode("utf-16le") + b"\x00\x00")
+
+
+class CallerEnv(unittest.TestCase):  # h-gate-tests-read-live-state: a caller's OPENRUNE_CENTRAL_HTTP_PORT moved up's adb reverse off the fake's map, so boot never pushed the jar
+    def test_the_suite_gives_one_result_whatever_the_caller_holds(s):
+        repo = str(TRACK.parents[2]); head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        hostile = {**os.environ, "FILESTORE": f"{repo}:{head}", "CENTRAL": f"{repo}:{head}", "HD_ROOT": repo, "TCOMMIT": head, "ADB": "/nonexistent",
+                   "OPENRUNE_CENTRAL_HTTP_PORT": "9999", "OPENRUNE_GAME_PORT": "1", "TREE": "zz", "self": "/nonexistent", "BASH_FUNC_boot%%": "() { exit 9; }"}
+        r = subprocess.run([sys.executable, "-m", "unittest", "tracks.client.test_track.Rows.test_boot_pushes_the_changes_own_devtools_jar"], cwd=repo, capture_output=True, text=True, env=hostile)
+        s.assertEqual(r.returncode, 0, r.stderr[-3000:])
 
 
 if __name__ == "__main__":

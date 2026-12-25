@@ -5,8 +5,10 @@ from pathlib import Path
 SUITE_TMP = tempfile.TemporaryDirectory(prefix="tools-suite-", ignore_cleanup_errors=True)   # every temp dir of these tests and of each process they
 tempfile.tempdir = os.environ["TMPDIR"] = SUITE_TMP.name                          # start (mktemp) is under it, removed at the end, a failed test's too
 
-for k in [k for k in os.environ if k.startswith("HD_")] + ["SLUG", "HEAD", "T", "G", "TCOMMIT", "BASE", "EVIDENCE", "BUILD", "CLONE", "TRACK", "PUBLIC_BRANCH", "PR", "PINS", "CENTRAL", "TOOLS", "NAMES", "ROWS", "TOOLS_ROOT", "TOOLS_SRC"]:
-    os.environ.pop(k, None)   # hd's env of the gate that runs these tests is not the tests': its HD_TREE named another tree's commit in every build
+HOST_ENV = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TERM", "TZ", "TMPDIR", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
+            "WSL_DISTRO_NAME", "WSL_INTEROP", "WSLENV", "JAVA_HOME", "DOCKER_HOST", "DOCKER_CONFIG"}
+for k in [k for k in os.environ if k not in HOST_ENV and not k.startswith("LC_")]:
+    os.environ.pop(k, None)   # the caller's env is not the tests': a gate's FILESTORE, CENTRAL, HD_* or an exported bash function named another build in every script; only the host's own names pass
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 SRC = "\n".join((HERE.parent / f).read_text() for f in ("track.sh", "build/build.sh", "gate/gate.sh"))   # the track script and the code a build and a gate run
@@ -2080,3 +2082,15 @@ img=${{5%%:*}}; img=${{5#*:}}; f=${{@: -1}}; case $f in */game.key) cat {root}/$
         r = run("pair"); s.assertEqual(r.returncode, 0, r.stderr + r.stdout); s.assertIn(f"key: the live pair's {keys['pair'][:8]}", r.stdout)
         r = run("other"); s.assertEqual(r.returncode, 4)
         s.assertIn(f"carries game.key {keys['other'][:8]} and client.key {keys['other'][:8]}, not the live pair's {keys['pair'][:8]}", r.stdout)
+
+
+class CallerEnv(unittest.TestCase):  # h-gate-tests-read-live-state: a gate's FILESTORE composite suffixed every build key and sent the spotless row to publish a FileStore
+    def test_the_suite_gives_one_result_whatever_composite_the_caller_holds(s):
+        repo = str(HERE.parents[2]); c = f"{repo}:{git(repo, 'rev-parse', 'HEAD')}"
+        hostile = {**os.environ, "FILESTORE": c, "CENTRAL": c, "HD_ROOT": repo, "HD_KEY": "k", "SLUG": "x", "TCOMMIT": git(repo, "rev-parse", "HEAD"), "CLONE": repo,
+                   "BUILD": "/nonexistent", "self": "/nonexistent", "OPENRUNE_CENTRAL_HTTP_PORT": "9999", "BASH_FUNC_build%%": "() { exit 9; }"}
+        tests = ["BuildAttempts.test_two_attempts_keep_two_logs_each_named_in_the_output", "Central.test_a_composite_image_tag_is_a_docker_tag_and_the_pass_key",
+                 "Central.test_a_dev_tree_keeps_the_build_version", "Snapshot.test_tree_is_the_rows_tcommit_and_any_checkout_of_the_clone_names_it",
+                 "TestVerb.test_runs_the_touched_modules_tests_and_spotless_with_the_copys_git_readable", "TestVerb.test_the_spotless_row_fails_on_old_lint_in_a_touched_file"]
+        r = subprocess.run([sys.executable, "-m", "unittest", *(f"tracks.fork.server.test_tools.{t}" for t in tests)], cwd=repo, capture_output=True, text=True, env=hostile)
+        s.assertEqual(r.returncode, 0, r.stderr[-3000:])

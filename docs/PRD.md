@@ -3,48 +3,57 @@
 What any solution to docs/PROBLEM.md must do, grouped by the harness's four jobs and the user's authority. Each
 requirement is testable; docs/ARCHITECTURE.md names the mechanism that meets it.
 
-The workflow they constrain: a change is defined → its criteria are agreed → a dev submits a head → scripts check
-the candidate → qa judges the head → it reaches staging and the test server. Upstream, per feature the user names:
-its package is checked and judged → one card → the user's approval → publish → maintainers' findings become changes
-of the feature.
+The workflow they constrain: a change is defined → its criteria are written → a dev marks a commit ready → qa judges
+that commit → it lands: merged with the live branch, checked, its scenarios replayed, pushed → a server change runs on
+the test server. Upstream, per feature the user names: its package is checked and judged → one card → the user's
+approval → publish → maintainers' findings become changes of the feature.
+
+Knowledge goes to the highest layer that can hold it: the code (the mistake cannot be written), a deterministic check
+(a program refuses it), a scenario (a replay shows it), prose (an agent must judge it).
 
 ## M. Memory
 
-- **M1** Every decision is recorded once, by the actor that made it, bound to what it covers: a submission to its
-  head and candidate; a check result to the candidate tree; a verdict to the head and the criteria it judged; a
-  decision of the user to its question; an approval to the card's exact acts and texts; a published step to its
-  card. A record is void when what it covers moves, and is never recomputed from the live world.
-- **M2** The ledger is one typed store: every kind of record has a schema, kinds are columns never text prefixes,
-  a record cannot exist without what it refers to, a run ends once, migrations are code with a test.
-- **M3** Observations of the world (a ref's sha, a GitHub resource and its ETag, a landed head, a running
-  container) are stored when observed, with what they observed, so a pass reads the world only where it moved.
-- **M4** Definitions (changes, goals) and evidence (accuracy specs, PR texts, in-game proof) are files in this repo,
-  committed, so the user can read and edit them as text and git holds their history.
-- **M5** A run's brief is its one read of its change: the definition, the criteria with their results, the decisions
-  and findings since its last submission, the check details, the hand-off of a predecessor; nothing is re-read.
+- **M1** Every decision is recorded once, by the actor that made it, bound to what it covers: a ready mark to its
+  commit; a verdict to the ready mark and the criteria it judged; a decision of the user to its question; an approval
+  to the card's exact acts and texts; a published step to its card. A record is void when what it covers moves, and
+  is never recomputed. Only a change's next step is computed, from these records alone.
+- **M2** A fact is stored once, in the repo it happened in: the code, the marks and the landing as commits and refs,
+  marks never pushed to an OpenRune repo. Only facts no commit can hold (runs, cards, approvals, publish steps, the
+  triage of a comment) are in the harness's store, which is typed: a kind is a column, a record cannot exist without
+  what it refers to, a migration is code with a test.
+- **M3** Git, GitHub and the hosts are read where they are, never copied into a record. A cache (an ETag, a tree that
+  passed its checks) can be deleted at any moment without changing a decision, only its cost.
+- **M4** A change is one folder of this repo, committed: its definition, its criteria with the source of each, its
+  questions with their answers, its PR texts. The user reads and edits them as text and git holds their history.
+  In-game proof is kept beside it, uncommitted. Nothing in either quotes another player's name or chat.
+- **M5** A run's brief is its change's folder, its branch, the failed rows of the last verdict and the change's earlier
+  runs, printed by one command; nothing else is written per run.
 
 ## H. Hands
 
-- **H1** Build, bring-up, check, deploy, publish and measure are scripts per track, in this repo, blocking on facts
-  and returning results; an agent runs them by one command and never reproduces their steps by hand.
-- **H2** A candidate tree is built at most once, in a copy no agent commits from; its build serves the dev's
-  check, the gate, the evaluator and the deployment. A build, gate or deployment is keyed by the tree it runs on and
-  an explicit recipe version, never by the checker's code; a fixed checker is re-run on request.
-- **H3** A script logs each step it completes, so an interrupted one resumes and a hung one names its step; a step
-  that fails for a cause outside the tree (host, quota, a source down) records no result and runs again.
-- **H4** The test server runs staging: one branch holding the base, the permanent local branches and every checked
-  server head, merged once each; a conflict is the dev's step; a closed change is reverted out, and so is a local
-  branch the merging change supersedes. A server change is built and judged on staging (its candidate is staging plus
-  its head), so it is proved on what the test server runs; upstream it reaches only its feature's package (G4).
-- **H5** Every process a run starts is the run's: stopped with it, bounded by one count of builds and one of agents,
-  named after its change or run. No mobile or desktop contacts Jagex, checked by its bring-up.
-- **H6** Harness and client changes ship one at a time by fast-forward of the live branch to a checked candidate.
-- **H7** A build artifact (image, volume, container, clone, build copy, context) exists only while a fact names it:
-  each is recorded with its owners (a change, a tree a change still names, a job, a run), and the pass releases it
-  once none holds (a new head, close, merge, withdrawal, a job's or run's end, a kill included), ending on its observed
-  absence. Content-addressed caches are shared (one Gradle home per build slot; one cache store per game revision); the build cache
-  goes when the last build ends. The free space of the build disks is a fact: below a set level no build starts and
-  the user is told compaction is due, with its commands.
+- **H1** A repo we own holds the checks of its own code behind one command, `./check`; the server fork holds them on
+  staging alone, as a pinned branch that only adds files, so no PR can carry them; a library's check is its standard
+  build. This repo holds what spans repos: landing, publishing, the stack's bring-up, deploy and scenario replay. An
+  agent runs each by one command and never reproduces its steps by hand.
+- **H2** A build, its check result, its image and the deployment are keyed by the tree alone, and a tree is built and
+  passes its checks at most once. The checks are in the tree, and the server's tree names the library commits it is
+  built with, so nothing else can change the result.
+- **H3** Every script blocks on facts and says which of three things happened: passed; the change fails, with one line
+  per failure naming the rule, the place and the fix; or it could not run (disk, Docker, a source down), which records
+  nothing and says nothing about the change. A publish resumes from its first step not done; a landing is run again.
+- **H4** Every live branch moves only by a landing: the ready commit merged with the live branch, that merge checked,
+  the change's scenarios replayed on it, then one push that git refuses if the live branch moved. Nothing is live
+  before that push, and a landing killed at any point and run again leaves the live branch correct. A refusal is a
+  failing verdict carrying its lines. A change closed after it landed is reverted by a landing.
+- **H5** Every process a run starts is the run's: stopped with it and named after its change or run. No mobile or
+  desktop contacts Jagex, checked by its bring-up.
+- **H6** The test server runs staging: upstream `main`, the pinned branches and every landed server change. A server or
+  library change is judged and landed on staging, so it is proved on what the test server runs. A library change is
+  live once staging names its commit. A deployment is due while the commit the server reports is not staging's, never
+  recreates the server under a live run, and refuses without the local key pair or with a config naming a foreign host.
+- **H7** An image, volume, container, clone or worktree exists only while an open change, a live tree or a live run
+  names it. The free space of the build disks is read before a build: below a set level none starts and the user is
+  told compaction is due, with its commands.
 - **H8** The local stack is a reference OpenRune deployment: the server built and run as upstream's release is (the
   release workflow's Gradle steps and bundle, `java -jar server.jar` beside `game.yml` and `.data/`), Central embedded
   (`central.same-instance`) on upstream's ports serving the clients' config and sign-in, the cache built by
@@ -52,39 +61,44 @@ of the feature.
   upstream's README sets out, and OpenRune-Developer-Tools as the desktops' devtools plugin. A harness stand-in for what these tools do
   goes. Login works for any client: every desktop and the APK sign in by that one path, each proved on the live stack. Each
   remaining deviation is named with its reason in docs/ARCHITECTURE.md; Privacy outranks the reference.
+- **H9** A landing gives a custom id that clashes, or exceeds the client's limit, a free one, with no dev run: the name
+  upstream `main` holds keeps its id, else the name already live. A permanent varp, which saves key by number, is never
+  moved: the landing refuses and names it. A package is renumbered the same way before its card.
+- **H10** A moved pin or upstream `main` lands on staging with no dev or qa run once the merge passes its checks and
+  the scenarios of every landed change replay. A conflict or a failure becomes a change.
 
 ## G. Gate
 
-- **G1** Criteria are written before the code, on every track: one per section of the change's definition, the
-  track's seed criteria (each passing with nothing to measure on a change that does not touch what it tests), the
-  accuracy specification from the recordings and the wiki, the live upstream rules with their blob shas, the user's decisions, maintainers'
-  findings. Each is scripted (a command the gate runs) or judged (the evaluator checks it), and checkable from the
-  change's own build before its verdict: a claim seen only once deployed (on the live test server, on a mobile) is a
-  client change depending on it, never its criterion. A criterion added later joins the change at its next head; a
-  section added to the definition after the submission reopens the change: its criteria are written again and its
-  dev runs again, even after the head landed.
-- **G2** Cheapest first, each once: the gate runs every scripted criterion on the candidate before any evaluator
-  run; the evaluator runs only where judged criteria exist and judges every one, pass or fail, never passing one it
-  did not check; nothing is checked twice for the same tree, head and criteria.
-- **G3** A failing verdict lists the dev before anything is built, gated or judged again; a text-only failure is
-  fixed in place and re-marked without a new dev run; a failing verdict over criteria since waived, over a dep since
-  landed, or followed by the dev submitting the same head again (an environment fact it failed on fixed) is judged
-  again first, once.
+- **G1** Criteria are written before the code, on every track, by a qa run: one or more per section of the definition,
+  the track's standing criteria, the accuracy sources (recordings, the wiki), the live upstream rules with their blob
+  shas, the user's decisions, maintainers' findings. Each names its source and is checkable from the change's own
+  build. One that a program can replay carries its steps (a scenario); the rest are judged. A criterion added, waived
+  or edited before the landing voids the verdict. A landed change never reopens: new scope is a new change.
+- **G2** Cheapest first: the checks run on the merge with the live branch before a commit is marked ready, scenarios
+  before judgment, and qa judges only what neither can express, never passing a criterion it did not check. The run
+  that judges is never the one that wrote the criteria. A check that also fails on the live branch is reported apart
+  and is not the change's.
+- **G3** A failing verdict lists the dev before anything is judged again. The dev answers it with a new commit, or by
+  marking the same commit ready again when an environment fact it failed on is fixed. A failure in a text alone is
+  fixed in place, without a dev run.
 - **G4** An upstream PR is a feature's package, self-contained: upstream main (or the PR's published head) plus its
-  member changes' commits in dependency order, not squashed, no commit of another PR, a pin or a fork-only change; its
-  CI and checks run it on upstream main, its texts are judged against its net diff. A member depending on another
-  feature's change holds only the package until that PR merges, never the dev work; a conflict applying a member is
-  the package's dev step.
-- **G5** A harness change is checked against reality before it ships: its tests, and its pass replayed over a
-  snapshot of the live ledger, differing from the live pass only where a criterion says so; the replay gives the same
-  answer for the same candidate, so a head it failed comes back explained or changed, never resubmitted as it was.
+  member changes' commits in dependency order, not squashed, no commit of another PR, a pin or a fork-only change;
+  upstream's own jobs, its nightly build and boot included, pass on it before its card, its texts are judged against
+  its net diff. A member depending on another feature's change holds only the package until that PR merges, never the
+  dev work; a conflict applying a member is the package's dev step.
+- **G5** A check is proved before it is relied on: it refuses a real commit that broke its rule and passes commits qa
+  passed. A harness change is proved by its tests, and one to landing or publishing by killing it at each step and
+  running it again.
+- **G6** Every failure closes at a layer: the fix of a failed verdict, a fault or a maintainer's finding adds a check or
+  a scenario that refuses it, or a code change that makes it impossible, and names which. Prose needs a stated reason.
+  A rule leaves the prose when its check lands.
 
 ## A. Authority
 
 - **A1** Only a write to an OpenRune repo and a client release need the user. Each is one card in the driver's
   chat: every act in order, each exact text, the verdict, the evidence, and the three commands. A feature's card
   covers every sister PR (one per repo), and its one approval publishes them all; a member added or changed after a
-  publish makes a new card whose one comment covers the net change.
+  publish makes a new card whose one comment covers the net change. An id on an open PR changes only by a card.
 - **A2** `hd approve <feature> <head>` is the user's alone: their own `!` command, or, in a remote session where `!` cannot be
   sent, their word "approve" in the driver's chat, which the driver runs for that card; it copies the card into the approval. The publish
   executes the approval's steps with its texts, logging each, resuming from the first not done, and nothing else. A
@@ -107,36 +121,39 @@ of the feature.
 
 ## T. Tempo
 
-- **T1** The loop is a pass: observe what moved, decide every change's next step from the ledger, act. It runs on a
-  timer, after every run end and after every command; it costs under a second when nothing moved; it logs only when
-  a change's state changes.
-- **T2** A step is "done when this record exists" and any process may die anywhere; the next pass continues from
-  the ledger. Nothing is decided from elapsed time.
+- **T1** The list of next steps is computed from the change folders, git and the store whenever it is asked for, and
+  computing it changes nothing. A finished run wakes the orchestrator at once; what cannot call us (git remotes,
+  GitHub) is asked in turn, a GitHub read costing no quota while nothing moved. Only lines that changed are shown.
+- **T2** Any process may die anywhere: the next list is computed from what was recorded, and shows the interrupted
+  step again. Nothing is decided from elapsed time.
 - **T3** A run ends only by its own hand-back (one line, checked against its record), the orchestrator's stop, its
-  change's close or its console's death; the pass never ends a live run. At the context limit a run hands off to a
-  successor listed at once.
-- **T4** Runs are bounded by one count; priority is the user's tiers P0–P4 with a held band (their order: the client
-  and the server work it needs, then overlapping upstream work, then content for its own sake); harness changes first,
-  then feature packages, then new content; a change takes the best tier of the changes it blocks; one dev and one qa run
-  per head move.
-- **T5** The orchestrator is a visible session with the lifecycle of a run: bound when it starts, shown only what is
-  new since its last view, drained when its context nears the limit or its definition moved, ended by its own exit,
-  replaced by a supervisor; it holds no state, spawns what `hd` lists, inspects every run's transcript, processes and
-  stack, corrects or stops an agent not moving its change toward its brief, and never chats or waits on the user. The
-  driver is the console the user chats with: it shows cards, questions and alerts and does what the user says, nothing
-  on its own.
-- **T6** Harness defects are facts the pass computes into alerts with a dedup key, not findings an agent searches
-  for; the user disposes of each once through the driver: a one-off fix, a harness change a dev fixes at the root, or
-  a dismissal; an alert recurring after its fix landed reprints as a regression. No agent runs to look for problems.
-- **T7** `hd` prints spawns, cards, questions, triage lines, alerts, runs and goals, derived; `hd kpi` prints the
-  harness goal's numbers; every run is an agent of the visible orchestrator.
+  change's close or its session's death. At the context limit a run hands off to a successor listed at once.
+- **T4** Runs are bounded by one count, and a change has at most one live run; priority is the user's tiers P0–P4 with a
+  held band (their order: the client and the server work it needs, then overlapping upstream work, then content for its
+  own sake); harness changes first, then feature packages, then new content; a change takes the best tier of the changes
+  it blocks. A change waits until its dependencies have landed, and until the test server runs them where the change is
+  off the server tracks.
+- **T5** The orchestrator is a visible session with the lifecycle of a run: shown only what is new since its last view,
+  drained when its context nears the limit or its definition moved, ended by its own exit, replaced by a supervisor; it
+  holds no state, spawns what `hd` lists, runs the landings and deployments `hd` lists that no run is on, inspects every
+  run's transcript, processes and stack, corrects or stops an agent not moving its change toward its brief, and never
+  chats or waits on the user. The driver is the console the user chats with: it shows cards and questions and does what
+  the user says, nothing on its own.
+- **T6** A harness defect is a change, filed by the run or session that met it, with its evidence. A fact about the host
+  (low disk, a stale container, the test server behind staging) is a line computed each time and gone when the fact is.
+  No agent runs to look for problems.
+- **T7** `hd` prints runs to spawn, landings, deployments, waits with their reason, cards, questions, triage lines, live
+  runs with how many each change has had, and goals, all derived. Harness metrics are a script outside the loop, over
+  a named window of recent runs.
 - **T8** A goal is measured whenever its target's tree moves; a goal below target with nothing open lists one dev
-  run in plan mode, which files changes and no code.
+  run in plan mode, which files changes and no code. A goal's number moves when a unit it counts lands.
 
 ## Acceptance
 
-`python3 -m unittest discover -s tests`: one class per letter group over recorded ledger snapshots (decide), a
-throwaway git repo and a recorded HTTP transcript (observe), a fake GitHub transport (publish), the hook's JSON
-(hook). docs/ACCEPTANCE.json lists each requirement with `passes`. Live checks: a harness change ships through its
-own loop (H6, G5); an upstream change reaches a ready PR after one approval and a publish killed after its push
-resumes (A2); a maintainer finding reaches a new PR comment through the loop (A3).
+`python3 -m unittest discover -s tests`: the next step over change folders and a throwaway git repo; a landing killed
+at each step and run again, and two at once; the publish over a fake GitHub transport; the hook's JSON. Each check of a
+product repo refuses the commit it was written for (G5). docs/ACCEPTANCE.json lists each requirement with its proof.
+Live checks: a harness change lands through its own loop (H4); an upstream merge with a clashing id lands with no agent
+run (H9, H10); a library change goes live as one staging commit (H6); an upstream change reaches a ready PR after one
+approval and a publish killed after its push resumes (A2); a maintainer finding reaches a new PR comment through the
+loop (A3).

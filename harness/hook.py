@@ -100,6 +100,7 @@ def unrecorded(r, line: str) -> str:
 
 def end(db, r, line: str) -> None:
     db.execute("UPDATE run SET ended_at=?, end_kind=?, record=? WHERE id=? AND ended_at IS NULL", (store.now(), "handoff" if line.endswith(": handoff") else "handback", line, r["id"]))
+    facts.save(os.path.join(facts.config().changes, r["change"]), line)   # what the run wrote there: criteria, texts, a hand-off
 
 
 def pre_tool_use(e: dict) -> dict:

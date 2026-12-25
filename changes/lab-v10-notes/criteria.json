@@ -1,0 +1,12 @@
+[
+ {
+  "id": "notes-line",
+  "text": "At the change's commit, `NOTES.md` exists at the repo root as a regular file and holds exactly one line, `v10 loop test`: no other text, no blank line, no surrounding whitespace; a single trailing newline is allowed.",
+  "source": "changes/lab-v10-notes/change.md"
+ },
+ {
+  "id": "diff-only",
+  "text": "The diff of the change's branch against its base (the merge base with the live branch) is the addition of `NOTES.md` and nothing else: no other file added, changed, renamed or deleted.",
+  "source": "tracks/lab/track.md, Standing criteria: A change"
+ }
+]

@@ -5,7 +5,7 @@ import subprocess
 import sys
 import unittest
 
-from tests.sandbox import ROOT, Sandbox
+from tests.sandbox import ROOT, Sandbox, sh
 
 
 class Hook(Sandbox):
@@ -36,6 +36,18 @@ class Hook(Sandbox):
         self.assertIn("Agent(qa", self.next("x"))
         self.assertIn("this run has ended", self.bash("ls"))
         self.assertIn(f"dev code: x: ready {head}", self.hd("show", "x"))
+
+    def test_a_changes_folder_is_committed_and_nothing_else_is(self):
+        self.change("x", criteria=False)
+        self.bash("hd show x criteria")
+        (self.d / "changes/x/criteria.json").write_text('[{"id": "a", "text": "t", "source": "s"}]')
+        (self.d / "stray").write_text("someone else's work")
+        sh(self.d, "git", "add", "stray", env=self.env)
+        self.assertEqual(self.back("x: criteria"), "")
+        self.hd("hold", "x", "later")
+        self.assertEqual(sh(self.d, "git", "log", "--format=%s", env=self.env).splitlines(), ["x: hold", "x: criteria", "x: filed"])
+        self.assertEqual(sh(self.d, "git", "ls-files", "changes", env=self.env).split(), ["changes/x/change.md", "changes/x/criteria.json"])
+        self.assertEqual(sh(self.d, "git", "status", "--porcelain", "changes", "stray", env=self.env), "A  stray\n?? changes/.lock")
 
     def test_a_pass_needs_its_verdict(self):
         self.change("x")

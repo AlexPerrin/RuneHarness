@@ -41,6 +41,9 @@ can run beside it; `hd` lists nothing for the rest, and `land.py --check` still 
 | what runs | the commit the repo's `running` command prints | its `deploy` command |
 | runs, cards, approvals, publish steps, triage | `run card approval publish_step finding` | the hook, `publish.py` |
 
+A change's folder is committed to this checkout, alone, by each `hd` command that writes it and at each run's hand-back; these
+commits stay local.
+
 A mark is an annotated tag object under `refs/hd/`, its message JSON; a plain, `--all` or `--tags` push does not send it.
 A ready mark names the one it replaces, so marking the same commit again is a new mark. A verdict names the ready mark and
 the digest of `criteria.json` it judged and counts only while both are current.

@@ -61,6 +61,7 @@ class Sandbox(unittest.TestCase):
         sh(self.server, "git", "push", "-q", "fork", "main:staging", env=self.env)
         sh(self.server, "git", "fetch", "-q", "fork", env=self.env)
         self.write_config()
+        sh(d, "git", "init", "-q", ".", env=self.env)   # the harness's own checkout, which holds changes/
 
     def repo(self, name):
         for remote in (f"{name}-up.git", f"{name}-fork.git"):

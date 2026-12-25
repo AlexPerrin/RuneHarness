@@ -19,8 +19,8 @@ repos:
     {path: ~/src/OpenRune-Central-Server, remote: fork, live: staging, base: refs/remotes/origin/main, upstream: OpenRune/OpenRune-Central-Server, check: bash ./gradlew build, server: true, locked_in: fork}
   filestore:
     {path: ~/src/OpenRune-FileStore, remote: fork, live: staging, base: refs/remotes/origin/main, upstream: OpenRune/OpenRune-FileStore, check: bash ./gradlew build, server: true, locked_in: fork}
-  harness:
-    {path: ., remote: origin, live: main, base: refs/remotes/origin/main, prefix: harness, deploy: "git merge --ff-only $HD_LIVE", running: git rev-parse HEAD}
+  harness:                  # its checkout also holds the local commits of changes/, so what runs is what of live it has merged
+    {path: ., remote: origin, live: main, base: refs/remotes/origin/main, prefix: harness, deploy: "git merge --no-edit $HD_LIVE", running: git merge-base HEAD refs/remotes/origin/main}
   lab:                      # our own repo as its own upstream: every GitHub path of the loop, with no maintainer in it
     {path: ~/src/pr-lab, remote: origin, live: staging-v10, base: refs/remotes/origin/main, upstream: AlexPerrin/pr-lab, check: "test ! -e FAIL || { echo 'FAIL lint/fail-file FAIL exists -> delete it'; exit 1; }"}
 

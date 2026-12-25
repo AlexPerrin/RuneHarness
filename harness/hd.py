@@ -180,6 +180,7 @@ def new(a) -> None:
         os.remove(os.path.join(d, "change.md"))
         os.rmdir(d)
         raise
+    facts.save(d, f"{a.slug}: filed")
     print(f"filed {a.slug}")
 
 
@@ -220,6 +221,7 @@ def ask(a) -> None:
     if a.recommend and a.recommend not in {o["id"] for o in options}:
         raise SystemExit(f"hd ask: --recommend names no option")
     write(os.path.join(c.dir, "ask.yaml"), yaml.safe_dump(c.asks + [{"text": a.text, "options": options, **({"recommend": a.recommend} if a.recommend else {})}], sort_keys=False))
+    facts.save(c.dir, f"{c.slug}: ask")
     print(f"{c.slug}: ask")
 
 
@@ -241,6 +243,7 @@ def answer(a) -> None:
         edit(c, closed=a.words or o["text"])
     q.update(answer=a.option, words=a.words)
     write(os.path.join(c.dir, "ask.yaml"), yaml.safe_dump(asks, sort_keys=False))
+    facts.save(c.dir, f"{c.slug}: answered {a.option}")
 
 
 def hold(a) -> None:
@@ -250,6 +253,7 @@ def hold(a) -> None:
         raise SystemExit(f"hd: no change or feature {a.what}")
     for c in cs:
         edit(c, **({"closed": a.why} if a.cmd == "close" else {"hold": None if a.lift else a.why or "the user"}))
+        facts.save(c.dir, f"{c.slug}: {'lifted' if a.cmd == 'hold' and a.lift else a.cmd}")
 
 
 def stop(a) -> None:

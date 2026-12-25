@@ -1,0 +1,22 @@
+[
+ {
+  "id": "members-only",
+  "text": "Branch `content/lab-v10-notes` descends from the tip of upstream main (`git fetch origin main`, then `refs/remotes/origin/main`), and `origin/main..content/lab-v10-notes` is exactly two commits, no merge: first lab-v10-notes's, then lab-v10-notes-second's. Each has the same patch as its member's landed dev commit (equal `git patch-id --stable`), or a difference only a conflict with main required.",
+  "source": "tracks/lab/track.md, Standing criteria: A package; the members' order in `hd show`"
+ },
+ {
+  "id": "net-diff",
+  "text": "The net diff `origin/main...content/lab-v10-notes` is the addition of the root file `NOTES.md` alone, a regular file of exactly two lines: `v10 loop test`, then `landed in order`. No blank line or surrounding whitespace; a single trailing newline is allowed. No other file is added, changed, renamed or deleted.",
+  "source": "changes/lab-v10-notes/change.md, changes/lab-v10-notes-second/change.md"
+ },
+ {
+  "id": "texts-present",
+  "text": "The package's folder holds `pr-title.txt` (one line), `pr-body.md` and `pr-comment.md`, none empty, in plain text; a line each is enough and no template is required.",
+  "source": "tracks/lab/track.md, Standing criteria: A package"
+ },
+ {
+  "id": "texts-true",
+  "text": "Every claim in `pr-title.txt`, `pr-body.md` and `pr-comment.md` is true of the package branch's marked head: the file, its lines and their order, any commit or sha named, and any check or test said to have passed was run on that head. Together the title and body cover the whole net diff, both lines of `NOTES.md`, and nothing in the texts describes work that is not in it.",
+  "source": "tracks/lab/track.md, Standing criteria: A package"
+ }
+]

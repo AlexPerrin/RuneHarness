@@ -1,0 +1,17 @@
+[
+ {
+  "id": "notes-two-lines",
+  "text": "At the change's commit, the root file `NOTES.md` holds exactly two lines: line 1 `v10 loop test`, unchanged from lab-v10-notes, and line 2 `landed in order`. No other text, blank line or surrounding whitespace; a single trailing newline is allowed.",
+  "source": "changes/lab-v10-notes-second/change.md"
+ },
+ {
+  "id": "builds-on-dep",
+  "text": "The change's branch contains the commit of lab-v10-notes that adds `NOTES.md` (its dev branch's commit or that commit as landed on the live branch) as an ancestor of the change's own commit, which edits the file and does not create it.",
+  "source": "changes/lab-v10-notes-second/change.md, deps and body"
+ },
+ {
+  "id": "diff-only",
+  "text": "The diff from lab-v10-notes's commit in the branch to the change's commit is the addition of the line `landed in order` to `NOTES.md` and nothing else (a trailing newline added to line 1 is allowed): no other file added, changed, renamed or deleted. Against upstream main the branch's diff is `NOTES.md` alone.",
+  "source": "tracks/lab/track.md, Standing criteria: A change"
+ }
+]

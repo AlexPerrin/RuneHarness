@@ -1,6 +1,7 @@
 """What is known about a change, read from its folder and its repo's git, and the one next step it implies
 (docs/ARCHITECTURE.md "Where each fact lives"). Reads only, but for mark(), the one writer of refs/hd/."""
 import dataclasses
+import fcntl
 import functools
 import glob
 import hashlib
@@ -161,6 +162,18 @@ def packages(cfg: Config, all: dict) -> dict:
         out[slug] = Change(slug, cfg.repos[key], os.path.join(cfg.changes, slug), feature, min(m.priority for m in members),
                            feature=feature, members=tuple(order), hold=next((m.hold for m in members if m.hold), ""))
     return out
+
+
+def save(folder: str, message: str) -> None:
+    """Commit what a change's folder holds, and nothing else of the checkout; one at a time, since they share an index."""
+    root = os.path.dirname(folder)
+    if not os.path.isdir(folder):
+        return
+    with open(os.path.join(root, ".lock"), "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)   # freed when the process dies
+        git(root, "add", "-A", "--", folder)
+        if git(root, "status", "--porcelain", "--", folder):
+            git(root, "commit", "-q", "--no-verify", "-m", message, "--", folder)
 
 
 # ---- marks: annotated tags under refs/hd/, which no plain push sends ----

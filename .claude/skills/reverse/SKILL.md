@@ -7,11 +7,22 @@ context: fork
 
 Addresses: docs/offsets.md uses ELF addresses; Ghidra is ELF + 0x100000. Protocol notes: docs/android-protocol.md.
 
+## A protmap row is wrong or left open: explain it first
+Before any Ghidra script, search or edit, and instead of a throwaway `python -c` probe of cparse, run in an
+osrs-plugins-reverse checkout of origin/main (extract and match run for the build):
+```
+python3 tools/protmap/protmap.py explain <build> <s2c|c2s> <opcode>
+```
+It prints the mapped prot, its size and how it was identified; the code read, an S->C opcode's handler (the
+dispatcher's case and the functions it calls) or each C->S sender found, with its Ghidra address and decompiled file;
+each parsed field with its offset, transform and the first decompiled statements it came from (line numbers in that file);
+and the round-trip of the codec the server uses against the client's layout (pass, fail or not run with the reason).
+Continue from the file and lines it names; `tools/protmap/README.md` (below) maps the module to fix.
+
 ## tools/protmap (the protocol mapping, the generated module, the build-to-build matching)
-Read `tools/protmap/README.md` first; never cat the modules to find your way. It gives each module's job, inputs,
-outputs and the functions a change usually touches, the commands and the data files per build. Then open only the
-module, and in it the functions, your question touches. A wrong or doubted opcode row starts at
-`python3 tools/protmap/protmap.py explain <build> <s2c|c2s> <opcode>`, which prints that row's whole parse.
+For any other question read `tools/protmap/README.md` first; never cat the modules to find your way. It gives each
+module's job, inputs, outputs and the functions a change usually touches, the commands and the data files per build.
+Then open only the module, and in it the functions, your question touches.
 
 ## Ghidra (headless; per build the project `re/<build>/ghidra/osclient`, program `osclient.so`; `re/ghidra` is 241.4's)
 Use `-readOnly` unless the task is to update the project; only one writer at a time.

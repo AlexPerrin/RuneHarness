@@ -640,6 +640,9 @@ class ProtocolDoc(unittest.TestCase):  # h-official-archive-protocol-tables: doc
         s.assertIn("- added: OPLOC6_V1 (0, size 2)", out); s.assertIn("- removed: OPLOC6 (was 0)", out)
         s.assertIn("## Tables: Server->client", out); s.assertNotIn("# title", out)
         s.assertIn("the bootstrap", m.doc("241.4", dirs[0]))
+        s.assertIn("Build 242.3, revision 242, from", out)   # a revision-keyed dir names its revision
+        Path(dirs[1], "anchors.json").write_text('{"so": "x.so", "dispatcher": "0x1", "revision": "243"}')
+        s.assertIn("Build 243.3, revision 243, from", m.doc("243.3", dirs[1]))   # a build's dir: its anchors name the revision
 
 
 class Official(unittest.TestCase):  # h-official-archive-protocol-tables: the official build from Google Play, Jagex-signed, into the archive, never replaced

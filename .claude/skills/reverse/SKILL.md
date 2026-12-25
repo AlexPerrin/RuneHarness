@@ -7,7 +7,7 @@ context: fork
 
 Addresses: docs/offsets.md uses ELF addresses; Ghidra is ELF + 0x100000. Protocol notes: docs/android-protocol.md.
 
-## Ghidra (headless, project `re/ghidra`, program `osclient`)
+## Ghidra (headless; per build the project `re/<build>/ghidra/osclient`, program `osclient.so`; `re/ghidra` is 241.4's)
 Use `-readOnly` unless the task is to update the project; only one writer at a time.
 ```
 ~/tools/ghidra_12.1.4_PUBLIC/support/analyzeHeadless re/ghidra osclient -process osclient.so -noanalysis -readOnly \
@@ -36,9 +36,15 @@ function is a gap in the project: map it with `Decompile.java` of the nearby fun
 calls (vtables, function pointers) don't show up either way; list them as not established, or find the table
 with `FindScalar.java`.
 
-Rebuilding the project (a new client build): import into a new dir, auto-analyse, `-postScript FixSwitches.java`
-without `-readOnly`, auto-analyse again (`-process osclient.so` without `-noanalysis`), then swap dirs by
-renaming while no Ghidra job runs (`GHIDRA_HEADLESS_MAXMEM=6G`; each pass ~4 min).
+Rebuilding the project (a new client build): `tools/protmap/re-build.sh <build> <previous build>` makes the
+build's own project from the archive in one step: `re/<build>/osclient.so` from the archived split APK, the project
+`re/<build>/ghidra/osclient` (program `osclient.so`: import with auto-analysis and `FixSwitches.java`, then
+auto-analysis again; kept when the .so is unchanged), then `rematch.py`: `re/<build>/match/functions.tsv` maps the
+previous build's functions (ELF addresses) to this one's, its `how` suffixed `changed` where the code differs, and
+`protmap/<build>/native.tsv` carries the client's native offsets (with `native.inc`, the `kBuilds` entry). For a
+build, point the commands above at its project: `re/<build>/ghidra osclient -process osclient.so`, the .so at
+`re/<build>/osclient.so`. A function known in the previous build is found in this one through `functions.tsv`
+before any search.
 
 ### Address conventions
 ELF addresses in docs/offsets.md and in objdump; Ghidra = ELF + 0x100000. Passing an ELF address to a Ghidra

@@ -276,6 +276,9 @@ class Tempo(Base):  # T1, T3, T4
         s = self.step()
         self.assertEqual((s.role, s.mode), ("dev", "code"))
         self.assertIn("criteria added since the submission; section appended since the submission", s.why)
+        dep = Change("c-two", "client", deps=("h-one",))
+        cfg = Cfg(agents=2, hold="P2", tracks={"harness": T, "client": T})
+        self.assertNotIn("not landed", {a.change: a.step for a in decide.plan(self.L, [self.ch, dep], cfg)}["c-two"].why)   # what landed is there to build on
         self.db.execute("UPDATE submission SET at='t5'")   # the dev's head for the section
         self.db.execute("UPDATE landed SET at='t6'")
         self.assertIs(self.step(), decide.DONE)

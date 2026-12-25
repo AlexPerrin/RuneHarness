@@ -226,6 +226,8 @@ def deps_live(C, ch):
         if done(C, d):
             continue
         if d.track != ch.track and d.track not in LIBRARY:
+            if C.L.landed(dep, C.cfg.tracks[d.track].done_ref(d)):
+                continue   # landed, reopened by a section added since: what landed is there to build on
             return Step("wait", f"dep {dep} ({d.track}) not landed")
         if not C.L.one("SELECT 1 FROM submission WHERE change=?", dep):
             return Step("wait", f"dep {dep}")

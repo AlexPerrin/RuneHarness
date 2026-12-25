@@ -7,6 +7,11 @@
 #                     (build/central.init.gradle substitutes each, :central-app included); state/<slug>/build.lock is held by the build alone
 #                     each container takes one of hd.yaml's build slots (flock); a step failed for the host's cause (memory, disk, docker) exits 75, no result
 #   tree              prints TCOMMIT and T (a dev: the working copy snapshotted)
+#   rsprot VERSION [COMMIT]  publishes the RSProt module commit of VERSION (given COMMIT: tags it android-VERSION first) to its Maven
+#                     directory; prints VERSION, the commit and the directory. RSPROT: the RSProt clone (~/src/rsprot), one branch
+#                     android/<rev> per revision, the tag android-<version> on the commit each version is published from, whose
+#                     build.gradle.kts states that version: a tag never moves, so the tree's pin names the module commit
+#   module T          prints the version and module commit tree T pins (nothing: it pins no locally published RSProt)
 set -euo pipefail
 verb=$1; slug=${2:-${SLUG:-}}; arg=${3:-}   # a criterion passes no slug: hd exports SLUG
 self=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)   # tracks/fork/build (also when gate.sh sources it)
@@ -62,6 +67,39 @@ central() {  # the change's Central dependencies, merged by hd, built in (gate/c
   if [ -d "$cdir" ]; then git -C "$cdir" reset -q --hard "$ccommit" && git -C "$cdir" clean -fdq; else git -C "$cpath" worktree add -q --detach "$cdir" "$ccommit"; fi; $hd own worktree "$cdir" "$slug"
   cvols=(-v "$cpath/.git:$cpath/.git:ro" -v "$cdir:$cdir" -v "$self/central.init.gradle:/central.init.gradle:ro")
 }
+RSPROT=${RSPROT:-$HOME/src/rsprot}
+version_of() { sed -nE 's/^rsprot = "([^"]+)"$/\1/p'; }   # stdin libs.versions.toml: the RSProt version it pins
+module() {  # module <tree-ish>: the version and the module commit its pin names, from its tags alone (empty: it pins no locally published rsprot)
+  local t=${1%%_*} ver c   # a T less its composite suffix
+  git -C "$repo" cat-file -e "$t:settings.gradle.kts" 2>/dev/null && git -C "$repo" show "$t:settings.gradle.kts" | grep -q '\.m2-rsprot' || return 0
+  ver=$(git -C "$repo" show "$t:gradle/libs.versions.toml" | version_of)
+  c=$(git -C "$RSPROT" rev-parse -q --verify "refs/tags/android-$ver^{commit}") || { echo "no tag android-$ver in $RSPROT: the module commit of RSProt $ver is published by tracks/fork/track.sh rsprot <slug> $ver <commit>" >&2; return 1; }
+  echo "$ver $c"
+}
+rsprot() {  # rsprot <version> [commit]: rver, rcommit and rdir, the Maven directory published from the module commit of version (given a commit: tagged first)
+  local ver=$1 c=${2:-} t=android-$1 have src mods m r x y
+  have=$(git -C "$RSPROT" rev-parse -q --verify "refs/tags/$t^{commit}" || true)
+  if [ -n "$c" ]; then c=$(git -C "$RSPROT" rev-parse -q --verify "$c^{commit}") || { echo "$2 is not a commit of $RSPROT" >&2; return 1; }
+    [ -z "$have" ] || [ "$have" = "$c" ] || { echo "$t names $have, not $c: a module commit is published under a version of its own" >&2; return 1; }
+  else c=$have; [ -n "$c" ] || { echo "no tag $t in $RSPROT: tracks/fork/track.sh rsprot <slug> $ver <commit> publishes a module commit" >&2; return 1; }; fi
+  [ "$(git -C "$RSPROT" show "$c:build.gradle.kts" | sed -nE 's/^    version = "([^"]+)"$/\1/p')" = "$ver" ] || { echo "$c's build.gradle.kts does not state version $ver" >&2; return 1; }
+  [ -n "$have" ] || git -C "$RSPROT" tag "$t" "$c"
+  rver=$ver rcommit=$c rdir=$HOME/.cache/hd/rsprot/$c; mkdir -p "${rdir%/*}"
+  exec {r}> "$rdir.lock"; flock "$r"   # one publish of a commit at a time: the second finds it published
+  [ -d "$rdir" ] || {
+    mods=$(git -C "$RSPROT" ls-tree -r --name-only "$c" protocol | sed -nE 's#^protocol/(osrs-[0-9]+)/(osrs-[0-9]+-[a-z]+)/build\.gradle\.kts$#\1 \2#p')
+    m=$(awk '$2 ~ /-android$/ {print $1}' <<< "$mods" | sort -u); [ "$(wc -w <<< "$m")" = 1 ] || { echo "$c holds android modules of revisions '${m//$'\n'/ }', not one" >&2; return 1; }
+    local tasks=":publishToMavenLocal"; for x in buffer protocol crypto compression haproxy; do tasks+=" :$x:publishToMavenLocal"; done
+    while read -r x y; do if [ "$x" = "$m" ]; then tasks+=" :protocol:$x:$y:publishToMavenLocal"; fi; done <<< "$mods"   # the revision's modules and the libraries they need, as the tree pins them
+    src=$rdir.src; rm -rf "$src" "$rdir.tmp"; mkdir -p "$src" "$rdir.tmp"; git -C "$RSPROT" archive "$c" | tar -x -C "$src"
+    local i; for i in $(seq 1 "${HD_BUILDS:-3}"); do docker run --rm -v "gradle-$i:/gradle" eclipse-temurin:21 chown 1000:1000 /gradle; done
+    local plog=$state/rsprot-${c:0:12}.log; echo "publishing RSProt $ver from $c ($m): $plog"
+    box "$plog" --rm -u 1000:1000 -e HOME=/gradle/home -e GRADLE_USER_HOME=/gradle -v "gradle-@SLOT@:/gradle" -v "$src:/src" -v "$rdir.tmp:/m2" -w /src \
+      eclipse-temurin:21 bash -c "mkdir -p \$HOME && bash ./gradlew --no-daemon --console=plain -Dorg.gradle.jvmargs=-Xmx3g -Dmaven.repo.local=/m2 -x test $tasks" || { rm -rf "$src" "$rdir.tmp"; echo "RSProt $ver: the publish from $c failed: $(cause "$plog")" >&2; return 1; }
+    rm -rf "$src"; mv "$rdir.tmp" "$rdir"
+  }
+  exec {r}>&-; echo "rsprot $ver $c $rdir"
+}
 build() { tree; { flock 9; build_locked; } 9> "$state/build.lock"; }   # one build of a slug at a time (the pass's and its dev's): the second waits, then reuses a cached or:<T>; the lock ends with the build, never held by the gate or its rows after it
 build_locked() {
   if [ "$(docker image inspect -f '{{index .Config.Labels "hd.build"}}' "or:$T" 2>/dev/null)" = "$v" ]; then $hd own image "or:$T" "$slug@$T"; echo "cached or:$T"; record true build <<< "cached"; [ -z "${HD_KEY:-}" ] || $hd job build "$HD_KEY" ok "cached or:$T"; return; fi   # cached: or:<T> of this version (an older one's is built again)
@@ -71,9 +109,9 @@ build_locked() {
   cp "$copy/game.example.yml" "$copy/game.yml"   # every build renders T's config, as release-server.yml: game.yml is ignored, so clean keeps an older tree's
   # the one harness setting beyond game.example.yml: embedded Central's http on 9090, the port upstream's test server serves (update-test-server.yml HTTP_PORT; the code's default is 8080)
   grep -qE '^[[:space:]]+http-port:' "$copy/game.yml" || sed -i '/^central:/a\  http-port: 9090' "$copy/game.yml"
-  if grep -q '\.m2-rsprot' "$copy/settings.gradle.kts"; then  # local/android pins an rsprot published only to the clone's .m2-rsprot
-    [ -d "$repo/.m2-rsprot" ] || { echo "no $repo/.m2-rsprot: the tree pins a locally published rsprot" | tee "$log" | record false build; echo "build failed: $log"; return 1; }
-    cp -a "$repo/.m2-rsprot" "$copy/"
+  if grep -q '\.m2-rsprot' "$copy/settings.gradle.kts"; then  # local/android pins an RSProt version, published from its module commit (rsprot) into the copy's .m2-rsprot
+    rsprot "$(version_of < "$copy/gradle/libs.versions.toml")" >> "$log" 2>&1 || { record false build < "$log"; echo "build failed: $log"; [ -z "${HD_KEY:-}" ] || $hd job build "$HD_KEY" fail "$(tail -1 "$log")"; return 1; }
+    rm -rf "$copy/.m2-rsprot"; cp -a "$rdir" "$copy/.m2-rsprot"
   fi
   ck=$(git -C "$copy" ls-tree -r "$tc" | grep -E 'or-cache/|/pack/|gamevals|raw-cache' | sha1sum | cut -c1-12)$(composite_suffix)   # the cache's inputs: the tree's, and the FileStore and Central that pack and generate it
   gk=$(git -C "$repo" rev-parse -q --verify "$tc:game.example.yml" | cut -c1-12 || true)   # the game data's: the revision (game.example.yml), as the gate's release asset
@@ -123,4 +161,6 @@ build_locked() {
 }
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0   # sourced by gate.sh: its functions alone
 case $verb in build) build ;; tree) tree; echo "$tc $T" ;;
-  *) echo "verbs: build tree" >&2; exit 2 ;; esac
+  rsprot) [ -n "$arg" ] || { echo "rsprot <slug> <version> [commit]" >&2; exit 2; }; rsprot "$arg" "${4:-}" ;;
+  module) [ -n "$arg" ] || { echo "module <slug> <T>" >&2; exit 2; }; module "$arg" ;;
+  *) echo "verbs: build tree rsprot module" >&2; exit 2 ;; esac

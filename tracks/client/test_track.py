@@ -607,17 +607,19 @@ class Progress(unittest.TestCase):  # h-client-progress-criterion: docs/progress
         s.assertEqual(s.p.stale(md.replace("| 650 |", "| 661 |").replace("2026-01-01", "2026-11-13"), head), [])   # the date and commit are not compared
         s.assertEqual(s.p.stale("| Mobile packets mapped | 240/253 (94.9%) |\n", head[:1]), ["Mobile packets mapped: missing, computed 240/253"])   # the old table form
 
-    def test_protocol_is_the_staging_pinned_android_sources_jar(s):
-        import zipfile
-        fork = Path(tempfile.mkdtemp()); g = lambda *a: subprocess.run(["git", "-C", str(fork), *a], check=True, capture_output=True)
-        g("init", "-q", "-b", "staging"); (fork / "gradle").mkdir()
-        (fork / "gradle/libs.versions.toml").write_text('[versions]\nrsprot = "1.0.0-X"\n[libraries]\nrsprot-android = { module = "net.rsprot:osrs-242-android", version.ref = "rsprot" }\n')
-        g("add", "."); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "pin")
-        d = fork / ".m2-rsprot/net/rsprot/osrs-242-android/1.0.0-X"; d.mkdir(parents=True)
-        with zipfile.ZipFile(d / "osrs-242-android-1.0.0-X-sources.jar", "w") as z:
-            z.writestr("net/rsprot/protocol/android/AndroidGameServerProt.kt", "enum\n"); z.writestr("net/rsprot/protocol/other/X.kt", "")
-        a = Path(s.p.android_sources(str(fork)))
-        s.assertEqual(sorted(os.listdir(a)), ["AndroidGameServerProt.kt"])
+    def test_protocol_is_the_staging_pinned_module_commit(s):
+        def repo(**files):
+            d = Path(tempfile.mkdtemp()); g = lambda *a: subprocess.run(["git", "-C", str(d), *a], check=True, capture_output=True)
+            g("init", "-q", "-b", "staging")
+            for n, t in files.items(): (d / n).parent.mkdir(parents=True, exist_ok=True); (d / n).write_text(t)
+            g("add", "."); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c"); return d, g
+        fork, _ = repo(**{"gradle/libs.versions.toml": '[versions]\nrsprot = "1.0.0-X"\n[libraries]\nrsprot-android = { module = "net.rsprot:osrs-242-android", version.ref = "rsprot" }\n'})
+        a = "protocol/osrs-242/osrs-242-android/src/main/kotlin/net/rsprot/protocol/android"
+        rsprot, g = repo(**{f"{a}/AndroidGameServerProt.kt": "enum\n", f"{a}/unverified/W.kt": "", "protocol/other/X.kt": ""})
+        g("tag", "android-1.0.0-X")
+        s.assertEqual(sorted(os.listdir(s.p.android_sources(str(fork), str(rsprot)))), ["AndroidGameServerProt.kt"])   # the module commit's, by its tag
+        g("tag", "-d", "android-1.0.0-X")
+        with s.assertRaises(subprocess.CalledProcessError): s.p.android_sources(str(fork), str(rsprot))   # a version no module commit is tagged with: no protocol
 
 
 class ProtocolDoc(unittest.TestCase):  # h-official-archive-protocol-tables: docs/protocol/<build>.md, the tables and the diff from the predecessor

@@ -225,6 +225,39 @@ class Central(unittest.TestCase):
         for d in (central, root): shutil.rmtree(d)
 
 
+class RSProtModule(unittest.TestCase):  # h-rsprot-module-versioned: the module was staged-only files and an unversioned .m2-rsprot the build key did not name
+    def test_the_trees_pin_names_one_module_commit_published_from_it(s):
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        def commit(repo, **files):
+            for n, t in files.items(): (Path(repo) / n).parent.mkdir(parents=True, exist_ok=True); (Path(repo) / n).write_text(t)
+            git(repo, "add", ".", env=env); git(repo, "commit", "-qm", "c", env=env); return git(repo, "rev-parse", "HEAD")
+        rsprot, fork, root, home = (tempfile.mkdtemp() for _ in range(4)); change(root, "s1")
+        git(rsprot, "init", "-q"); git(fork, "init", "-q")
+        c1 = commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.2"\n', "protocol/osrs-243/osrs-243-android/build.gradle.kts": ""})
+        c2 = commit(rsprot, **{"protocol/osrs-243/osrs-243-android/A.kt": ""})   # a module commit still stating X.2
+        pin = commit(fork, **{"settings.gradle.kts": 'maven { url = uri(".m2-rsprot") }\n', "gradle/libs.versions.toml": 'rsprot = "1.0.0-X.2"\n'})
+        plain = commit(fork, **{"settings.gradle.kts": "mavenCentral()\n"})
+        Path(home, ".cache/hd/rsprot", c1).mkdir(parents=True)   # published already: no container
+        def sh(cmd):
+            return subprocess.run(["bash", "-c", '. "$1" tree s1 && ' + cmd, "_", str(HERE.parent / "build/build.sh")], capture_output=True, text=True,
+                                  env={**env, "HD_ROOT": root, "CLONE": fork, "RSPROT": rsprot, "HOME": home})
+        r = sh(f"module {pin}^{{tree}}"); s.assertNotEqual(r.returncode, 0); s.assertIn("no tag android-1.0.0-X.2", r.stderr)   # a version no commit is tagged with builds nothing
+        r = sh(f"rsprot 1.0.0-X.3 {c1}"); s.assertNotEqual(r.returncode, 0); s.assertIn("does not state version 1.0.0-X.3", r.stderr)   # the commit states its version
+        r = sh(f"rsprot 1.0.0-X.2 {c1}"); s.assertEqual(r.returncode, 0, r.stderr)
+        s.assertEqual(r.stdout.strip(), f"rsprot 1.0.0-X.2 {c1} {home}/.cache/hd/rsprot/{c1}")
+        s.assertEqual(git(rsprot, "rev-parse", "android-1.0.0-X.2^{commit}"), c1)
+        r = sh(f"rsprot 1.0.0-X.2 {c2}"); s.assertNotEqual(r.returncode, 0); s.assertIn(f"names {c1}, not {c2}", r.stderr)   # a tag never moves
+        s.assertEqual(sh("rsprot 1.0.0-X.2").stdout.split()[2], c1)
+        tree = git(fork, "rev-parse", f"{pin}^{{tree}}")
+        s.assertEqual(sh(f"module {tree}_c0123456789ab").stdout, f"1.0.0-X.2 {c1}\n")   # the key names the module commit, a composite suffix or not
+        s.assertEqual(sh(f"module {plain}^{{tree}}").stdout, "")   # a tree pinning a published RSProt names none
+        b = SRC.split("\nbuild_locked() {")[1].split("\n}")[0]
+        s.assertIn('rsprot "$(version_of < "$copy/gradle/libs.versions.toml")"', b); s.assertIn('cp -a "$rdir" "$copy/.m2-rsprot"', b)
+        s.assertNotIn('$repo/.m2-rsprot', SRC)   # no unversioned directory of the server clone
+        s.assertIn('rsp=$("$self/build/build.sh" module "$slug" "$T")', SRC); s.assertIn("${rsp:+ rsprot $rsp}", SRC)   # up reports it
+        for d in (rsprot, fork, root, home): shutil.rmtree(d)
+
+
 class BuildLock(unittest.TestCase):
     def test_a_second_build_of_a_slug_waits_then_reuses_the_image(s):  # a dev's build was refused: the pass's build-<slug> container was running
         b = SRC.split("\nbuild() {")[1].split("\n}")[0]
@@ -725,7 +758,7 @@ class DesktopInstance(unittest.TestCase):
         s.assertEqual(p.returncode, 1); s.assertIn("robocopy of the desktop home into", err)
         up = SRC.split("\nup() {")[1].split("\n}")[0]
         s.assertLess(up.index("down >/dev/null 2>&1' EXIT"), up.index('docker run -d --name "server-$slug"'))   # any failed step of up downs what it started
-        s.assertTrue(up.endswith('trap - EXIT; echo "up: game $game http $http desktops ${desktops[*]}${staff:+ administrators $staff}"'))
+        s.assertTrue(up.endswith('trap - EXIT; echo "up: game $game http $http desktops ${desktops[*]}${staff:+ administrators $staff}${rsp:+ rsprot $rsp}"'))
 
     def test_an_up_that_fails_or_is_stopped_names_the_step_it_ended_at(s):  # server-clan-channels-6: two RESUME=1 ups ended after the guard line with no message
         trap = "\n".join(l for l in SRC.split("\nup() {")[1].split("\n}")[0].split("\n") if "' ERR" in l or "' EXIT" in l)

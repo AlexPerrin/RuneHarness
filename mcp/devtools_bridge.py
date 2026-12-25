@@ -63,13 +63,10 @@ def listening(port):
 
 
 def token(port):
-    """The devtools token of the up that owns the desktop instance on that port: the instance's owner file names its slug, and
-    that change's up.json holds the token its endpoint requires (it answers no other caller)."""
+    """The devtools token of the desktop instance on that port, its guard file: its endpoint answers no other caller."""
     try:
-        with open(f"{os.environ.get('DESKTOP_DIR', '/mnt/c/osrs-test')}/run/{int(port) - 7779}/owner") as f:
-            slug = f.read().split(" ")[0]
-        with open(os.path.join(os.path.dirname(HERE), "state", slug, "up.json")) as f:
-            return json.load(f).get("token", "")
+        with open(f"{os.environ.get('DESKTOP_DIR', '/mnt/c/osrs-test')}/run/{int(port) - 7779}/guard") as f:
+            return f.read().strip()
     except (OSError, ValueError):
         return ""
 
@@ -82,7 +79,7 @@ def post(url, method, params):
     # mirrored WSL drops a connect to a closed Windows port instead of refusing it: ask netstat, as the bring-up does
     port = re.search(r":(\d+)/", url).group(1)
     if listening(port) is False:
-        return {"error": {"code": -32000, "message": f"no desktop client listens on {url} (tracks/fork/track.sh up <slug> starts one)"}}
+        return {"error": {"code": -32000, "message": f"no desktop client listens on {url} (stack/desktop.py start <name> starts one)"}}
     # the whole call is bounded, its token read on /mnt/c included, not each socket read (a body read is many): a hung
     # client or a hung file read answers no call past it
     limit = ANSWER_WAIT + ((params.get("arguments") or {}).get("timeoutMs") or 0) / 1000
@@ -102,7 +99,7 @@ def post(url, method, params):
     t.start()
     t.join(limit)
     if not out:
-        return {"error": {"code": -32000, "message": f"the desktop client on {url} did not answer within {limit:g} s: it is hung (tracks/fork/track.sh restart or down/up <slug>)"}}
+        return {"error": {"code": -32000, "message": f"the desktop client on {url} did not answer within {limit:g} s: it is hung (stack/desktop.py stop and start <name>)"}}
     if isinstance(out[0], OSError):
         return {"error": {"code": -32000, "message": f"no desktop client answers on {url} ({out[0]})"}}
     body = out[0]
@@ -203,7 +200,7 @@ def session(cmd, port, r):
     if g not in DROPPED:
         return r
     note = {"type": "text", "text": f"desktop {port['port']} is at {g}: its session dropped; log it in again "
-            "(tools/server/desktop_login.py <port> <account> <account>, the accounts in up.json)"}
+            "(stack/desktop_login.py <port> login)"}
     return {"result": {**r["result"], "content": [*r["result"].get("content", []), note]}}
 
 
@@ -227,7 +224,7 @@ def listed(name, cmd):
     if cmd[0].startswith("http"):
         for x in t.get("tools", []):
             x.setdefault("inputSchema", {"type": "object"}).setdefault("properties", {})["port"] = {
-                "type": "integer", "description": "devtools port of your desktop (your change's up.json desktops); a call naming none is refused"}
+                "type": "integer", "description": "devtools port of your desktop (stack/desktop.py start prints it); a call naming none is refused"}
             if x["name"] == "walk_to":
                 x["description"] = ("Walk to the tile at world x,y on the current plane, at any distance: minimap clicks of at most "
                                     f"{STEP} tiles until the player stands on it; an error names where it stopped when a click moves it no closer.")
@@ -264,7 +261,7 @@ def answer(name, cmd, msg):
         desk = cmd[0].startswith("http") and method == "tools/call"
         port = {"port": a["port"]} if "port" in (a := params.get("arguments") or {}) else {}
         if desk and not port:   # the URL's port is any run's desktop, never the caller's by default
-            return reply(msg["id"], error={"code": -32602, "message": "name your desktop's devtools `port` (your change's up.json desktops)"})
+            return reply(msg["id"], error={"code": -32602, "message": "name your desktop's devtools `port` (stack/desktop.py start prints it)"})
         if not cmd[0].startswith("http") and method == "tools/call" and not a.get("serial"):   # likewise any run's mobile
             return reply(msg["id"], error={"code": -32602, "message": "name your mobile's adb `serial` (track.sh up's LOGGED_IN line, state/<slug>/serial)"})
         r = walk(cmd, params) if desk and params.get("name") == "walk_to" else backend(cmd, method, params)

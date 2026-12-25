@@ -16,6 +16,7 @@ harness/store.py    the five tables, live runs
 harness/hook.py     binds a run to its agent, denials, the hand-back line, the context limit
 stack/verify.py     replays scenarios on running clients
 stack/server.py     a test server of one checked tree
+stack/desktop.py    its desktops: RuneLite through RSProx on Windows
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
 hd.yaml             the repos, `drives`, the clients, agents, hold, free, context_limit
@@ -113,7 +114,13 @@ it, its players saved; `resume` starts the same tree on the same database.
 What differs from upstream's example `game.yml`, and why: `central.http-port` 9090 (the example leaves Central's http on
 another port than upstream's own test server), no idle logout (a run's client idles while its agent reads), quests
 `respect-progress` (the example skips every quest check), the sign-in's secret. The realm runs at live's rates, with world
-256 beside 255.
+256 beside 255, every new character a member.
+
+`stack/desktop.py start <name>` adds a desktop: signed in through that server's Central as an account of its own, logged in with
+Play alone, its devtools port printed. A desktop is one directory, `DESKTOP_DIR/run/<N>`, claimed by its mkdir and holding all
+that is known of it: `owner`, `guard` (the token its devtools endpoint requires), `launch.log`, its home. `stop` ends the JVMs
+carrying that desktop's marker and no other, then removes the directory. It opens no URL (stack/DevtoolsOwner.java), its
+launcher takes a local target only, and one found connected to an address of a Jagex host is stopped.
 
 ## Verify
 

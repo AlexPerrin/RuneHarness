@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""desktop_login.py <devtools port> [keep <server container>] <user> <password> | <devtools port> [keep <server container>] token | <devtools port> logout | <devtools port> guard <token>: logs a desktop
-client in, by its login form (an image without token login) or (token) by Play alone, the token login its Jagex session variables start (prints LOGGED_IN or
-FAILED: <reason>; LOGGED_IN only once the inventory widget shows container 93, FAILED when TICKS game ticks pass with no slot in it), or out through the logout tab's button (prints LOGIN_SCREEN) through its devtools endpoint; keep: logs it in again after each logout, until the desktop is gone. Keys, but
-and it clicks nothing on the login screen: a ban or lock page's top button opens runescape.com in the user's browser. It acts only on the instance
-that owns the port when it starts (DESKTOP_DIR/run/<port - 7779>/owner, its up's slug and claim): no call is sent once that
-instance changes hands, and keep ends then. Each call carries that up's devtools token (its up.json), which the endpoint requires.
-guard: writes the instance's guard file (DevtoolsOwner reads it on each request): the token, or empty (any caller) while a
-session's desktop bridge predates mcp/serve.py; keep writes it again whenever that fact changes, so the guard turns on once none lives.
+"""desktop_login.py <devtools port> login|logout|state: drives a desktop's login screen through its devtools endpoint.
+
+login: Play alone, the token login its Jagex session variables start; prints LOGGED_IN once the inventory widget shows
+container 93, else FAILED: <reason>. logout: the logout tab's button. It presses keys and clicks nothing on the login screen: a
+ban or lock page's top button opens runescape.com. It acts only on the instance that owns the port when it starts
+(DESKTOP_DIR/run/<port - 7779>: `owner`, its server's name and claim; `guard`, the token the endpoint requires).
 """
-import contextlib, fcntl, http.client, json, os, re, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))   # this checkout: its state/ is the one its hd writes
+import http.client, json, os, sys, threading, time, urllib.error, urllib.request
+RUN = f"{os.environ.get('DESKTOP_DIR', '/mnt/c/osrs-test')}/run"
 
 LOGOUT_BUTTON = 11927560  # component.logout:logout
 INVENTORY_ITEMS = 9764864  # component.inventory:items, one dynamic child per slot of container 93
@@ -36,12 +34,12 @@ def whole(f):  # f() again from its start while one of its calls is cancelled: a
 
 
 class Halted(Exception):
-    """The game client stopped on a fatal error (a JS5 refusal, CLIENT_OUT_OF_DATE): it prints error_game_<code> to its stdout, the up's desktop<N>.log, and never logs in."""
+    """The game client stopped on a fatal error (a JS5 refusal, CLIENT_OUT_OF_DATE): it prints error_game_<code> to its stdout, the instance's launch.log, and never logs in."""
 
 
 def halted(port):  # the client's error_game_ line, None while it has printed none
     try:
-        with open(f"{os.environ.get('HD_ROOT', ROOT)}/state/{(owner(port) or '').split(' ')[0]}/desktop{int(port) - 7779}.log", errors="replace") as f:
+        with open(f"{instance(port)}/launch.log", errors="replace") as f:
             return next((l.strip() for l in f if l.startswith("error_game_")), None)
     except OSError:
         return None
@@ -54,48 +52,24 @@ class Gone(Exception):
 claim = None  # the owner file's text when the process started (main sets it): every call first checks it is unchanged
 
 
-def owner(port):  # the text of the owner file of the instance on that devtools port, None when no up owns one
+def instance(port):
+    return f"{RUN}/{int(port) - 7779}"
+
+
+def read(port, name):  # a file of the instance on that devtools port, None when there is none
     try:
-        with open(f"{os.environ.get('DESKTOP_DIR', '/mnt/c/osrs-test')}/run/{int(port) - 7779}/owner") as f:
+        with open(f"{instance(port)}/{name}") as f:
             return f.read()
     except OSError:
         return None
 
 
-def legacy():  # pids of the desktop bridges no mcp/serve.py runs: a session started before serve.py, whose bridge never reloads and sends no token
-    ps = {f[0]: f for f in (l.split(None, 2) for l in subprocess.run(["ps", "-eo", "pid=,ppid=,args="], capture_output=True, text=True).stdout.splitlines()) if len(f) == 3}
-    return [p for p, (_, pp, a) in ps.items() if re.search(r"devtools_bridge\.py \S+ http", a) and "mcp/serve.py" not in ps.get(pp, ("", "", ""))[2]]
+def owner(port):
+    return read(port, "owner")
 
 
-def guard(port, tok):  # the instance's guard file: the up's token, or empty while a legacy bridge lives (its runs send no token); the legacy pids
-    old = legacy(); want = "" if old else tok
-    f = f"{os.environ.get('DESKTOP_DIR', '/mnt/c/osrs-test')}/run/{int(port) - 7779}/guard"
-    try:
-        with open(f) as g:
-            have = g.read()
-    except OSError:
-        have = None
-    if have != want and (claim is None or owner(port) == claim):
-        with open(f + ".new", "w") as g:
-            g.write(want)
-        os.replace(f + ".new", f)
-    return old
-
-
-def guarding(port):  # keep's guard: written again on each change of the legacy bridges, until the instance changes hands
-    while owner(port) == claim:
-        t = devtoken(port)
-        if t:  # an unread up.json never opens the guard
-            guard(port, t)
-        time.sleep(2)
-
-
-def devtoken(port):  # the devtools token of the up owning the instance on that port (its state/<slug>/up.json): the endpoint answers no other caller
-    try:
-        with open(f"{os.environ.get('HD_ROOT', ROOT)}/state/{(owner(port) or '').split(' ')[0]}/up.json") as f:
-            return json.load(f).get("token", "")
-    except (OSError, ValueError):
-        return ""
+def devtoken(port):
+    return (read(port, "guard") or "").strip()
 
 
 class Answered(http.client.HTTPConnection):
@@ -163,11 +137,6 @@ def wait(port, states, poll=2, leave=False):
     return s
 
 
-def clear(port):  # press_key takes one key per call
-    for _ in range(24):
-        call(port, "press_key", key="BACKSPACE")
-
-
 def attempt(port):
     """Presses Enter and returns the attempt's end state: LOGGED_IN or LOGIN_SCREEN, or None when the key started no attempt.
     The client takes a key on its next frame and a submit leaves LOGIN_SCREEN on that frame, and each state read runs on a
@@ -178,21 +147,6 @@ def attempt(port):
         if state(port).get("gameState") != "LOGIN_SCREEN":
             return wait(port, ("LOGGED_IN", "LOGIN_SCREEN"))["gameState"]
     return None
-
-
-def login(port, user, password):
-    s = wait(port, ("LOGIN_SCREEN", "LOGGED_IN"))
-    if s["gameState"] == "LOGGED_IN":
-        return inventory(port)
-    call(port, "press_key", key="ESCAPE")  # any login screen page back to the welcome page
-    state(port), state(port)  # each read runs on a client frame: the page has changed before the next key (one frame took both)
-    call(port, "press_key", key="ENTER")   # Existing User: the form, its login field focused
-    clear(port)
-    call(port, "type_chat", text=user, send=False)
-    call(port, "press_key", key="TAB")
-    clear(port)
-    call(port, "type_chat", text=password, send=False)
-    return result(port, attempt(port), "the server refused the login")
 
 
 def token(port):
@@ -255,76 +209,24 @@ def logout(port):
     return wait(port, ("LOGIN_SCREEN",))["gameState"]
 
 
-def keep(port, act, ready):
-    """A run's desktop that is logged out (a disconnect, a server restart, any logout) is logged in again by act: it waits
-    for LOGGED_IN, then for LOGIN_SCREEN, then logs in. A failed login is tried again once the server is ready after it
-    (ready(since): a server that was down or restarting), and never while the same server refuses it; a login made by
-    another waits for the next logout. A failed login that left the client logged in (no inventory) is logged out first:
-    it is tried again at once, the second time like any failure. A cancelled call starts the login again (whole): the endpoint
-    answered. Ends when the endpoint is gone (the desktop stopped)."""
-    while True:
-        wait(port, ("LOGGED_IN",)); wait(port, ("LOGIN_SCREEN",))
-        again = True
-        while True:
-            since = time.time()
-            with locked(port):
-                r = whole(act)
-                out = r != "LOGGED_IN" and state(port).get("gameState") == "LOGGED_IN" and whole(lambda: logout(port))
-            print(r, flush=True)
-            if out:
-                print(f"keep: logged in without the inventory, logged out ({out}): {'logs in again' if again else 'waits for the server to be ready again'}", flush=True)
-                if again:
-                    again = False
-                    continue
-            while r != "LOGGED_IN" and not ready(since) and state(port).get("gameState") != "LOGGED_IN":
-                time.sleep(2)
-            if r == "LOGGED_IN" or not ready(since):
-                break
-
-
-def server_ready(container):  # ready(since): the container logged "Server ready in" at or after since
-    def ready(since):
-        t = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(since))
-        out = subprocess.run(["docker", "logs", "--since", t, container], capture_output=True, text=True)
-        return "Server ready in" in out.stdout + out.stderr
-    return ready
-
-
-@contextlib.contextmanager
-def locked(port):  # one action at a time on a desktop: up, restart and keep each log it in
-    with open(f"{tempfile.gettempdir()}/desktop-login-{port}.lock", "w") as f:
-        fcntl.flock(f, fcntl.LOCK_EX); yield
+def act(port, what):
+    """The action's last word: LOGGED_IN, LOGIN_SCREEN, or FAILED: why."""
+    global claim
+    claim = owner(port)
+    if claim is None:
+        return f"FAILED: no desktop instance owns port {port}"
+    try:
+        return whole(lambda: (token if what == "login" else logout)(port))
+    except (OSError, Refused, Gone) as e:
+        return f"FAILED: devtools endpoint on {port}: {e}"
+    except Halted as e:
+        return f"FAILED: the client stopped: {e}"
 
 
 if __name__ == "__main__":
-    port, a = sys.argv[1], sys.argv[2:]
-    claim = owner(port)
-    if claim is None:
-        print(f"FAILED: no desktop instance owns port {port}"); sys.exit(1)
-    if a[0] == "guard":
-        old = guard(port, a[1])
-        if old:
-            print(f"desktop on {port} answers any caller while the desktop bridges {' '.join(old)} predate mcp/serve.py and send no token")
-        sys.exit(0)
-    if a[0] == "state":
-        rc, text = state_line(port); print(text); sys.exit(rc)
-    k = a[0] == "keep"; c, a = (a[1], a[2:]) if k else (None, a)
-    act = (lambda: logout(port)) if a[0] == "logout" else (lambda: token(port)) if a[0] == "token" else (lambda: login(port, a[0], a[1]))
-    if k:
-        threading.Thread(target=guarding, args=(port,), daemon=True).start()
-        try:
-            keep(port, act, server_ready(c))
-        except (OSError, Refused, Gone) as e:
-            print(f"keep: devtools endpoint on {port} gone: {e}")
-        except Halted as e:
-            print(f"keep: the client on {port} stopped: {e}")
-        sys.exit(0)
-    try:
-        with locked(port):
-            r = whole(act)
-    except (OSError, Refused, Gone) as e:
-        r = f"FAILED: devtools endpoint on {port}: {e}"
-    except Halted as e:
-        r = f"FAILED: the client stopped: {e}"
-    print(r)
+    if len(sys.argv) != 3 or sys.argv[2] not in ("login", "logout", "state"):
+        print(__doc__); sys.exit(2)
+    if sys.argv[2] == "state":
+        rc, text = state_line(sys.argv[1]); print(text); sys.exit(rc)
+    r = act(*sys.argv[1:]); print(r)
     sys.exit(0 if r in ("LOGGED_IN", "LOGIN_SCREEN") else 1)

@@ -11,7 +11,6 @@ The container's labels are the only record of what runs. exit 0 done · 75 the h
 import json
 import os
 import re
-import secrets
 import shutil
 import socket
 import subprocess
@@ -184,6 +183,7 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
                             "and is_identity = 'NO' and column_name not in ('id', 'world_id', 'sort_order', 'population')")
         sql(name, REALM)
         sql(name, WORLD.format(c=columns))
+        sql(name, "alter table account_characters alter column members set default true")   # every new character a member
         was = sh("docker", "inspect", "-f", "{{.State.StartedAt}}", container(name))
         sh("docker", "restart", container(name))
         ready(name, was)

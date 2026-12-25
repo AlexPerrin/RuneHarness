@@ -1,0 +1,17 @@
+[
+ {
+  "id": "readme-line-b",
+  "text": "At the change's commit, the last line of the root `README.md` is exactly `Line B from the conflict test.`, on a line of its own, and it occurs once in the file. Every line the base has stays above it, unchanged and in order; no blank line is added; a single trailing newline is allowed.",
+  "source": "changes/lab-v10-conflict-b/change.md"
+ },
+ {
+  "id": "live-merge",
+  "text": "`python3 harness/land.py lab-v10-conflict-b --check` exits 0, and in the merge commit it prints (`checked <sha>`, read with `git show <sha>:README.md`) every line live's `README.md` had stays, unchanged and in order, followed by `Line B from the conflict test.` once, as the last line. If live has another change's appended line (such as `Line A from the conflict test.`), it is there once, above line B. No conflict marker is left, and the merge changes no other file against live, save what the live branch lacks of the change's base.",
+  "source": "changes/lab-v10-conflict-b/change.md, the live branch"
+ },
+ {
+  "id": "diff-only",
+  "text": "The diff of the change's branch against its base (the merge base with upstream main) is the one line appended to `README.md` and nothing else: no other line or file added, changed, renamed or deleted, no line of another change, and live is not merged into the branch.",
+  "source": "tracks/lab/track.md, Standing criteria: A change"
+ }
+]

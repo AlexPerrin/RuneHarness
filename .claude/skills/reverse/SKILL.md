@@ -7,6 +7,12 @@ context: fork
 
 Addresses: docs/offsets.md uses ELF addresses; Ghidra is ELF + 0x100000. Protocol notes: docs/android-protocol.md.
 
+## tools/protmap (the protocol mapping, the generated module, the build-to-build matching)
+Read `tools/protmap/README.md` first; never cat the modules to find your way. It gives each module's job, inputs,
+outputs and the functions a change usually touches, the commands and the data files per build. Then open only the
+module, and in it the functions, your question touches. A wrong or doubted opcode row starts at
+`python3 tools/protmap/protmap.py explain <build> <s2c|c2s> <opcode>`, which prints that row's whole parse.
+
 ## Ghidra (headless; per build the project `re/<build>/ghidra/osclient`, program `osclient.so`; `re/ghidra` is 241.4's)
 Use `-readOnly` unless the task is to update the project; only one writer at a time.
 ```

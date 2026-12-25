@@ -128,7 +128,7 @@ case "$*" in *"pm list packages"*) [ -n "$NOAPP" ] || printf 'package:com.jagex.
         HOSTS = re.search(r'^hosts="([^"]+)"', TRACK.read_text(), re.M).group(1)
         progs = {sdk / "platform-tools/adb.exe": f"""printf "%s\\n" "adb $*" >> {log}
 [ -z "$GONE" ] || case "$*" in *$GONE*|*get-state*) echo "adb.exe: device 'emulator-5560' not found" >&2; exit 1 ;; esac
-case "$*" in *wait-for-device*) sleep 0.5 ;; *boot_completed*) echo 1 ;;
+case "$*" in *wait-for-device*) sleep 0.5 ;; *"emu kill"*) touch {s.ev}/killed; echo "OK: killing emulator, bye bye" ;; *boot_completed*) echo 1 ;;
   *"dumpsys package"*) n=$(cat "$PENDING" 2>/dev/null || echo 0); [ "$n" = 0 ] || {{ echo $((n - 1)) > "$PENDING"; [ "$n" -gt 2 ] && exit 0; }}
     printf 'Active install sessions:\\n'; [ "$n" = 0 ] || printf '  Session 1:\\n    mAppPackageName=com.jagex.oldscape.andro\\n    id\\n'; printf 'Finalized install sessions:\\n' ;;
   *" install "*) echo "${{INSTALL:-Failure [INSTALL_FAILED_DUPLICATE_PACKAGE]}}" ;; *libosrsrl*) echo 1 ;;
@@ -138,12 +138,12 @@ case "$*" in *wait-for-device*) sleep 0.5 ;; *boot_completed*) echo 1 ;;
   *"nc -w 15"*) [ -z "$BOOTS" ] || for h in {HOSTS}; do echo "nc: $h:443: No address associated with hostname"; done ;;
   *"am start"*) [ -z "$BOOTS" ] || [ -n "$NOSTART" ] || echo "Status: ${{AMSTATUS:-ok}}" ;; *"echo y"*) [ -z "$BOOTS" ] || [ -n "$DIES" ] || echo y ;; *"ls -1"*) printf 'grounditems.jar\\nopponentinfo.jar\\nquest-helper.jar\\n' ;;
   *"exec-out screencap"*) python3 -c 'import sys;n=300*300;sys.stdout.buffer.write((300).to_bytes(4,"little")*2+bytes(8)+b"".join((0 if sys.argv[1] else i).to_bytes(3,"little")+b"\\xff" for i in range(n)))' "$BLACK" ;; esac""",   # a raw frame: every pixel its own colour, or all black
-                 sdk / "emulator/emulator.exe": f'echo "emulator $*" >> {log}; echo "emulator: booting on $PWD"',
+                 sdk / "emulator/emulator.exe": f'echo "emulator $*" >> {log}; rm -f {s.ev}/killed; echo "emulator: booting on $PWD"',
                  sys32 / "netstat.exe": f"sed -n 's/.*-port \\([0-9]*\\).*/  TCP 127.0.0.1:\\1 0.0.0.0:0 LISTENING 7300/p' {log}; echo '  UDP    0.0.0.0:53             *:*                                    3860'; [ -z \"$STALE\" ] || echo '  UDP    127.0.0.2:53           *:*                                    3070'; for a in $(ls {s.ev}/relays); do echo \"  UDP    $a:53           *:*                                    42${{a##*.}}\"; done",
                  sys32 / "WindowsPowerShell/v1.0/powershell.exe": f'echo "powershell $*" >> {log}; case "$*" in *FreePhysicalMemory*) n=$(cat "$FREE" 2>/dev/null || echo 9000000); printf "%s\\r\\n" "${{n%% *}}"; [ -z "$FREE" ] || echo "${{n#* }}" > "$FREE"; exit 0 ;; esac; echo "relay $ALLOW_DNS" >> {log}; echo "#< CLIXML"; touch {s.ev}/relays/$ALLOW_DNS; echo listening',   # a relay's pid: 42 and its last octet
                  sys32 / "taskkill.exe": f'echo "taskkill $*" >> {log}; rm -f {s.ev}/relays/127.0.0.${{3#42}}',
                  sys32 / "nslookup.exe": f'echo "nslookup $*" >> {log}; [ -n "$NODNS" ] || printf "Name:    api.runelite.net\\r\\nAddress:  10.0.2.2\\r\\n"',
-                 sys32 / "tasklist.exe": 'case "$*" in *"PID eq 3860"*) printf \'"svchost.exe","3860","SharedAccess"\\r\\n\' ;; *"PID eq 7300"*) printf \'"qemu-system-x86_64.exe","7300","Console"\\r\\n\' ;; esac'}
+                 sys32 / "tasklist.exe": 'case "$*" in *"PID eq 3860"*) printf \'"svchost.exe","3860","SharedAccess"\\r\\n\' ;; *"PID eq 7300"*) [ -e {s.ev}/killed ] || printf \'"qemu-system-x86_64.exe","7300","Console"\\r\\n\' ;; esac'.replace("{s.ev}", str(s.ev))}   # 7300 exits on emu kill, until the next start
         for f, body in progs.items(): f.write_text("#!/bin/sh\n" + body + "\n"); f.chmod(0o755)
         apk(s.ev / "t.apk"); live(s.env["HD_ROOT"]); (s.ev / "t.devtools.jar").write_text(""); (s.ev / "repack-t.log").write_text(GOOD)
         docker = s.ev / "docker"; docker.write_text(f'#!/bin/sh\necho "docker $*" >> {log}\ncase "$1" in logs) echo listening ;; inspect) [ -z "$ALLOW" ] || echo "true $ALLOW" ;; esac\n'); docker.chmod(0o755)
@@ -180,6 +180,22 @@ case "$*" in *wait-for-device*) sleep 0.5 ;; *boot_completed*) echo 1 ;;
             (st / "serial").write_text("emulator-5560\n"); (st / "emulator.winpid").write_text(rec + "\n")
             rc, out = s.row("down"); s.assertEqual((rc, out.strip()), (0, said))
             s.assertEqual("emu kill" in log.read_text(), killed); s.assertFalse((st / "serial").exists())
+
+    def test_up_over_a_recorded_live_mobile_downs_it_first(s):  # fault 655: up over a still-running emulator of the slug booted a second and overwrote its record, so down stopped only the second
+        log = s.fake_windows(); log.write_text("emulator -port 5560\n")   # the first up's emulator still runs on 5560 (Windows pid 7300), its app dead
+        st = Path(s.env["HD_ROOT"]) / "state/x"; st.mkdir(parents=True); (st / "serial").write_text("emulator-5560\n"); (st / "emulator.winpid").write_text("7300\n")
+        rc, out = s.row("up"); s.assertNotEqual(rc, 0); s.assertIn("still recorded: down first", out)   # the install fails: up's own down follows
+        calls = log.read_text()
+        s.assertLess(calls.index("adb -s emulator-5560 emu kill"), calls.index("-port 5562"))   # the first stopped before the second boots
+        s.assertIn("adb -s emulator-5562 emu kill", calls); s.assertFalse((st / "serial").exists()); s.assertFalse((st / "emulator.winpid").exists())
+
+    def test_down_waits_for_the_emulator_to_exit(s):  # down returns once the emulator's Windows process is gone; the console refusing emu kill, its recorded process is ended
+        log = s.fake_windows(); log.write_text("emulator -port 5560\n")
+        st = Path(s.env["HD_ROOT"]) / "state/x"; st.mkdir(parents=True); (st / "serial").write_text("emulator-5560\n"); (st / "emulator.winpid").write_text("7300\n")
+        adb = s.ev / "sdk/platform-tools/adb.exe"; adb.write_text(adb.read_text().replace('touch ' + str(s.ev) + '/killed; echo "OK: killing emulator, bye bye"', 'echo "error: could not connect to TCP port 5560"'))
+        tk = s.ev / "sys32/taskkill.exe"; tk.write_text(tk.read_text() + f"\ntouch {s.ev}/killed\n")
+        rc, out = s.row("down"); s.assertEqual((rc, out.strip()), (0, "restored"))
+        s.assertIn("taskkill /F /PID 7300 /FI IMAGENAME eq qemu*", log.read_text()); s.assertTrue((s.ev / "killed").exists())
 
     def test_install_waits_for_a_pending_install(s):  # INSTALL_FAILED_DUPLICATE_PACKAGE: install once the dump shows no session of the app
         log = s.fake_windows(); s.env["INSTALL"] = "Success"

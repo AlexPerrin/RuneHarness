@@ -8,11 +8,12 @@
 #                     allowlist (its own DNS relay on Windows answering first, check-blocked after), maps the mobile's 127.0.0.1:8443 and :43594 to the live Central's http and game ports (adb reverse), installs the APK once no install of the app is pending, logs
 #                     in as the slug's own account: its Central session seeded as the app's saved sign-in before the app's one start (run-as: the build is debuggable), Play Now
 #                     the one tap (tools/mobile_login.py: each screen read, acted on once; a sign-in screen, the browser, an unknown one or a refusal fails); once the game scene draws (a black one fails), prints LOGGED_IN <serial> <devtools port>;
+#                     an up over this slug's recorded mobile (state/<slug>/serial) runs down first: one emulator per slug
 #   up <slug> browser the same without the seed: the start signs in at Central's form in the browser (the check of a change that touches sign-in)
 #                     a failed up or measure runs down (state/<slug>/serial is written as the emulator starts)
 #   avd               prepares the agents' AVD Agent_Lite once (avd() names the state every start inherits); every mobile down first
 #   down              stops every login the change's ups started (mobile_login.py <slug>), removes devtools, clears the debug props, checks the plugins dir (when up made one) is the three defaults;
-#                     stops the emulator and its DNS relay
+#                     stops the emulator (until its Windows process has exited) and its DNS relay
 #   check-blocked     the running mobile gets a TLS answer from api.runelite.net and static.runelite.net (resolved to the
 #                     relay of tools/allow.py), resolves none of the Jagex, RuneScape, telemetry and Google hosts and connects
 #                     to no public address (the Windows Firewall group osrs-harness); up runs it
@@ -76,9 +77,14 @@ pm_idle() {  # the package manager is up (its dump lists the install sessions) a
 # and image, under the run's systemd slice (osrs-harness R5: hd ends them with the run); down drops the record
 winpid() { local sl; sl=$(grep -o 'hd-run-[0-9]*\.scope' /proc/self/cgroup) || return 0; mkdir -p "$root/state/winpids/$sl" && echo "$2" > "$root/state/winpids/$sl/$1"; }   # hd stop ends them with the run
 holder() { "$sys32/netstat.exe" -ano -p TCP | tr -d '\r' | awk -v p="$1" '$4=="LISTENING"{n=split($2,a,":"); if (a[n]==p) {print $5; exit}}' || true; }   # the Windows pid listening on port $1
+kill_emu() {  # kill_emu <winpid or empty>: emu kill to the run's mobile ($s) (taskkill of its recorded process when the console refuses), until that process has exited
+  local o; o=$(A emu kill); [[ $o == *OK* || -z $1 ]] || "$sys32/taskkill.exe" /F /PID "$1" /FI "IMAGENAME eq qemu*" >/dev/null 2>&1 || true
+  while [ -n "$1" ] && "$sys32/tasklist.exe" /FO CSV /NH /FI "PID eq $1" | grep -q qemu; do sleep 1; done
+}
 listening() { "$sys32/netstat.exe" -anp TCP | tr -d '\r' | awk '$4=="LISTENING"{n=split($2,a,":");print a[n]}'; }   # the Windows listening ports
 
 up() {
+  [ ! -f "$state/serial" ] || { echo "the mobile $(cat "$state/serial") of $slug is still recorded: down first" >&2; down >&2 || true; }   # one emulator per slug: a second would overwrite its record and outlive down
   T=${T:-$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["T"])' "$state/build.json")}
   [ -f "$ev/$T.apk" ] && [ -f "$ev/$T.devtools.jar" ] || { echo "no APK or devtools jar for $T: build first"; return 1; }
   EVIDENCE=$ev "$self/build/build.sh" check-log "$slug" >/dev/null
@@ -195,8 +201,7 @@ avd() {  # prepares Agent_Lite once (its config tracks/client/Agent_Lite.ini, th
   A shell am set-debug-app --persistent com.android.chrome >/dev/null   # Chrome reads the command line file as the debug app
   A shell pm grant com.android.chrome android.permission.ACCESS_LOCAL_NETWORK >/dev/null
   A shell pm disable-user --user 0 com.google.android.apps.nexuslauncher >/dev/null
-  A emu kill >/dev/null; rm -f "$state/serial"; w=$(cat "$state/emulator.winpid" 2>/dev/null || true)
-  while [ -n "$w" ] && "$sys32/tasklist.exe" /FO CSV /NH /FI "PID eq $w" | grep -q qemu; do sleep 1; done   # its snapshot is saved as it exits: a start before that finds none
+  w=$(cat "$state/emulator.winpid" 2>/dev/null || true); kill_emu "$w"; rm -f "$state/serial"   # its snapshot is saved as it exits: a start before that finds none
   rm -f "$root"/state/winpids/*/"$w" "$state/emulator.winpid"; echo "prepared $home/Agent_Lite.avd"
 }
 check_blocked() { s=$(serial) && need "$adb" ANDROID_SDK && blocked; }
@@ -238,7 +243,7 @@ down() {  # judges what the harness put on the mobile (the default plugins, the 
   for p in netallow probe set where say wdump keylog projlog camlog selflog tmodelog netlog netwrite agent devtools soundlog; do
     v=$(A shell getprop "debug.osrsrl.$p" | tr -d '[:space:]'); [ -z "$v" ] || [ "$v" = 0 ] || bad+=("prop debug.osrsrl.$p = $v")
   done
-  A emu kill >/dev/null; rm -f "$state/serial"
+  kill_emu "$w"; rm -f "$state/serial"
   if w=$(cat "$state/emulator.winpid" 2>/dev/null); then rm -f "$root"/state/winpids/*/"$w" "$state/emulator.winpid"; fi
   [ ${#bad[@]} = 0 ] || { (IFS=';'; echo "RESTORE FAILED: ${bad[*]}"); return 1; }; echo restored
 }

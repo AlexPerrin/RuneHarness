@@ -67,8 +67,9 @@ of the feature.
   run; the evaluator runs only where judged criteria exist and judges every one, pass or fail, never passing one it
   did not check; nothing is checked twice for the same tree, head and criteria.
 - **G3** A failing verdict lists the dev before anything is built, gated or judged again; a text-only failure is
-  fixed in place and re-marked without a new dev run; a failing verdict over criteria since waived or over a dep since
-  landed is judged again first.
+  fixed in place and re-marked without a new dev run; a failing verdict over criteria since waived, over a dep since
+  landed, or followed by the dev submitting the same head again (an environment fact it failed on fixed) is judged
+  again first, once.
 - **G4** An upstream PR is a feature's package, self-contained: upstream main (or the PR's published head) plus its
   member changes' commits in dependency order, not squashed, no commit of another PR, a pin or a fork-only change; its
   CI and checks run it on upstream main, its texts are judged against its net diff. A member depending on another

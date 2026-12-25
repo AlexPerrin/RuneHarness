@@ -75,20 +75,20 @@ class Tempo(Base):  # T1, T3, T4
         self.submit()
         self.run_row("i1", ended_at="t", end_kind="stop"); self.run_row("i2", ended_at="t", end_kind="stop")
         d = store.digest([])
-        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 1, 0, ?, '2', ?)", (TIP, d, TREE))
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 1, 0, ?, 't2', ?)", (TIP, d, TREE))
         C = mock.Mock(L=self.L)
         v = self.L.last_verdict("h-one", TIP)
         self.assertFalse(decide.outdated(C, ch, v))
-        self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('h-dep', 'refs/heads/v9', 's', '3')")
+        self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('h-dep', 'refs/heads/v9', 's', 't3')")
         self.assertTrue(decide.outdated(C, ch, v))
-        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 2, 0, ?, '4', ?)", (TIP, d, TREE))
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 2, 0, ?, 't4', ?)", (TIP, d, TREE))
         self.assertFalse(decide.outdated(C, ch, self.L.last_verdict("h-one", TIP)))   # judged again and failed: a dev's now
 
     def test_a_failed_verdict_waits_for_a_dep_submitted_since(self):   # alert 111: dep resubmitted, not in the judged candidate
         ch, dep = Change("h-one", "harness", deps=("h-dep",)), Change("h-dep", "harness")
         self.submit()
         self.run_row("j1", role="qa", mode="judge", ended_at="t", end_kind="handback")
-        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 1, 0, ?, '2', ?)", (TIP, store.digest([]), TREE))
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 1, 0, ?, 't2', ?)", (TIP, store.digest([]), TREE))
         C = decide.Ctx(self.L, CFG, {"h-one": ch, "h-dep": dep})
         self.assertEqual(decide.dev_due(C, ch).role, "dev")   # no dep moved: the head's
         self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES ('h-dep', 'd1', 'dt', 'dc', 't2')")
@@ -98,7 +98,7 @@ class Tempo(Base):  # T1, T3, T4
         self.db.execute("INSERT INTO criterion(change, rid, kind, text, source, created_at) VALUES ('h-one', 'x', 'script', 't', 'seed', 't3')")
         self.assertEqual(decide.dev_due(C, ch).role, "dev")   # another reason too: the dev runs
         self.db.execute("DELETE FROM criterion")
-        self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('h-dep', 'refs/heads/v9', 's', '3')")
+        self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('h-dep', 'refs/heads/v9', 's', 't3')")
         self.assertIsNone(decide.dev_due(C, ch))   # landed: outdated, judge_due re-judges
 
     def test_a_dep_landing_remakes_the_candidate_before_the_judge(self):   # alert 115: the re-judge ran on a candidate without the landed dep
@@ -130,11 +130,34 @@ class Tempo(Base):  # T1, T3, T4
         d = decide.digest([(c["rid"], c["text"]) for c in self.L.criteria("h-one", "judge")])
         self.run_row("j1", role="qa", mode="judge", ended_at="t", end_kind="handback")
         self.db.execute("INSERT INTO job(kind, key, ok, ended_at) VALUES ('gate', ?, 1, 't')", (f"{TREE}:harness-1",))
-        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 1, 0, ?, '2', ?)", (TIP, d, TREE))
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 1, 0, ?, 't2', ?)", (TIP, d, TREE))
         self.assertEqual(self.step().role, "dev")
         self.db.execute("UPDATE criterion SET waived=1 WHERE rid='acc-4'")
         s = self.step()
         self.assertEqual((s.role, s.mode), ("qa", "judge"))
+
+    def test_the_same_head_submitted_after_a_failed_verdict_rejudges_it_once(self):   # fork-revision-243: acc-9 failed on an unpublished rsprot tag; the dev published it (track.sh rsprot) and submitted 5ef24a3 again
+        self.db.execute("INSERT INTO ref(repo, name, sha) VALUES ('harness', 'refs/heads/harness/h-one', ?)", (TIP,))
+        self.db.execute("INSERT INTO criterion(change, rid, kind, text, source, created_at) VALUES ('h-one', 'acc-9', 'judge', 't', 'seed', '2026-01-01T00:00:00')")
+        self.db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES ('h-one', ?, ?, ?, '2026-01-01T00:00:01')", (TIP, TREE, TC))
+        d = decide.digest([(c["rid"], c["text"]) for c in self.L.criteria("h-one", "judge")])
+        self.db.execute("INSERT INTO job(kind, key, ok, ended_at) VALUES ('gate', ?, 1, 't')", (f"{TREE}:harness-1",))
+        self.run_row("j1", role="qa", mode="judge", ended_at="t2", end_kind="handback")
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 1, 0, ?, '2026-01-01T00:00:02', ?)", (TIP, d, TREE))
+        s = self.step()
+        self.assertEqual((s.role, s.mode), ("dev", "code"), s.why)   # the FAIL is the dev's
+        self.run_row(s.input, started_at="t3", ended_at="t4", end_kind="handback", record=f"run 2: submitted {TIP}")
+        self.assertIn("ended (handback) with this input", self.step().why)   # before: parked, nothing to re-judge
+        store.submit(self.db, "h-one", TIP, TREE, TC, None, 2)   # hd submit of the same head: the environment fix's record
+        s = self.step()
+        self.assertEqual((s.kind, s.role, s.mode), ("run", "qa", "judge"), s.why)
+        self.run_row(s.input, started_at="t5", ended_at="t6", end_kind="handback", role="qa", mode="judge")
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 3, 0, ?, '9999-01-01T00:00:00', ?)", (TIP, d, TREE))
+        s = self.step()
+        self.assertEqual((s.role, s.mode), ("dev", "code"), s.why)   # judged again and failed with nothing since: the dev's, no third judge
+        self.assertIn("(run 3)", s.why)
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('h-one', ?, 3, 1, ?, '0', ?)", (TIP, d, TREE))
+        self.assertFalse(decide.outdated(mock.Mock(L=self.L), self.ch, self.L.last_verdict("h-one", TIP)))   # a PASS is never stale by a submission
 
     def test_a_checked_library_change_stages_on_its_own_and_its_staging_moves_the_deploy(self):   # central-game-session: no fork dependent, never live
         C = Track("central", "x/c", "/nowhere", "refs/remotes/origin/main", "Up/c", "dev", {"build": "c-1", "gate": "c-1"}, "fork")

@@ -271,11 +271,15 @@ def judged_digest(C, ch):
 
 
 def outdated(C, ch, v) -> bool:
-    """A FAIL verdict over another criteria set (a waiver since) or older than a dep's landing: what it failed on may be
-    gone, so the head is judged again before a dev re-runs."""
+    """A FAIL verdict over another criteria set (a waiver since), older than a dep's landing, or older than the head's
+    submission (the dev submitted the same head again: an environment fact the verdict failed on is fixed, e.g. a tag
+    published with track.sh rsprot): what it failed on may be gone, so the head is judged again before a dev re-runs."""
     if not v or v["ok"]:
         return False
     if v["criteria_digest"] != judged_digest(C, ch):
+        return True
+    s = C.L.one("SELECT at FROM submission WHERE change=? AND head=?", ch.slug, v["head"])
+    if s and s["at"] > v["at"]:
         return True
     at = [C.L.one("SELECT max(at) a FROM landed WHERE change=?", d)["a"] for d in ch.deps]
     return any(x and x > v["at"] for x in at)

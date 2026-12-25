@@ -244,6 +244,7 @@ stateDiagram-v2
   Gate --> Judge : ok = 1 and judged criteria exist
   Gate --> Stage : ok = 1 and no judged criteria
   Judge --> Dev : verdict(head, criteria_digest, built).ok = 0
+  Dev --> Judge : the same head submitted again after its FAIL (an environment fact fixed), a waiver or a dep landed since the FAIL
   Judge --> Stage : verdict.ok = 1
   state Stage <<fork>>
   Stage --> TestServer : tracks with a deploy recipe and the libraries, head not in ref staging → merge, conflict → Dev
@@ -305,14 +306,15 @@ GUARDS = [
                        # or a build/gate/ship job ok 0 at the candidate failed twice alike, or a merge conflict at the staging tip / CI failure / missing text
                        # → run dev/code; a first build/gate/ship failure → rerun (store.rerun: the same key once more, event 'rerun' keeps
                        # the first detail); a second unlike the first (a gate: other failing rids) is outside the head → alert (fault, once), no dev; the input digests the tip, the reasons, the answers since the submission and the
-                       # deps that have landed, for a change off the server tracks its server deps live (a blocker filed by the dev lands → the dev runs again); a FAIL verdict over another criteria set (a waiver since) or older than a dep's landing goes to judge_due first;
+                       # deps that have landed, for a change off the server tracks its server deps live (a blocker filed by the dev lands → the dev runs again); a FAIL verdict over another criteria set (a waiver since), older than a dep's landing or older than its head's submission (hd submit of the same head again: the dev fixed an environment fact it failed on, e.g. a tag published with track.sh rsprot) goes to judge_due first (outdated);
                        # a FAIL as the only reason while a dep not done has a submission newer than the change's (its head not in the judged candidate) → wait for its landing; an event 'candidate-conflict' at the tip since the submission (the remake) → run dev/code
     remake_due,        # a dep landed (any target) after the submission and after the last 'remade'/'candidate-conflict' event → remake (act.remake:
                        # hd.make_candidate on the current candidate base and deps; another tree replaces the submission's candidate, which is built,
                        # gated and judged; the same tree stands; event 'remade', or 'candidate-conflict' on a conflict)
     build_due,         # tracks whose recipe has build: job(build, key) missing → build; running → wait; 3 attempts → wait
     gate_due,          # job(gate, key) missing → gate; running → wait; 3 starts without a result → wait (alert)
-    judge_due,         # judged criteria and no verdict(head, digest) → run qa/judge
+    judge_due,         # judged criteria and no verdict(head, digest), or its FAIL outdated or not current (built moved) → run qa/judge, a re-judge's input carrying
+                       # the stale verdict's id; the re-judge's own verdict is newer than every submission, dep landing and waiver before it, so a FAIL again is dev_due's
     stage_due,         # tracks with a deploy recipe and the libraries (central, filestore: their own staging): no landed(change, staging) → merge (act.stage) once every staged dep is on staging (staging runs the head, not its candidate); a recorded conflict is dev_due's
     live_wait,         # on staging, no landed(change, live) → wait for the deploy (a change is done once the test server runs it)
     ship_due,          # harness/client: not landed(base) → ship (one job(ship) in flight per branch); shipped → wait landed

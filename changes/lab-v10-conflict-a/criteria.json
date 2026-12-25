@@ -1,0 +1,4 @@
+[
+ {"id": "line-a", "text": "At the change's commit the last line of `README.md` is exactly `Line A from the conflict test.`, on a line of its own, and that line occurs once in the file; a trailing newline is allowed.", "source": "changes/lab-v10-conflict-a/change.md"},
+ {"id": "diff-only", "text": "The diff of the branch against its base adds that one line at the end of `README.md` and nothing else: every line the base's `README.md` holds is kept, in order, and no other file changes.", "source": "tracks/lab/track.md, Standing criteria: A change"}
+]

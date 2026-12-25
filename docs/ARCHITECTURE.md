@@ -691,6 +691,9 @@ flowchart LR
   key names the module. An untagged version is tagged on its first read, on the one commit of an `android/<rev>` branch
   bringing it in (`build.sh commit_of`), so no version committed waits on a separate tagging step. `build.sh rsprot` publishes a commit to `~/.cache/hd/rsprot/<commit>` (once, in a build slot),
   the build copies it into `.m2-rsprot`, `build.sh module <T>` prints the version and commit T pins, and `up` records it.
+  Every tag made (`build.sh rsprot` given a commit, or `commit_of` on a first read) is pushed with its `android/<rev>` branch to `RSPROT_REMOTE` (`fork`,
+  AlexPerrin/rsprot; never `origin`, blurite/rsprot), and a tag the clone lacks is fetched from there, so a fresh clone
+  restores every pinned module.
 - `tracks/central/track.sh` and `tracks/filestore/track.sh`: `build` (gradle assemble in a container, the shared
   Gradle home; `bash ./gradlew`, upstream commits it 100644), `test`, `publish` (FileStore: the head to its Maven directory), `gate` (`hd gate`), `up` (Central: the fork's staging built with the head; FileStore: the fork's and Central's staging built with the head;
   then the fork's `up`), `down`, `log`. Their seeds (track.md): judged claims, no-deferral, one-change, style and one

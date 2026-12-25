@@ -11,7 +11,9 @@
 #                     directory; prints VERSION, the commit and the directory. RSPROT: the RSProt clone (~/src/rsprot), one branch
 #                     android/<rev> per revision, the tag android-<version> on the commit each version is published from, whose
 #                     build.gradle.kts states that version: a tag never moves, so the tree's pin names the module commit; a version
-#                     untagged is the commit of an android/<rev> branch bringing it in, tagged when first read (commit_of)
+#                     untagged is the commit of an android/<rev> branch bringing it in, tagged when first read (commit_of). A tag made
+#                     (given COMMIT or by commit_of) and the android/<rev> branches holding it are pushed to RSPROT_REMOTE (fork: AlexPerrin/rsprot,
+#                     never origin = blurite/rsprot); a tag this clone lacks is fetched from there first (a fresh clone restores every pinned module)
 #   module T          prints the version and module commit tree T pins (nothing: it pins no locally published RSProt)
 set -euo pipefail
 verb=$1; slug=${2:-${SLUG:-}}; arg=${3:-}   # a criterion passes no slug: hd exports SLUG
@@ -69,6 +71,22 @@ central() {  # the change's Central dependencies, merged by hd, built in (gate/c
   cvols=(-v "$cpath/.git:$cpath/.git:ro" -v "$cdir:$cdir" -v "$self/central.init.gradle:/central.init.gradle:ro")
 }
 RSPROT=${RSPROT:-$HOME/src/rsprot}
+RSPROT_REMOTE=${RSPROT_REMOTE:-fork}   # the remote of $RSPROT the harness owns (AlexPerrin/rsprot); origin is blurite/rsprot, never pushed to
+remote_ok() {  # the RSProt remote, refused when it is origin or blurite/rsprot
+  local u; u=$(git -C "$RSPROT" remote get-url --push "$RSPROT_REMOTE" 2>/dev/null) || { echo "no remote $RSPROT_REMOTE in $RSPROT: git -C $RSPROT remote add $RSPROT_REMOTE git@github.com:AlexPerrin/rsprot.git" >&2; return 1; }
+  case "$RSPROT_REMOTE $u" in origin\ *|*blurite/rsprot*) echo "$RSPROT_REMOTE ($u) is upstream: the module is never pushed there" >&2; return 1 ;; esac
+}
+fetch_tag() {  # fetch_tag <tag>: a tag this clone lacks, restored from the RSProt remote (a fresh clone); quiet when the remote lacks it too
+  remote_ok 2>/dev/null && git -C "$RSPROT" fetch -q "$RSPROT_REMOTE" "refs/tags/$1:refs/tags/$1" 2>/dev/null || true
+}
+branches() {  # branches <commit>: the android/<rev> branches holding the commit (none: refused, a module commit is a commit of its revision's branch)
+  bs=$(git -C "$RSPROT" for-each-ref --contains "$1" --format='%(refname)' refs/heads/android/)
+  [ -n "$bs" ] || { echo "$1 is on no branch android/<rev> of $RSPROT: a module commit is a commit of its revision's branch" >&2; return 1; }
+}
+push_module() {  # push_module <tag> <commit>: the tag and every android/<rev> branch holding the commit, pushed to the RSProt remote
+  local bs; remote_ok && branches "$2" || return 1
+  git -C "$RSPROT" push -q "$RSPROT_REMOTE" "refs/tags/$1:refs/tags/$1" $(sed 's#.*#&:&#' <<< "$bs") >&2 || { echo "the push of $1 to $RSPROT_REMOTE failed" >&2; return 1; }
+}
 version_of() { sed -nE 's/^rsprot = "([^"]+)"$/\1/p'; }   # stdin libs.versions.toml: the RSProt version it pins
 module() {  # module <tree-ish>: the version and the module commit its pin names, from its tags alone (empty: it pins no locally published rsprot)
   local t=${1%%_*} ver c   # a T less its composite suffix
@@ -81,6 +99,7 @@ stated() { git -C "$RSPROT" show "$1:build.gradle.kts" 2>/dev/null | sed -nE 's/
 commit_of() {  # commit_of <version>: the module commit of version, its tag; untagged, the one commit of an android/<rev> branch that brings it in
   # (its build.gradle.kts states the version, its parent's does not), tagged android-<version> then: a version committed is a version published, whoever pinned it
   local ver=$1 t=android-$1 c x found=
+  git -C "$RSPROT" rev-parse -q --verify "refs/tags/$t" >/dev/null || fetch_tag "$t"
   c=$(git -C "$RSPROT" rev-parse -q --verify "refs/tags/$t^{commit}") && { echo "$c"; return; }
   for x in $(git -C "$RSPROT" log --format=%H --branches='android/*' -G"^    version = \"$ver\"\$" -- build.gradle.kts); do
     if [ "$(stated "$x")" = "$ver" ] && [ "$(stated "$x^")" != "$ver" ]; then found+=" $x"; fi; done
@@ -89,16 +108,17 @@ commit_of() {  # commit_of <version>: the module commit of version, its tag; unt
     "") echo "no tag $t in $RSPROT and no commit of an android/<rev> branch brings version $ver in: a module change is a commit stating a new version (tracks/fork/track.sh rsprot <slug> $ver <commit> publishes one off the branches)" >&2; return 1 ;;
     *" "*) echo "version $ver is brought in by several commits of the android/<rev> branches ($found): tracks/fork/track.sh rsprot <slug> $ver <commit> names its module commit" >&2; return 1 ;;
   esac
-  git -C "$RSPROT" tag "$t" "$found"; echo "$found"
+  local bs; remote_ok && branches "$found" || return 1; git -C "$RSPROT" tag "$t" "$found"; push_module "$t" "$found" >&2 || return 1; echo "$found"   # the tag made, pushed: a lost checkout loses no module
 }
 rsprot() {  # rsprot <version> [commit]: rver, rcommit and rdir, the Maven directory published from the module commit of version (given a commit: tagged first)
   local ver=$1 c=${2:-} t=android-$1 have src mods m r x y
+  git -C "$RSPROT" rev-parse -q --verify "refs/tags/$t" >/dev/null || fetch_tag "$t"
   have=$(git -C "$RSPROT" rev-parse -q --verify "refs/tags/$t^{commit}" || true)
   if [ -n "$c" ]; then c=$(git -C "$RSPROT" rev-parse -q --verify "$c^{commit}") || { echo "$2 is not a commit of $RSPROT" >&2; return 1; }
     [ -z "$have" ] || [ "$have" = "$c" ] || { echo "$t names $have, not $c: a module commit is published under a version of its own" >&2; return 1; }
   else c=$(commit_of "$ver") || return 1; have=$c; fi
   [ "$(stated "$c")" = "$ver" ] || { echo "$c's build.gradle.kts does not state version $ver" >&2; return 1; }
-  [ -n "$have" ] || git -C "$RSPROT" tag "$t" "$c"
+  if [ -z "$have" ]; then local bs; remote_ok && branches "$c" || return 1; git -C "$RSPROT" tag "$t" "$c"; push_module "$t" "$c" || return 1; fi   # given a commit: tagged and pushed, so a lost checkout loses no module
   rver=$ver rcommit=$c rdir=$HOME/.cache/hd/rsprot/$c; mkdir -p "${rdir%/*}"
   exec {r}> "$rdir.lock"; flock "$r"   # one publish of a commit at a time: the second finds it published
   [ -d "$rdir" ] || {

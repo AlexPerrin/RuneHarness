@@ -232,7 +232,8 @@ class RSProtModule(unittest.TestCase):  # h-rsprot-module-versioned: the module 
             for n, t in files.items(): (Path(repo) / n).parent.mkdir(parents=True, exist_ok=True); (Path(repo) / n).write_text(t)
             git(repo, "add", ".", env=env); git(repo, "commit", "-qm", "c", env=env); return git(repo, "rev-parse", "HEAD")
         rsprot, fork, root, home = (tempfile.mkdtemp() for _ in range(4)); change(root, "s1")
-        git(rsprot, "init", "-q"); git(fork, "init", "-q")
+        git(rsprot, "init", "-q", "-b", "android/243"); git(fork, "init", "-q")
+        remote = tempfile.mkdtemp(); git(remote, "init", "-q", "--bare"); git(rsprot, "remote", "add", "fork", remote)   # the remote the harness owns
         c1 = commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.2"\n', "protocol/osrs-243/osrs-243-android/build.gradle.kts": ""})
         c2 = commit(rsprot, **{"protocol/osrs-243/osrs-243-android/A.kt": ""})   # a module commit still stating X.2
         pin = commit(fork, **{"settings.gradle.kts": 'maven { url = uri(".m2-rsprot") }\n', "gradle/libs.versions.toml": 'rsprot = "1.0.0-X.2"\n'})
@@ -241,7 +242,8 @@ class RSProtModule(unittest.TestCase):  # h-rsprot-module-versioned: the module 
         def sh(cmd):
             return subprocess.run(["bash", "-c", '. "$1" tree s1 && ' + cmd, "_", str(HERE.parent / "build/build.sh")], capture_output=True, text=True,
                                   env={**env, "HD_ROOT": root, "CLONE": fork, "RSPROT": rsprot, "HOME": home})
-        r = sh(f"module {pin}^{{tree}}"); s.assertNotEqual(r.returncode, 0); s.assertIn("no tag android-1.0.0-X.2", r.stderr)   # a version no commit is tagged with builds nothing
+        r = sh(f"module {pin}^{{tree}}"); s.assertEqual(r.stdout, f"1.0.0-X.2 {c1}\n", r.stderr)   # read untagged: the commit bringing X.2 in, tagged and pushed
+        s.assertIn(f"{c1} refs/tags/android-1.0.0-X.2", git(remote, "for-each-ref", "--format=%(objectname) %(refname)").splitlines())
         r = sh(f"rsprot 1.0.0-X.3 {c1}"); s.assertNotEqual(r.returncode, 0); s.assertIn("does not state version 1.0.0-X.3", r.stderr)   # the commit states its version
         r = sh(f"rsprot 1.0.0-X.2 {c1}"); s.assertEqual(r.returncode, 0, r.stderr)
         s.assertEqual(r.stdout.strip(), f"rsprot 1.0.0-X.2 {c1} {home}/.cache/hd/rsprot/{c1}")
@@ -255,7 +257,42 @@ class RSProtModule(unittest.TestCase):  # h-rsprot-module-versioned: the module 
         s.assertIn('rsprot "$(version_of < "$copy/gradle/libs.versions.toml")"', b); s.assertIn('cp -a "$rdir" "$copy/.m2-rsprot"', b)
         s.assertNotIn('$repo/.m2-rsprot', SRC)   # no unversioned directory of the server clone
         s.assertIn('rsp=$("$self/build/build.sh" module "$slug" "$T")', SRC); s.assertIn("${rsp:+ rsprot $rsp}", SRC)   # up reports it
-        for d in (rsprot, fork, root, home): shutil.rmtree(d)
+        for d in (rsprot, fork, root, home, remote): shutil.rmtree(d)
+
+    def test_a_published_module_is_pushed_to_the_owned_remote_never_upstream(s):  # h-rsprot-module-remote: android/* and android-* lived on one machine alone
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        rsprot, fork, root, home, remote, up = (tempfile.mkdtemp() for _ in range(6)); change(root, "s1")
+        git(remote, "init", "-q", "--bare"); git(up, "init", "-q", "--bare"); git(fork, "init", "-q")
+        git(rsprot, "init", "-q", "-b", "main")
+        def commit(repo, **files):
+            for n, t in files.items(): (Path(repo) / n).parent.mkdir(parents=True, exist_ok=True); (Path(repo) / n).write_text(t)
+            git(repo, "add", ".", env=env); git(repo, "commit", "-qm", "c", env=env); return git(repo, "rev-parse", "HEAD")
+        commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.1"\n'})   # upstream's commit
+        git(rsprot, "checkout", "-q", "-b", "android/243")
+        c1 = commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.2"\n', "protocol/osrs-243/osrs-243-android/build.gradle.kts": ""})
+        git(rsprot, "checkout", "-q", "main"); stray = commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.3"\n'}); git(rsprot, "checkout", "-q", "android/243")
+        for c in (stray, c1): Path(home, ".cache/hd/rsprot", c).mkdir(parents=True)   # published already: no container
+        pin = commit(fork, **{"settings.gradle.kts": 'maven { url = uri(".m2-rsprot") }\n', "gradle/libs.versions.toml": 'rsprot = "1.0.0-X.2"\n'})
+        def sh(cmd, repo=rsprot, **e):
+            return subprocess.run(["bash", "-c", '. "$1" tree s1 && ' + cmd, "_", str(HERE.parent / "build/build.sh")], capture_output=True, text=True,
+                                  env={**env, "HD_ROOT": root, "CLONE": fork, "RSPROT": repo, "HOME": home, **e})
+        r = sh(f"rsprot 1.0.0-X.2 {c1}"); s.assertNotEqual(r.returncode, 0); s.assertIn("no remote fork", r.stderr)   # no owned remote: nothing tagged
+        s.assertEqual(git(rsprot, "tag", "-l"), "")
+        git(rsprot, "remote", "add", "origin", up)
+        r = sh(f"rsprot 1.0.0-X.2 {c1}", RSPROT_REMOTE="origin"); s.assertNotEqual(r.returncode, 0); s.assertIn("never pushed there", r.stderr)
+        git(rsprot, "remote", "add", "fork", "https://github.com/blurite/rsprot.git")
+        r = sh(f"rsprot 1.0.0-X.2 {c1}"); s.assertNotEqual(r.returncode, 0); s.assertIn("never pushed there", r.stderr)   # a remote naming upstream is refused
+        git(rsprot, "remote", "set-url", "fork", remote)
+        r = sh(f"rsprot 1.0.0-X.3 {stray}"); s.assertNotEqual(r.returncode, 0); s.assertIn("on no branch android/<rev>", r.stderr)
+        s.assertEqual(git(rsprot, "tag", "-l"), "")
+        r = sh(f"rsprot 1.0.0-X.2 {c1}"); s.assertEqual(r.returncode, 0, r.stderr)
+        refs = git(remote, "for-each-ref", "--format=%(objectname) %(refname)").splitlines()
+        s.assertIn(f"{c1} refs/heads/android/243", refs); s.assertIn(f"{c1} refs/tags/android-1.0.0-X.2", refs)
+        s.assertNotIn("main", " ".join(refs)); s.assertEqual(git(up, "for-each-ref"), "")   # only the module's refs, upstream untouched
+        fresh = tempfile.mkdtemp(); git(fresh, "init", "-q"); git(fresh, "remote", "add", "origin", up); git(fresh, "remote", "add", "fork", remote)
+        s.assertEqual(sh(f"module {pin}^{{tree}}", fresh).stdout, f"1.0.0-X.2 {c1}\n")   # a fresh clone restores the pinned module's tag from the remote
+        git(fresh, "fetch", "-q", "fork", f"{c1}"); s.assertEqual(sh("rsprot 1.0.0-X.2", fresh).stdout.split()[2], c1)
+        for d in (rsprot, fork, root, home, remote, up, fresh): shutil.rmtree(d)
 
     def test_a_version_committed_on_an_android_branch_is_tagged_when_read(s):  # fault 610: the cutover tagged the versions it found, not .94 committed after it
         env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -264,6 +301,7 @@ class RSProtModule(unittest.TestCase):  # h-rsprot-module-versioned: the module 
             git(repo, "add", ".", env=env); git(repo, "commit", "-qm", "c", env=env); return git(repo, "rev-parse", "HEAD")
         rsprot, fork, root, home = (tempfile.mkdtemp() for _ in range(4)); change(root, "s1")
         git(rsprot, "init", "-q", "-b", "master"); git(fork, "init", "-q")
+        remote = tempfile.mkdtemp(); git(remote, "init", "-q", "--bare"); git(rsprot, "remote", "add", "fork", remote)   # the remote the harness owns
         commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X"\n'})
         git(rsprot, "checkout", "-qb", "android/243")
         c3 = commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.3"\n', "protocol/osrs-243/osrs-243-android/build.gradle.kts": ""})   # the commit bringing X.3 in
@@ -276,11 +314,13 @@ class RSProtModule(unittest.TestCase):  # h-rsprot-module-versioned: the module 
         p3 = pin("1.0.0-X.3")
         r = sh(f"module {p3}^{{tree}}"); s.assertEqual(r.stdout, f"1.0.0-X.3 {c3}\n", r.stderr)
         s.assertEqual(git(rsprot, "rev-parse", "android-1.0.0-X.3^{commit}"), c3)   # tagged: it never moves after
+        refs = git(remote, "for-each-ref", "--format=%(objectname) %(refname)").splitlines()
+        s.assertIn(f"{c3} refs/tags/android-1.0.0-X.3", refs); s.assertIn("refs/heads/android/243", " ".join(refs))   # the tag made on a read is pushed with its branch
         r = sh(f"module {pin('1.0.0-X.4')}^{{tree}}"); s.assertNotEqual(r.returncode, 0); s.assertIn("no commit of an android/<rev> branch brings version 1.0.0-X.4 in", r.stderr)
         git(rsprot, "checkout", "-q", "android/243"); commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.5"\n'})
         commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.6"\n'}); commit(rsprot, **{"build.gradle.kts": '    version = "1.0.0-X.5"\n'})
         r = sh(f"module {pin('1.0.0-X.5')}^{{tree}}"); s.assertNotEqual(r.returncode, 0); s.assertIn("brought in by several commits", r.stderr)   # ambiguous: named by rsprot <commit>
-        for d in (rsprot, fork, root, home): shutil.rmtree(d)
+        for d in (rsprot, fork, root, home, remote): shutil.rmtree(d)
 
 
 class BuildLock(unittest.TestCase):

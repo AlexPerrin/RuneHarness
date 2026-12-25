@@ -87,9 +87,14 @@ worktrees `~/src/rsprot-<rev>`), and each version the fork pins is the tag `andr
 `build.gradle.kts` states that version. A module change is a commit on `android/<rev>` with a new version, then the tree pins that
 version in `gradle/libs.versions.toml`: the first read of an untagged version (`module`, the build) tags the one commit of an
 `android/<rev>` branch that brings it in (a tag never moves: a published version is never another commit); `tracks/fork/track.sh
-rsprot <slug> <version> <commit>` tags and publishes a commit off those branches, or one of several bringing the same version in. The build publishes the version the tree pins from its commit into the
+rsprot <slug> <version> <commit>` tags and publishes a commit off those branches, or one of several bringing the same version in.
+Every tag made is pushed with its branch. The build publishes the version the tree pins from its commit into the
 build copy's `.m2-rsprot`, so the key (the tree) names the module commit: `module <slug> <T>` prints it, and `up` prints and
 records it (`rsprot` in its line and in `up.json`). Read the module at that commit, never from an image or a patch.
+The clone's remote `fork` (`RSPROT_REMOTE`) is AlexPerrin/rsprot, the harness's own: a tag made (the verb, or the first read)
+is pushed there with its `android/<rev>` branch before publishing and refuses `origin` or any blurite/rsprot URL (never pushed to); a tag
+the clone lacks is fetched from `fork`, so a re-cloned `~/src/rsprot` (`git remote add fork git@github.com:AlexPerrin/rsprot.git`)
+restores every pinned module.
 
 The desktops are Windows programs run from bash through WSL interop (`WINDOWS_SYSTEM32`, default
 `/mnt/c/Windows/System32`; `DESKTOP_DIR`, default `/mnt/c/osrs-test`: the template, its JDK, RSProx at the pinned commit, its launcher and

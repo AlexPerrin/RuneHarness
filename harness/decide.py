@@ -154,6 +154,8 @@ def done(C, ch) -> bool:
     T = C.cfg.tracks[ch.track]
     if C.L.closed(ch.slug):
         return True
+    if not ch.members and appended(C, ch, last_submitted(C, ch)):
+        return False   # a section added since the last submission reopens the change: its head was not made for it
     if ch.members:
         return bool(C.L.landed(ch.slug, T.base) or C.L.closed(ch.feature) or all(C.L.closed(m) for m in ch.members))
     if C.L.landed(ch.slug, T.base):
@@ -239,13 +241,27 @@ def ask_open(C, ch):
     return Step("wait", f"question {a['id']}: {a['text']}") if a else None
 
 
+def last_submitted(C, ch) -> str:
+    return C.L.one("SELECT max(at) a FROM submission WHERE change=?", ch.slug)["a"] or ""
+
+
+def appended(C, ch, at) -> list:
+    """The ids of the sections hd new --on added to ch after `at` ('' for every one)."""
+    return [e["id"] for e in C.L.appended_since(ch.slug, at)]
+
+
 def criteria_due(C, ch):
-    T = C.cfg.tracks[ch.track]
-    if not T.upstream or ch.members or C.L.one("SELECT 1 FROM submission WHERE change=?", ch.slug):
-        return None   # a server change: its accuracy before code (none once code exists); a package's are upstream's rules
-    if C.L.runs_with_record(ch.slug, "criteria", "criteria agreed"):
+    """Every change on every track (not a package: its are upstream's rules) has criteria from its definition before
+    its code: qa writes one per section. A section appended since the last agreed criteria (none agreed: since the
+    last submission) is a new input: the criteria run again."""
+    if ch.members:
         return None
-    return Step("run", "criteria before code", role="qa", mode="criteria", input=digest("criteria", ch.slug))
+    r, at = C.L.runs_with_record(ch.slug, "criteria", "criteria agreed"), last_submitted(C, ch)
+    new = appended(C, ch, r["listed_at"] if r else at)
+    if not new and (r or at):
+        return None   # agreed and nothing added since; or code that predates criteria runs and no section since it
+    return Step("run", "criteria before code" if not new else f"criteria: {len(new)} section(s) appended",
+                role="qa", mode="criteria", input=digest("criteria", ch.slug, *new) if new else digest("criteria", ch.slug))
 
 
 def judged_digest(C, ch):
@@ -299,6 +315,8 @@ def dev_due(C, ch):
     else:
         if C.L.criteria_after(ch.slug, s["at"]):
             why.append("criteria added since the submission")
+        if appended(C, ch, s["at"]):
+            why.append("section appended since the submission")
         v = C.L.last_verdict(ch.slug, t)
         if v and not v["ok"] and current(v, s) and not outdated(C, ch, v):
             why.append(f"verdict FAIL at {t[:7]} (run {v['run']})")

@@ -99,9 +99,9 @@ marked() { "$desk/jdk/bin/jps.exe" -v | tr -d '\r' | awk -v m="-Dosrstest.marker
 # token (up.json "token", sent as Authorization: Bearer <token>) and RSProx ports
 # moved up by skip_base + N-1. Every JVM of instance N carries -Dosrstest.marker=osrs-test-runN;
 # nothing without it is ever stopped (the user's own RuneLite). down stops and removes the instances its slug owns.
-rsprox_commit=f1081e91839fee9af02d090ade82dfc47e234120   # the blurite/rsprox the desktops run: an osrs-<rev> module for every revision runelite() names
+rsprox_commit=95bc1dd55ec2b14d59bc913b72c7b5e1edd03fe2   # the blurite/rsprox the desktops run: an osrs-<rev> module for every revision runelite() names
 runelite() {  # runelite REV: the static.runelite.net commit of a RuneLite for client revision REV (RSProx maps none for ours; archive.rsprox.net/runelite/index.json names each release's gameRevision)
-  case $1 in 241) echo e617bef1a7f5c39fbe8768994d27d638941efd5d ;; 242) echo b4dab8e7cfdef726c45d2772d60d8a633d397361 ;;   # 1.13.2, 1.13.6
+  case $1 in 241) echo e617bef1a7f5c39fbe8768994d27d638941efd5d ;; 242) echo b4dab8e7cfdef726c45d2772d60d8a633d397361 ;; 243) echo 3607010f98483ce274c7314324b2243233726bf2 ;;   # 1.13.2, 1.13.6, 1.13.10
     *) echo "no RuneLite for client revision $1: add its static.runelite.net commit to runelite() in tracks/fork/track.sh" >&2; return 1 ;; esac; }
 desktop_start() {  # sets inst dt (desktopN, its devtools port)
   local i d dp w t l o busy ex base ep p b pid rl m x lib

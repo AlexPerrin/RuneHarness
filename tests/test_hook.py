@@ -48,8 +48,10 @@ class Hook(Sandbox):
         self.assertEqual(self.back("x: PASS"), "")
 
     def test_what_is_not_an_agents_to_do(self):
+        self.cfg["repos"]["library"]["live"] = "staging-next"   # a live branch is what hd.yaml says it is
+        (self.d / "hd.yaml").write_text(json.dumps(self.cfg))
         for c in ("python3 harness/hd.py approve feat/x abc", "hd close x no", "gh pr create -t x", "gh pr comment 5 -b x", "gh api -X POST repos/a/b/pulls",
-                  "gh api repos/a/b/issues/1/comments -f body=x", "git push fork HEAD:staging", "git -C ~/src/OpenRune-Server push origin main", "git push --all fork",
+                  "gh api repos/a/b/issues/1/comments -f body=x", "git push fork HEAD:staging", "git -C ~/src/OpenRune-Server push origin main", "git push --all fork", "git push fork +dev/x:staging-next",
                   "bash -c 'hd approve feat/x abc'"):
             self.assertNotEqual(self.bash(c), "", c)
         for c in ("git push fork dev/x", "git push fork dev/staging-boots", "gh pr view 5", "gh api repos/a/b/pulls/5", "grep -rn 'hd approve' docs", "git log main", "git commit -m 'push to main'"):

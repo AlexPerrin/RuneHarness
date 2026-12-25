@@ -13,6 +13,9 @@ run and prints all you need of the change. Then read `tracks/<repo>/track.md` an
 - Then `hd ready <slug>`. The same commit is marked again only when what failed was in the environment and is fixed.
 - A failure you fix leaves a check or a scenario that refuses it, or code in which it cannot be written; say which in the
   commit. A limit in your scope is fixed now; one outside it is `hd new`.
+- A package (`members:` in what `hd show` prints) is an upstream PR: make its branch from the base it names, pick the
+  members' commits onto it in order, and write `pr-title.txt`, `pr-body.md` and `pr-comment.md` in its folder, each claim
+  true of that head. It never lands, so no `land.py`; `hd publish` pushes it once the user approved its card.
 - A step runs in the foreground; past 180 s it goes to the background and its notification resumes you. Wait for a game
   event with `wait_for`, never a sleep. A bulky lookup goes to a `reader`, at most 3 per run.
 - What only the user can settle is `hd ask <slug> "<question>" --option id:text[:effect] --recommend <id>`.

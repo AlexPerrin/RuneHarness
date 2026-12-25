@@ -7,7 +7,7 @@ mkdir -p state; exec 9>state/orchestrator.lock; flock -n 9 || { echo "an orchest
 export ENABLE_CLAUDEAI_MCP_SERVERS=false
 while :; do
   rm -f state/restart
-  claude --agent orchestrator --settings .claude/roles/orchestrator.json "begin" 9>&-
+  claude --settings .claude/roles/orchestrator.json --agent orchestrator "begin" 9>&-   # --agent not first: v9's launcher looks for "claude --agent orchestrator" and would take this one for its own
   rc=$?
   [ -e state/restart ] || [ "$rc" -ne 0 ] || break
 done

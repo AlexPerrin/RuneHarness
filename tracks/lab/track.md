@@ -1,18 +1,11 @@
 # PR lab track
 
-AlexPerrin/pr-lab is a repo of our own that is its own upstream: the loop's GitHub paths (a PR opened, CI read, a comment
-posted, ready, a second head, a merge landing the change) run against it with no maintainer involved. Changes here are
-tests of the harness, named `lab-*`; a definition says exactly what to commit, nothing more. The clone is `~/src/pr-lab`
-(`origin` is both the fork and upstream); the dev ref is `dev/<slug>`, pushed to origin before `hd submit`. CI
-(`.github/workflows/check.yml`) fails when a file named `FAIL` exists at the repo root: a change that wants CI red commits one.
-No build, no server, no game, no skills.
+AlexPerrin/pr-lab is our own repo and its own upstream: the loop's GitHub paths run against it with no maintainer in them. A
+change here is a test of the harness, named `lab-*`; its definition says exactly what to commit, nothing more. The live
+branch is the one hd.yaml names; the check fails when a file named `FAIL` is at the root. No build, no server, no game, no
+skills.
 
-## Texts
-`evidence/<slug>/pr-title.txt` (one line), `pr-body.md` and `pr-comment.md` (plain text, a line each is enough;
-pr-comment.md names the head). No template.
-
-## Criteria run
-The seeds below are the criteria; add none. Hand back `criteria agreed`.
-
-## Seed criteria
-- texts | pr-title.txt, pr-body.md and pr-comment.md exist and are non-empty in the evidence dir | script: test -s "$EVIDENCE/pr-title.txt" && test -s "$EVIDENCE/pr-body.md" && test -s "$EVIDENCE/pr-comment.md" | upstream
+## Standing criteria
+- A change: the diff of its branch against its base is what the definition says, and nothing else.
+- A package: its branch holds its members' commits on upstream main and nothing else, and every claim in `pr-title.txt`,
+  `pr-body.md` and `pr-comment.md` is true of that head. Plain text, a line each is enough; no template.

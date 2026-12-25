@@ -13,7 +13,7 @@ ROLE = {"code": "dev", "plan": "dev", "criteria": "qa", "judge": "qa"}
 BIND = re.compile(r"\bhd(?:\.py)?\s+show\s+([\w.-]+)\s+(code|criteria|judge|plan)\b")
 USERS_OWN = re.compile(r"\bhd(?:\.py)?\s+(?:approve|close)\b")
 PUBLIC = re.compile(r"\bgh\s+(?:pr|issue|release)\s+(?:create|comment|edit|ready|merge|close|reopen|review|upload|delete)\b|\bgh\s+api\b.*(?:-X\s*(?!GET)[A-Z]|--method\s+(?!GET)[A-Z]|\s-[fF]\s|--input)")
-LIVE_PUSH = re.compile(r"\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*(?:[\s:/](?:main|master|staging)(?=\s|$)|--mirror|--all)")
+PUSH = re.compile(r"\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*")
 QUOTED = re.compile(r"""(?<!c )(?<!eval )("[^"]*"|'[^']*')""")   # a quoted argument is text; after -c or eval it runs
 HEREDOC = re.compile(r"""^(?P<line>[^\n]*<<-?\s*(?P<q>['"]?)(?P<tag>\w+)(?P=q)[^\n]*)\n(?P<body>.*?)(?:^\s*(?P=tag)\s*$|\Z)""", re.M | re.S)
 SHELL = re.compile(r"(?:^|[\s|;&(])(?:\S*/)?(?:ba|z|da)?sh(?:\s|$)")
@@ -59,6 +59,13 @@ def context_tokens(path: str) -> int:
     return 0
 
 
+def live_push(cmd: str) -> bool:
+    """A push that names a live branch of any repo, or every branch."""
+    pushes = PUSH.findall(cmd)
+    names = "|".join(re.escape(n) for n in {"main", "master", *(r.live for r in facts.config().repos.values())}) if pushes else ""
+    return any(re.search(rf"[\s:/+](?:{names})(?=\s|$)|--mirror|--all", p) for p in pushes)
+
+
 def deny(why: str) -> dict:
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}
 
@@ -102,7 +109,7 @@ def pre_tool_use(e: dict) -> dict:
         return deny("hd approve and hd close are the user's own")
     if agent and PUBLIC.search(cmd):
         return deny("a write to GitHub is published only by an approved card")
-    if (agent or claude()[1] == "orchestrator") and LIVE_PUSH.search(cmd):
+    if (agent or claude()[1] == "orchestrator") and live_push(cmd):
         return deny("a live branch moves only by harness/land.py")
     if not agent:
         return {}

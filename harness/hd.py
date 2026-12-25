@@ -108,12 +108,36 @@ def read_change(slug):
 DRIVER_KINDS = ('card', 'question', 'triage')   # what needs the user; every update is the orchestrator's
 
 
+def still_open(db, cfg) -> set:
+    """The event ids of what still waits for a disposition, whoever was shown it: undisposed alerts, unanswered asks and
+    untriaged comments of open changes, and each feature's card awaiting the user's yes."""
+    L = Ledger(db)
+    ids = {r["id"] for r in db.execute("""SELECT max(e.id) id FROM alert a JOIN event e ON e.kind='alert' AND e.detail LIKE 'alert ' || a.id || ' %'
+                                          WHERE a.disposition IS NULL GROUP BY a.id""")}
+    for r in db.execute("""SELECT a.change, min(e.id) id FROM ask a JOIN event e ON e.change=a.change AND e.kind IN ('decide','question') AND e.at>=a.at
+                           WHERE NOT EXISTS (SELECT 1 FROM answer n WHERE n.ask=a.id) GROUP BY a.id
+                           UNION ALL
+                           SELECT f.change, max(e.id) FROM finding f JOIN event e ON e.change=f.change AND e.kind='triage' AND e.detail LIKE '#% comment ' || f.comment_id || ' by %'
+                           WHERE f.triage IS NULL GROUP BY f.comment_id""").fetchall():
+        if not L.closed(r["change"]):
+            ids.add(r["id"])
+    C = decide.Ctx(L, cfg, {c.slug: c for c in act.changes()})
+    for r in db.execute("SELECT change, max(id) id FROM event WHERE kind='card' GROUP BY change").fetchall():
+        if decide.card_waits(C, r["change"]):
+            ids.add(r["id"])
+    return ids
+
+
 def view(db, cfg):
     """The session's view, by role (ARCHITECTURE §8): the orchestrator's drain or spawns, ended runs, landings, alerts and the live runs;
-    the driver's cards, questions, triage lines, runs and goals. A session-less caller reads as a driver."""
+    the driver's cards, questions, triage lines, runs and goals. A session's first view starts where its role's sessions
+    left off, plus what they were shown that is still open. A session-less caller reads as a driver, always at its first."""
     s = session_of(db)
     role = s["role"] if s else "driver"
-    seen = s["seen_event"] if s else 0
+    seen, reopen = s["seen_event"] if s else 0, set()
+    if not seen:
+        seen = db.execute("SELECT max(seen_event) m FROM session WHERE role=?", (role,)).fetchone()["m"] or 0
+        reopen = still_open(db, cfg)
     out = []
     if role == "orchestrator":
         if s["drain_at"]:
@@ -124,7 +148,8 @@ def view(db, cfg):
                 pri = next((c.priority for c in act.changes() if c.slug == r["change"]), "goal")
                 out.append(f'spawn    Agent({r["role"]}, "Read and follow {r["brief"]}")   {r["change"]}  {pri}  {r["role"]}: {head[-1].strip()}')
     kinds = ("ended", "landed", "alert", "decide") if role == "orchestrator" else DRIVER_KINDS
-    for e in db.execute(f"SELECT * FROM event WHERE id>? AND kind IN ({','.join('?' * len(kinds))}) ORDER BY id", (seen, *kinds)):
+    for e in db.execute(f"SELECT * FROM event WHERE (id>? OR id IN (SELECT value FROM json_each(?))) AND kind IN ({','.join('?' * len(kinds))}) ORDER BY id",
+                        (seen, json.dumps(sorted(reopen)), *kinds)):
         out.append(f"{e['kind']:<9}{e['change'] or '':<24} {e['detail']}")
     live = db.execute("SELECT * FROM run WHERE ended_at IS NULL AND started_at IS NOT NULL ORDER BY id").fetchall()
     out.append(f"runs     {len(live)}/{cfg.agents} live: " + ", ".join(f"{r['id']} {r['role']} {r['change']}" for r in live))

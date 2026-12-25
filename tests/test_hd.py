@@ -37,6 +37,58 @@ class Hd(unittest.TestCase):
             hd.view(db, hd.act.cfg())
         self.assertNotIn("card", out.getvalue()); self.assertIn("ended    c", out.getvalue()); self.assertIn("landed   c", out.getvalue()); self.assertIn("alert    c", out.getvalue()); self.assertNotIn("goals", out.getvalue())
 
+    def test_a_successors_first_view_is_what_its_role_was_not_shown_plus_what_is_open(self):  # T5
+        import contextlib, io, os
+        from unittest import mock
+        F, H = "content/f", "a" * 40
+        pkg = hd.act.Change("pr-content-f-fork", "fork", feature=F, members=("m",))
+        def view(db):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), mock.patch.object(hd.act, "changes", return_value=[pkg]):
+                hd.view(db, hd.act.cfg())
+            return out.getvalue()
+        def ev(kind, change, detail):
+            db.execute("INSERT INTO event(at, kind, change, detail) VALUES ('t', ?, ?, ?)", (kind, change, detail))
+        def start(role):
+            db.execute("UPDATE session SET ended_at='t' WHERE ended_at IS NULL")
+            db.execute("INSERT INTO session(pid, pid_start, definition, started_at, role) VALUES (?, 1, 'd', 't', ?)", (os.getpid(), role))
+        for role, news, ask in (("orchestrator", "ended", "decide"), ("driver", "triage", "question")):
+            with self.subTest(role=role):
+                store.DB = str(Path(self.dir.name) / f"{role}.db"); db = store.connect()
+                start(role)
+                ev(news, "c", "OLD")
+                for n in (1, 2):
+                    db.execute("INSERT INTO alert(id, kind, subject, detail, first_at, last_at) VALUES (?, 'fault', ?, 'd', 't', 't')", (n, str(n)))
+                    ev("alert", None, f"alert {n} fault")
+                    db.execute("INSERT INTO finding(comment_id, repo, pr, change) VALUES (?, 'r', 5, 'f')", (n,)); ev("triage", "f", f"#5 comment {n} by m")
+                for i, c in enumerate(("settled", "open", "closed"), 1):
+                    db.execute("INSERT INTO ask(id, change, text, options_json, at) VALUES (?, ?, 'q', '[]', 't')", (i, c)); ev(ask, c, f"ASK-{c}")
+                ref = hd.act.cfg().tracks["fork"].dev_ref(pkg)
+                db.execute("INSERT INTO ref(repo, name, sha) VALUES ('fork', ?, ?)", (ref, H))
+                db.execute("INSERT INTO card(id, change, head, steps_json, texts_json, digest) VALUES (1, ?, ?, '[]', '{}', 'd')", (F, H)); ev("card", F, "CARD")
+                self.assertIn("OLD", view(db))
+                db.execute("UPDATE alert SET disposition='dismissed' WHERE id=1"); db.execute("UPDATE finding SET triage='ack' WHERE comment_id=1")
+                db.execute("INSERT INTO answer(ask, option, by, at) VALUES (1, 'a', 'user', 't')"); db.execute("INSERT INTO change_state(slug, closed_at) VALUES ('closed', 't')")
+                start(role)   # it never runs hd: shown nothing
+                ev(news, "c", "NEW")
+                start("driver" if role == "orchestrator" else "orchestrator"); view(db)   # the other role's view is no showing
+                start(role)
+                out = view(db)
+                for t in ("OLD", "ASK-settled", "ASK-closed", "alert 1", "comment 1"):
+                    self.assertNotIn(t, out)
+                for t in ("NEW", "ASK-open") + (("alert 2",) if role == "orchestrator" else ("comment 2", "CARD")):
+                    self.assertEqual(out.count(t), 1, t)
+                again = view(db)
+                for t in ("NEW", "ASK-open", "alert 2", "comment 2", "CARD"):
+                    self.assertNotIn(t, again)
+                if role == "driver":   # a card approved, held or superseded by a newer head no longer awaits the user
+                    for do, undo in (("INSERT INTO approval(card, at) VALUES (1, 't')", "DELETE FROM approval"),
+                                     ("INSERT INTO hold(change, at) VALUES ('m', 't')", "DELETE FROM hold"),
+                                     ("UPDATE ref SET sha='b'", f"UPDATE ref SET sha='{H}'")):
+                        db.execute(do); start(role); self.assertNotIn("CARD", view(db), do)
+                        db.execute(undo); start(role); self.assertIn("CARD", view(db), undo)
+                db.close()
+
     def test_the_orchestrator_sees_each_live_run_and_the_alerts(self):  # T5
         import contextlib, io, os
         db = store.connect()

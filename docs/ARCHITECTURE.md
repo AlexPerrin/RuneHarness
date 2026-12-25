@@ -75,7 +75,7 @@ CREATE TABLE session (                                 -- the orchestrator (§13
   role TEXT NOT NULL DEFAULT 'orchestrator' CHECK (role IN ('orchestrator','driver')),   -- migration 5: the user's chat
   drain_at TEXT, drain_why TEXT,                       -- the hook (context limit) or the pass (definition moved)
   ended_at TEXT, end_kind TEXT CHECK (end_kind IN ('restart','exit','crash')),
-  seen_event INTEGER NOT NULL DEFAULT 0                -- the last event id its view printed
+  seen_event INTEGER NOT NULL DEFAULT 0                -- the last event id its view printed; 0: no view yet
 );
 CREATE UNIQUE INDEX session_live ON session(pid) WHERE ended_at IS NULL;
 
@@ -555,7 +555,7 @@ sequenceDiagram
 
 | command | caller | writes |
 |---|---|---|
-| `hd` | orchestrator, driver | a pass, then the session's view, only lines newer than its `seen_event`: the orchestrator's `drain` or `spawn` (`Agent(dev, "Read and follow state/briefs/17.md")`), `ended`, runs (each live run's line, under it its unfinished agents and background shell tasks: id, started, last moved, transcript or output, read from Claude Code's `subagents/*.meta.json` and the run's transcript), `landed`, `alert`, `decide`; the driver's `card`, `question`, `triage`, runs, goals |
+| `hd` | orchestrator, driver | a pass, then the session's view, only lines newer than its `seen_event` (a session's first view: than its role's last, plus what is still open, §13): the orchestrator's `drain` or `spawn` (`Agent(dev, "Read and follow state/briefs/17.md")`), `ended`, runs (each live run's line, under it its unfinished agents and background shell tasks: id, started, last moved, transcript or output, read from Claude Code's `subagents/*.meta.json` and the run's transcript), `landed`, `alert`, `decide`; the driver's `card`, `question`, `triage`, runs, goals |
 | `hd tick [--dry-run] [--db F] [--offline] [--defs D]` | timer, hook | the pass; `--dry-run` prints plan() and writes nothing; `--defs` reads another tree's `changes/` and `goals/` (the replay, the fixtures) |
 | `hd new <slug> --track --title --body [--deps] [--blocks <c>] [--on <c>] [--feature <f>] [--goal] [--units] [--from-alert <id>]` | orchestrator, dev, user | harness/changes/<slug>.md; `--on` appends to an open change (with `--blocks`, that change blocks the named ones); `--feature` only for a fix of a feature's PR (a package's dev, a finding) or the user's word; `--from-alert` carries the alert's evidence |
 | `hd fold <a> --into <b>` | orchestrator | change_state.folded_into; a's text appended to b |
@@ -841,7 +841,7 @@ roll-up.
 stateDiagram-v2
   [*] --> Starting : harness/orchestrator.sh runs `claude --agent orchestrator`
   Starting --> Serving : SessionStart hook → INSERT session(claude pid, definition digest)
-  Serving --> Serving : wake / hand-back / user words → `hd` (delta since seen_event) → act
+  Serving --> Serving : wake / hand-back / user words → `hd` (delta since seen_event; the first: since the role's last, plus what is open) → act
   Serving --> Draining : hook: transcript past context_limit → drain_at\n pass: HEAD's orchestrator.md or .mcp.json ≠ session.definition → drain_at
   Draining --> Draining : `hd` lists no spawn; cards, questions, triage, alerts go on; live runs hand back
   Draining --> Ended : no live run of this session → `hd restart` → end_kind=restart, exit 0
@@ -885,8 +885,12 @@ done
   its session by the calling pid's ancestry. A driver is
   never drained for a moved definition. The supervisor runs the session in a user scope so that a run's shell can be moved into
   the run's own scope, and starts the minute timer `hd-loop.timer` once, replacing one that runs another checkout's `hd` (its briefs would name that checkout's paths).
-- **Delta view**: `hd` prints only lines with `event.id > session.seen_event` and advances it; a card is shown once
-  per (head, texts) per session. A session's context grows with events, not with passes.
+- **Delta view**: `hd` prints only lines with `event.id > session.seen_event` and advances it. A session's first `hd`
+  (`seen_event` 0) starts from the highest `seen_event` of its role's sessions, so a session that never ran `hd` and the
+  other role's views count for nothing, and prints again what is still open (`hd.still_open`): an undisposed alert, an
+  unanswered ask or untriaged comment of an open change, a card awaiting the user's yes (`decide.card_waits`: the
+  feature's latest, not approved, not held, at the package's present head). A card is otherwise shown once per
+  (head, texts). A session's context grows with events, not with passes, and starts without the settled history.
 - **Drain**: set by the PostToolUse hook when the transcript passes `context_limit`, or by the pass when HEAD's
   definition or MCP config differs from the session's blob. While draining, `plan` lists no spawn (runs die with
   their session), everything else proceeds, `hd` prints `drain` with the reason.

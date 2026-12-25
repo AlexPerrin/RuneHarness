@@ -583,6 +583,18 @@ def feature_card(C, P):
     return step
 
 
+def card_waits(C, F) -> bool:
+    """The feature's latest card awaits the user's yes: not approved, not held, at the packages' present head. A feature
+    with no package defined is judged on the ledger alone, as `hd approve` does."""
+    c = C.L.latest_card(F)
+    if not c or C.L.one("SELECT 1 FROM approval WHERE card=?", c["id"]):
+        return False
+    pkgs = feature_pkgs(C, F)
+    if any(p.members and p.feature == F for p in C.defs.values()) and (not pkgs or card_head(C, pkgs) != c["head"]):
+        return False
+    return not held(C, F, c["head"], [p.slug for p in pkgs] + [m for p in pkgs for m in p.members])
+
+
 def published_wait(C, P):
     return None if C.L.landed(P.slug, C.cfg.tracks[P.track].base) else Step("wait", "maintainers")
 

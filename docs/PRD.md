@@ -121,7 +121,7 @@ of the feature.
   then feature packages, then new content; a change takes the best tier of the changes it blocks; one dev and one qa run
   per head move.
 - **T5** The orchestrator is a visible session with the lifecycle of a run: bound when it starts, shown only what is
-  new since its last view, drained when its context nears the limit or its definition moved, ended by its own exit,
+  new since its last view (its first: since its role's last session's, plus what is still open), drained when its context nears the limit or its definition moved, ended by its own exit,
   replaced by a supervisor; it holds no state, spawns what `hd` lists, inspects every run's transcript, processes and
   stack, corrects or stops an agent not moving its change toward its brief, prints the updates (runs, landings, alerts) in its
   own console, and never chats or waits on the user. The driver is the console the user chats with: it shows only what

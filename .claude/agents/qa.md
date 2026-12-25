@@ -1,6 +1,6 @@
 ---
 name: qa
-model: claude-opus-5-5
+model: claude-opus-5-6
 description: The evaluator. Mode criteria writes a change's criteria from its definition before its code (every track); mode judge checks every judged criterion of a head. Never writes the code it checks.
 maxTurns: 300
 ---

@@ -352,6 +352,33 @@ class Gate(Base):  # G2, G3, H2
         self.assertEqual((s.kind, s.role), ("run", "dev"))
         self.assertIn("gate failed twice: ", s.why)
 
+    def test_a_failed_gate_is_read_without_the_criteria_waived_since(self):   # fork-friend-add-updates-list: ci waived, a dev listed on its failure
+        self.agreed()
+        self.submit()
+        k = f"{TREE}:harness-1"
+        for rid in ("tests", "ci", "ci-2"):
+            self.db.execute("INSERT INTO criterion(change, rid, kind, text, source, created_at) VALUES ('h-one', ?, 'script', 't', 'seed', 't')", (rid,))
+        waive = lambda rid: self.db.execute("UPDATE criterion SET waived=1 WHERE rid=?", (rid,))
+        gate = lambda detail: self.db.execute("INSERT INTO job(kind, key, change, ok, detail, ended_at) VALUES ('gate', ?, 'h-one', 0, ?, 't')", (k, detail))
+        both = "tests (FAILED (errors=1)); ci (conflict: a.toml; b (x) c)"   # a note holding the separator
+        gate(both)
+        store.rerun(self.db, "h-one", "gate", k, both)
+        gate(both)
+        waive("ci-2")   # it did not fail: nothing changes
+        self.assertEqual(self.step().why, f"gate failed twice: {both}")
+        waive("ci")   # the other failure is still the head's: a dev, no alert
+        s = self.step()
+        self.assertEqual((s.kind, s.role, s.why), ("run", "dev", "gate failed twice: tests (FAILED (errors=1))"))
+        waive("tests")
+        self.assertEqual(self.step().kind, "ship")   # passed without them, not gated again
+        self.db.execute("DELETE FROM job")
+        self.db.execute("UPDATE criterion SET waived=0 WHERE rid='ci-2'")
+        gate("ci-2 (red)")   # all that failed first is waived: this is a first failure
+        self.assertEqual(self.step().kind, "rerun")
+        self.db.execute("DELETE FROM job")
+        gate("no disk")   # names no criterion: a waiver does not clear it
+        self.assertEqual(self.step().kind, "rerun")
+
     def test_a_second_failure_unlike_the_first_raises_an_alert_and_no_dev(self):
         self.submit()
         k = f"{TREE}:harness-1"

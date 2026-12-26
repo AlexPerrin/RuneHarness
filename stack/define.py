@@ -81,7 +81,9 @@ def ops(folder: str) -> dict:
     r = subprocess.run("grep -oHE '\\[op(npc|loc)[0-9]_v[0-9]+\\] [^)]*id=[a-z0-9_]+' -- *.txt", shell=True, cwd=folder, capture_output=True, text=True)
     out = {}
     for line in r.stdout.splitlines():
-        m = re.fullmatch(r"(.+)\.txt:\[op(npc|loc)(\d)_v\d+\] .*id=([a-z0-9_]+)", line)
+        m = re.fullmatch(r"(\d+)\.txt:\[op(npc|loc)(\d)_v\d+\] .*id=([a-z0-9_]+)", line)   # <id>.txt: another decoding of one (1098.fc-filters) is not a second recording
+        if not m:
+            continue
         out.setdefault(f"{m[2]}.{m[4]}:op{m[3]}", set()).add(m[1])
     return out
 

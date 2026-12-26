@@ -322,6 +322,7 @@ class Loop(Sandbox):
         self.hd("unit", "before", "dialogue:Doomsayer")
         (self.d / "rec").mkdir()   # a recording of the official game: each option a player used is a unit
         (self.d / "rec/12.txt").write_text("[5]\n    [opnpc3_v1] npc=(index=2549, id=banker1_west (1633), coord=(3163, 3489, 0))\n    [oploc1_v2] id=door_a (27), coord=(1, 2, 0)\n")
+        (self.d / "rec/12.fc-filters.txt").write_text("    [opnpc3_v2] npc=(index=9, id=banker1_west (1633), coord=(1, 1, 0))\n")   # the same recording decoded again
         (self.d / "rec/40.txt").write_text("    [opnpc3_v2] npc=(index=9, id=banker1_west (1633), coord=(1, 1, 0))\n")
         import os, sys
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))

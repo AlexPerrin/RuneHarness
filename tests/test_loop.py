@@ -128,6 +128,29 @@ class Loop(Sandbox):
         self.assertIn("Agent(qa", self.next("x"))   # its one criterion is waived: none are left
         self.hd("ask", "x", "again?", "--option", "a:b:launch", ok=1)
 
+    def test_a_judge_cannot_move_the_goal_and_a_missing_criterion_is_an_answered_question(self):
+        self.change("x", criteria=False)
+        f = self.d / "changes/x/criteria.json"
+        f.write_text(json.dumps([{"id": "judged", "text": "it reads well", "source": "the user"}]))
+        sh(self.d, "git", "add", "changes/x", env=self.env)
+        sh(self.d, "git", "commit", "-qm", "x: criteria", env=self.env)
+        self.commit("x", a_txt="1\n")
+        self.hd("ready", "x")
+        f.write_text(json.dumps([{"id": "judged", "text": "it reads well", "source": "the user"}, {"id": "more", "text": "and more", "source": "qa"}]))
+        (self.d / "rows.json").write_text(json.dumps([{"id": "judged", "ok": True}, {"id": "more", "ok": False, "note": "missing"}]))
+        self.assertIn("criterion more no longer asks", self.hd("verdict", "x", self.d / "rows.json", ok=1))
+        sh(self.d, "git", "checkout", "--", "changes/x/criteria.json", env=self.env)
+        self.hd("ask", "x", "it also needs more", "--option", "a:and more:add more", "--option", "n:leave it", "--recommend", "a")
+        self.hd("answer", "x", "a")
+        self.assertEqual([c["id"] for c in json.loads(f.read_text())], ["judged", "more"])
+        self.assertIn("FAIL", self.hd("verdict", "x", self.d / "rows.json"))
+
+    def test_a_blocker_filed_on_another_track_is_waited_for(self):
+        self.change("app", track="client")
+        self.hd("new", "srv", "--track", "server", "--title", "fix: what app needs", "--blocks", "app")
+        self.assertIn("dep srv has not landed", self.next("app"))
+        self.hd("new", "y", "--track", "server", "--title", "t", "--blocks", "nothing", ok=1)
+
     def test_holds_tiers_and_the_agent_count(self):
         for n in range(5):
             self.change(f"c{n}")

@@ -4,7 +4,7 @@ nothing. The other commands write one record each, for the actor named.
 
   hd [--follow]                         the list; --follow prints it, then each line that is new
   hd show <slug> [code|criteria|judge|plan]   a run's brief; the first call with a mode starts the run (the hook)
-  hd new <slug> --track --title [--priority --deps --feature --goal --body]
+  hd new <slug> --track --title [--priority --deps --feature --goal --body --blocks <the change that waits for it>]
   hd ready <slug>                       dev: the branch's tip is done
   hd verdict <slug> <rows.json>         qa: [{id, ok, note}] for every judged criterion
   hd ask <slug> <text> --option id:text[:effect] ... [--recommend id]      hd answer <slug> <option> [words]
@@ -171,6 +171,8 @@ def new(a) -> None:
     cfg, all, _ = load()
     if a.slug in all or not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", a.slug):
         raise SystemExit(f"hd new: {a.slug} exists or is no slug")
+    if a.blocks and a.blocks not in all:
+        raise SystemExit(f"hd new: --blocks names no change: {a.blocks}")
     f = {"track": a.track, "priority": a.priority, "deps": a.deps, "feature": a.feature, "goal": a.goal}
     d = os.path.join(cfg.changes, a.slug)
     write(os.path.join(d, "change.md"), "---\n" + yaml.safe_dump({k: v for k, v in f.items() if v}, sort_keys=False) + f"---\n# {a.title}\n\n{a.body}\n")
@@ -181,13 +183,16 @@ def new(a) -> None:
         os.rmdir(d)
         raise
     facts.save(d, f"{a.slug}: filed")
+    if a.blocks:   # the change that met the blocker waits for it
+        edit(all[a.blocks], deps=[*all[a.blocks].deps, a.slug])
+        facts.save(all[a.blocks].dir, f"{a.blocks}: waits for {a.slug}")
     print(f"filed {a.slug}")
 
 
 def goal_stands(c) -> None:
     if moved := facts.moved_goal(c):
-        raise SystemExit(f"hd: criterion {moved} no longer asks what qa wrote: a dev corrects only the steps without `expect`. "
-                         f"Put it back (git log -- {c.dir}/criteria.json); a wrong one is hd ask")
+        raise SystemExit(f"hd: criterion {moved} no longer asks what was written before the code: a dev corrects only the steps without `expect`, "
+                         f"a judge nothing. Put it back (git log -- {c.dir}/criteria.json); a wrong one is hd ask, a missing one hd ask with an `add <id>` option")
 
 
 def ready(a) -> None:
@@ -202,6 +207,7 @@ def ready(a) -> None:
 
 def verdict(a) -> None:
     _, _, c = get(a.slug)
+    goal_stands(c)   # the judge judges what was written before the code: a gap it finds is hd ask with an add option
     rows, r = json.load(open(a.rows)), facts.ready(c)
     if not r or r.commit != facts.tip(c):
         raise SystemExit(f"hd verdict: {c.branch} has no ready mark at its tip")
@@ -217,7 +223,7 @@ def verdict(a) -> None:
     print(f"{c.slug}: {'PASS' if ok else 'FAIL'}" + (f"\nthen: {LAND} {c.slug}" if ok and not c.members else ""))
 
 
-EFFECTS = ("dep", "waive", "close", "accept-difference")
+EFFECTS = ("dep", "waive", "add", "close", "accept-difference")
 
 
 def ask(a) -> None:
@@ -245,6 +251,8 @@ def answer(a) -> None:
         edit(c, deps=[*c.deps, what])
     elif kind == "waive":
         write(os.path.join(c.dir, "criteria.json"), json.dumps([x for x in c.criteria if x["id"] != what], indent=1) + "\n")
+    elif kind == "add" and what not in {x["id"] for x in c.criteria}:
+        write(os.path.join(c.dir, "criteria.json"), json.dumps([*c.criteria, {"id": what, "text": a.words or o["text"], "source": "the answer on the change"}], indent=1) + "\n")
     elif kind == "accept-difference":
         write(os.path.join(c.dir, "criteria.json"), json.dumps([{**x, "text": a.words, "source": "user"} if x["id"] == what else x for x in c.criteria], indent=1) + "\n")
     elif kind == "close":
@@ -278,7 +286,7 @@ def triage(a) -> None:
         if x:
             slug = a.slug or f"{c.repo.key}-{pr['number']}-c{a.comment}"
             if a.kind == "finding":
-                new(argparse.Namespace(slug=slug, track=c.repo.key, title=f"Finding on #{pr['number']}", priority=c.priority, deps=[], feature=c.feature, goal="",
+                new(argparse.Namespace(slug=slug, track=c.repo.key, title=f"Finding on #{pr['number']}", priority=c.priority, deps=[], feature=c.feature, goal="", blocks="",
                                        body="\n".join("> " + line for line in x["body"].splitlines()) + f"\n\n{x['html_url']}"))
             store.connect().execute("INSERT OR REPLACE INTO finding(comment_id, repo, pr, triage, change) VALUES (?,?,?,?,?)", (a.comment, c.repo.upstream, pr["number"], a.kind, slug if a.kind == "finding" else None))
             return
@@ -351,7 +359,7 @@ def main() -> None:
     one, why = ("slug", {}), ("why", {"nargs": "?", "default": ""})
     cmd("show", show, one, ("mode", {"nargs": "?", "choices": ["code", "criteria", "judge", "plan"]}))
     cmd("new", new, one, ("--track", {"required": True}), ("--title", {"required": True}), ("--priority", {"default": "P2"}), ("--deps", {"nargs": "*", "default": []}),
-        ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}))
+        ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}))
     cmd("ready", ready, one)
     cmd("verdict", verdict, one, ("rows", {}))
     cmd("ask", ask, one, ("text", {}), ("--option", {"action": "append", "required": True}), ("--recommend", {}))

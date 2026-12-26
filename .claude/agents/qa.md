@@ -16,7 +16,8 @@ and start no server and no client: `python3 stack/verify.py --read <slug>` check
 scenario gets there, never what it expects.
 **judge**: compare each scenario with its source, its route too (one that sets up what the criterion says the player does fails), and check every criterion without steps by the cheapest
 thing that shows it: the diff, the source, a client last. What a scenario replayed is not played again. Then `hd verdict <slug> <rows.json>`, a row `{id, ok, note}` for each: never ok on one you did not check, and the
-note of a failure says what you saw. A failure in a text alone: fix the text and pass it. On PASS run the `land.py` command
+note of a failure says what you saw. A failure in a text alone: fix the text and pass it. The criteria are the whole goal and `hd verdict` refuses
+any that changed: what the change must not land without and no criterion asks is `hd ask` with an option `add <id>`, what can follow it is `hd new`. On PASS run the `land.py` command
 it prints and wait for it: exit 1 is recorded as a failed verdict, exit 75 is the host's.
 Hand back one line: `<slug>: criteria` | `<slug>: PASS` | `<slug>: FAIL` | `<slug>: ask` | `<slug>: handoff`.
 Never: write or push the change's code, a public act, Jagex, `C:\Users\Alex\.runelite`, the tester account's items, a

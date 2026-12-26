@@ -74,8 +74,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   the track's standing criteria, the accuracy sources (recordings, the wiki), the live upstream rules with their blob
   shas, the user's decisions, maintainers' findings. Each names its source and is checkable from the change's own
   build. One that a program can replay carries its steps (a scenario); the rest are judged. They come from the
-  sources, with nothing running; the dev may correct how a scenario gets there, never what it expects. A criterion added, waived
-  or edited before the landing voids the verdict. A landed change never reopens: new scope is a new change.
+  sources, with nothing running; the dev may correct how a scenario gets there, never what it expects. A criterion is added, waived
+  or edited only by an answered question, never by the run that judges, and that voids the verdict. A landed change never reopens: new scope is a new change.
 - **G2** Cheapest first: the checks run on the merge with the live branch before a commit is marked ready, scenarios
   before judgment, and qa judges only what neither can express, never passing a criterion it did not check. The run
   that judges is never the one that wrote the criteria. A check that also fails on the live branch is reported apart
@@ -110,9 +110,9 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   a finding is a new change of the PR's feature carrying it as a criterion, which lands on staging before the PR is
   packaged again; one comment per published head answers every finding; CI is never re-run at a head but by the
   user's word.
-- **A4** A question to the user carries typed options, each with its effect (a dependency, a waived criterion, an
+- **A4** A question to the user carries typed options, each with its effect (a dependency, a waived or added criterion, an
   accepted difference, a close, a repo move, an act only the user may take); the decision takes one option or several
-  and applies each effect. A run names its recommended option; an internal one (a dependency, a waived criterion,
+  and applies each effect. A run names its recommended option; an internal one (a dependency, a waived or added criterion,
   a close, a repo move, the change's scope) is taken by the orchestrator without the user. Only the user's decision accepts a
   difference from the official game, writes an upstream text, bundles a feature, takes a user's act or decides an
   ask with no recommendation; the orchestrator notifies the user of such a question, and of a card, the moment `hd` lists it.

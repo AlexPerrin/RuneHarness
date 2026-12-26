@@ -1,4 +1,5 @@
 """Landing: what live holds after a refusal, a race, a kill at each step, a conflict and a revert."""
+import fcntl
 import subprocess
 import sys
 import unittest
@@ -83,6 +84,25 @@ class Land(Sandbox):
         self.judge("x")
         self.land("x")
         self.assertEqual(len((self.d / "checked").read_text().split()), 1)
+
+    def test_a_check_waits_for_a_build_slot_and_a_passed_tree_for_none(self):
+        self.change("x")
+        self.commit("x", a_txt="1\n")
+        (self.d / "slots").mkdir()
+        held = [open(self.d / f"slots/build.{i}.lock", "a") for i in (1, 2)]
+        for f in held:
+            fcntl.flock(f, fcntl.LOCK_EX)
+        argv = [sys.executable, str(ROOT / "harness/land.py"), "x", "--check"]
+        p = subprocess.Popen(argv, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.assertIn("runs in", p.stderr.readline())   # at its check, and no slot is free
+        with self.assertRaises(subprocess.TimeoutExpired):
+            p.wait(1.5)
+        held[1].close()
+        self.assertIn("checked", p.communicate()[0])
+        fcntl.flock(again := open(self.d / "slots/build.2.lock", "a"), fcntl.LOCK_EX)
+        self.assertIn("checked", self.land("x", "--check"))
+        again.close()
+        held[0].close()
 
     def test_nothing_lands_without_a_current_pass(self):
         self.change("x")

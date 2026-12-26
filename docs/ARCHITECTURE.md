@@ -94,7 +94,8 @@ flowchart LR
   P -->|accepted: it is live| D[deploy]
 ```
 
-- One landing per repo at a time, one `--check` per change (flock, freed with the process). The push is the commit point: git refuses it when live
+- One landing per repo at a time, one `--check` per change (flock, freed with the process); a check holds one of the machine's
+  `builds` slots. The push is the commit point: git refuses it when live
   moved, and the landing goes round again.
 - A refusal is a failed verdict carrying its lines. A host's fault records nothing.
 - Killed before the push: run it again. After it: `hd` lists `deploy` until what runs is live.

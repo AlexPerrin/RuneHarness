@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import facts  # noqa: E402
@@ -44,6 +45,27 @@ def only_one(name: str):
     os.makedirs(STATE, exist_ok=True)
     with open(os.path.join(STATE, f"{name}.lock"), "w") as f:
         fcntl.flock(f, fcntl.LOCK_EX)   # freed when the process dies
+        yield
+
+
+@contextlib.contextmanager
+def slot(n: int):
+    """One of the machine's n build slots, the files v9's builds lock too: the first free, else the first to become so."""
+    d = os.environ.get("HD_SLOTS") or os.path.expanduser("~/.cache/hd")
+    os.makedirs(d, exist_ok=True)
+    with contextlib.ExitStack() as files:
+        fs = [files.enter_context(open(os.path.join(d, f"build.{i}.lock"), "a")) for i in range(1, n + 1)]
+        while fs:
+            for f in fs:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)   # freed when the process dies
+                    break
+                except BlockingIOError:
+                    continue
+            else:
+                time.sleep(1)
+                continue
+            break
         yield
 
 
@@ -81,21 +103,22 @@ def run(cmd: str, w: str, **env) -> None:
     raise CouldNotRun(f"{cmd}: exit {r.returncode}{'' if r.returncode != 1 else ' and no FAIL line'}\n{r.stdout[-600:]}")
 
 
-def once(repo, w: str, what: str, cmd: str, **env) -> None:
+def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), **env) -> None:
     """A command on the merged tree, not run again on a tree it passed."""
     tree = git(w, "rev-parse", "HEAD^{tree}")
     passed = os.path.join(STATE, "ok", repo.key, tree + what)
     if os.path.exists(passed):
         return
     print(f"tree {tree}: {cmd.split()[0]} runs in {w}", file=sys.stderr, flush=True)
-    run(cmd, w, HD_TREE=tree, **env)
+    with within:
+        run(cmd, w, HD_TREE=tree, **env)
     os.makedirs(os.path.dirname(passed), exist_ok=True)
     open(passed, "w").close()
 
 
-def check(repo, w: str, live: str) -> None:
-    """The repo's own checks."""
-    once(repo, w, "", f"{repo.check} --base {live}" if repo.check == "./check" else repo.check, HD_LIVE=live)
+def check(cfg, repo, w: str, live: str) -> None:
+    """The repo's own checks, in a build slot."""
+    once(repo, w, "", f"{repo.check} --base {live}" if repo.check == "./check" else repo.check, slot(cfg.builds), HD_LIVE=live)
 
 
 def verify(cfg, w: str, repo, live: str, slugs: list) -> None:
@@ -134,7 +157,7 @@ def land(cfg, repo, name: str, build, slugs, check_only=False) -> str:
                 ids.renumber(repo, w, live, CouldNotRun)
             git(w, "add", "-u")
             git(w, "commit", "-q", "--allow-empty", "--no-verify", "-m", message)
-            check(repo, w, live)
+            check(cfg, repo, w, live)
             verify(cfg, w, repo, live, slugs(live))
             head = git(w, "rev-parse", "HEAD")
             if check_only or push(repo, w, live):

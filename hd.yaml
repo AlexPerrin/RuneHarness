@@ -34,6 +34,7 @@ clients:                    # the MCP server a scenario's calls go to
 
 bots: []                    # upstream logins whose comments are never triaged, besides those GitHub marks as bots
 free: 100                   # GB below which no build starts
+builds: 5                   # checks at once on this machine, v9's builds counted
 agents: 5                   # runs alive at once
 context_limit: 800000       # tokens past which a run hands off
 hold: P2                    # the last tier that runs: P3 and P4 are held

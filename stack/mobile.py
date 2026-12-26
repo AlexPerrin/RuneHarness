@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The mobile of a test server (docs/ARCHITECTURE.md "Stack"): our APK on an Android emulator, on Windows through WSL interop.
 
-  stack/mobile.py start <name> [browser]   its emulator on server-of-<name>, logged in; prints its adb serial. browser: signed in at
-                                           Central's form (a change that touches sign-in), not seeded
-  stack/mobile.py stop <name>              gone
-What runs is state/stack/<name>/mobile/: serial, emulator.pid and relay.pid (Windows'), their logs. The emulator starts from the
+  stack/mobile.py start <name> [browser] [as <who>]   an emulator on server-of-<name>, logged in; prints its adb serial. browser: signed
+                                           in at Central's form (a change that touches sign-in), not seeded. as: one more mobile on that
+                                           server, with an account of its own; CLIENT_BUILD: the directory of the client.apk and devtools.jar it runs
+  stack/mobile.py stop <name> [as <who>]   gone
+What runs is state/stack/<name>/mobile[-<who>]/: serial, emulator.pid and relay.pid (Windows'), their logs. The emulator starts from the
 prepared Agent_Lite read-only, so nothing of a run stays on it. Its only resolver and way out are stack/allow.py; the app is not
 installed before every other host was seen to be out of reach.
 """
@@ -40,8 +41,8 @@ BLOCKED = ("legal.jagex.com auth.jagex.com oldschool.runescape.com www.runescape
 ADDRESSES = "8.8.8.8 1.1.1.1 142.250.80.46 104.26.8.233".split()   # Google DNS, Cloudflare DNS, google.com, runelite.net
 
 
-def directory(name: str) -> str:
-    return os.path.join(server.STATE, name, "mobile")
+def directory(name: str, who: str = "") -> str:
+    return os.path.join(server.STATE, name, f"mobile-{who}" if who else "mobile")
 
 
 def read(d: str, name: str) -> str:
@@ -131,25 +132,25 @@ def checked(apk: str, state: str, revision: str) -> None:
         raise Failed(f"the APK is not of revision {revision}, the server's")
 
 
-def start(name: str, browser: bool = False) -> str:
-    on, state, d = server.labels(name), os.path.join(server.STATE, name), directory(name)
+def start(name: str, browser: bool = False, who: str = "") -> str:
+    on, state, d = server.labels(name), os.path.join(server.STATE, name), directory(name, who)
     if not on:
         raise Failed(f"no server of {name}: stack/server.py up")
     apk = f"{BUILD}/client.apk"
     checked(apk, state, on["hd.revision"])
-    stop(name)
+    stop(name, who=who)
     os.makedirs(d, exist_ok=True)
     try:
         boot(d)
         adb = mobile_login.device(read(d, "serial"))
         install(adb, apk, on)
-        login = mobile_login.Login(adb, name, on["hd.http"], server.container(name))
+        login = mobile_login.Login(adb, name + who, on["hd.http"], server.container(name))
         got = login.run(browser)
         if got != "LOGGED_IN":
             open(f"{d}/failed.logcat", "w").write(adb("logcat", "-d", "-v", "threadtime"))
             raise Failed(f"mobile: {got}")
     except BaseException:
-        stop(name, keep=True)
+        stop(name, keep=True, who=who)
         raise
     return read(d, "serial")
 
@@ -215,9 +216,9 @@ def install(adb, apk: str, on: dict) -> None:
     adb("shell", "setprop", "debug.osrsrl.devtools", "1")
 
 
-def stop(name: str, keep: bool = False) -> None:
+def stop(name: str, keep: bool = False, who: str = "") -> None:
     """Its emulator while it still holds its port, its relay, then the record; keep: the logs of a failed start stay."""
-    d = directory(name)
+    d = directory(name, who)
     serial, pid = read(d, "serial"), read(d, "emulator.pid")
     if pid and holder(serial[9:]) == pid:
         kill(pid, "qemu-system-x86_64.exe")
@@ -231,10 +232,13 @@ def stop(name: str, keep: bool = False) -> None:
 
 def main(a: list) -> int:
     try:
+        who = ""
+        if a[-2:-1] == ["as"]:
+            a, who = a[:-2], a[-1]
         if a[:1] == ["start"] and (len(a) == 2 or a[2:] == ["browser"]):
-            print(f"LOGGED_IN {a[1]}: serial {start(a[1], len(a) == 3)}")
+            print(f"LOGGED_IN {a[1]}: serial {start(a[1], len(a) == 3, who)}")
         elif a[:1] == ["stop"] and len(a) == 2:
-            stop(a[1])
+            stop(a[1], who=who)
             print(f"stopped the mobile of {a[1]}")
         else:
             print(__doc__)

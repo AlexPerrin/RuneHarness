@@ -18,14 +18,15 @@ harness/kpi.py      each run's minutes, tokens and validation calls; each change
 stack/verify.py     replays scenarios on running clients
 stack/server.py     a test server of one checked tree
 stack/desktop.py    its desktops: RuneLite through RSProx on Windows
-stack/mobile.py     its mobile: our APK on an Android emulator on Windows
+stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
+stack/client_replay.py  a client tree's APK on a mobile of its own, on the test server that runs
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
 hd.yaml             the repos, `drives`, the clients, agents, hold, free, context_limit
 state/              hd.db  ok/<repo>/<tree>  steps.jsonl  gh/  *.lock   (git-ignored; all but hd.db can be deleted)
 ```
 
-In a product repo: `./check`; on the server's staging alone, the pin `local/checks` (`./check`, `api/checks`) and
+In a product repo: `./check` (the client's stages: lint, build, privacy, apk); on the server's staging alone, the pin `local/checks` (`./check`, `api/checks`) and
 `stack.lock`, which names the Central and FileStore commits the server is built with.
 
 `drives` names the repos this harness may push, deploy and publish. A repo is driven by one harness, so another version
@@ -137,6 +138,10 @@ of its revision. `stop` ends the emulator while it still holds its port, and its
 `stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
 tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`), all at once, runs
 `stack/verify.py` on them, and leaves nothing up but the tree's image: `stack/server.py up <slug> <tree>` plays it by hand.
+
+`stack/client_replay.py <server> <slug>...` is the client's `replay` command: the APK its `./check` left in `build/check/`, on one
+more mobile of that server (`mobile.py start <server> as <who>`, an account of its own), which must install it, sign in and draw the
+game before any scenario plays; then the mobile is gone.
 
 `stack/server.py deploy` runs a commit's server on fixed ports, with `<name>`'s own keys and database. It first stops what
 runs, copies the database and renames the old container; a server that does not get ready, or a deploy cut short, is answered

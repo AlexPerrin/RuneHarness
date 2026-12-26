@@ -134,7 +134,7 @@ def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), **e
 
 def check(cfg, repo, w: str, live: str) -> None:
     """The repo's own checks, in a build slot."""
-    once(repo, w, "", f"{repo.check} --base {live}" if repo.check == "./check" else repo.check, slot(cfg.builds), HD_LIVE=live)
+    once(repo, w, "", f"{repo.check} --base {live}" if repo.check.endswith("./check") else repo.check, slot(cfg.builds), HD_LIVE=live)
 
 
 def verify(cfg, w: str, repo, live: str, slugs: list) -> None:

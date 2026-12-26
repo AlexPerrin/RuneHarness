@@ -213,6 +213,10 @@ class Loop(Sandbox):
         self.land("a", "b")
         self.assertEqual([self.at_live("a.txt").strip(), self.at_live("b.txt").strip(), self.next("a"), self.next("b")], ["1", "1", "", ""])
         self.assertEqual(re.findall(r"^Change: (\w+)$", sh(self.d / "server-fork.git", "git", "log", "--first-parent", "-2", "--format=%B", "staging", env=self.env), re.M), ["b", "a"])
+        at = self.live()
+        self.land("a", "b")
+        self.land("a")
+        self.assertEqual(self.live(), at)   # asked again, a landing adds nothing
         self.change("new", criteria=False)
         self.change("old")
         self.commit("old", c_txt="1\n")

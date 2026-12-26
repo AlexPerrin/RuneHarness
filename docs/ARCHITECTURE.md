@@ -170,7 +170,8 @@ busy client again (a read, a walk's click), as while it loads a map region. A cl
 ## Runs and sessions
 
 The list offers a judge before code and code before new criteria, and one `land` line for all the passed changes of a repo:
-they land on one check and one replay, each its own commit, and alone when that is refused. `hd show` ends a brief with its
+they land on one check and one replay, each its own commit, and alone when that is refused; a landing asked again for a
+change live already adds nothing. `stack/dialogue.py` and `stack/shop.py` write scenarios from the wiki's transcript and stock table. `hd show` ends a brief with its
 track's rules. `hd new --absent <regex>` refuses a new thing its track's base already holds.
 
 `hd --follow` prints the list, then each new line, each list from a new `hd` so that a landed harness change decides at once; it fetches the driven repos and asks GitHub, by ETag, once a minute.

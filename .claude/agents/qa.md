@@ -10,7 +10,7 @@ run and prints all you need of the change, its track's rules last: use the skill
 section of the definition, the track's standing criteria, and what the recordings and the wiki show. `source` names the
 recording or page, never another player's name or chat. What the change may touch is one criterion with `paths` (globs of the
 repo: the landing refuses a file outside them, and no one judges it). A dialogue's criteria are generated, never written:
-`python3 stack/dialogue.py <npc> [--section <heading>]...` prints one scenario for each way through the transcript, and you put
+`python3 stack/shop.py <shop page> --npc <npc>` prints a shop's stock scenario; `python3 stack/dialogue.py <npc> [--section <heading>]...` prints one scenario for each way through the transcript, and you put
 before its steps only what gets the player there and the state the section needs. A change with no criterion left to judge
 lands with no judge run, so write a judged one only for what no steps and no paths can show. Give every other criterion a program can replay its `steps`
 (`{tool, arguments, expect?}` devtools calls; `on`: desktop, a

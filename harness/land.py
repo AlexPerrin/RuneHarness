@@ -157,7 +157,13 @@ def push(repo, w: str, live: str) -> bool:
     raise CouldNotRun(f"push to {repo.remote}/{repo.live}: {r.stderr.strip()[-400:]}")
 
 
-def land(cfg, repo, name: str, build, slugs, check_only=False) -> str:
+def is_live(repo, c, live: str) -> str:
+    """The change's landing when live holds its tip: a second landing of it, asked while the first ran, adds nothing."""
+    sha = facts.landings(repo, live).get(c.slug, "")
+    return sha if sha and facts.is_ancestor(repo, facts.tip(c), live) else ""
+
+
+def land(cfg, repo, name: str, build, slugs, check_only=False, of=()) -> str:
     """build(worktree) makes the merge and returns its message; slugs(live): the changes whose scenarios replay."""
     if repo.locked_in:
         raise CouldNotRun(f"{repo.key} lands through {repo.locked_in}'s stack.lock, which is not built yet")
@@ -168,6 +174,8 @@ def land(cfg, repo, name: str, build, slugs, check_only=False) -> str:
         while True:
             facts.fetch(repo)
             live = facts.live_commit(repo)
+            if not check_only and of and all(is_live(repo, c, live) for c in of):
+                return is_live(repo, of[-1], live)
             w = worktree(repo, name, live)
             message = build(w)
             if repo.gamevals:
@@ -220,7 +228,7 @@ def land_change(cfg, c, check_only=False) -> str:
         scoped(w, c)
         return f"{c.title}\n\nChange: {c.slug}"
     try:
-        return land(cfg, c.repo, c.slug, build, lambda live: [c.slug], check_only)
+        return land(cfg, c.repo, c.slug, build, lambda live: [c.slug], check_only, of=[c])
     except Refused as e:
         if not check_only:
             facts.add_verdict(c, False, [{"id": r, "ok": False, "note": n} for r, n in e.rows], "land")
@@ -245,7 +253,7 @@ def land_together(cfg, cs: list) -> str:
                 git(w, "commit", "-q", "--allow-empty", "--no-verify", "-m", f"{c.title}\n\nChange: {c.slug}")
         return f"{cs[-1].title}\n\nChange: {cs[-1].slug}"
     try:
-        return land(cfg, repo, "-".join(c.slug for c in cs)[:80], build, lambda live: [c.slug for c in cs])
+        return land(cfg, repo, "-".join(c.slug for c in cs)[:80], build, lambda live: [c.slug for c in cs], of=cs)
     except Refused:
         head = ""
         for c in cs:

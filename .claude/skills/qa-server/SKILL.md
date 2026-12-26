@@ -11,7 +11,8 @@ down. Then `hd verdict`.
 
 - **no-raw-data**: no game data or raw ids in Kotlin (lists, tables, timings belong in the cache or config); gameval symbols;
   state in varbits and varps. A rule over the whole diff, not where one instance was named.
-- **playable**: nothing the change adds needs a command to be done. Read from the diff; the way to the place is not the change's,
+- **playable**: nothing the change adds needs a command to be done. A scenario `on: ["desktop"]` plays as an ordinary player:
+  where one shows the change done, that is the criterion and nothing is judged. Otherwise read from the diff; the way to the place is not the change's,
   unless it is what the change adds.
 - A test is justified only as the dupe test of an item-moving flow (`dupes`), a rule with several input cases, each asserted, or a
   reviewer's request: only then does a criterion's `paths` hold a test directory. Style is the lint's and the paths', not a row.

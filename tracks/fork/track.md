@@ -40,7 +40,8 @@ breaks left out.
 
 ## Standing criteria
 A dialogue alone (an npc's lines and options, as a wiki transcript has them): `stack/dialogue.py`'s scenarios and scope, nothing
-judged; what a way ends in (a shop opens) is a reading step added to its scenario. Every other change:
+judged; what a way ends in (a shop opens) is a reading step added to its scenario. A shop's stock: `stack/shop.py`'s
+scenario. Every other change:
 - scope: `paths`, the modules and data files the definition names; never judged. No test directory is in them unless a
   criterion asks for that test (a dupe test, a rule with several input cases, a reviewer's request): with the lint's refusal of
   an added comment, that is all of style, which is no criterion.

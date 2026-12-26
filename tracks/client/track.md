@@ -36,7 +36,8 @@ its log in `state/<slug>/emulator.log`; `down` is the only stop; the emulator's 
 under the run's scope (`state/winpids/`), which `hd stop` ends with the run, and down drops the record. `DOCKER`
 (default `docker`) runs the allowlist container `mobile-allow`, one for every mobile, left running, replaced by `up` when it
 runs another text of `allow.py` (its label `allow`, the file's sha256). Each mobile asks
-DNS of its own relay on Windows (`tracks/client/allow-relay.ps1`, its log `state/<slug>/allow-relay.log`), up once Windows
+DNS of its own relay on Windows (`tracks/client/allow-relay.ps1`, its log `state/<slug>/allow-relay.log`) at an address paired with
+its emulator's console port (127.0.0.N, 5556+2N; `up` takes a pair only when both are free), up once Windows
 lists its bind and started again when WSL interop dropped its start; before booting, `up` proves `nslookup api.runelite.net <that address>` from Windows gets 10.0.2.2, replacing the container
 once when it does not, then fails naming the Windows holders of udp 53.
 

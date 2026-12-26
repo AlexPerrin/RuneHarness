@@ -115,14 +115,18 @@ sys.exit(w*h==0 or len({p[i:i+3] for i in range(0,len(p),4*97)})<256)'
 udp53() { interop "$sys32/netstat.exe" -anop UDP | awk '$1=="UDP" && $2 ~ /:53$/ {print $2, $NF}'; }   # each Windows udp 53 bind: address:53 pid
 bound() { udp53 | awk -v a="$1:53" '$1==a{print $2}'; }   # the Windows pid bound to udp $1:53
 allow() {  # the mobile's resolver and relay (tools/allow.py), one container for every mobile, outliving the run, and the mobile's own
-  # DNS relay on Windows (tools/allow-relay.ps1) at the first 127.0.0.N no Windows process holds udp 53 on (Internet Connection
+  # DNS relay on Windows (tools/allow-relay.ps1) at the first 127.0.0.N no Windows process holds udp 53 on and whose console port,
+  # 5556+2N, none listens on: an address goes with its emulator's port, so none is taken again while that emulator lives, even
+  # when its relay ended first, as down ends it (Internet Connection
   # Sharing holds 0.0.0.0:53, which a more specific bind overrides; the mirrored loopback carries no UDP from Windows to WSL, nor
   # TCP on port 53, so the relay asks the container over TCP on 127.0.0.1:8053); a Windows DNS query there must get its answer
   # (the emulator asks from Windows), else the container is replaced once, else the holders of udp 53 are named
-  local n h held
+  local n h held ports
   held=$(udp53 | cut -d' ' -f1) || { echo "the Windows udp 53 binds are unread: netstat failed" >&2; return 1; }
-  dns=$(for n in $(seq 2 254); do grep -qxF "127.0.0.$n:53" <<< "$held" || { echo "127.0.0.$n"; break; }; done)
-  [ -n "$dns" ] || { echo "no 127.0.0.N free of a Windows udp 53 bind" >&2; return 1; }
+  ports=$(listening) || { echo "the Windows listening ports are unread: netstat failed" >&2; return 1; }
+  n=$(for n in $(seq 2 21); do grep -qxF "127.0.0.$n:53" <<< "$held" || grep -qx "$((5556 + 2 * n))" <<< "$ports" || { echo "$n"; break; }; done)
+  [ -n "$n" ] || { echo "no even port in 5560-5598 free with its relay address (127.0.0.2-21, udp 53)" >&2; return 1; }
+  dns=127.0.0.$n; port=$((5556 + 2 * n)); s=emulator-$port
   while :; do
     (cd /mnt/c && ALLOW_DNS=$dns WSLENV=${WSLENV:+$WSLENV:}ALLOW_DNS exec setsid "$ps" -NoProfile -NonInteractive -EncodedCommand "$(iconv -t UTF-16LE "$self/allow-relay.ps1" | base64 -w0)") \
       < /dev/null > "$state/allow-relay.log" 2>&1 9>&- &   # its text, never a file Windows runs from the UNC path; its log: "listening", or why it could not bind
@@ -161,7 +165,6 @@ emu() {  # an Agent_Lite emulator (Google APIs without Play, -lowram: its 2 GB h
   exec 9> "$root/state/emulator-port.lock"; flock 9   # one boot at a time, from its memory wait until its emulator has booted
   hostmem || return 1
   allow || return 1
-  port=$(comm -23 <(seq 5560 2 5598 | sort) <(listening | sort -u) | sort -n | head -1); s=emulator-$port; [ -n "$port" ] || { echo "no free even port in 5560-5598" >&2; return 1; }
   (cd /mnt/c && exec setsid "$sdk/emulator/emulator.exe" -avd Agent_Lite "$@" -lowram -no-boot-anim -gpu host -feature GuestAngle -port "$port" -dns-server "$dns" < /dev/null > "$state/emulator.log" 2>&1 &) 9>&-   # the lock is not inherited; no console window: its log is a file, down is the only stop
   # GuestAngle: the guest's GLES is ANGLE over the host GPU's Vulkan (the emulator turns it off above API 35; its gfxstream GLES offers ES 3.1 but makes only 3.0 contexts, and the game draws a black scene)
   echo "$s" > "$state/serial"

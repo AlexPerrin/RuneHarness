@@ -489,6 +489,19 @@ case "$*" in *wait-for-device*) sleep 0.5 ;; *"emu kill"*) touch {s.ev}/killed; 
         s.assertEqual(log.read_text().count("emu kill"), 2)
         s.assertEqual(sorted(re.findall(r"-dns-server (\S+)", log.read_text())), ["127.0.0.2", "127.0.0.3"])   # each its own relay
 
+    def test_a_concurrent_boot_leaves_a_live_emulators_relay_address(s):  # fault 837: down ends the relay before the emulator, and an up in between gave its own emulator the same address
+        log = s.fake_windows(); (Path(s.env["HD_ROOT"]) / "harness/changes/y.md").write_text("")
+        until = lambda c: f"until {c} || [ -e {s.ev}/ended ]; do sleep 0.05; done"   # an up that ended early releases the other
+        ps1 = s.ev / "sys32/WindowsPowerShell/v1.0/powershell.exe"; adb = s.ev / "sdk/platform-tools/adb.exe"
+        ps1.write_text(ps1.read_text().replace("#!/bin/sh\n", f'#!/bin/sh\ncase "$*" in *FreePhysicalMemory*) mkdir {s.ev}/first 2>/dev/null || {until(f"grep -q taskkill {log}")} ;; esac\n', 1))   # the second boot goes on once the first's relay is ended
+        adb.write_text(adb.read_text().replace("#!/bin/sh\n", f'#!/bin/sh\ncase "$*" in *"emu kill"*) {until(f"[ $(grep -c -- -dns-server {log}) = 2 ]")} ;; esac\n', 1))   # the first's emulator lives until the second's has started
+        ps = [subprocess.Popen([str(TRACK), "up", g], env=s.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for g in ("x", "y")]
+        while all(p.poll() is None for p in ps): time.sleep(0.05)
+        (s.ev / "ended").touch(); [p.wait() for p in ps]; calls = log.read_text(); kill = calls.index("emu kill")
+        s.assertLess(calls.index("taskkill"), calls.rindex("-dns-server")); s.assertLess(calls.index("-dns-server"), calls.rindex("-dns-server"))
+        s.assertLess(calls.rindex("-dns-server"), kill)   # both emulators alive at once, the first's relay gone
+        s.assertEqual(re.findall(r"-port (\d+) -dns-server (\S+)", calls), [("5560", "127.0.0.2"), ("5562", "127.0.0.3")]); s.assertEqual(calls.count("emu kill"), 2)
+
     def test_a_boot_waits_for_its_guest_ram_on_windows(s):  # h-mobile-login-page-39-again: emulators past Windows' memory paged the WSL VM out, freezing the server past the app's 10 s timeouts
         log = s.fake_windows(); free = s.ev / "free"; free.write_text("1000000 2097152"); s.env["FREE"] = str(free)   # KB: 976 MB, then 2048 MB (Agent_Lite.ini hw.ramSize)
         rc, out = s.row("up"); s.assertIn("waiting for 2048 MB available on Windows (now 976 MB)", out)

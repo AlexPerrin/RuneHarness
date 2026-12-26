@@ -29,6 +29,9 @@ READS = {"at_tile": {"x", "y", "range"}, "npc_dead": NPC, "interface_open": {"in
          "container": {"containerId", "itemId"}, "action": {"filter"}}
 
 
+WHERE = {"port", "serial", "guard"}   # what names the change's own client: given at the replay, never by a step
+
+
 class NoClient(Exception):
     pass
 
@@ -64,11 +67,16 @@ class Client:
 
     def unread(self, steps: list) -> str:
         """'' when every step's tool reads every argument the step gives it, else the first that does not."""
-        self.tools = getattr(self, "tools", None) or {t["name"]: set(t.get("inputSchema", {}).get("properties", {})) for t in self.ask("tools/list", {})["tools"]}
+        if not getattr(self, "tools", None):
+            listed = self.ask("tools/list", {})["tools"]
+            self.tools = {t["name"]: set(t.get("inputSchema", {}).get("properties", {})) for t in listed}
+            self.needs = {t["name"]: set(t.get("inputSchema", {}).get("required", ())) for t in listed}
         for n, s in enumerate(steps, 1):
             tool, given = s["tool"], s.get("arguments", {})
             if tool not in self.tools:
                 return f"step {n}: the client has no tool {tool}"
+            if missing := sorted(self.needs[tool] - set(given) - WHERE):
+                return f"step {n}: {tool} needs {', '.join(missing)}"
             reads, what = self.tools[tool], tool
             if tool == "wait_for":
                 reads, what = reads & READS.get(given.get("condition"), set()) | {"condition", "timeoutMs"}, f"wait_for {given.get('condition')}"

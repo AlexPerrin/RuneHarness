@@ -190,6 +190,19 @@ ten seconds after the session is lost; Android starts an updated app again by it
 
 Two changes adding a custom id to one file: one check (210 s), one replay (14 s), two commits, ids 63453 and 63369. No run.
 
+### G. One run a change (C1 or C2 → C3 → C5 → D → L; no criteria run, no judge)
+
+| change | run | min | tokens | calls | note |
+|---|---|---|---|---|---|
+| Herquin (criteria generated at the filing) | none | 0 | 0 | premise: replay 69 s | passed on live: nothing to build, found with no run |
+| Gaius (the dev generated and froze the criteria, then built) | code | 19.3 | 562k | hd 6, check 4, replay 4, source 15 | 1 run. Machine: premise refused in 369 s, check 140 s, replay 152 s refused then 71 s passed; landing cached |
+
+Gaius beside the dialogues of routine A: 562k in one run against 259k (Iffie, 2 runs), 411k (Valaine, 3) and 679k (Fortunato, 3);
+his transcript holds a clue-scroll branch the others lack, and its scenario cost one `correct` question (a reading step the dev
+wrote without an argument its tool requires) and a refused replay. `hd criteria` now refuses such a step at the freeze. The
+premise took 369 s to be refused: each scenario waits out its 60 s dialogue timeout, and a failing one is played again on a new
+server. The orchestrator was killed between the landing's push and its deploy; its successor ran the `deploy` line.
+
 ### Not yet logged
 
 P1 (planning a goal), U1–U6 on a real upstream (the lab has run them; no trial here did), a Central or FileStore change, a
@@ -221,6 +234,8 @@ Each line: what is done more than once, or by an agent where a program could; th
 | 18 | The check repeats what the replay proves, and found none of 18 failures | `boot` in `./check`, then every replay boots the same tree; check 103–280 s a tree | **open**: `./check` skips `boot` when a replay follows (the server's `local/checks`) |
 | 19 | The orchestrator spends a turn re-arming its watch | the Monitor ends after 30 minutes; an idle trial logged a turn each time | **open**: a watch that lasts the session |
 | 20 | A dev run reads other changes for an example before its first criterion | Gaius: 3 minutes and 20 calls over four earlier changes' criteria, their worktrees and `stack/dialogue.py`'s source | **open**: the brief shows one worked scenario |
+| 21 | A premise that is refused waits out every scenario's timeout, twice | Gaius: 369 s to learn there is something to build | **open**: a premise stops at its first refused scenario and is not played again on a new server |
+| 22 | The form check passed a step its tool would refuse | Gaius: `get_inventory` with no `inventoryId`: a question and a 152 s replay | closed: `verify.py --read` refuses a step that omits a required argument |
 
 ## 5. Where the cost is
 

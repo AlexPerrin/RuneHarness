@@ -45,6 +45,8 @@ class Loop(Sandbox):
         self.assertIn("nice: a criterion carries `steps` a client replays or `paths` the landing holds", self.hd("criteria", "x", ok=1))
         f.write_text(json.dumps([{**TALK[0], "steps": [{"tool": "wait_for", "arguments": {"condition": "dialogue", "textContains": "never said"}}]}]))
         self.assertIn("step 1: wait_for dialogue does not read textContains", self.hd("criteria", "x", ok=1))
+        f.write_text(json.dumps([{**TALK[0], "steps": [{"tool": "interact_npc", "arguments": {"option": "Talk-to"}}]}]))
+        self.assertIn("step 1: interact_npc needs npcName", self.hd("criteria", "x", ok=1))
         self.assertIn("no criteria: they come first", self.next("x"))   # refused, nothing is agreed
         f.write_text(json.dumps(TALK[:1]))
         self.assertIn("then: ", self.hd("criteria", "x", "--paths", "a*.txt"))

@@ -1,0 +1,8 @@
+---
+slug: client-native-offsets-hand-and-struct-shift
+track: client
+priority: P2
+---
+# rematch: decided native rows live in a hand file, and a moved sub-struct shifts all its fields together
+
+Seen while watching client-port-243 run 650 (2026-12-25), filed by the user's standing word on optimizations. (1) protmap/243.3/native.tsv is rematch.py's output, yet run 650 decided two rows by editing it (commit 874dda5: game.cpp:1030 Client +0x2f18 '?' -> +0x2f28, game.cpp:1012 +0x2f30 -> +0x2f40 with a Ghidra reason): the next rematch of 243.3 writes the file again and drops both. Decided native rows go to protmap/<build>/native-hand.tsv (row, offset, reason), which rematch.py reads and applies over its own result, reporting a hand row that its evidence now contradicts; native.tsv stays generated only. (2) The 0x2f30 row was decided by rematch's field vote (0x2f30:2) and was wrong: the ambient context struct, passed as a pointer Client+0x2f20 (0x41a7f8 in 243.3), moved +0x10, so every field reached through it moved +0x10, while the per-field vote kept two stale hits. rematch finds a sub-struct passed by address (Client+X handed to a callee) and matches the callee's field offsets relative to it, so a base move shifts all its fields at once and a row whose vote disagrees with its struct's shift is undecided, never decided. Done when re-running rematch on 243.3 keeps 1012 and 1030 from native-hand.tsv, the struct-shift reading alone gives +0x2f28 and +0x2f40 without the hand rows, and a test covers a moved sub-struct with stale field votes. PROCESS.md and tools/protmap/README.md state it.

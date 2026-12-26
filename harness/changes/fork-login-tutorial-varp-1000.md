@@ -1,0 +1,8 @@
+---
+slug: fork-login-tutorial-varp-1000
+track: fork
+priority: P2
+---
+# A login sends varp 281 (varp.tutorial) = 1000, so the mobile client shows its hotkeys and XP orb
+
+Seen by client-android-243-mobile-gameframe-live (run 756) on the live server (aba1e1314) with the official Android 243.3 client: 601 (toplevel_osm) is open with osm_hotkeys (892), but component.toplevel_osm:hotkeys (601:40) and orbs_osm's XP button (897:2) stay hidden, so no hotkey and no Customise op can be reached. Cause: varp 281 (varp.tutorial) and varp 2686 (varp.tutorial_2) are both 0 (get_var value and serverValue); the cache's script 5050 is on_mobile and varp281 < 1000 and varp2686 < 1000 (the mobile tutorial), and script 5052 hides 601:40, 897:2 and the mapped 161:9 and 161:35 while it holds. Nothing on the server's side writes varp.tutorial. Official: the RSProx recordings' logins send [varp_large] id=tutorial (281), old=0, new=1000 (1098.txt line 51, 1102.txt line 52, 1034.txt line 180 and the rest of re/ref/rsprox/txt). Shown sufficient: with varp 281 set to 1000 in the client alone (devtools set_var), 601:40 shows within two seconds, a hotkey answers and Customise opens hotkey_settings_new (891) through the server. Repro: tracks/client/track.sh up client-android-243-mobile-gameframe-live, then devtools get_var varp 281 (0) and get_widget 39387176 (hidden). Fix: an account past the tutorial (every account here) is sent varp 281 = 1000 at login, as the recordings' logins are, new accounts and existing ones alike. Done when a desktop's get_var varp 281 is 1000 (serverValue) at its first login and at its next one.

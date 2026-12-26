@@ -3,6 +3,9 @@ slug: fork-revision-243
 track: fork
 priority: P2
 goal: client-official
+deps:
+- filestore-staging-merges-main-309
+- h-desktop-runelite-243
 ---
 # Staging serves revision 243: cache and protocol at the official Android 243.2 build's major, RSProt's android module from 243 tables
 

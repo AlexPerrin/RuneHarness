@@ -3,7 +3,10 @@ slug: fork-varp6240-npc-op-varbits
 track: fork
 priority: P2
 deps:
+- filestore-309-compiles-cs2-242
+- filestore-up-staging-dev-or2
 - fork-mesanim-scared-missing
+- fork-staging-gamevals-renumber-8e0825e
 - fork-staging-merges-main-599c8b7
 ---
 # Hans' Age and the Doomsayer's Toggle-warnings ops never show: the server never sets varbits 16792 and 16791 (varp 6240 bits 24, 23)

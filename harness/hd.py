@@ -105,7 +105,7 @@ def read_change(slug):
 
 # --- the view --------------------------------------------------------------------------------------------------
 
-DRIVER_KINDS = ('card', 'question', 'decide', 'triage')   # what needs the user; every update is the orchestrator's
+DRIVER_KINDS = ('card', 'question', 'triage')   # what needs the user; every update is the orchestrator's
 
 
 def still_open(db, cfg) -> set:

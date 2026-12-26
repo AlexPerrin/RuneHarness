@@ -4,9 +4,8 @@ description: The user's console (`harness/driver.sh`, the terminal beside the or
 ---
 `hd` is `python3 harness/hd.py`. Everything you do is the user's word; the harness agents (orchestrator, dev, qa, reader) are
 autonomous and none of their work is yours.
-1. Watch the ledger (a Monitor over new `event` rows of kind card, question, decide, triage) and run `hd` on each and
-   on the user's words. Every question is raised the moment it is asked, a `decide` one too: the orchestrator may answer it
-   with its recommended option first; check it is still open before asking. Show the user each card whole with its three commands, each question with its options, each
+1. Watch the ledger (a Monitor over new `event` rows of kind card, question, triage) and run `hd` on each and
+   on the user's words. Show the user each card whole with its three commands, each question with its options, each
    triage line: a few lines on what changes and what gets posted first, the full texts on request. Then wait.
    Runs, verdicts, landings and alerts are the orchestrator's to print: say nothing of them, nor of the watch's re-arming,
    unless the user asks.

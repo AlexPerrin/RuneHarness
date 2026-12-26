@@ -134,7 +134,7 @@ def step(st, ix, pkg, lab, raw=None, name="", fields=None, posted=False, asked_o
         if all(l in lab for l in FORM):
             return form(lab, fields or {}, name, posted, asked_out)
         return ("wait",)   # the issuer's page redirects back to the app by itself (the prepared AVD's Chrome shows no first run or prompt)
-    if pkg == "" or (pkg == HOME and st in ("", "UNKNOWN")):
+    if pkg == "" or (pkg == HOME and st in ("", "UNKNOWN")) or (pkg == "com.android.systemui" and not lab):   # the system's own window with nothing on it: between two windows
         return ("wait",)   # no focused window, or the process runs before its window takes focus from the home: main() fails a death
     if pkg != PKG:
         return ("fail", f"an unknown window {pkg}: {', '.join(lab) or 'no labels'}")
@@ -157,11 +157,21 @@ class Login:
         r = subprocess.run(["docker", "logs", "--since", since + "Z", self.container], capture_output=True, text=True, errors="replace")
         return f"Game session lost: user='{self.name}'" in r.stdout + r.stderr
 
+    def left(self, since):
+        """The game server logged the account out since then: until it has, its next login is refused Duplicate."""
+        r = subprocess.run(["docker", "logs", "--since", since + "Z", self.container], capture_output=True, text=True, errors="replace")
+        return f"Logout: player={self.name}" in r.stdout + r.stderr
+
     def seed(self):
         xml = auth_state(self.port, self.name)
         self.adb("shell", f"run-as {PKG} sh -c 'mkdir -p shared_prefs && echo {base64.b64encode(xml.encode()).decode()} | base64 -d > shared_prefs/AuthState.xml'")
-        if self.adb("shell", f"run-as {PKG} cat shared_prefs/AuthState.xml") != xml:
-            raise Refused("run-as did not write the app's saved sign-in")
+        if self.adb("shell", f"run-as {PKG} cat shared_prefs/AuthState.xml") == xml:
+            return
+        # a release is not debuggable, so run-as is refused: where adbd runs as root (a sampled start), written as the app's own file
+        d, b64 = f"/data/data/{PKG}", base64.b64encode(xml.encode()).decode()
+        self.adb("shell", f"mkdir -p {d}/shared_prefs && echo {b64} | base64 -d > {d}/shared_prefs/AuthState.xml && chown -R $(stat -c %u:%g {d}) {d}/shared_prefs && restorecon -R {d}/shared_prefs")
+        if self.adb("shell", f"cat {d}/shared_prefs/AuthState.xml") != xml:
+            raise Refused("neither run-as nor root wrote the app's saved sign-in")
 
     def run(self, browser=False):
         """LOGGED_IN, or FAILED: why."""

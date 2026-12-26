@@ -167,8 +167,16 @@ Steps: as B, with D5 the client's `./check` and D7–D8 the client replay.
 | | judge | 3.6 | 400k | hd 3, shell 20, read 1, land 1, check 1 | |
 | | **total** | **45.9 agent** | **3.06M** | 6 runs | card held; U4 and U5 not exercised |
 
-R2 did not exist for these runs. Its first run on an emulator found that a release is not debuggable, so the sign-in written
-into the app's data cannot be used; it signs in through the browser.
+R2 did not exist for these runs. Logged since, on the copy's client at its live commit, with no agent:
+
+| step | seconds | result |
+|---|---|---|
+| R1 `./check --release` | about 200 | passed |
+| R2 release replay: new install, sign-in, restart after a force-stop, install over itself, network (154 samples), log | 130 | passed; APK sha256 recorded |
+
+It took six runs to get there, each a fact the hand-driven device run had been absorbing: a release is not debuggable, so its
+sign-in is written as root; the server refuses the account until it logs the killed app's player out (`Logout: player=`), about
+ten seconds after the session is lost; Android starts an updated app again by itself, so our start begins from a force-stop.
 
 ### E. A change to a check itself
 
@@ -207,6 +215,7 @@ Each line: what is done more than once, or by an agent where a program could; th
 | 11 | One step performed by two actors | two landings of one batch | closed (L1) |
 | 12 | A check has no check: a change to `./check` is proven by hand | 9 and 5 full checks by hand; 59.6 and 14.5 min | **open**: the broken-tree cases as fixtures the check runs on itself |
 | 13 | Client criteria are judged where the server's are replayed | telemetry 12 judged, APK keys 7, release name 4, against 0–1 replayed | **open** |
+| 15 | The scripted sign-in waits without end on a screen it does not know | Chrome's first-run page: 12 min; a start whose first log lines were cleared: 18 min | **open**: every wait in `mobile_login` must end on a fact, the app's or the server's |
 | 14 | Refusals by text pattern | the hook's patterns for GitHub writes, live pushes, another run's mobile, git in the harness checkout | **open**: isolation in place of refusal |
 
 ## 5. Where the cost is

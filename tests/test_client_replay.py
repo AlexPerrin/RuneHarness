@@ -29,6 +29,7 @@ class Released(unittest.TestCase):
         class Login:
             def __init__(self, got): self.got = iter(got)
             def run(self, browser=False): return next(self.got)
+            def left(self, since): return True
         adb = lambda log, install="Success": lambda *a: log if a[0] == "logcat" else install if a[0] == "install" else ""
         self.assertEqual(client_replay.as_released(adb(""), Login(["LOGGED_IN", "LOGGED_IN"]), "a.apk"), [])
         said = client_replay.as_released(adb(LOG, "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]"), Login(["FAILED: the app died"]), "a.apk")

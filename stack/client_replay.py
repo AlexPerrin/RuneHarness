@@ -12,12 +12,14 @@ network inputs (NETWORK below) no sample has passed yet is sampled too (stack/ne
 that changes none of them is not sampled again.
 exit 0 all passed · 1 FAIL lines · 75 no server, no mobile
 """
+import datetime
 import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
@@ -51,15 +53,22 @@ def as_released(adb, login, apk: str) -> list:
     import mobile
     said, starts = [], []
     run = login.run
-    # a start clears the log: what it held is checked first. A release is not debuggable, so no sign-in can be written into it: by the browser
-    login.run = lambda: (starts.append(adb("logcat", "-d", "-v", "threadtime")), run(True))[1]
+    # a start clears the log: what it held is checked first. The sign-in the first start saved must still be there: it is not written again
+    login.seed = lambda: None
+    login.run = lambda: (starts.append(adb("logcat", "-d", "-v", "threadtime")), run())[1]
 
-    adb("shell", "am", "force-stop", mobile.PKG)
+    def ended(act):   # the server keeps a killed app's player until it logs it out, and refuses the account's next login until then
+        since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+        out = act()
+        while not login.left(since):
+            time.sleep(1)
+        return out
+    ended(lambda: adb("shell", "am", "force-stop", mobile.PKG))
     if (got := login.run()) != "LOGGED_IN":
         said.append(f"FAIL client/restart after a force-stop: {got} -> the app must start and sign in again")
-    if "Success" not in (out := adb("install", "-r", mobile.win(apk))):
+    if "Success" not in (out := ended(lambda: adb("install", "-r", mobile.win(apk)))):
         said.append(f"FAIL client/upgrade the APK does not install over itself: {out.strip()[-200:]} -> same signature, same or higher versionCode")
-    elif (got := login.run()) != "LOGGED_IN":
+    elif (adb("shell", "am", "force-stop", mobile.PKG), got := login.run())[1] != "LOGGED_IN":   # Android starts the updated app again by itself: a start of ours is read from its first line
         said.append(f"FAIL client/upgrade after an install over itself: {got} -> the app must keep its data and sign in")
     return said + thrown("\n".join(starts))
 
@@ -75,7 +84,7 @@ def main(name: str, slugs: list) -> int:
     passed, inputs = os.path.join(server.STATE, "network-sampled"), network_inputs(checkout)
     sample = release or inputs not in (open(passed).read().split() if os.path.exists(passed) else ())
     try:
-        serial = mobile.start(name, browser=release, who=who, sample=sample)
+        serial = mobile.start(name, who=who, sample=sample)
         code = 0
         if slugs:
             r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, "HD_MOBILE": json.dumps({"serial": serial})}, stdout=subprocess.PIPE, text=True)

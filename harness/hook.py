@@ -1,9 +1,12 @@
 """Claude Code hooks (docs/ARCHITECTURE.md §12, §13): bind the orchestrator session and each run, end a run on its
-one-line hand-back, deny the user's two commands to agents, put each run's shell in its scope, tell a run or the
-session when its context passes the limit. stdin: the hook's JSON; stdout: the answer. Wired in .claude/settings.json."""
+one-line hand-back, deny the user's two commands to agents, refuse an agent another change's mobile or desktop, put
+each run's shell in its scope with its own directory and device, tell a run or the session when its context passes the limit. stdin: the hook's JSON; stdout: the answer. Wired in .claude/settings.json."""
+import functools
+import glob
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -27,6 +30,110 @@ def commands(text: str) -> str:
     text = HEREDOC.sub(lambda m: m.group(0) if SHELL.search(m.group("line")) else m.group("line") + "\n", text)
     return QUOTED.sub("", text)
 HD = f"python3 {ROOT}/harness/hd.py"
+
+
+def devices(change):
+    """The devices the ups' records name (state/<slug>/serial, up.json's desktops) of every other change than this one:
+    {number: its serial, or None for a desktop}; an emulator is its console port N and its adb port N+1. Then the change's own serial."""
+    others, own, serial = {}, set(), None
+    for d in glob.glob(os.path.join(store.STATE, "*", "")):
+        slug, found = os.path.basename(d[:-1]), {}
+        try:
+            with open(d + "serial") as f:
+                s = f.read().strip()
+            n = int(s.rpartition("-")[2])
+            found = {n: s, n + 1: s}
+            serial = s if slug == change else serial
+        except (OSError, ValueError):
+            pass
+        try:
+            with open(d + "up.json") as f:
+                found |= {int(x.rpartition(":")[2]): None for x in json.load(f).get("desktops", "").split()}
+        except (OSError, ValueError):
+            pass
+        if slug == change:
+            own |= set(found)
+        else:
+            others |= found
+    return {n: s for n, s in others.items() if n not in own}, serial
+
+
+# a git, hd or grep command (its quoted arguments included) says a device's name and drives none
+SAYS = re.compile(r"""(?:^|(?<=[;&|\n(]))\s*(?:git|gh|grep|rg|(?:python3\s+)?\S*hd(?:\.py)?)\s(?:"[^"]*"|'[^']*'|[^;&|\n"'])*""")
+PIPED = re.compile(r"\|\s*(?:\S*/)?(?:python3?|xargs|(?:ba|z|da)?sh)\b")
+IMPORT = re.compile(r"(?:\bimport|\bfrom|\s-m)\s+(\w[\w., ]*)")
+TALKS = re.compile(r"adb|devtools|mcp|localhost|127\.0\.0\.1|desktop|port\b", re.I)   # beside one of these a number is a port
+
+
+@functools.cache
+def tracked(d) -> set:
+    """The names git tracks in a directory, itself and not below: one git call however many scripts of it are read."""
+    return set(subprocess.run(["git", "-C", d, "ls-files", "-z", "--", ":(glob)*"], capture_output=True, text=True).stdout.split("\0"))
+
+
+def committed(path) -> bool:
+    """Code of a checkout (a track script, a suite with its fixtures), not a run's helper: a device's name in it is a default or data."""
+    return os.path.relpath(path, ROOT).split(os.sep)[0] in ("harness", "tracks", "tests", "mcp") or os.path.basename(path) in tracked(os.path.dirname(path))
+
+
+def names(text, others, cwds, env, seen, path=(), script=None):
+    """The other change's device a text names, with the file that names it: the text itself, then every helper script it
+    runs or imports, each read the same way (committed code is not). Variables the text assigns are filled in. A path is
+    looked for from the directories the chain of scripts is in (cwds: the call's and each cd), beside the script that
+    says it and in the directories that script names; a bare name, a module's too, also in those the scripts before it
+    name (path, as sys.path). Only the few bare names meet that growing list, and no path is looked up twice (seen): the hook answers within its timeout."""
+    env = {**env, **{k: v.strip("\"'") for k, v in re.findall(r"""\b(\w+)=("[^"\n]*"|'[^'\n]*'|[^\s;&|]+)""", text)}}
+    text = re.sub(r"\$\{?(\w+)\}?", lambda m: env.get(m[1], m[0]), text)
+    for n, serial in others.items():
+        if (serial and re.search(rf"\b{serial}\b", text)) or (re.search(rf"(?<![\w.]){n}(?![\w.])", text) and TALKS.search(text)):
+            return serial or f"desktop port {n}", None
+    words = {os.path.expanduser(w) for w in re.split(r"""[\s"'`;&|<>()=,\[\]{}]+""", text) if w}
+    into = {os.path.expanduser(w) for w in re.findall(r"\bcd\s+[\"']?([^\s;&|\"']+)", text)}
+    modules = {m.split()[0].replace(".", "/") + ".py" for g in IMPORT.findall(text) for m in re.split(r",|\bimport\b", g) if m.split()}
+    paths = lambda ws, dirs: dict.fromkeys(os.path.normpath(os.path.join(d, w)) for w in ws for d in dirs)   # an absolute word is one path
+    isdirs = lambda ws: filter(os.path.isdir, paths(ws, near))
+    near = [os.path.dirname(script), *cwds] if script else cwds
+    cwds = list(dict.fromkeys([*cwds, *isdirs(into)]))
+    slashed = {w for w in words if "/" in w}
+    near = list(dict.fromkeys([*near, *cwds, *isdirs(slashed)]))
+    path = list(dict.fromkeys([*near, *path]))
+    bare = {w for w in words - slashed if w.endswith((".py", ".sh"))} | modules
+    for p in paths(slashed, near) | paths(bare, path):
+        if p in seen:
+            continue
+        seen.add(p)
+        if not os.path.isfile(p) or ((q := os.path.realpath(p)) != p and q in seen):
+            continue
+        p = q
+        seen.add(p)
+        with open(p, "rb") as f:
+            if not p.endswith((".py", ".sh")) and f.read(2) != b"#!":
+                continue
+            f.seek(0)
+            body = f.read().decode(errors="replace")
+        hit = None if committed(p) else names(body, others, cwds, env, seen, path, p)
+        if hit:
+            return hit[0], hit[1] or p
+    return None
+
+
+def foreign(e, change, others):
+    """Why this tool call is refused: it names another change's mobile or desktop. None: it does not."""
+    ti = e.get("tool_input", {})
+    if not others:
+        return None
+    if e.get("tool_name") == "Bash":
+        text = ti.get("command", "")
+        if not PIPED.search(text):
+            text = SAYS.sub(lambda m: m[0] if "$(" in m[0] or "`" in m[0] else "", text)
+        hit = names(text, others, [e.get("cwd") or os.getcwd()], {**os.environ, "HD_DIR": ""}, set())
+    else:
+        hit = next(((str(v), None) for v in (ti.get("serial"), ti.get("port")) if v and (v in others.values() or str(v) in map(str, others))), None)
+    if not hit:
+        return None
+    where = f" (named in {hit[1]})" if hit[1] else ""
+    return (f"{hit[0]}{where} is the device of another change's up. " + (f"Yours are in state/{change}/ (serial, up.json's desktops), once track.sh up made them. " if change else "")
+            + "Take the device from there, never written in a script; a text that only mentions it is read or written with the Read, Grep, Write and Edit tools.")
 
 
 def claude_pid():
@@ -160,9 +267,11 @@ def end(db, r, line, m, tpath=""):
 
 def pre_tool_use(e):
     """`hd approve` / `hd close` are the user's own → deny. Every agent's Bash command runs with
-    HD_AGENT exported: its shell descends from the session's claude, and hd refuses the session's own commands there. In
+    HD_AGENT exported: its shell descends from the session's claude, and hd refuses the session's own commands there. A
+    call that names another change's mobile or desktop, itself or in a script it runs, is refused. In
     a run: bind on the first read of its brief; every Bash command runs after `hd scope <run>` so its processes sit in
-    the run's scope."""
+    the run's scope, with HD_DIR the run's own directory (act.run_dir) and ANDROID_SERIAL its change's mobile (`none`
+    without one: adb would take the only one connected)."""
     ti, name, text = e.get("tool_input", {}), e.get("tool_name"), tool_text(e)
     if name == "Bash" and DENY.search(commands(text)):
         db = store.connect()
@@ -176,6 +285,7 @@ def pre_tool_use(e):
         return {}
     marked = lambda pre="": {"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {
         **ti, "command": f"export HD_AGENT={agent}; {pre}{ti['command']}"}}} if name == "Bash" else {}
+    refuse = lambda why: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}
     db = store.connect()
     r = run_of(db, agent)
     if not r:
@@ -186,8 +296,9 @@ def pre_tool_use(e):
                                            "permissionDecisionReason": f"run {gone['id']} ended: {why}. Stop now, with no hand-back and nothing else."}}
         m = BRIEF.search(text)
         r = bind(db, agent, int(m.group(1)), agent_transcript(e)) if m else None
-        if not r:   # an agent of no run, such as a run's reader
-            return marked()
+        if not r:   # an agent of no run, such as a run's reader: no up is its
+            why = foreign(e, None, devices(None)[0])
+            return refuse(why) if why else marked()
     if name == "SubagentHandback":   # the hand-back as a tool call: its message is the line
         line = text.strip().splitlines()[-1].strip() if text.strip() else ""
         m = store.RECORD.match(line)
@@ -196,7 +307,15 @@ def pre_tool_use(e):
             return {}
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                        "permissionDecisionReason": f"Hand back exactly one line and nothing beside it: run {r['id']}: <record>, as the brief's last section says."}}
-    return marked(f"{HD} scope {r['id']}; ")
+    if name != "Bash" and not name.startswith("mcp__osrs-devtools-"):
+        return {}
+    others, serial = devices(r["change"])
+    why = foreign(e, r["change"], others)
+    if why:
+        return refuse(why)
+    own = act.run_dir(r["id"])
+    os.makedirs(own, exist_ok=True)
+    return marked(f'export HD_DIR={shlex.quote(own)} ANDROID_SERIAL={serial or "none"} WSLENV="ANDROID_SERIAL${{WSLENV:+:$WSLENV}}"; {HD} scope {r["id"]}; ')   # WSLENV: adb.exe sees the variables it lists
 
 
 def post_tool_use(e):

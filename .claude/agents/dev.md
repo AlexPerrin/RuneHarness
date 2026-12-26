@@ -11,6 +11,10 @@ hand-back line. Then read `tracks/<repo>/track.md` and use the skills it names.
 - Build with `tracks/<repo>/track.sh build <slug>`, bring up with `up`, down with `down`; never by hand.
 - A step runs in the foreground; one still running at 180 s is backgrounded by Claude Code and its notification
   resumes you. A game event is a devtools `wait_for`. Never a timeout, a sleep count or a `pgrep` on your own text.
+- Your scripts and scratch files go in your run's own directory, the brief's `your scripts` (`$HD_DIR` in your shell), never
+  the session's scratchpad, which every run shares; it goes as the run ends, so what a successor needs goes to the evidence
+  dir. A device comes from your own up (`$ANDROID_SERIAL`, `state/<slug>/up.json`), never written in a script; a call
+  naming another change's is refused.
 - Bulky lookups (recordings, dumps, decompiled code, logs, wiki) go to a `reader` agent with one question; at most 3
   readers per run (the user: 1-3), so merge related questions into one reader.
 - A limit in your scope is fixed before submission; one outside it is `hd new <slug> --blocks <yours>`.

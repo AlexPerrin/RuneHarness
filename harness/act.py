@@ -274,7 +274,7 @@ def brief_text(db, ch, T, step: Step, run_id) -> str:
     out = [f"# {head}: {step.role or 'show'} {ch.slug} ({T.name}, {ch.priority})   step: {step.why}",
            (f"goal {ch.slug}: file the changes that close its gap with hd new --track {T.name} --goal {ch.slug}; write no code"
             if step.mode == "plan" else f"clone {clone(T, ch, create=False)}") + f"   evidence {evidence}   logs {STATE}/{ch.slug}/",
-           f"rules tracks/{T.name}/track.md   hd = {HD}", "",
+           f"rules tracks/{T.name}/track.md   hd = {HD}" + (f"   your scripts {run_dir(run_id)}/ ($HD_DIR)" if run_id else ""), "",
            "## definition", ch.body.strip(), ""]
     crit = L.criteria(ch.slug)
     out.append(f"## criteria @candidate {s['tree'][:12] if s else 'none'}   (rid  kind  result)")
@@ -581,8 +581,14 @@ def tick(path=None, dry_run=False, offline=False, defs=None) -> list:
     return actions
 
 
+def run_dir(run_id) -> str:
+    """The run's own directory for its scripts and scratch files: made by the hook, removed as the run ends."""
+    return os.path.join(STATE, "runs", str(run_id))
+
+
 def stop_scope(run_id) -> None:
-    """End a run's processes: its scope, and the Windows programs its scripts recorded under state/winpids/<scope>/."""
+    """End a run's processes: its scope, and the Windows programs its scripts recorded under state/winpids/<scope>/; then
+    its directory goes."""
     unit = f"hd-run-{run_id}.scope"
     d = os.path.join(STATE, "winpids", unit)
     for pid in os.listdir(d) if os.path.isdir(d) else []:
@@ -593,6 +599,7 @@ def stop_scope(run_id) -> None:
         os.rmdir(d)   # the run's record of Windows programs goes with it (H7)
     except OSError:
         pass   # absent, or a pid written meanwhile: kept for the next stop
+    shutil.rmtree(run_dir(run_id), ignore_errors=True)
 
 
 def tick_later() -> None:

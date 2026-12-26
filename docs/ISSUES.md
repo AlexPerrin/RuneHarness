@@ -1,5 +1,9 @@
 # Issues
 
+- **An answered request to correct criteria starts no criteria run.** `hd ask` has no effect for it, so after
+  `hd answer` the list calls for dev code, whose changed expectations `hd ready` refuses against the answer's own commit.
+  The orchestrator spawns the criteria run by hand. Fix: an effect that makes `criteria` the change's next step.
+
 - **A client tree already checked cannot be replayed again.** `land.py`'s `once()` skips the client's `./check` on a
   tree that passed, but `worktree()` makes the check worktree afresh, so the `build/check/client.apk` that
   `stack/client_replay.py` plays is gone and `--check` exits 75 (seen when a scenario was edited after its tree was

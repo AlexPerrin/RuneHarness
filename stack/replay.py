@@ -61,6 +61,11 @@ def main(slugs: list) -> int:
             if why := ab.compare(ours, official, op):
                 r.stdout += f"FAIL verify/{id}@recording {s}: after {op}, {'; '.join(why)} -> rsprox {', '.join(ids)}\n"
                 r.returncode = 1
+            else:
+                r.stdout += f"ok {s} {id}@recording after {op}, as rsprox {', '.join(ids)}\n"
+        if recorded and folder and not ours:
+            r.stdout += "FAIL verify/recording@recording " + slugs[0] + ": no desktop of the replay left an RSProx recording that decodes -> stack/desktop.py transcripts\n"
+            r.returncode = 1
         return r
 
     try:

@@ -48,12 +48,15 @@ def number(texts: list, kind: str, n: str, symbol: str) -> str:
 
 
 def compare(ours: list, official: list, op: str) -> list:
-    """What differs after `npc.<symbol>:op<n>`; [] when it is the same, or when either side never used the option."""
+    """What differs after `npc.<symbol>:op<n>`; [] when it is the same. A replay whose own recording does not show the
+    option the recordings show was not compared, and says so."""
     (kind, symbol), n = op.split(":")[0].split("."), op[-1]
     id = number(official, kind, n, symbol)
     theirs = [w for t in official for w in windows(t, kind, n, id)] if id else []
     mine = [w for t in ours for w in windows(t, kind, n, id)] if id else []
-    if not theirs or not mine:
-        return []
+    if not theirs:
+        return ["the recordings named do not show the option: the definition is stale, `hd define`"]
+    if not mine:
+        return ["the replay's own recording does not show the option: nothing was compared"]
     always, ever = set.intersection(*theirs), set.union(*theirs)
     return [f"the official game {x}" for x in sorted(always - mine[0])] + [f"ours alone {x}" for x in sorted(mine[0] - ever)]

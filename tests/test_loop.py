@@ -345,7 +345,7 @@ class Loop(Sandbox):
         self.assertEqual(ab.compare([ours("    [if_opensub] com=164:16, id=301, type=modal\n")], [official, again], "npc.shop_farming:op3"),
                          ["the official game opens interface 300 as modal", "ours alone opens interface 301 as modal"])
         self.assertEqual(ab.compare([ours(same + "    [synth_sound] id=2266, loops=1, delay=0\n")], [official, again], "npc.shop_farming:op3"), [])   # seen in one: not required, not refused
-        self.assertEqual(ab.compare(["[1]\n"], [official], "npc.shop_farming:op3"), [])   # the replay never used the option
+        self.assertIn("nothing was compared", ab.compare(["[1]\n"], [official], "npc.shop_farming:op3")[0])   # silence is no match
 
     def test_unbuilt_changes_are_played_on_live_together_and_a_generated_one_that_passes_is_closed(self):
         said = TALK[0]["steps"][-1]["expect"]["text"]

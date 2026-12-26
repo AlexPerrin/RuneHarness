@@ -101,12 +101,12 @@ def merge(w: str, commit: str, gamevals=False) -> None:
         raise Refused([("land/conflict", f"{f} conflicts with live -> resolve it in {w}, git add and commit there, then land --check again") for f in files.splitlines()])
 
 
-def run(cmd: str, w: str, **env) -> None:
+def run(cmd: str, w: str, **env) -> str:
     """A check or replay command under the one contract: 0 passed, 1 FAIL lines, anything else could not run."""
     r = subprocess.run(cmd, shell=True, cwd=w, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, "HD_ROOT": ROOT, **env})
     sys.stderr.write(r.stdout)
     if r.returncode == 0:
-        return
+        return r.stdout
     rows = [(m["rule"], m["note"]) for m in FAIL.finditer(r.stdout)]
     if r.returncode == 1 and rows:
         raise Refused(rows)
@@ -126,7 +126,8 @@ def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), **e
         with within:
             step["at"] = time.time()   # the wait for a build slot is not the step's
             try:
-                run(cmd, w, HD_TREE=tree, **env)
+                if n := run(cmd, w, HD_TREE=tree, **env).count("@recording after "):
+                    step["compared"] = n   # scenarios whose packets matched the official recordings
             except Refused as e:
                 step.update(result="refused", rules=[r for r, _ in e.rows])
                 raise

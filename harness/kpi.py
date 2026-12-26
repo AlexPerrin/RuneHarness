@@ -102,7 +102,7 @@ def report(rows: list) -> dict:
             "goal_moved": dict(moved),
             "runs": len(mine), "agent_minutes": round(sum(r["minutes"] for r in mine), 1), "cost": sum(r["cost"] for r in mine),
             "wall_minutes": minutes(min(r["started_at"] for r in rows if r["change"] == slug), max((r["ended_at"] or "") for r in rows if r["change"] == slug)),
-            "replayed": sum(1 for x in c.criteria if x.get("steps")) if c else 0, "judged": sum(1 for x in c.criteria if not x.get("steps")) if c else 0,
+            "replayed": sum(1 for x in c.criteria if x.get("steps")) if c else 0, "judged": len(facts.judged(c)) if c else 0,
             "machine_minutes": {k: round(sum(s["seconds"] for s in ms if s["step"] == k) / 60, 1) for k in ("check", "replay")},
             "machine_runs": dict(collections.Counter(f"{s['step']} {s['result']}" for s in ms)), "failures_found_by": dict(found), "landed": bool(c and not c.members and facts.landing(cfg, c))}
     read = collections.Counter(f for r in runs for f in {*r["prose"], f".claude/agents/{r['role']}.md"})   # its role's definition is given to every run

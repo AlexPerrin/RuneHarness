@@ -28,6 +28,8 @@ the register when a row shows a redundancy.
 | C5a | Premise, asked of the code: does live's code reference a symbol of the change's unit | `hd` | `facts.added`: the unit's `symbols` in the definition, the repo's `added` command on the live commit; `hd new --unit` refuses a unit the definition lacks | check |
 | C5 | Premise, asked of a server, only where C5a says the unit is there: the scenarios on live, all such changes of a repo on one server, each to its first refusal | orchestrator, or the dev that froze them | `land.py <slug>... --premise`; `state/result/`; a generated change that passes is closed | replay |
 | L2a | A passed scenario whose unit has official recordings: our server's packets after the option beside theirs | `land.py` (in the replay) | `stack/replay.py` `beside`, `desktop.transcripts`, `stack/ab.py` | replay |
+| L2b | The client's API, measured in the app the replay brought up, kept per tree; a method that passed on live and is now a mismatch refuses | `land.py` (in the replay) | `stack/client_replay.py` `probe`: the product's `tools/api-probe.sh`, `state/probe/<tree>.tsv` | replay |
+| L6 | The repo's definition measured again after a landing | `land.py` | `hd define <repo>` | code |
 | D1 | A run is bound to its change, one at a time; no stack before agreed criteria | hook | `hook.py pre_tool_use` on `hd show <slug> <mode>` of a change that exists; `store.start_run` | code |
 | D2 | Code on the change's branch | the same dev run | `harness/brief/code.md`, `tracks/<track>/track.md`, skills | prose |
 | D3 | The branch merged with live, in a worktree | dev runs the command | `land.py --check`: `merge`, `worktree` | code |
@@ -202,12 +204,17 @@ Two changes adding a custom id to one file: one check (210 s), one replay (14 s)
 |---|---|---|---|---|---|
 | Herquin (criteria generated at the filing) | none | 0 | 0 | premise: replay 69 s | passed on live: nothing to build, found with no run |
 | Gaius (the dev generated and froze the criteria, then built) | code | 19.3 | 562k | hd 6, check 4, replay 4, source 15 | 1 run. Machine: premise refused in 369 s, check 140 s, replay 152 s refused then 71 s passed; landing cached |
+| Aemilia (filed by unit, recording 3127) | code | 7.9 | 331k | 21 turns | 1 run. Check 129 s, replay 81 s, landing cached; one question (the spawn file, outside the filed scope); 1 scenario matches the recording |
+| Antonius (filed by unit, recording 1098) | code | 17.1 | 668k | hd 8, check 2, replay 4, source 6; 26 turns | 1 run. Check 253 s, replay 191 s refused then 104 s, landing cached; the spawn in scope at the filing, no question on it; one question to complete 2 of 3 scenarios (a shop opening, the options again); 3 scenarios match the recording |
 
 Gaius beside the dialogues of routine A: 562k in one run against 259k (Iffie, 2 runs), 411k (Valaine, 3) and 679k (Fortunato, 3);
 his transcript holds a clue-scroll branch the others lack, and its scenario cost one `correct` question (a reading step the dev
 wrote without an argument its tool requires) and a refused replay. `hd criteria` now refuses such a step at the freeze. The
 premise took 369 s to be refused: each scenario waits out its 60 s dialogue timeout, and a failing one is played again on a new
 server. The orchestrator was killed between the landing's push and its deploy; its successor ran the `deploy` line.
+
+Aemilia's and Antonius's questions are each closed by a rule at the filing (C3a; register 24): Metla, filed after them, has
+three scenarios with nothing for a run to add.
 
 ### Not yet logged
 
@@ -256,4 +263,5 @@ Each line: what is done more than once, or by an agent where a program could; th
 | prose: judge runs | 1 | 18–19% |
 
 Machine time per change: server check 103 s after routine E's change (164–280 s before), server replay 80–110 s (7 min for
-24 scenarios), client check 175–210 s, client replay about 85 s.
+24 scenarios), client check 175–210 s, client replay about 85–110 s and about 65 s more for the probe (171 s on the copy: 1,175 of 1,252
+methods pass, every one shown by that run).

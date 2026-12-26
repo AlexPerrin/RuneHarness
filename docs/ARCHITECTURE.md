@@ -106,6 +106,8 @@ flowchart LR
 - One landing per repo at a time, one `--check` per change (flock, freed with the process); a check holds one of the machine's
   `builds` slots. The push is the commit point: git refuses it when live
   moved, and the landing goes round again.
+- A command is not run again on a tree it passed (`state/ok/<repo>/<tree>`). A repo's `built` names what its check leaves in the
+  worktree for the replay (the client's APK): a replay due where it is missing runs the check again.
 - A refusal is a failed verdict carrying its lines. A host's fault records nothing.
 - Killed before the push: run it again. After it: `hd` lists `deploy` until what runs is live.
 - A conflict is resolved in the worktree of `land.py --check`, never by merging live into the branch; git's rerere
@@ -181,32 +183,55 @@ The list offers a judge before code, and one `land` line for all the passed chan
 they land on one check and one replay, each its own commit, and alone when that is refused; `land.py` derives each change's step again before
 the wait for the repo's lock and inside it, so a landing asked twice is done once (exit 0, "live already") and one whose facts
 moved does nothing (exit 1). `stack/dialogue.py` and `stack/shop.py` write scenarios from the wiki's transcript and stock table. `hd show` ends a brief with its
-track's rules. **The definition.** `changes/definition/<repo>.json` is a product's definition of done: units `{id, kind, source, symbols, of}`.
-`hd define <track>` revises it from the repo's `define` command (the server's `stack/define.py`: the wiki's NPC transcripts
-and shop pages, the cache's tables of quests, bosses, skills and minigames, and every option a player is recorded using on an
-NPC or scenery object in hd.yaml's `recordings`, the folder of RSProx recordings of the official game decoded to text, so a
-recording dropped there adds its units at the next run; a unit's symbols are the cache's names for it, a shop's `npc` its
-owner. Talk-to on a dialogue's NPC and Trade on a shop's owner are that unit's `recorded` ({option: recordings}), not units
-beside it; the sources' units follow the sources, while one an analysis added or a change names is never dropped);
-`hd define <track> --unit <id> --kind --source [--symbol]... [--of <coarser unit>]` adds what an analysis found. A unit is
-upserted, never dropped; one that others are `of` is counted by them. A change names its `units` (`hd new --unit`, `hd criteria --unit`, or `hd unit <slug> <unit>...` for one already filed;
-refused when the definition has none such), and a unit of a kind a program can write (`dialogue`, `shop`) produces the
-change's scenarios from its source at that moment, each carrying the unit's `recorded`. When such scenarios pass,
-`stack/replay.py` logs each desktop out, decodes the RSProx recording of its own session (`desktop.transcripts`) and
-`stack/ab.py` compares what our server sent after the option with what the official recordings show: the interfaces
-opened, inventories sent, scripts run, sounds played and events given, which no client revision renumbers. What every
-official window holds and ours lacks, or ours holds and none of them does, is a `FAIL verify/<id>@recording` line. The client's `define` is `tracks/client/progress.py --units`: every method of every RuneLite API interface as the probe's
-report has it (`evidence/client-api/api-probe.tsv`, written by `tracks/client/api-probe.sh` from the running app; `measured`
-is its `pass`, and the unit's source names the build probed), every opcode of the Android client's size tables and every
-zone sub-prot (`measured`: a codec is written), every core and Plugin Hub plugin (`runs` in docs/plugin-host.md). `hd progress [track] [--todo]`
-counts a unit done when its defining program measured it true, when a change naming it is live, or when one was closed
-because live already passed its scenarios. A repo's `added` command says whether the code at a commit references a
-symbol, with nothing built or run. Only a change with nothing judged, no code yet and a unit whose symbol live's code already references has the step `premise`: `land.py <slug>...
---premise` plays the scenarios of all such changes of a repo on one server of live, each change up to its first refused
-scenario, none again, and writes each result to `state/result/<repo>/<slug>-<criteria digest>.json` (a cache; the landing's
-replay writes there too). Refused, the dev fixes what is there. Passed, there is nothing to build: a change whose scenarios a
-generator wrote is closed, another waits for the user's close. A result is not asked again when live moves. A change whose unit
-live does not hold goes to its dev with no replay. A dialogue's way that ends by opening a shop of the definition is generated with that shop's reading steps (the stock table of its wiki page), and the change names the shop's unit too: one landing makes both true. A dialogue unit carries `ways`, how many scenarios its transcript generates, and `open`, what those end in that no generated step reads, by kind; `hd define` prints the sum: its largest kind is the next rule of the generator. `hd progress --todo` lists first the units whose scenarios are generated whole.
+track's rules.
+
+## The definition
+
+`changes/definition/<repo>.json` is a product's definition of done: units `{id, kind, source, symbols, of?, recorded?, npc?,
+ways?, open?, measured?, by?}`. `hd progress [track] [--todo]` counts a unit done when its defining program measured it true,
+when a change naming it is live, or when one was closed because live already passed its scenarios; a unit others are `of` is
+counted by them. `--todo` lists first the units whose scenarios are generated whole.
+
+- **Revised by** `hd define <track>`, from the repo's `define` command; a landing runs it for its repo. The sources' units
+  follow the sources; a unit an analysis added (`hd define <track> --unit <id> --kind --source [--symbol]... [--of <coarser
+  unit>]`), one a change names and one others are `of` is never dropped.
+- **The server's** (`stack/define.py`): the wiki's NPC transcripts and shop pages, the cache's tables of quests, bosses,
+  skills and minigames, and every option a player is recorded using on an NPC or scenery object in hd.yaml's `recordings`,
+  the folder of RSProx recordings of the official game decoded to text: a recording dropped there adds its units at the next
+  run. A unit's symbols are the cache's names for it, a shop's `npc` its owner. Talk-to on a dialogue's NPC and Trade on a
+  shop's owner are that unit's `recorded` ({option: recordings}), not units beside it.
+- **The client's** (`tracks/client/progress.py --units`): every method of every RuneLite API interface as the probe's report
+  has it (`measured` is its `pass`), every opcode of the Android client's size tables and every zone sub-prot (`measured`: a
+  codec is written), every core and Plugin Hub plugin (`runs` in docs/plugin-host.md).
+- **The probe's report.** The client's replay (`stack/client_replay.py`) runs the product's `tools/api-probe.sh` in the app
+  it brought up, after the scenarios, and keeps `state/probe/<tree>.tsv`: each method's last conclusive result (pass or
+  mismatch), over the report of live's tree, or over the prepared session's (`evidence/client-api/api-probe.tsv`, `$API_PROBE`)
+  before any landing left one. A method that passed on live and is now a mismatch is a `FAIL verify/api@probe` line. A
+  release's replay does not probe: its tree was probed at its landing.
+- **A change names its units** (`hd new --unit`, `hd criteria --unit`, `hd unit <slug> <unit>...`; refused when the definition
+  has none such). A unit of a kind a program can write (`dialogue`, `shop`) produces the change's scenarios from its source at
+  that moment, each carrying the unit's `recorded`.
+- **A dialogue's scenarios** (`stack/dialogue.py`) are one for each way through each section of its transcript. A way that
+  returns is followed: to options already shown (previous, initial, other: read, not picked), on below (continues), through
+  the branch of the same option above or below (played once) or from the one other place its last line is said. A way that
+  opens a shop of the definition reads that shop's stock (`stack/shop.py`), and the change names the shop's unit too. One
+  received item the transcript names by its own page is read in the inventory. Any other end is named in the criterion's
+  text for the run to complete. The unit carries `ways`, how many scenarios, and `open`, how many end so, by kind; `hd define`
+  prints the sum: its largest kind is the next rule of the generator.
+- **Compared with the official game** (`stack/replay.py` `beside`). When such scenarios pass, each desktop is logged out,
+  the RSProx recording of its own session decoded (`desktop.transcripts`), and `stack/ab.py` compares what our server sent
+  after the option with what the official recordings show: the interfaces opened, inventories sent, scripts run, sounds
+  played and events given, which no client revision renumbers. What every official window holds and ours lacks, or ours
+  holds and none of them does, is a `FAIL verify/<id>@recording` line; a match is an `ok` line and counts in the step's
+  `compared`; nothing compared is a refusal.
+- **The premise.** A repo's `added` command says whether the code at a commit references a symbol, with nothing built or
+  run. Only a change with nothing judged, no code yet and a unit whose symbol live's code already references has the step
+  `premise`: `land.py <slug>... --premise` plays the scenarios of all such changes of a repo on one server of live, each
+  change up to its first refused scenario, none again, and writes each result to `state/result/<repo>/<slug>-<criteria
+  digest>.json` (a cache; the landing's replay writes there too). Refused, the dev fixes what is there. Passed, there is
+  nothing to build: a change whose scenarios a generator wrote is closed, another waits for the user's close. A result is not
+  asked again when live moves. A change whose unit live does not hold goes to its dev with no replay.
+
 
 `hd --follow` prints the list, then each new line, each list from a new `hd` so that a landed harness change decides at once; it fetches the driven repos and asks GitHub, by ETag, once a minute.
 The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state. A run begins at its agent's first

@@ -45,16 +45,21 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 
 ## Not built
 
-0. The definition of done is the server's alone: 8,372 units on the copy (3,127 dialogues and 514 shops, 192 and 55 of them
-   with official recordings of their option; 4,399 other recorded options; the cache's 332 quests, bosses, skills and
-   minigames, none yet split into parts). The comparison with recordings is proven by hand on the copy (Iffie's Talk-to
-   matches recording 3219) and in the sandbox. The client's is 1,730 units, 1,607 measured true (92.9%): 1,252 API
-   methods by the probe's report (1,175 pass, 71 unreached, 5 skipped, 1 mismatch), 263 packets, 15 zone sub-prots, 90 core
-   and 110 Plugin Hub plugins. Not built: the probe run as part of a client landing or release, so its report follows live
-   (the report on hand is of build v0.1.1-285); a plugin's `runs` measured by a program; scenarios written
-   from a recorded option that is neither Talk-to nor Trade; the fetch and decoding of a newly shared recording into the
-   folder; the comparison beyond the first window (the dialogue's later pages, a purchase); a replay of done units after an
-   upstream merge writing progress back.
+0. The definition of done, on the copy: the server's is 8,364 units (3,127 dialogues and 514 shops, 192 and 55 of them with
+   official recordings of their option; 4,391 other recorded options; the cache's 332 quests, bosses, skills and minigames,
+   none yet split into parts), 11 done. Its dialogues generate 19,898 scenarios, 17,247 whole (2,094 dialogues wholly, 116 of
+   those with a recording); a run completes the rest: one-of-a-kind ends 1,173, returns nothing resolves 762, an interface
+   that is no shop of the definition 343, a loosely named item received 292, an item given 47, the members notice 34. The
+   client's is 1,730 units, 1,607 measured true (92.9%): 1,252 API methods by the probe (1,175 pass, 71 unreached, 5 skipped,
+   1 mismatch), 263 packets, 15 zone sub-prots, 90 core and 110 Plugin Hub plugins.
+   Tried on the copy: Aemilia and Antonius filed by unit, built in one run each and matching their recordings (3127, 1098);
+   the probe in a client `land.py --check` (the report kept for the tree). Sandbox only: a client landing measuring its
+   definition again; the return rules and the inventory read of the dialogue generator (Metla, `stonecutter-metla-talk`, is
+   their trial). The inventory read passes for an item the account already held.
+   Not built: a plugin's `runs` measured by a program; scenarios from a recorded option that is neither Talk-to nor Trade;
+   the fetch and decoding of a newly shared recording into the folder; the comparison beyond the first window (the
+   dialogue's later pages, a purchase); quests, bosses, skills and minigames split into units with scenarios; a replay of
+   done units after an upstream merge writing progress back; the probe only for a tree that changes the host or native code.
 
 1. `local/checks` (pushed to the server fork, not in staging): its merge into staging with a `stack.lock`, and the filling of
    `~/.cache/openrune-check` (RSProt by version, FileStore and Central by commit), without which `./check` answers 75.
@@ -66,7 +71,7 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 4. The client's criteria are mostly judged where the server's are replayed. A release's device run is `client_replay.py
    --release`; a client change still has no generator and few scenarios: what a plugin shows on the device is the next to script.
    At the cutover the real client repo takes what the copy holds: telemetry off, the release named by OSRS build, the APK read for
-   keys, and `./check` itself. The API probe as a check; `tracks/central` and `tracks/filestore` rules in v10's commands.
+   keys, and `./check` itself. `tracks/central` and `tracks/filestore` rules in v10's commands.
 5. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
 6. The move of v9's open changes into `changes/`.
 7. Three skills (dupes, pr-text, probe) still speak of v9. `hd show <slug> plan` has no brief of
@@ -85,8 +90,6 @@ maintainer's comment through `hd triage`; `driver.sh`.
 - `mobile_login.Login` names a mobile's account from a sha1, and Central answers 401 to every name tried that holds `a55`: such
   a run never signs in. Derive the name from an alphabet that spells nothing.
 - `mobile_login` waits without end on a screen it does not know (Chrome's first-run page): every wait must end on a fact.
-- A client tree already checked cannot be replayed again after a scenario is edited: `land.py` skips the check on a tree that
-  passed, and the new check worktree has no `build/check/client.apk` (exit 75). Removing `state/ok/client/<tree>` rebuilds it.
 
 ## Before the cutover, end to end
 

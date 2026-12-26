@@ -80,13 +80,16 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   or edited only by an answered question, never by the run that judges, and that voids the verdict. A landed change never reopens: new scope is a new change.
 - **G7** The harness keeps each product's definition of done itself: a committed list of units, each with the source that
   shows it in the official game, written by programs over the sources and revised by any analysis that finds a finer truth.
-  A unit is added or split into parts, never dropped. A change names the units it makes true. Progress is the share of
-  units a live change makes true or the defining program measures true of the code, computed by the harness from its own facts; no page another project maintains decides it.
-- **G9** A replay is validated against the official game wherever a recording shows the same act: what our server sends
-  after it is compared, by program, with what the recordings show the official server send.
+  A unit the sources show follows them; one an analysis added or a change names is never dropped. A change names the units
+  it makes true. Progress is the share of units a live change makes true or the defining program measures true of what is
+  live, computed by the harness from its own facts; no page another project maintains decides it.
 - **G8** Whether there is anything to build is asked of the code before it is asked of a server: only where live's code
   already names a unit's symbol are the change's scenarios replayed on live, once, to learn whether what is there also
   does what is asked.
+- **G9** A replay is validated against the official game wherever a recording shows the same act: what our server sends
+  after it is compared, by program, with what the recordings show the official server send.
+- **G10** A unit's scenarios are written by a program wherever its source says what happens; what a program cannot write
+  is counted by kind, so the next rule written is the one that completes the most.
 - **G2** Cheapest first: the checks run on the merge with the live branch before a commit is marked ready, scenarios
   before judgment, and a change with nothing judged is one run. qa judges only what neither can express, never passing
   a criterion it did not check, runs no check or replay of its own, and compares a scenario its dev wrote with the

@@ -19,6 +19,7 @@ stack/verify.py     replays scenarios on running clients
 stack/server.py     a test server of one checked tree
 stack/desktop.py    its desktops: RuneLite through RSProx on Windows
 stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario for each way through, each line an expect
+stack/network.py    what the app asked the network for during a client replay
 stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
 stack/client_replay.py  a client tree's APK on a mobile of its own, on the test server that runs
 check               this repo's own checks
@@ -146,7 +147,11 @@ tree's server and each client the scenarios name (`desktop`, a member; `admin`, 
 `stack/client_replay.py <server> <slug>...` is the client's `replay` command: the APK its `./check` left in `build/check/`, on one
 more mobile of that server (`mobile.py start <server> as <who>`, an account of its own), which must install it, sign in and draw the
 game before any scenario plays; a crash of the app or an exception the plugin host caught in the device's log is a `FAIL client/exception`
-line (the log is `build/check/replay.logcat`); then the mobile is gone.
+line (the log is `build/check/replay.logcat`); then the mobile is gone. A tree whose network inputs (`tools/patch_telemetry.py`,
+`tools/repack.sh`, `store.sha256`) no sample has passed is sampled as well (`stack/network.py`): every name the app's uid had
+resolved and every remote of its sockets, from before the install; a name that is not allowed or a remote that is neither the
+mobile's loopback nor the relay is a `FAIL client/network` line. Inputs that passed are kept in `state/stack/network-sampled`, so
+a later tree that changes none of them is not sampled again.
 
 `stack/server.py deploy` runs a commit's server on fixed ports, with `<name>`'s own keys and database. It first stops what
 runs, copies the database and renames the old container; a server that does not get ready, or a deploy cut short, is answered

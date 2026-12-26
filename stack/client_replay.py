@@ -4,9 +4,12 @@ server that runs, logged in, then gone. Run by land.py in the merged worktree, w
 
   stack/client_replay.py <server> [<change>...]
 With no scenario it still proves the build: the app installs, signs in and draws the game, on a network seen closed. Either
-way the device's log must hold no exception the plugin host caught for a plugin, nor a crash of the app.
+way the device's log must hold no exception the plugin host caught for a plugin, nor a crash of the app. A tree whose
+network inputs (NETWORK below) no sample has passed yet is sampled too (stack/network.py): once they pass, the next tree
+that changes none of them is not sampled again.
 exit 0 all passed · 1 FAIL lines · 75 no server, no mobile
 """
+import hashlib
 import json
 import os
 import re
@@ -15,6 +18,16 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
+
+
+NETWORK = ("tools/patch_telemetry.py", "tools/repack.sh", "store.sha256")   # what decides the hosts an APK asks for
+
+
+def network_inputs(checkout: str) -> str:
+    h = hashlib.sha256()
+    for f in NETWORK:
+        h.update(open(os.path.join(checkout, f), "rb").read() if os.path.exists(os.path.join(checkout, f)) else b"-")
+    return h.hexdigest()[:16]
 
 
 THROWN = re.compile(r"osrsrl-host\s*: (uncaught exception in event subscriber|client thread task threw)|FATAL EXCEPTION|Fatal signal")
@@ -36,8 +49,10 @@ def main(name: str, slugs: list) -> int:
     import mobile   # reads CLIENT_BUILD
     import server
     who = os.path.basename(checkout)
+    passed, inputs = os.path.join(server.STATE, "network-sampled"), network_inputs(checkout)
+    sample = inputs not in (open(passed).read().split() if os.path.exists(passed) else ())
     try:
-        serial = mobile.start(name, who=who)
+        serial = mobile.start(name, who=who, sample=sample)
         code = 0
         if slugs:
             r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, "HD_MOBILE": json.dumps({"serial": serial})}, stdout=subprocess.PIPE, text=True)
@@ -49,6 +64,20 @@ def main(name: str, slugs: list) -> int:
         if code in (0, 1) and (bad := thrown(log)):
             print("\n".join(bad))
             code = 1
+        if sample and code in (0, 1):
+            import network
+            adb = mobile_login.device(serial)
+            uid = re.search(r"uid:(\d+)", adb("shell", "pm", "list", "packages", "-U", mobile.PKG))[1]
+            dns, sockets = network.collect(adb)
+            for n, text in (("dns", dns), ("sockets", sockets)):
+                open(os.path.join(os.environ["CLIENT_BUILD"], f"replay.{n}.txt"), "w").write(text)
+            said = network.findings(dns, sockets, uid, mobile.ALLOWED)
+            print("\n".join(said))
+            if any(l.startswith("FAIL") for l in said):
+                code = 1
+            elif code == 0:
+                with open(passed, "a") as f:
+                    f.write(inputs + "\n")
         return code
     except server.Failed as e:
         print(e)

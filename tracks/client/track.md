@@ -8,7 +8,8 @@ RuneLite's jars, the Ghidra project) is the store, `~/osrs-plugins-reverse/re`: 
 - `harness/land.py <slug> --check` merges your branch with live and runs the client's `./check` there: lint, build (the devtools
   plugin, the host, the native library, the repack for our server with local sign-in), privacy, apk; about six minutes on a new
   tree. Then it installs that APK on a mobile of its own on the test server, which must sign in and draw the game, and replays your
-  scenarios. `FAIL` lines name what to fix; the logs are in `build/check/` of the worktree it names. Never a build by hand.
+  scenarios. It refuses a crash or a plugin's exception in the device's log, and, when your change touches what decides the
+  hosts the app asks for, any name or remote but the allowed ones: write no criterion for either. `FAIL` lines name what to fix; the logs are in `build/check/` of the worktree it names. Never a build by hand.
 - Reversing is the `reverse` skill's: Ghidra `-readOnly` on the store's project. A bulky read (a decompile, xrefs, a dump) goes
   to a `reader` with one question.
 - Read `docs/app-telemetry.md` of the client repo in full before a change that touches networking.

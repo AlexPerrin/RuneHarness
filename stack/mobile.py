@@ -132,7 +132,7 @@ def checked(apk: str, state: str, revision: str) -> None:
         raise Failed(f"the APK is not of revision {revision}, the server's")
 
 
-def start(name: str, browser: bool = False, who: str = "") -> str:
+def start(name: str, browser: bool = False, who: str = "", sample: bool = False) -> str:
     on, state, d = server.labels(name), os.path.join(server.STATE, name), directory(name, who)
     if not on:
         raise Failed(f"no server of {name}: stack/server.py up")
@@ -143,6 +143,11 @@ def start(name: str, browser: bool = False, who: str = "") -> str:
     try:
         boot(d)
         adb = mobile_login.device(read(d, "serial"))
+        if sample:   # what the app asks the network for, from before it is installed: adbd as root, which drops its reverses, so first
+            import network
+            adb("root")
+            until(d, adb, "adbd ran as root", lambda: adb("shell", "id", "-u").strip() == "0")
+            network.capture(adb, lambda script: subprocess.Popen([ADB, "-s", read(d, "serial"), "shell", f"nohup sh -c '{script}' >/dev/null 2>&1 &"], start_new_session=True))
         install(adb, apk, on)
         login = mobile_login.Login(adb, name + who, on["hd.http"], server.container(name))
         got = login.run(browser)

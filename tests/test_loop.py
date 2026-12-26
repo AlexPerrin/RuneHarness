@@ -388,6 +388,15 @@ class Loop(Sandbox):
         kept = (self.d / "state/probe/next.tsv").read_text()
         self.assertEqual([l.split("\t")[2] for l in kept.splitlines()[2:]], ["pass", "mismatch", "pass"])   # a() was not reached: what live showed stands
 
+    def test_every_unit_one_replay_on_live_can_settle_is_filed_at_once_and_measured_by_the_premise(self):
+        self.hd("define", "server")
+        (self.d / "wiki").write_text("==Standard dialogue==\n* '''Doomsayer:''' Dooooom!\n* {{tact|end}}\n")
+        self.assertIn("1 of 1 measurable units filed", self.hd("measure", "server", "--wikitext", self.d / "wiki"))   # live's code names `one`
+        self.assertIn("dialogue-doomsayer --premise", self.hd())
+        self.assertIn("0 of 0 measurable units filed", self.hd("measure", "server", "--wikitext", self.d / "wiki"))   # a unit a change names is not filed twice
+        self.assertIn("dialogue-doomsayer: its scenarios are refused", self.land("dialogue-doomsayer", "--premise"))   # the fake server says nothing
+        self.assertIn('Agent(dev, "hd show dialogue-doomsayer code")', self.hd())   # a gap, with its criteria frozen and its failing step known
+
     def test_a_replay_is_compared_with_what_the_official_game_is_recorded_sending_after_the_same_option(self):
         import os, sys
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))

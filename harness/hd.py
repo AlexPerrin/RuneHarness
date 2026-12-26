@@ -9,6 +9,7 @@ nothing. The other commands write one record each, for the actor named.
   hd criteria <slug> [--unit <id>]... [--section <heading>]... [--npc <npc>] [--at x,y,plane] [--paths <glob>...]
                                         dev, before any code: freeze criteria.json, with the scenarios its units produce
   hd define <track> [--unit <id> --kind --source [--symbol]... [--of <unit>]]   revise the definition of done: from the sources, or one unit
+  hd measure <track> [--limit n]        file every unit live's code names and a program writes whole: the premise measures them
   hd unit <slug> <unit>...              name the units a filed change makes true      hd progress [track] [--gaps | --todo [gap]]
   hd ready <slug>                       dev: the branch's tip is done
   hd verdict <slug> <rows.json>         qa: [{id, ok, note}] for every judged criterion
@@ -312,6 +313,26 @@ def new(a) -> None:
 WRITTEN = {"dialogue", "shop"}   # the kinds of unit whose scenarios a program writes from the source
 
 
+def measure(a) -> None:
+    """File a change for each undone unit that live's code already names and whose scenarios a program writes whole (the gap
+    `measure`): the premise then plays them on live, on one server. What passes is closed and counted, with no run; what is
+    refused is a change with its criteria frozen and its failing step known."""
+    cfg, all, _ = load()
+    repo = cfg.repos[a.track]
+    live, named = facts.live_commit(repo), {u for c in all.values() for u in c.units}
+    todo = [u for u, done in facts.progress(cfg, all, repo) if not done and u["id"] not in named and facts.gap(repo, u, live) == "measure"]
+    for u in todo[:a.limit or None]:
+        name = u["id"].split(":", 1)[1]
+        slug = re.sub(r"[^a-z0-9]+", "-", f"{u['kind']} {name}".lower()).strip("-")[:60]
+        try:
+            new(argparse.Namespace(slug=slug, track=a.track, title=f"{name}: {u['kind']} as the official game has it", priority=a.priority, deps=[], feature="", goal="", blocks="",
+                                   body=f"Filed by `hd measure`: live's code already names {', '.join(u['symbols'])}. Source: {u['source']}.", unit=[u["id"]],
+                                   section=None, npc=None, at=None, paths=[], wikitext=a.wikitext, shoptext=None))
+        except SystemExit as e:   # one unit's source failing it does not stop the others
+            print(f"not filed {u['id']}: {e}")
+    print(f"{min(len(todo), a.limit or len(todo))} of {len(todo)} measurable units filed: the list's `premise` line plays them on live")
+
+
 def unit(a) -> None:
     """Name the units of the definition a change makes true: for one filed before its units were defined."""
     cfg, _, c = get(a.slug)
@@ -609,6 +630,7 @@ def main() -> None:
         ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}), *gen)
     cmd("criteria", criteria, one, *gen)
     cmd("unit", unit, one, ("unit", {"nargs": "+"}))
+    cmd("measure", measure, ("track", {}), ("--limit", {"type": int, "default": 0}), ("--priority", {"default": "P2"}), ("--wikitext", {}))
     cmd("ready", ready, one)
     cmd("verdict", verdict, one, ("rows", {}))
     cmd("ask", ask, one, ("text", {}), ("--option", {"action": "append", "required": True}), ("--recommend", {}), ("--propose", {"default": ""}))

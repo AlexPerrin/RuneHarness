@@ -292,7 +292,7 @@ def candidate_base(T, ch) -> str:
 
 
 def make_candidate(db, cfg, ch, T, head, cmd) -> tuple:
-    """(tree, tcommit, composite_json or None): the candidate of head on the current candidate base and deps; a conflict exits."""
+    """(tree, tcommit, composite_json or None, base): the candidate of head on the current candidate base (its commit) and deps; a conflict exits."""
     base = candidate_base(T, ch)
     heads, composite = dep_inputs(db, cfg, ch, base, T.candidate_base(ch) != T.base)
     try:
@@ -300,7 +300,7 @@ def make_candidate(db, cfg, ch, T, head, cmd) -> tuple:
     except act.Conflict as c:
         sys.exit(f"{cmd}: the candidate on {T.candidate_base(ch)} conflicts in {' '.join(c.args[0])}: make the head merge with it"
                  + (f" (never by merging {T.candidate_base(ch)} into the branch: a feature's package holds its members' commits alone)" if T.candidate_base(ch) != T.base else f": merge {T.base} into your branch"))
-    return tree, tcommit, json.dumps(composite) if composite else None
+    return tree, tcommit, json.dumps(composite) if composite else None, base
 
 
 def cmd_submit(a):
@@ -322,10 +322,10 @@ def cmd_submit(a):
     why = store.replay_unexplained(db, a.slug, head)
     if why:
         sys.exit(f"hd submit: {head[:7]} failed the replay ({why}): write evidence/{a.slug}/replay.md saying what differs and why, or change the head")
-    tree, tcommit, composite = make_candidate(db, cfg, ch, T, head, "hd submit")
+    tree, tcommit, composite, base = make_candidate(db, cfg, ch, T, head, "hd submit")
     r = live_run(db, a.slug)
     new = store.submit(db, a.slug, head, tree, tcommit, composite, r["id"] if r else None,
-                       act.git(T.path, "rev-parse", head + "^{tree}"))
+                       act.git(T.path, "rev-parse", head + "^{tree}"), base)
     db.execute("INSERT INTO ref(repo, name, sha, seen_at) VALUES (?,?,?,?) ON CONFLICT(repo, name) DO UPDATE SET sha=excluded.sha, seen_at=excluded.seen_at",
                (T.name, ref, head, now()))
     if ch.members:   # the members it packages: a member moving makes it again (decide.dev_due)
@@ -748,8 +748,8 @@ def cmd_regate(a):
         sys.exit("hd regate: no submission")
     cfg, ch = act.cfg(), change(a.slug)   # the candidate again on the current base and deps: a base moved since (a fix landed) gives a new tree
     T = track(ch, cfg)
-    tree, tcommit, composite = make_candidate(db, cfg, ch, T, s["head"], "hd regate")
-    if store.submit(db, a.slug, s["head"], tree, tcommit, composite, s["run"], act.git(T.path, "rev-parse", s["head"] + "^{tree}")):
+    tree, tcommit, composite, base = make_candidate(db, cfg, ch, T, s["head"], "hd regate")
+    if store.submit(db, a.slug, s["head"], tree, tcommit, composite, s["run"], act.git(T.path, "rev-parse", s["head"] + "^{tree}"), base):
         event(db, "regate", a.slug, None, f"{s['tree'][:12]} → candidate {tcommit[:7]} tree {tree[:12]}: the base moved")
         return act.tick_later()
     db.execute("DELETE FROM job WHERE kind IN ('build', 'gate') AND key LIKE ? AND ended_at IS NOT NULL", (s["tree"] + "%",))   # ended ones; a running job keeps its row   # a fixed tool re-runs the build and the gate at the same tree

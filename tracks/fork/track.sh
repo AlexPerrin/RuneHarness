@@ -227,7 +227,7 @@ central_staged() {  # the T of or:<T>'s tree built with Central's staging, the C
   if [ -n "${CENTRAL:-}" ]; then IFS=: read -r p c <<< "$CENTRAL"
     t=$(git -C "$crepo" merge-tree --write-tree "$c" "$h") || { echo "Central $c does not merge with Central's staging: merge it there first" >&2; return 1; }
     h=$(git -C "$crepo" -c user.name="Alex Perrin" -c user.email=44126061+AlexPerrin@users.noreply.github.com commit-tree "$t" -p "$c" -p "$h" -m "up: $c with staging"); fi
-  (unset T; CENTRAL="$crepo:$h" HD_KEY= "$self/build/build.sh" build "$slug" >&2)   # TCOMMIT (the pass's) or the dev's working copy, as the up's own build; cached by its _c<tree12>
+  (unset T; CENTRAL="$crepo:$h" HD_KEY= "$self/build/build.sh" build "$slug" >&2) || return   # a failed build ends up with its own error: $(...) drops set -e, and build.json still names the old T. TCOMMIT (the pass's) or the dev's working copy, as the up's own build; cached by its _c<tree12>
   python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["T"])' "$state/build.json"; }
 central_jav() {  # $state/jav_config.ws for the game's own Central, every client's: $tpl filled, its base https://127.0.0.1:$http; the sign-in params 11, 20, 22 and 28
   # http://127.0.0.1:$http/: a desktop casts 11 and 22 to https (Central's https port), the APK takes them as written on its own 127.0.0.1, which adb reverse maps to Central's http port

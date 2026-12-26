@@ -115,17 +115,19 @@ def measure_query(db, g, T, tree) -> None:
 def remake(db, ch, T, head) -> None:
     """decide.remake_due: the candidate of the submitted head again on the current base and deps (hd.make_candidate, as
     hd submit and hd regate make it); another tree is recorded as the submission's candidate, which the pass builds,
-    gates and judges; the same tree stands. Event 'remade', or 'candidate-conflict' (the head's dev fixes it)."""
+    gates and judges; the same tree stands, on the base it was compared with. Event 'remade', or 'candidate-conflict' (the head's dev fixes it)."""
     import hd   # the candidate is hd's (make_candidate, shared with hd submit and hd regate)
     s = db.execute("SELECT * FROM submission WHERE change=? AND head=?", (ch.slug, head)).fetchone()
     try:
-        tree, tcommit, composite = hd.make_candidate(db, cfg(), ch, T, head, "the remake")
+        tree, tcommit, composite, base = hd.make_candidate(db, cfg(), ch, T, head, "the remake")
     except SystemExit as e:   # a conflict: the head no longer merges with the base and its deps
         event(db, "candidate-conflict", ch.slug, None, f"{head[:7]} {e}")
         return
     moved = (tree, composite) != (s["tree"], s["composite_json"])
     if moved:
-        store.submit(db, ch.slug, head, tree, tcommit, composite, s["run"], s["head_tree"])
+        store.submit(db, ch.slug, head, tree, tcommit, composite, s["run"], s["head_tree"], base)
+    else:
+        db.execute("UPDATE submission SET base=? WHERE id=?", (base, s["id"]))
     event(db, "remade", ch.slug, None, f"{head[:7]} candidate {tcommit[:7]} tree {tree[:12]}" + ("" if moved else " (unchanged)"))
 
 

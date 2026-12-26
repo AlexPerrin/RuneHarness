@@ -84,6 +84,7 @@ CREATE TABLE submission (
   tree TEXT NOT NULL, tcommit TEXT NOT NULL,
   composite_json TEXT,                                 -- {central: tree, filestore: tree} built in (§11)
   head_tree TEXT,                                      -- migration 9: the head's own tree, which the PR's gate tests (decide.key)
+  base TEXT,                                           -- migration 11: the commit the candidate was made on (decide.remake_due)
   run INTEGER REFERENCES run(id), at TEXT NOT NULL,
   UNIQUE (change, head)
 );
@@ -241,7 +242,7 @@ stateDiagram-v2
   Build --> Dev : job(build, candidate).ok = 0
   Build --> Gate : job(build, candidate).ok = 1
   Gate --> Dev : job(gate, candidate).ok = 0 (check_result rows name the failures)
-  Gate --> Judge : ok = 1 and judged criteria exist
+  Gate --> Judge : ok = 1, judged criteria exist and the candidate is made on the current staging (else made again → Build, a conflict → Dev)
   Gate --> Stage : ok = 1 and no judged criteria
   Judge --> Dev : verdict(head, criteria_digest, built).ok = 0
   Dev --> Judge : the same head submitted again after its FAIL (an environment fact fixed), a waiver or a dep landed since the FAIL
@@ -310,7 +311,8 @@ GUARDS = [
                        # a FAIL as the only reason while a dep not done has a submission newer than the change's (its head not in the judged candidate) → wait for its landing; an event 'candidate-conflict' at the tip since the submission (the remake) → run dev/code
     remake_due,        # a dep landed (any target) after the submission and after the last 'remade'/'candidate-conflict' event → remake (act.remake:
                        # hd.make_candidate on the current candidate base and deps; another tree replaces the submission's candidate, which is built,
-                       # gated and judged; the same tree stands; event 'remade', or 'candidate-conflict' on a conflict)
+                       # gated and judged; the same tree stands; event 'remade', or 'candidate-conflict' on a conflict); a judge due (judge_due) on a
+                       # candidate whose base is not the current staging (submission.base) → remake too: a judge only ever runs on staging as it is
     build_due,         # tracks whose recipe has build: job(build, key) missing → build; running → wait; 3 attempts → wait
     gate_due,          # job(gate, key) missing → gate; running → wait; 3 starts without a result → wait (alert)
     judge_due,         # judged criteria and no verdict(head, digest), or its FAIL outdated or not current (built moved) → run qa/judge, a re-judge's input carrying

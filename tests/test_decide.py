@@ -515,6 +515,29 @@ class Server(Base):  # G1, H4: criteria before code, the staging merge, one depl
         self.db.execute("INSERT INTO landed(change, target, sha, at) VALUES ('genie', 'live', 'tr', 't2')")
         self.assertEqual(self.step().kind, "done")
 
+    def test_a_judge_runs_only_on_a_candidate_of_the_current_staging(self):   # alert 140: run 787 judged a candidate of seven weeks before
+        self.agreed("genie")
+        self.submit()
+        for k in ("build", "gate"):
+            self.db.execute("INSERT INTO job(kind, key, ok, ended_at) VALUES (?, ?, 1, 't')", (k, f"{TREE}:fork-1"))
+        self.db.execute("INSERT INTO criterion(change, rid, kind, text, source, created_at) VALUES ('genie', 'acc-1', 'judge', 'r', 'seed', 't0')")
+        self.db.execute("INSERT INTO ref(repo, name, sha) VALUES ('fork', 'refs/heads/staging', 's1')")
+        self.assertEqual((self.step().kind, self.step().key), ("remake", TIP))   # recorded before submission.base: made again once
+        self.db.execute("UPDATE submission SET base='s1'")
+        self.assertEqual(self.step().mode, "judge")
+        self.db.execute("UPDATE ref SET sha='s2' WHERE name='refs/heads/staging'")
+        self.assertEqual(self.step().kind, "remake")
+        self.db.execute("DELETE FROM job")
+        self.assertEqual(self.step().kind, "remake")   # before its build: none of a tree no judge will see
+        for k in ("build", "gate"):
+            self.db.execute("INSERT INTO job(kind, key, ok, ended_at) VALUES (?, ?, 1, 't')", (k, f"{TREE}:fork-1"))
+        self.db.execute("INSERT INTO run(change, role, mode, input, brief, listed_at, ended_at, end_kind) VALUES ('genie','qa','judge','j','b','t','t','handback')")
+        self.db.execute("INSERT INTO verdict(change, head, run, ok, criteria_digest, at, built) VALUES ('genie', ?, 2, 1, ?, 't2', ?)", (TIP, store.digest([("acc-1", "r")]), TREE))
+        self.assertEqual(self.step().kind, "merge")   # a verdict that stands: no staging move takes it back
+        self.db.execute("DELETE FROM verdict")
+        self.db.execute("INSERT INTO event(at, kind, change, detail) VALUES ('t3', 'candidate-conflict', 'genie', ?)", (TIP[:7] + " conflicts in a",))
+        self.assertEqual((self.step().role, self.step().mode), ("dev", "code"))   # the head no longer merges: no judge
+
     def test_a_head_merges_into_staging_after_its_deps(self):   # staging runs the head, not the candidate that carried the dep
         dep = Change("base", "fork")
         self.ch = Change("genie", "fork", deps=("base",))

@@ -195,7 +195,8 @@ UPDATE verdict SET built = (SELECT s.tree || coalesce((SELECT group_concat(p, ''
                                                        FROM json_each(s.composite_json) j ORDER BY j.key)), '')
                             FROM submission s WHERE s.change=verdict.change AND s.head=verdict.head AND s.at <= verdict.at);
 """
-MIGRATIONS = [SCHEMA_1, SCHEMA_2, SCHEMA_3, SCHEMA_4, SCHEMA_5, SCHEMA_6, SCHEMA_7, SCHEMA_8, SCHEMA_9, SCHEMA_10]
+SCHEMA_11 = "ALTER TABLE submission ADD COLUMN base TEXT;"   # the commit the candidate was made on (hd.make_candidate); NULL before this column: made again before a judge (decide.remake_due)
+MIGRATIONS = [SCHEMA_1, SCHEMA_2, SCHEMA_3, SCHEMA_4, SCHEMA_5, SCHEMA_6, SCHEMA_7, SCHEMA_8, SCHEMA_9, SCHEMA_10, SCHEMA_11]
 
 
 OWNER = "AlexPerrin"   # our GitHub login: the fork, the PR heads' owner, the comments that are ours
@@ -205,17 +206,17 @@ def pulls_on(upstream, branch) -> str:
     return f"repos/{upstream}/pulls?head={OWNER}:{branch}&state=all"
 
 
-def submit(db, slug, head, tree, tcommit, composite, run, head_tree=None) -> bool:
+def submit(db, slug, head, tree, tcommit, composite, run, head_tree=None, base=None) -> bool:
     """Record a head's candidate; the same head submitted again with another candidate (a dep's head moved, the base
     moved under it, the library composite changed) replaces it: the candidate is a function of base, deps and head at submission. True when recorded."""
     old = db.execute("SELECT tree, composite_json FROM submission WHERE change=? AND head=?", (slug, head)).fetchone()
     if old and old["tree"] == tree and old["composite_json"] == composite:   # the dev stands by this head: criteria added since are for this submission to answer
-        db.execute("UPDATE submission SET at=?, run=coalesce(?, run) WHERE change=? AND head=?", (now(), run, slug, head))
+        db.execute("UPDATE submission SET at=?, run=coalesce(?, run), base=? WHERE change=? AND head=?", (now(), run, base, slug, head))
         return False
-    db.execute("""INSERT INTO submission(change, head, tree, tcommit, composite_json, run, at, head_tree) VALUES (?,?,?,?,?,?,?,?)
+    db.execute("""INSERT INTO submission(change, head, tree, tcommit, composite_json, run, at, head_tree, base) VALUES (?,?,?,?,?,?,?,?,?)
                   ON CONFLICT(change, head) DO UPDATE SET tree=excluded.tree, tcommit=excluded.tcommit,
-                  composite_json=excluded.composite_json, run=excluded.run, at=excluded.at, head_tree=excluded.head_tree""",
-               (slug, head, tree, tcommit, composite, run, now(), head_tree))
+                  composite_json=excluded.composite_json, run=excluded.run, at=excluded.at, head_tree=excluded.head_tree, base=excluded.base""",
+               (slug, head, tree, tcommit, composite, run, now(), head_tree, base))
     return True
 
 

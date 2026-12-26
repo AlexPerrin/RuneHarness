@@ -89,7 +89,9 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
 - **G9** A replay is validated against the official game wherever a recording shows the same act: what our server sends
   after it is compared, by program, with what the recordings show the official server send.
 - **G10** A unit's scenarios are written by a program wherever its source says what happens; what a program cannot write
-  is counted by kind, so the next rule written is the one that completes the most.
+  is counted by kind, so the next rule written is the one that completes the most. Every undone unit is in one gap, read
+  from the definition and the code with nothing run, so planning picks the cheapest work first and nothing is built that
+  live or upstream main already has.
 - **G2** Cheapest first: the checks run on the merge with the live branch before a commit is marked ready, scenarios
   before judgment, and a change with nothing judged is one run. qa judges only what neither can express, never passing
   a criterion it did not check, runs no check or replay of its own, and compares a scenario its dev wrote with the

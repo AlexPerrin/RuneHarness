@@ -47,10 +47,15 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 
 0. The definition of done, on the copy: the server's is 8,364 units (3,127 dialogues and 514 shops, 245 of them with
    official recordings of their option and so a place to start; 4,391 other recorded options; the cache's 332 quests,
-   bosses, skills and minigames, none yet split into parts), 18 done. Its dialogues generate 19,898 scenarios, 7,589 whole
-   (1,114 dialogues wholly); a run completes the rest: a section that starts from a state or another act 11,316,
-   one-of-a-kind ends 459, returns nothing resolves 238, an interface that is no shop of the definition 222, a loosely named
-   item received 56, the members notice 10, an item given 8. The client's is 1,730 units, 1,607 measured true (92.9%): 1,252
+   bosses, skills and minigames, none yet split into parts), 24 done. Its dialogues generate 19,898 scenarios, 4,638 whole
+   (828 dialogues wholly); a run completes the rest: a section that starts from a state or another act 11,656, a way the
+   game picks at random 2,918, returns nothing resolves 216, an interface that is no shop of the definition 204,
+   one-of-a-kind ends 204, a loosely named item received 44, the members notice 10, an item given 8. Its gaps: measure 50,
+   build 747, place 206, steps 1,847, source 5,490. The first `hd measure` of 12 units, filed while a mere mention in code
+   still counted as a handler, passed 1 on live (the one with a handler) and refused 11; five of those are held on the copy,
+   their scenarios being overhead lines, random picks or a quest's state. Next rules by size: a random pick as one scenario
+   expecting any of its lines (153 dialogues are straight picks, 1,085 scenarios), and a name the cache gives several NPCs
+   (Boulder: nine), where nothing yet says which one the transcript is of. The client's is 1,730 units, 1,607 measured true (92.9%): 1,252
    API methods by the probe (1,175 pass, 71 unreached, 5 skipped, 1 mismatch), 263 packets, 15 zone sub-prots, 90 core and
    110 Plugin Hub plugins.
    Tried on the copy: Aemilia and Antonius filed by unit, built in one run each and matching their recordings (3127, 1098);

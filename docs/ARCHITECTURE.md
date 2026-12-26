@@ -191,9 +191,16 @@ track's rules.
 ## The definition
 
 `changes/definition/<repo>.json` is a product's definition of done: units `{id, kind, source, symbols, of?, recorded?, at?, npc?,
-ways?, open?, measured?, by?}`. `hd progress [track] [--todo]` counts a unit done when its defining program measured it true,
+ways?, open?, measured?, by?}`. `hd progress [track] [--gaps | --todo [gap]]` counts a unit done when its defining program measured it true,
 when a change naming it is live, or when one was closed because live already passed its scenarios; a unit others are `of` is
 counted by them. `--todo` lists first the units whose scenarios are generated whole.
+
+`--gaps` is where planning looks: every undone unit in the one gap that stands between it and done, from the definition and
+a read of code (`facts.gap`), and `--todo <gap>` lists a gap's units. `measure`: live's code handles its option, its
+scenarios are whole and it has a place, so one replay on live settles it (`hd measure <track> [--limit n]` files each as a
+change, and the premise plays them); `upstream`: upstream main's code names it and live's does not; `build`: nothing handles
+its option, and it needs only its code; `place`: nothing says where it stands; `steps`: a run completes its scenarios;
+`source`: no generator writes them. A unit's place is the tile a recording shows, else one live's spawn files give.
 
 - **Revised by** `hd define <track>`, from the repo's `define` command; a landing runs it for its repo. The sources' units
   follow the sources; a unit an analysis added (`hd define <track> --unit <id> --kind --source [--symbol]... [--of <coarser
@@ -235,8 +242,10 @@ counted by them. `--todo` lists first the units whose scenarios are generated wh
   holds and none of them does, is a `FAIL verify/<id>@recording` line; a match is an `ok` line and counts in the step's
   `compared`; a replay whose own recording lacks the option is a refusal; recordings that show it only walked away from
   compare nothing and say so.
-- **The premise.** A repo's `added` command says whether the code at a commit references a symbol, with nothing built or
-  run. Only a change with nothing judged, no code yet and a unit whose symbol live's code already references has the step
+- **The premise.** A repo's `added` command prints what the code at a commit names, with nothing built or run, read once
+  per commit (`facts.held`, kept in `state/held`): the server's (`stack/code.py`) every `npc.` and `loc.` symbol, `<symbol>:op<n>`
+  for each option a handler is registered for by name, and `<symbol>@x,y,plane` for each spawn. A change with no code whose
+  unit upstream main names and live does not waits for upstream main to land: no run builds it. Only a change with nothing judged, no code yet and a unit whose symbol live's code already references has the step
   `premise`: `land.py <slug>... --premise` plays the scenarios of all such changes of a repo on one server of live, each
   change up to its first refused scenario, none again, and writes each result to `state/result/<repo>/<slug>-<criteria
   digest>.json` (a cache; the landing's replay writes there too). Refused, the dev fixes what is there. Passed, there is

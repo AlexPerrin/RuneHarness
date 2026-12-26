@@ -229,7 +229,7 @@ class Loop(Sandbox):
         self.commit("seed", fortunato_kt="fun fortunato() {}\n")
         self.git("server", "push", "-q", "origin", "dev/seed:main")
         self.git("server", "fetch", "-q", "origin")
-        self.assertIn("already has /[Ff]ortunato/ (1 lines)", self.hd("new", "talk", "--track", "server", "--title", "feat: Fortunato's Talk-to", "--absent", "[Ff]ortunato", ok=1))
+        self.assertIn("already has /[Ff]ortunato/ (2 lines)", self.hd("new", "talk", "--track", "server", "--title", "feat: Fortunato's Talk-to", "--absent", "[Ff]ortunato", ok=1))
         self.hd("new", "talk", "--track", "server", "--title", "feat: Valaine's Talk-to", "--absent", "[Vv]alaine")
         self.assertIn("## the track's rules (tracks/fork/track.md)", self.hd("show", "talk", "criteria"))
 

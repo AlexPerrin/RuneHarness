@@ -48,8 +48,10 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
    there. `tracks/client/track.md` is v10's; the scripts beside it, `tracks/central`, `filestore` and `tracks/fork/track.sh` are v9's.
    The steps of a revision bump are in v9's `tracks/fork/track.md`.
 3. Libraries: landing a Central or FileStore change through `stack.lock`; `land.py` refuses them.
-4. The client's criteria are mostly judged where the server's are replayed: what a client change claims of its build and its docs
-   has no program. The API probe as a check; `tracks/central` and `tracks/filestore` rules in v10's commands.
+4. The client's criteria are mostly judged where the server's are replayed. A release's device run is `client_replay.py
+   --release`; a client change still has no generator and few scenarios: what a plugin shows on the device is the next to script.
+   At the cutover the real client repo takes what the copy holds: telemetry off, the release named by OSRS build, the APK read for
+   keys, and `./check` itself.
 5. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
 6. The move of v9's open changes into `changes/`.
 7. docs/PROBLEM.md, docs/ACCEPTANCE.json and three skills (dupes, pr-text, probe) still speak of v9.

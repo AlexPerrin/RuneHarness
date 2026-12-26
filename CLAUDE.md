@@ -14,6 +14,7 @@ from `main` in the main checkout and drives the product repos until the cutover.
 ```
 harness/   facts.py (a change, its marks, its next step)  hd.py (the list, the commands)  land.py (onto a live branch)
            ids.py  publish.py (card, approval, publish)  store.py (five tables)  hook.py  kpi.py (the metrics)  orchestrator.sh  driver.sh
+           brief/ (a run's procedure by mode, printed by hd show)
 stack/     verify.py (scenario replay)
 changes/   one folder per change; harness/changes and harness/goals are v9's, copied at the cutover
 check      this repo's checks: ./check [name part]
@@ -42,8 +43,8 @@ when the cause is in its design; a limit found is a bug of the change on its mec
   session's own commits.
 - Decide on observable facts, never on time estimates; one simple mechanism over stacked rules.
 - Docs state current truth only: no revision justification, history or dated rationale. A quick fix lands at once and
-  is not logged; a root cause or a rewrite too large for the run goes to docs/ISSUES.md alone (short, newest first),
-  cleared at each hand-off. Docs live in docs/; CLAUDE.md and README.md are the only root docs.
+  is not logged; a root cause or a rewrite too large for the run is a change of the harness track (`hd new --track harness`,
+  with its evidence). Docs live in docs/; CLAUDE.md and README.md are the only root docs.
 - The orchestrator never enters a worktree (EnterWorktree).
 - Times for the user are US Eastern.
 - Hooks live in the committed `.claude/settings.json`, never the personal `settings.local.json`.

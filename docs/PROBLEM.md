@@ -22,8 +22,8 @@ The actors:
   unblocking agents from the harness itself.
 - **maintainers** of OpenRune: review our PRs on their own schedule, ask for changes, merge. One feature per PR, no
   stacking, no deferral, few tests, rules revised at any time. We have no write access to their repos.
-- **agents**: Claude Code sessions. A **dev** builds a change (the generator); a **qa** writes what "done" means
-  before the code and judges the result after (the evaluator); a **reader** looks things up for them; the
+- **agents**: Claude Code sessions. A **dev** writes what "done" means from the sources, has it frozen, and builds the
+  change to it in one run; a **qa** judges only what no program can show; a **reader** looks things up for them; the
   **orchestrator** is the one long-lived autonomous session, the meta level over every track: it spawns the others
   and, seeing all of them, detects and corrects an agent that misbehaves; the
   **driver** is the console the user chats with: it shows what needs the user and does what the user says, one-off
@@ -90,10 +90,12 @@ One loop serves every track. What differs by track is what the checks are and wh
 
 ```mermaid
 flowchart LR
-  N([hd new: a change]) --> C[criteria<br/>generated, or a qa run]
-  C --> PR{its scenarios<br/>on live, no code}
+  N([hd new: a change]) --> G{generated<br/>criteria?}
+  G -->|yes| PR{its scenarios<br/>on live, no code}
+  G -->|no| S[dev run: criteria from the sources,<br/>frozen by hd criteria]
+  S --> PR
   PR -->|pass| X([nothing to build:<br/>the user closes it])
-  PR -->|refused| D[dev run: code on its branch,<br/>land.py --check until it passes, hd ready]
+  PR -->|refused| D[the same dev run: code on its branch,<br/>land.py --check until it passes, hd ready]
   D --> J{anything judged?}
   J -->|yes| Q[qa run: hd verdict]
   Q -->|fail| D
@@ -119,25 +121,29 @@ at any point loses nothing: the next `hd` prints what is due from what is there.
 Three kinds of thing decide, in this order of preference:
 - **code** makes the mistake impossible (ids numbered at the merge, a card that publishes only what it names);
 - **a check or a replay** refuses it by program (`./check`, a criterion's scenario or paths);
-- **a judged criterion** is read by a qa run, only for what no program can show.
+- **a judged criterion** is read by a qa run, only for what no program can show: it says why, and costs a second run.
 
-Criteria are fixed before code. After that they change only by the user's answer or an answer the orchestrator gives to a
-proposed correction with its source.
+A change is one run unless it says otherwise. Its criteria are frozen before its code (`hd criteria` refuses a branch that
+holds any). After that they change only by the user's answer or an answer the orchestrator gives to a proposed correction with
+its source.
 
 ### A server change (track `fork`)
 
 1. **Filed**: `hd new <slug> --track fork`, by the user, a planning run, a run that met a limit, or `hd triage`.
-2. **Criteria**: for a dialogue or a shop, `stack/dialogue.py` and `stack/shop.py` write the scenarios from the wiki. For
-   anything else a qa run writes them from RSProx recordings and the wiki: scenarios where a client can read the result, paths
-   for scope, judged rows for the rest.
+2. **Criteria**: for a dialogue or a shop, the generators write the scenarios from the wiki, at the filing (`hd new
+   --dialogue`) or as the dev run's first act (`hd criteria --dialogue`). For anything else the dev run writes them first, from
+   RSProx recordings and the wiki: scenarios where a client can read the result, paths for scope. `hd criteria` checks their
+   form and freezes them; it refuses a branch that already holds code, and a criterion with neither steps nor paths that does
+   not say why no program can show it.
 3. **Premise**: when nothing is judged, `land.py <slug> --premise` plays the scenarios on live as it is. If they pass there is
    nothing to build, and the change waits for the user's close.
-4. **Code**: a dev run works on `dev/<slug>`, a branch from upstream `main`. `land.py <slug> --check` merges it with staging in a
-   worktree, numbers new custom ids, runs `./check` (lint, cache, symbols, build, the touched modules' tests, boot) and replays
-   the scenarios on a server and clients of its own. FAIL lines go back to the dev until it passes, then `hd ready`.
-5. **Judge**: only if a criterion is judged. A qa run reads each judged row once and records `hd verdict`.
-6. **Land**: `land.py <slug>...` lands every passed change of the repo on one check and one replay, each its own commit on
-   staging with a `Change:` trailer, pushes, and deploys the test server. The change is done: it is our work.
+4. **Code**: the same run works on `dev/<slug>`, a branch from upstream `main`. `land.py <slug> --check` merges it with staging
+   in a worktree, numbers new custom ids, runs `./check` (lint, cache, symbols, build, the touched modules' tests, boot) and
+   replays the scenarios on a server and clients of its own. FAIL lines go back to the dev until it passes, then `hd ready`.
+5. **Judge**: only if a criterion is judged. A qa run reads each judged row once, from the diff and the sources, with the
+   checked tree's results in its brief, and records `hd verdict`. It runs no check and lands nothing.
+6. **Land**: the orchestrator runs `land.py <slug>...`, which lands every passed change of the repo on one check and one
+   replay, each its own commit on staging with a `Change:` trailer, pushes, and deploys the test server. The change is done.
 
 ### A client change (track `client`)
 
@@ -153,13 +159,13 @@ what the app asks the network for. A client change that cannot be shown without 
 A release is the client's package: a change whose members are the changes since the last release. Once they are live a dev
 run writes the tag (`<OSRS build>-v<n>`), title and notes, builds the files with `./check --release`, and runs
 `stack/client_replay.py <server> --release` (a new install, a start after a force-stop, an install over itself, the network,
-the log). A qa run judges the notes against the APK. `hd card` then shows the tag, the notes and each file by its sha256; after
+the log). A package's criteria are standing and of its texts alone: a qa run judges the notes against the commit. `hd card` then shows the tag, the notes and each file by its sha256; after
 the user's approval `hd publish` pushes the tag, opens a draft, attaches the files and releases it.
 
 ### Contributing a feature upstream
 
 The user names a change's `feature`. Per repo, the feature's package is upstream `main` plus its members' commits, checked,
-and judged for upstream's rules (their template, one change, no deferral, every claim true of the head). `hd card <feature>`
+and judged by the standing criteria of upstream's rules (one change, no deferral, every claim true of the head). `hd card <feature>`
 shows every act and exact text for all its PRs; `hd publish`, after the user's approval, pushes, opens or edits the PR, waits
 for upstream's checks, posts one comment and marks it ready. A maintainer's comment becomes a new change of that feature by
 `hd triage`; when it lands the package is built again and a new card follows.
@@ -170,6 +176,7 @@ for upstream's checks, posts one comment and marks it ready. A maintainer's comm
   every landed change's scenarios.
 - **What runs is not what is live**: `hd` prints `deploy`.
 - **A closed change that had landed**: `land.py --revert <slug>`.
+- **A limit met**: fixed in scope; outside it, `hd new` and the run goes on; only a blocker (`--blocks`) ends the run.
 - **A question**: `hd ask` with options; the run waits on `hd answered`. The orchestrator answers what is internal; the
   driver shows the user what is theirs (scope, an accepted difference, a close).
 - **A run past its context limit** hands off in `handoff.md`; the next run of the change reads it.

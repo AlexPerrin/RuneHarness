@@ -6,8 +6,12 @@ docs/ARCHITECTURE.md; `./check` runs every test (about 10 s), over throwaway rep
 
 ## Built and tested in the sandbox
 
-The next step, marks, landing (killed before and after every step, two at once, live moving under it, a conflict
-replayed, upstream, a revert), custom ids, scenario replay, runs and the hook, packages, cards, approval and publish.
+The next step, criteria frozen before code (`hd criteria`, the generators at filing), marks, landing (killed before and after
+every step, two at once, live moving under it, a conflict replayed, upstream, a revert), custom ids, scenario replay, runs and
+the hook, packages with standing criteria, cards, approval and publish.
+
+A change is one dev run from its definition to a commit marked ready; a qa run judges only a criterion that says why no program
+can show it. docs/PROCEDURES.md holds every step, the logged runs and the register of what is still done twice or by an agent.
 
 `stack/server.py` ran beside v9's live server: config, sign-in, both worlds, the revision handshake, resume, down;
 and `stack/desktop.py` two desktops on it, a member and an administrator, driven through the devtools bridge and by
@@ -54,12 +58,24 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
    keys, and `./check` itself. The API probe as a check; `tracks/central` and `tracks/filestore` rules in v10's commands.
 5. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
 6. The move of v9's open changes into `changes/`.
-7. docs/PROBLEM.md, docs/ACCEPTANCE.json and three skills (dupes, pr-text, probe) still speak of v9.
+7. docs/ACCEPTANCE.json and three skills (dupes, pr-text, probe) still speak of v9. `hd show <slug> plan` has no brief of
+   its own (`harness/brief/plan.md`): planning a goal has never run on v10.
+8. A session started before a change to `.claude/agents/` keeps the old definitions: the definitions hold only what an agent
+   may never do, so a changed procedure (`harness/brief/`) reaches the next run at once, a changed never-list at the next
+   orchestrator.
 
 Run on the lab with real sessions: dependent changes from definition to `staging-v10`, upstream main landed with no run, the
 orchestrator killed under a dev run and replaced, a package approved and published as AlexPerrin/pr-lab#5, a wrong commit
 failed by qa and fixed, a conflict refused at the landing, resolved by a dev and replayed at the next. Never run yet: a
 maintainer's comment through `hd triage`; `driver.sh`.
+
+## Known defects, each to be filed as a harness change at the cutover
+
+- `mobile_login.Login` names a mobile's account from a sha1, and Central answers 401 to every name tried that holds `a55`: such
+  a run never signs in. Derive the name from an alphabet that spells nothing.
+- `mobile_login` waits without end on a screen it does not know (Chrome's first-run page): every wait must end on a fact.
+- A client tree already checked cannot be replayed again after a scenario is edited: `land.py` skips the check on a tree that
+  passed, and the new check worktree has no `build/check/client.apk` (exit 75). Removing `state/ok/client/<tree>` rebuilds it.
 
 ## Before the cutover, end to end
 

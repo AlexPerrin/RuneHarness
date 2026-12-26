@@ -17,15 +17,15 @@ the register when a row shows a redundancy.
 | id | step | performed by | implemented in | layer |
 |---|---|---|---|---|
 | P1 | A goal is planned into changes | dev run, mode `plan` | `hd show <slug> plan`; `.claude/agents/dev.md`; each change by `hd new` | prose |
-| P2 | A change is filed: track, priority, definition, what it waits for | user, a run, `hd triage` | `hd.py new` writes `changes/<slug>/change.md`; `--blocks` adds the dependency | code |
-| P3 | Order and slots: which changes get a run | `hd` | `facts.order`, `hd.py` list: harness, packages, then priority; a judge before code before criteria; `agents` in hd.yaml | code |
-| C1 | Criteria generated from the wiki | qa run (a command) | `stack/dialogue.py`, `stack/shop.py` | code |
-| C2 | Criteria written from sources | qa run, mode `criteria` | `.claude/agents/qa.md`, the `accuracy` skill, `tracks/<track>/track.md`; `hd show` prints the rules | prose |
-| C3 | Criteria have a form a client can play | `hd` | `stack/verify.py --read` (`Client.unread`) | check |
-| C4 | Criteria are frozen once code is ready | `hd` | `hd.py goal_stands`; `ready`, `verdict`, `ask` refuse | code |
-| C5 | Premise: the scenarios on live with no code | orchestrator runs the line | `land.py --premise`; mark `refs/hd/<slug>/premise`; `facts.next_step` | replay |
-| D1 | A run is bound to its change, one at a time | hook | `hook.py pre_tool_use` on `hd show <slug> <mode>`; `store.start_run` | code |
-| D2 | Code on the change's branch | dev run, mode `code` | `.claude/agents/dev.md`, `tracks/<track>/track.md`, skills | prose |
+| P2 | A change is filed: track, priority, definition, what it waits for; with a generator's flags, its criteria too (C1, C3) | user, a run, `hd triage` | `hd.py new` writes `changes/<slug>/change.md`; `--blocks` adds the dependency | code |
+| P3 | Order and slots: which changes get a run | `hd` | `facts.order`, `hd.py` list: harness, packages, then priority; a judge before code; `agents` in hd.yaml | code |
+| C1 | Criteria generated from the wiki: a dialogue's ways, a shop's stock, each starting at `--at`, scope from `--paths` | `hd new`, or the dev's `hd criteria` | `hd.generated`: `stack/dialogue.py`, `stack/shop.py` | code |
+| C2 | Criteria written from the sources, as the run's first act | dev run, mode `code` | `harness/brief/code.md`, the `accuracy` skill, `tracks/<track>/track.md`: all printed by `hd show` | prose |
+| C3 | Criteria frozen in a form a program decides: steps a client can play, a reason on any judged row, no code on the branch yet | `hd criteria` | `hd.py criteria`: `stack/verify.py --read`, `facts.has_code`; commit `<slug>: criteria` | check |
+| C4 | Frozen criteria change only by an answer | `hd` | `hd.py goal_stands`: `ready`, `verdict`, `ask` refuse; `criteria` refuses a second freeze | code |
+| C5 | Premise: the scenarios on live with no code | orchestrator (filed with criteria) or the dev (it froze them) | `land.py --premise`; mark `refs/hd/<slug>/premise`; `facts.next_step` | replay |
+| D1 | A run is bound to its change, one at a time; no stack before agreed criteria | hook | `hook.py pre_tool_use` on `hd show <slug> <mode>` of a change that exists; `store.start_run` | code |
+| D2 | Code on the change's branch | the same dev run | `harness/brief/code.md`, `tracks/<track>/track.md`, skills | prose |
 | D3 | The branch merged with live, in a worktree | dev runs the command | `land.py --check`: `merge`, `worktree` | code |
 | D4 | Custom ids numbered, id files merged by section | `land.py` | `ids.renumber`, `ids` union merge | code |
 | D5 | The repo's check | `land.py` | `land.check` runs `./check --base <live>`; cached per tree in `state/ok/` | check |
@@ -33,17 +33,17 @@ the register when a row shows a redundancy.
 | D7 | The scenarios replayed on a server and clients of their own | `land.py` | `land.verify` runs `stack/replay.py` or `stack/client_replay.py`, which run `stack/verify.py`; cached per tree and scenario set | replay |
 | D8 | Client only: the device log holds no exception; the network holds only allowed hosts | replay | `client_replay.thrown`; `stack/network.py`, when the network inputs changed | replay |
 | D9 | Marked ready | dev | `hd.py ready`: mark `refs/hd/<slug>/ready`; refuses added non-route steps when nothing is judged | code |
-| D10 | A limit met: fixed in scope, or filed, or asked | dev or qa | `hd new [--blocks]`; `hd ask [--propose]`, `hd answered` | code + prose |
+| D10 | A limit met: fixed in scope; filed and the run goes on; a blocker ends it; or asked | dev or qa | `hd new` (`--blocks` alone backs a `filed` hand-back); `hd ask [--propose]`, `hd answered` | code + prose |
 | J1 | Is a judge needed | `hd` | `facts.judged`, `facts.next_step`: none when every criterion has steps or paths | code |
-| J2 | Each judged criterion read once | qa run, mode `judge` | `.claude/agents/qa.md`; skills `qa-server`, `qa-client`, `accuracy`, `dupes`, `pr-text`, `network-qa` | prose |
+| J2 | Each judged criterion read once, with the checked tree's results in the brief; a dev-written scenario compared with its source | qa run, mode `judge` | `hd.checked`, `harness/brief/judge.md`; skills `qa-server`, `qa-client`, `accuracy`, `dupes`, `pr-text` | prose |
 | J3 | The verdict recorded | qa | `hd.py verdict`: every judged id, a note on a failure; mark `refs/hd/<slug>/verdict/<n>` | code |
-| L1 | Is landing due | `land.py` | `land.due` derives `facts.next_step` before the repo's lock and inside it | code |
+| L1 | Is landing due | `land.py`, run by the orchestrator alone | `land.due` derives `facts.next_step` before the repo's lock and inside it | code |
 | L2 | Merge, ids, commit with `Change:` trailer | `land.py` | `land.land`, `land.land_together` (every passed change of the repo) | code |
 | L3 | Check and replay of the landing tree | `land.py` | D5 and D7 again; cached when the tree is the one `--check` passed | check, replay |
 | L4 | Push; refused when live moved, then again from L2 | `land.py` | `land.push` | code |
 | L5 | Deploy: what runs becomes what is live | `land.py`, or the `deploy` line | `land.deploy`, hd.yaml `deploy` and `running` | code |
 | U1 | A package: upstream main plus the members' commits | dev run | `changes/<package>/` with `members:`; `pr-title.txt`, `pr-body.md`, `pr-comment.md` | prose |
-| U2 | The package judged for upstream's rules | qa run | `pr-text` skill | prose |
+| U2 | The package judged by its standing criteria | qa run | `facts.STANDING`; `pr-text` skill | prose |
 | U3 | The card: every act and exact text | driver or orchestrator | `publish.card`; for a release `release_name` and the replayed APK's sha256 | code |
 | U4 | Approval | the user | `hd approve <feature> <head>`; the hook refuses it to agents | code |
 | U5 | Publish: push, PR, upstream's checks, one comment, ready; or tag, draft, files, release | `hd publish` | `publish.py`, each step logged, resumed from the first not done | code |
@@ -52,7 +52,7 @@ the register when a row shows a redundancy.
 | R2 | The release APK used as released | dev runs the command | `stack/client_replay.py <server> --release`; `state/stack/release-replayed` | replay |
 | S1 | Is each live run moving toward its goal | orchestrator | `.claude/agents/orchestrator.md` | prose |
 | S2 | Internal questions answered | orchestrator | `hd answer`; `correct` after reading the cited source | prose |
-| S3 | What an agent may not do | hook | `hook.py`: approve, close, GitHub writes, a live push, another run's mobile, git in the harness checkout | code (text patterns) |
+| S3 | What an agent may not do | hook | `hook.py`: approve, close, GitHub writes, a live push, another run's mobile, git in the harness checkout, a stack before its criteria | code (text patterns) |
 | S4 | A run's end | hook | one hand-back line, checked against the records (`hook.unrecorded`) | code |
 
 ## 2. End to end
@@ -61,16 +61,15 @@ the register when a row shows a redundancy.
 flowchart TD
   P1[P1 plan a goal] --> P2[P2 file a change]
   P2 --> P3[P3 order and slots]
-  P3 --> G{a generator<br/>fits?}
-  G -->|yes| C1[C1 generate criteria]
-  G -->|no| C2[C2 write criteria]
-  C1 --> C3[C3 form check]
-  C2 --> C3
+  P2 -->|generator flags| C1[C1 generate criteria] --> C3
+  P3 --> A{agreed<br/>criteria?}
+  A -->|no: the dev run starts here| C2[C2 write criteria,<br/>or C1 generate] --> C3[C3 freeze]
+  A -->|yes| J0
   C3 --> J0{J1 anything<br/>judged?}
   J0 -->|no| C5{C5 premise:<br/>pass on live?}
   C5 -->|pass| X([nothing to build:<br/>user closes])
   C5 -->|refused| D2
-  J0 -->|yes| D2[D2 code]
+  J0 -->|yes| D2[D2 code: the same run]
   D2 --> D3[D3 merge with live] --> D4[D4 ids] --> D5{D5 check<br/>D6 scope}
   D5 -->|FAIL lines| D2
   D5 --> D7{D7 replay<br/>D8 device log, network}
@@ -93,8 +92,8 @@ flowchart TD
   M -->|U6 triage| P2
 ```
 
-D10 (a limit met) leaves D2 or J2 at any point: `hd new --blocks` returns to P2 and the change waits; `hd ask` waits on S2 or
-the user in the same run.
+D10 (a limit met) leaves D2 or J2 at any point: `hd new` returns to P2 and the run goes on, unless it `--blocks`, when the change
+waits; `hd ask` waits on S2 or the user in the same run. C2 to D9 are one run; J2 is a second, only where a criterion is judged.
 
 ## 3. Routines and their logged runs
 

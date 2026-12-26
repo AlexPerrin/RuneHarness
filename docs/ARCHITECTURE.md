@@ -14,6 +14,7 @@ harness/ids.py      custom ids on a server merge
 harness/publish.py  the card, the approval, the publish; reads of GitHub
 harness/store.py    the five tables, live runs
 harness/hook.py     binds a run to its agent, denials, the hand-back line, the context limit
+harness/brief/      a run's procedure by mode (code, judge), printed by `hd show` after the track's rules
 harness/kpi.py      each run's minutes, tokens and validation calls; each change's failures by the layer that found them
 stack/verify.py     replays scenarios on running clients
 stack/server.py     a test server of one checked tree
@@ -39,7 +40,7 @@ can run beside it; `hd` lists nothing for the rest, and `land.py --check` still 
 | fact | stored as | written by |
 |---|---|---|
 | what is wanted | `change.md`: front matter `track priority deps feature goal hold closed`, title, body | the user, a plan run, `hd new` |
-| what done means | `criteria.json`: `{id, text, source, on?, steps?, paths?}`: `steps` are replayed, `paths` are all the landing lets the change touch, the rest is judged | qa, before the code |
+| what done means | `criteria.json`: `{id, text, source, on?, steps?, paths?}`: `steps` are replayed, `paths` are all the landing lets the change touch, a criterion with neither says why in `judged`. Agreed once a commit `<slug>: criteria` of this checkout holds them; a package's are standing (`facts.STANDING`) | `hd criteria`, before the code: the generators at filing, or the dev's own run |
 | a question, its answer | `ask.yaml`: `{text, options: [{id, text, effect?}], recommend?, propose?, answer?, words?}`; effects `dep`, `waive`, `add`, `correct` (the criteria in `propose` replace their ids), `accept-difference`, `close`; the asking run waits in `hd answered` unless the question is the user's | `hd ask`, `hd answer` |
 | the code | the branch `<prefix>/<slug>`; a package's is its feature | dev |
 | the dev says it is done | `refs/hd/<slug>/ready` | `hd ready` |
@@ -61,7 +62,7 @@ steps that get there (`walk_to`, `wait_for`, `find_path`, `set_camera`).
 flowchart TD
   A{closed, or landed?} -->|yes| D([done])
   A -->|no| W{held, a dep not live, an open ask?} -->|yes| X([wait])
-  W -->|no| C{criteria?} -->|no| Q1[qa criteria]
+  W -->|no| C{agreed criteria?} -->|no| Q1[dev: criteria, then code]
   C -->|yes| R{ready mark at the tip?} -->|no| V1[dev]
   R -->|yes| N{a judged criterion?} -->|no| L0[land.py]
   N -->|yes| J{a current verdict?} -->|no| Q2[qa judge]
@@ -169,7 +170,14 @@ busy client again (a read, a walk's click), as while it loads a map region. A cl
 
 ## Runs and sessions
 
-The list offers a judge before code and code before new criteria, and one `land` line for all the passed changes of a repo:
+`hd criteria <slug>` freezes what done means: `criteria.json` as the dev wrote it, with what the generators add (`--dialogue`,
+`--shop`, each scenario starting at `--at`'s tile, and `--paths` as its scope); `hd new` takes the same flags, and a change
+filed with them needs no run to have criteria. It refuses criteria agreed already, a branch that holds a commit its base does
+not, a step `stack/verify.py --read` refuses, and a criterion with neither `steps` nor `paths` and no `judged` reason. Until
+then the hook lets the run start no stack. `hd show <slug> judge` prints the last tree `land.py --check` made of the change
+and how its check and replay ended, so a judge runs neither; the landing is the orchestrator's.
+
+The list offers a judge before code, and one `land` line for all the passed changes of a repo:
 they land on one check and one replay, each its own commit, and alone when that is refused; `land.py` derives each change's step again before
 the wait for the repo's lock and inside it, so a landing asked twice is done once (exit 0, "live already") and one whose facts
 moved does nothing (exit 1). `stack/dialogue.py` and `stack/shop.py` write scenarios from the wiki's transcript and stock table. `hd show` ends a brief with its
@@ -179,8 +187,8 @@ criteria's digest, whether they were refused). Passed, the change waits: there i
 
 `hd --follow` prints the list, then each new line, each list from a new `hd` so that a landed harness change decides at once; it fetches the driven repos and asks GitHub, by ETag, once a minute.
 The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state. A run begins at its agent's first
-`hd show <slug> <mode>`, which the hook records; one live run per change is a unique index. It ends on one line backed by
-its record (`<slug>: ready <sha> | PASS | FAIL | criteria | filed <slug> | ask | handoff`), by `hd stop`, or as lost when
+`hd show <slug> <mode>` of a change that exists, which the hook records; one live run per change is a unique index. It ends on one line backed by
+its record (`<slug>: ready <sha> | PASS | FAIL | filed <slug> | ask | handoff`; `filed` only of a change its own waits for), by `hd stop`, or as lost when
 its session's process is gone. The hook denies agents `hd approve`, `hd close`, GitHub writes and pushes to a live branch; a call that names the mobile of
 another change (its serial, in any tool's arguments); and git that would move the harness's own checkout.
 

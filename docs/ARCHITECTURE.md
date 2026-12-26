@@ -170,8 +170,8 @@ unsteady, exit 75, neither a pass nor the dev's failure. A step fails on a tool 
 tool does not read is refused unplayed, for the tool would ignore it, and a `walk_to` ends on arrival. The bridge asks a
 busy client again (a read, a walk's click), as while it loads a map region. A client that never answers is exit 75.
 
-Before each scenario after a client's first, `verify.py` closes what the one before left open (a read of the dialogue,
-Escape when one shows): a menu still showing takes the digits of the next scenario's first typed line as a pick.
+Before each scenario after a client's first, `verify.py` closes what the one before left open (Escape, which closes a
+dialogue and a shop alike): a menu still showing takes the digits of the next scenario's first typed line as a pick.
 
 ## Runs and sessions
 
@@ -190,7 +190,7 @@ track's rules.
 
 ## The definition
 
-`changes/definition/<repo>.json` is a product's definition of done: units `{id, kind, source, symbols, of?, recorded?, npc?,
+`changes/definition/<repo>.json` is a product's definition of done: units `{id, kind, source, symbols, of?, recorded?, at?, npc?,
 ways?, open?, measured?, by?}`. `hd progress [track] [--todo]` counts a unit done when its defining program measured it true,
 when a change naming it is live, or when one was closed because live already passed its scenarios; a unit others are `of` is
 counted by them. `--todo` lists first the units whose scenarios are generated whole.
@@ -202,7 +202,8 @@ counted by them. `--todo` lists first the units whose scenarios are generated wh
   skills and minigames, and every option a player is recorded using on an NPC or scenery object in hd.yaml's `recordings`,
   the folder of RSProx recordings of the official game decoded to text: a recording dropped there adds its units at the next
   run. A unit's symbols are the cache's names for it, a shop's `npc` its owner. Talk-to on a dialogue's NPC and Trade on a
-  shop's owner are that unit's `recorded` ({option: recordings}), not units beside it.
+  shop's owner are that unit's `recorded` ({option: recordings}), not units beside it, and `at` is the tile a recording
+  shows its target on when the option is used.
 - **The client's** (`tracks/client/progress.py --units`): every method of every RuneLite API interface as the probe's report
   has it (`measured` is its `pass`), every opcode of the Android client's size tables and every zone sub-prot (`measured`: a
   codec is written), every core and Plugin Hub plugin (`runs` in docs/plugin-host.md).
@@ -213,20 +214,27 @@ counted by them. `--todo` lists first the units whose scenarios are generated wh
   release's replay does not probe: its tree was probed at its landing.
 - **A change names its units** (`hd new --unit`, `hd criteria --unit`, `hd unit <slug> <unit>...`; refused when the definition
   has none such). A unit of a kind a program can write (`dialogue`, `shop`) produces the change's scenarios from its source at
-  that moment, each carrying the unit's `recorded`.
+  that moment, each carrying the unit's `recorded` and starting on its `at` (or `--at`): a unit no recording places is
+  not filed without one. Such a change is held from its first commit until its criteria are written, so no list between
+  offers a run on it.
 - **A dialogue's scenarios** (`stack/dialogue.py`) are one for each way through each section of its transcript. A way that
   returns is followed: to options already shown (previous, initial, other: read, not picked), on below (continues), through
   the branch of the same option above or below (played once) or from the one other place its last line is said. A way that
-  opens a shop of the definition reads that shop's stock (`stack/shop.py`), and the change names the shop's unit too. One
+  opens a shop of the definition reads that shop's stock (`stack/shop.py`: each item under the name its own page's infobox
+  gives, where the table lists it by a page title such as 'Thorny hedge (bagged)'), and the change names the shop's unit too. One
   received item the transcript names by its own page is read in the inventory. Any other end is named in the criterion's
-  text for the run to complete. The unit carries `ways`, how many scenarios, and `open`, how many end so, by kind; `hd define`
+  text for the run to complete. The unit carries `ways`, how many scenarios, and `open`, how many a run completes, by
+  kind: those ends, and `state`, a scenario of a section that is neither the transcript's only one nor its Standard
+  dialogue, which starts from a state or an act its heading names; `hd define`
   prints the sum: its largest kind is the next rule of the generator.
 - **Compared with the official game** (`stack/replay.py` `beside`). When such scenarios pass, each desktop is logged out,
   the RSProx recording of its own session decoded (`desktop.transcripts`), and `stack/ab.py` compares what our server sent
-  after the option with what the official recordings show: the interfaces opened, inventories sent, scripts run, sounds
+  after the option, until the player's next act or walk elsewhere, with what the official recordings show there (a
+  click the player walked away from before anything came of it is no sighting): the interfaces opened, inventories sent, scripts run, sounds
   played and events given, which no client revision renumbers. What every official window holds and ours lacks, or ours
   holds and none of them does, is a `FAIL verify/<id>@recording` line; a match is an `ok` line and counts in the step's
-  `compared`; nothing compared is a refusal.
+  `compared`; a replay whose own recording lacks the option is a refusal; recordings that show it only walked away from
+  compare nothing and say so.
 - **The premise.** A repo's `added` command says whether the code at a commit references a symbol, with nothing built or
   run. Only a change with nothing judged, no code yet and a unit whose symbol live's code already references has the step
   `premise`: `land.py <slug>... --premise` plays the scenarios of all such changes of a repo on one server of live, each

@@ -45,13 +45,14 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 
 ## Not built
 
-0. The definition of done, on the copy: the server's is 8,364 units (3,127 dialogues and 514 shops, 192 and 55 of them with
-   official recordings of their option; 4,391 other recorded options; the cache's 332 quests, bosses, skills and minigames,
-   none yet split into parts), 13 done. Its dialogues generate 19,898 scenarios, 17,247 whole (2,094 dialogues wholly, 116 of
-   those with a recording); a run completes the rest: one-of-a-kind ends 1,173, returns nothing resolves 762, an interface
-   that is no shop of the definition 343, a loosely named item received 292, an item given 47, the members notice 34. The
-   client's is 1,730 units, 1,607 measured true (92.9%): 1,252 API methods by the probe (1,175 pass, 71 unreached, 5 skipped,
-   1 mismatch), 263 packets, 15 zone sub-prots, 90 core and 110 Plugin Hub plugins.
+0. The definition of done, on the copy: the server's is 8,364 units (3,127 dialogues and 514 shops, 245 of them with
+   official recordings of their option and so a place to start; 4,391 other recorded options; the cache's 332 quests,
+   bosses, skills and minigames, none yet split into parts), 18 done. Its dialogues generate 19,898 scenarios, 7,589 whole
+   (1,114 dialogues wholly); a run completes the rest: a section that starts from a state or another act 11,316,
+   one-of-a-kind ends 459, returns nothing resolves 238, an interface that is no shop of the definition 222, a loosely named
+   item received 56, the members notice 10, an item given 8. The client's is 1,730 units, 1,607 measured true (92.9%): 1,252
+   API methods by the probe (1,175 pass, 71 unreached, 5 skipped, 1 mismatch), 263 packets, 15 zone sub-prots, 90 core and
+   110 Plugin Hub plugins.
    Tried on the copy: Aemilia and Antonius filed by unit, built in one run each and matching their recordings (3127, 1098);
    the probe in a client `land.py --check` (the report kept for the tree). Metla filed by unit with the return and shop rules: three whole scenarios, one run, no question, its dialogue and
    its shop made true by one landing (13 done). Sandbox only: a client landing measuring its definition again; the

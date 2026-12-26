@@ -61,10 +61,11 @@ class Loop(Sandbox):
     def test_a_dialogue_is_filed_with_its_criteria_and_no_run_writes_any(self):
         b = "'" * 3
         (self.d / "wiki").write_text(f"==Standard dialogue==\n* {b}Doomsayer:{b} Dooooom!\n* {b}Player:{b} Where?\n* {{{{tact|end}}}}\n")
-        self.assertIn("server knows no npc.dommsayer", self.hd("new", "typo", "--track", "server", "--title", "t", "--unit", "npc.dommsayer", ok=1))
-        self.hd("new", "absent", "--track", "server", "--title", "feat: four", "--unit", "four", "--dialogue", "Doomsayer", "--wikitext", self.d / "wiki", "--at", "1,1,0")
+        self.hd("define", "server")
+        self.assertIn("definition has no unit talk:won", self.hd("new", "typo", "--track", "server", "--title", "t", "--unit", "talk:won", ok=1))
+        self.hd("new", "absent", "--track", "server", "--title", "feat: four", "--unit", "talk:four", "--dialogue", "Doomsayer", "--wikitext", self.d / "wiki", "--at", "1,1,0")
         self.assertIn('Agent(dev, "hd show absent code")', self.next("absent"))   # the code does not hold it: built with no replay first
-        self.hd("new", "doom", "--track", "server", "--title", "feat: the Doomsayer talks", "--unit", "one", "--dialogue", "Doomsayer", "--wikitext", self.d / "wiki", "--at", "3232,3232,0", "--paths", "doom*.txt")
+        self.hd("new", "doom", "--track", "server", "--title", "feat: the Doomsayer talks", "--unit", "talk:one", "--dialogue", "Doomsayer", "--wikitext", self.d / "wiki", "--at", "3232,3232,0", "--paths", "doom*.txt")
         rows = json.loads((self.d / "changes/doom/criteria.json").read_text())
         self.assertEqual([x["id"] for x in rows], ["standard-dialogue", "scope"])
         self.assertEqual([s["tool"] for s in rows[0]["steps"]], ["type_chat", "wait_for", "wait_for", "interact_npc", "wait_for", "get_dialogue", "continue_dialogue", "continue_dialogue"])
@@ -149,7 +150,7 @@ class Loop(Sandbox):
         self.judge("doom")
         before = self.live()
         self.land("doom")
-        self.assertEqual((self.d / "merged").read_text().split(), ["PROGRESS.md", "a.txt", "check", "code.txt", "stack.lock", "symbols.txt", before, "doom"])
+        self.assertEqual((self.d / "merged").read_text().split(), ["a.txt", "check", "code.txt", "stack.lock", "symbols.txt", before, "doom"])
 
     def test_a_dependency_must_land_and_for_a_client_must_run(self):
         self.passed("srv", a_txt="1\n")
@@ -268,7 +269,8 @@ class Loop(Sandbox):
         self.assertIn("hd show new code", lines[1])
 
     def test_scenarios_that_pass_on_live_with_no_code_leave_nothing_to_build_and_a_brief_ends_with_its_tracks_rules(self):
-        self.change("talk", criteria=TALK[:1], unit="one")
+        self.hd("define", "server")
+        self.change("talk", criteria=TALK[:1], unit="talk:one")
         brief = self.hd("show", "talk", "code")
         self.assertLess(brief.index("## the rules of the track (tracks/fork/track.md)"), brief.index("## your run (harness/brief/code.md)"))
         self.assertIn("premise ", self.next("talk"))
@@ -283,21 +285,35 @@ class Loop(Sandbox):
         self.assertEqual(len((self.d / "played").read_text().splitlines()), 3)   # the first refused scenario's steps: the second is not played
         self.assertIn("Agent(dev", self.next("talk"))
 
-    def test_a_unit_is_a_row_of_the_status_page_and_its_mark_says_whether_live_holds_it(self):
-        self.assertEqual(self.hd("units", "server").splitlines(), ["added  Giant Mole", "todo   Zulrah", "todo   Akkha", "todo   Kree'arra", "todo   Scene", "added  Packets", "todo   Agility/Run energy", "added  Agility/Stamina"])
-        self.assertEqual(self.hd("units", "server", "--todo").splitlines(), ["todo   Zulrah", "todo   Akkha", "todo   Kree'arra", "todo   Scene", "todo   Agility/Run energy"])
-        self.assertIn("a row of its status page (PROGRESS.md", self.hd("new", "typo", "--track", "server", "--title", "t", "--unit", "Giant Mule", ok=1))
-        for slug, unit in (("mole", "Giant Mole"), ("zulrah", "Zulrah")):
+    def test_the_definition_of_done_is_the_harnesss_own_and_progress_is_how_much_of_it_runs(self):
+        self.assertIn("definition has no unit talk:one", self.hd("new", "early", "--track", "server", "--title", "t", "--unit", "talk:one", ok=1))
+        self.assertIn("server: 3 units, 3 new, 0 revised", self.hd("define", "server"))
+        self.assertIn("server: 3 units, 0 new, 0 revised", self.hd("define", "server"))   # the same sources: nothing moves
+        self.assertEqual(self.hd("progress"), "server  0/3  0.00%   quest 0/1  talk 0/2\n")
+        self.assertIn("no unit quest:y to be a part of", self.hd("define", "server", "--unit", "quest:y/kill", "--kind", "step", "--source", "recording 12", "--of", "quest:y", ok=1))
+        self.hd("define", "server", "--unit", "quest:x/start", "--kind", "step", "--source", "recording 12", "--symbol", "one", "--of", "quest:x")
+        self.assertEqual(self.hd("progress"), "server  0/3  0.00%   step 0/1  talk 0/2\n")   # a finer unit stands for the coarse one it is part of
+        said = TALK[0]["steps"][-1]["expect"]["text"]
+        for slug, unit in (("there", "talk:one"), ("absent", "talk:four")):
             self.hd("new", slug, "--track", "server", "--title", "feat: " + slug, "--unit", unit)
-            self.agree(slug, TALK[:1])
-        self.assertIn("land.py mole --premise", self.next("mole"))   # the page says it is added: is what is there what is asked?
-        self.assertIn('Agent(dev, "hd show zulrah code")', self.next("zulrah"))   # the page says it is not: built, no replay
+            self.agree(slug, [{**TALK[0], "generated": True}])
+        self.assertIn("land.py there --premise", self.next("there"))   # live's code names its symbol: is what is there what is asked?
+        self.assertIn('Agent(dev, "hd show absent code")', self.next("absent"))   # it does not: built, with no replay first
+        (self.d / "dialogue").write_text(said)
+        self.land("there", "--premise")
+        self.assertEqual(self.hd("progress"), "server  1/3  33.33%   step 0/1  talk 1/2\n")   # live already did it: done with no run
+        self.commit("absent", a_txt="1\n")
+        self.hd("ready", "absent")
+        self.land("absent")
+        self.assertEqual(self.hd("progress"), "server  2/3  66.67%   step 0/1  talk 2/2\n")
+        self.assertEqual(self.hd("progress", "server", "--todo"), "quest:x/start  recording 12\n")
 
     def test_unbuilt_changes_are_played_on_live_together_and_a_generated_one_that_passes_is_closed(self):
         said = TALK[0]["steps"][-1]["expect"]["text"]
-        self.change("gen", criteria=[{**TALK[0], "generated": True}], unit="one")
-        self.change("own", criteria=TALK[:1], unit="one")
-        self.change("new", criteria=[{**TALK[0], "steps": [{"tool": "get_dialogue", "arguments": {}, "expect": {"text": "Something else"}}]}], unit="one")
+        self.hd("define", "server")
+        self.change("gen", criteria=[{**TALK[0], "generated": True}], unit="talk:one")
+        self.change("own", criteria=TALK[:1], unit="talk:one")
+        self.change("new", criteria=[{**TALK[0], "steps": [{"tool": "get_dialogue", "arguments": {}, "expect": {"text": "Something else"}}]}], unit="talk:one")
         self.assertIn("land.py gen new own --premise", self.hd())
         self.assertEqual(sum(l.startswith("premise ") for l in self.hd().splitlines()), 1)
         (self.d / "dialogue").write_text(said)   # live says it already

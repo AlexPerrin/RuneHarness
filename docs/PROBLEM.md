@@ -209,8 +209,16 @@ as its own upstream: every step above, the GitHub ones included, runs there with
 |---|---|---|
 | client | 100% of the RuneLite API interface methods working in the app | the probe against the live test server, per method |
 | client | a client release and a test server for each official OSRS Android build | the latest official build (its Google Play page) against our release tags |
-| server | 100% of the content inventory 1:1 with the official game; the client never blocked on the server | units of the cache inventory covered by a landed change with a passing verdict |
+| server | a 1:1 replica of the official server in behaviour: every unit of its definition of done true of the test server | `hd progress`: the units a live change makes true, of all the definition holds |
 | harness | the same outcomes with less: per change ≤5 runs; the harness <15% of runs and tokens; <20 harness changes a day and falling; one build and one gate per tree; no approved publish lost; a pass that costs under a second when nothing moved; an agent's first edit within 10 tool calls; peak context ≤200k; each official build's protocol mapping (runs, tokens, archive to docs/protocol/<build>.md landing) cheaper than its predecessor's | `hd kpi`, queries over the ledger |
+
+**The definition of done.** Both products are finite and known today: the client is the RuneLite API in the official app, the
+server the official server. The official server is seen only from outside (the wiki, RSProx recordings, the cache, Mod posts),
+so its definition is what those sources have shown so far: a list of units the harness keeps itself, each naming its source.
+New analysis adds units and splits coarse ones into parts, so the total grows and the percentage approaches 100 without a
+byte-for-byte end. The harness closes the loop on every unit: a program writes what done means from the source, a run builds
+it, a replay shows it true of what runs, and progress counts it. The long-term goal is a RuneLite-compatible mobile client and
+the test server it needs.
 
 The user's order: the client first, with the server work the client needs (P1–P2); upstream contribution of work that
 overlaps it next (P3); content upstream for its own sake is the stretch goal, P4. The held band (hd.yaml `hold`) says

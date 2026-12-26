@@ -77,9 +77,8 @@ class Sandbox(unittest.TestCase):
         (p / "check").chmod(0o755)
         (p / "code.txt").write_text("one\ntwo\nthree\n")
         (p / "symbols.txt").write_text("one\nfour\n")   # what the product names: `one` is in the code, `four` is not yet
-        (p / "PROGRESS.md").write_text("### Bosses\n\n| | Feature | Status | |\n|---|---|---|---|\n| 🟢 | <img src=\"x.png\" alt=\"\"> [Giant Mole](content/mole) | 1,200 loc | [wiki](w) |\n"
-                                       "| 🔴 | Zulrah | nothing yet | [wiki](w) |\n\n<details>\n<summary>🔴 <b>2 not started</b></summary>\n\n**Nothing yet (2)**\n\n[Akkha](w/Akkha) · [Kree'arra](w/K)\n\n</details>\n\n| Interface | Implemented | Total | % |\n|---|---:|---:|---:|\n| `Scene` | 28 | 36 | 78% |\n| **Packets** | 1,005 | 1,005 | 100% |\n\n"
-                                       "<details>\n<summary>🔴 <b>Agility</b> — 2 sub-features</summary>\n\n- [ ] Run energy\n- [x] Stamina\n\n</details>\n\n| Module | Files |\n|---|---:|\n| `a/b` | 3 |\n")
+        (self.d / "sources").write_text('{"id": "talk:one", "kind": "talk", "source": "wiki One", "symbols": ["one"]}\n{"id": "talk:four", "kind": "talk", "source": "wiki Four", "symbols": ["four"]}\n'
+                                        '{"id": "quest:x", "kind": "quest", "source": "cache quest_x", "symbols": []}\n')   # what the official game is seen to hold
         (p / ".gitignore").write_text(".worktrees/\n")
         if name == "server":
             (p / "stack.lock").write_text("library: none\n")
@@ -97,7 +96,7 @@ class Sandbox(unittest.TestCase):
             "clients": {"desktop": [sys.executable, str(self.d / "devtools.py")], "admin": [sys.executable, str(self.d / "devtools.py")]},
             "repos": {
                 "server": {"path": "server", "remote": "fork", "live": "staging", "base": "refs/remotes/origin/main", "upstream": "Up/server", "server": True,
-                           "deploy": f'echo "$HD_LIVE" > {self.d}/running', "running": f"cat {self.d}/running", "page": "PROGRESS.md", "added": 'git grep -q -w -F -e "$1" "$HD_LIVE" -- code.txt', **server},
+                           "deploy": f'echo "$HD_LIVE" > {self.d}/running', "running": f"cat {self.d}/running", "define": f"cat {self.d}/sources", "added": 'git grep -q -w -F -e "$1" "$HD_LIVE" -- code.txt', **server},
                 "client": {"path": "client", "remote": "origin", "live": "main", "base": "refs/remotes/origin/main", "prefix": "client", "upstream": "Up/client", "releases": True},
                 "library": {"path": "library", "remote": "fork", "live": "main", "base": "refs/remotes/origin/main", "server": True, "locked_in": "server"}}}
         (self.d / "hd.yaml").write_text(json.dumps(self.cfg))

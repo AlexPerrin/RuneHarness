@@ -197,12 +197,53 @@ def edit(c, **fields) -> None:
     write(os.path.join(c.dir, "change.md"), "---\n" + yaml.safe_dump({k: v for k, v in f.items() if v is not None}, sort_keys=False) + "---\n" + body)
 
 
-def units(a) -> None:
-    """The rows of a repo's status page on its live branch: what a change may name as its unit, and what is left to add."""
-    repo = facts.config().repos[a.track]
-    for unit, done in facts.units(repo, facts.live_commit(repo)).items():
-        if not (done and a.todo):
-            print(f"{'added' if done else 'todo '}  {unit}")
+def define(a) -> None:
+    """Revise a product's definition of done. With no --unit, from what its sources show now (the repo's `define` command);
+    with one, a unit an analysis found. A unit is added or revised, never dropped: what was true of the game stays wanted."""
+    cfg = facts.config()
+    repo = cfg.repos[a.track]
+    if a.unit:
+        if not (a.kind and a.source):
+            raise SystemExit("hd define: a unit has a --kind and a --source: where the official game shows it")
+        rows = [{"id": a.unit, "kind": a.kind, "source": a.source, "symbols": a.symbol, **({"of": a.of} if a.of else {})}]
+    else:
+        if not repo.define:
+            raise SystemExit(f"hd define: hd.yaml gives {repo.key} no `define`")
+        r = subprocess.run(repo.define, shell=True, cwd=repo.path, text=True, stdout=subprocess.PIPE, env={**os.environ, "HD_ROOT": store.ROOT, "HD_LIVE": facts.live_commit(repo)})
+        if r.returncode:
+            raise SystemExit(f"hd define: {repo.key}'s define failed: nothing is revised")
+        rows = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
+    units = facts.definition(cfg, repo)
+    if stray := [u["of"] for u in rows if u.get("of") and u["of"] not in units and u["of"] not in {x["id"] for x in rows}]:
+        raise SystemExit(f"hd define: no unit {stray[0]} to be a part of")
+    new, revised = [u for u in rows if u["id"] not in units], [u for u in rows if u["id"] in units and units[u["id"]] != u]
+    units.update({u["id"]: u for u in rows})
+    folder = os.path.join(cfg.changes, "definition")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, repo.key + ".json"), "w") as f:
+        f.write("[\n" + ",\n".join(json.dumps(units[k], ensure_ascii=False, sort_keys=True) for k in sorted(units)) + "\n]\n")
+    facts.save(folder, f"definition: {repo.key} +{len(new)} ~{len(revised)}")
+    print(f"{repo.key}: {len(units)} units, {len(new)} new, {len(revised)} revised")
+
+
+def progress(a) -> None:
+    """How much of each product's definition of done is true of what runs, by kind; --todo lists the units that are not."""
+    cfg = facts.config()
+    all = facts.changes(cfg)
+    for repo in cfg.repos.values():
+        rows = facts.progress(cfg, all, repo) if a.track in ("", repo.key) else []
+        if not rows:
+            continue
+        if a.todo:
+            print("\n".join(f"{u['id']}  {u['source']}" for u, done in rows if not done))
+            continue
+        kinds = {}
+        for u, done in rows:
+            k = kinds.setdefault(u["kind"], [0, 0])
+            k[0] += done
+            k[1] += 1
+        done, total = sum(k[0] for k in kinds.values()), len(rows)
+        print(f"{repo.key}  {done}/{total}  {100 * done / total:.2f}%   " + "  ".join(f"{k} {v[0]}/{v[1]}" for k, v in sorted(kinds.items())))
 
 
 def new(a) -> None:
@@ -213,10 +254,9 @@ def new(a) -> None:
         raise SystemExit(f"hd new: --blocks names no change: {a.blocks}")
     f = {"track": a.track, "priority": a.priority, "deps": a.deps, "feature": a.feature, "goal": a.goal, "units": a.unit}
     repo = cfg.repos.get(a.track)
-    for u in a.unit if repo else ():   # a row of the repo's status page, or a symbol its data names: never a guess
-        live = facts.live_commit(repo)
-        if u not in facts.units(repo, live) and subprocess.run(["git", "-C", repo.path, "grep", "-q", "-w", "-F", "-e", u, live], capture_output=True).returncode:
-            raise SystemExit(f"hd new: {repo.key} knows no {u}: a unit is a row of its status page ({repo.page or 'none'}; `hd units {repo.key}`) or the exact symbol its data names it by")
+    for u in a.unit if repo else ():   # a unit of the definition of done, never a guess
+        if u not in facts.definition(cfg, repo):
+            raise SystemExit(f"hd new: {repo.key}'s definition has no unit {u}: `hd progress {repo.key} --todo` lists them, `hd define` adds what an analysis found")
     d = os.path.join(cfg.changes, a.slug)
     write(os.path.join(d, "change.md"), "---\n" + yaml.safe_dump({k: v for k, v in f.items() if v}, sort_keys=False) + f"---\n# {a.title}\n\n{a.body}\n")
     try:
@@ -283,7 +323,7 @@ def criteria(a) -> None:
     facts.save(c.dir, f"{c.slug}: criteria")
     n = lambda k: sum(1 for x in rows if x.get(k))
     print(f"{c.slug}: criteria ({n('steps')} replayed, {n('paths')} of paths, {n('judged')} judged)")
-    if facts.added(c):
+    if facts.added(facts.config(), c):
         print(f"then: {LAND} {c.slug} --premise   (live already holds {', '.join(c.units)}: if the scenarios pass there, there is nothing to build)")
 
 
@@ -504,7 +544,8 @@ def main() -> None:
     cmd("hold", hold, ("what", {}), why, ("--lift", {"action": "store_true"}))
     cmd("close", hold, ("what", {}), ("why", {}))
     cmd("stop", stop, one)
-    cmd("units", units, ("track", {}), ("--todo", {"action": "store_true"}))
+    cmd("define", define, ("track", {}), ("--unit", {"default": ""}), ("--kind", {"default": ""}), ("--source", {"default": ""}), ("--symbol", {"action": "append", "default": []}), ("--of", {"default": ""}))
+    cmd("progress", progress, ("track", {"nargs": "?", "default": ""}), ("--todo", {"action": "store_true"}))
     cmd("triage", triage, ("comment", {"type": int}), ("kind", {"choices": ["finding", "ask", "ack"]}), ("slug", {"nargs": "?"}))
     cmd("card", card, ("feature", {}))
     cmd("approve", approve, ("feature", {}), ("head", {}))

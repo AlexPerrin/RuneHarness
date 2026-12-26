@@ -48,8 +48,8 @@ class Repo:
     replay: str = 'python3 "$HD_ROOT/stack/verify.py"'   # replays the changes it is given on the merged tree, run in it
     deploy: str = ""     # makes what runs equal live
     running: str = ""    # prints the commit that runs
-    page: str = ""       # the repo's status page, a file of its tree: its rows are the units, their marks whether each is added
-    added: str = ""      # for a symbol the page counts but does not list: exit 0 when the code at $HD_LIVE holds "$1"
+    define: str = ""     # prints the units the sources show, a JSON object a line: {id, kind, source, symbols, of}
+    added: str = ""      # exit 0 when the code at $HD_LIVE references the symbol "$1": read from the tree, nothing run
     server: bool = False   # its changes are live once the test server runs them
     locked_in: str = ""  # a library: the repo whose stack.lock names its live commit
     gamevals: bool = False
@@ -96,7 +96,7 @@ class Change:
     goal: str = ""
     hold: str = ""
     closed: str = ""
-    units: tuple = ()     # what of the product it adds, by the exact symbol the repo's progress counts (npc.herquin)
+    units: tuple = ()     # the units of the definition of done it makes true (dialogue:Herquin)
     members: tuple = ()   # a feature's package: the slugs it carries
 
     @property
@@ -265,63 +265,37 @@ def set_result(c: Change, tree: str, commit: str, passed: bool) -> None:
     os.replace(path + ".new", path)
 
 
-def _plain(cell: str) -> str:
-    """A cell's name: no image, link, bold or code marks."""
-    cell = re.sub(r"<[^>]+>", "", cell)
-    return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", cell).replace("*", "").replace("`", "").strip()
+def definition(cfg: Config, repo: Repo) -> dict:
+    """The definition of done of a product, as far as the sources have shown it: id -> {id, kind, source, symbols, of}. One
+    committed file a repo, beside the changes; `hd define` is all that writes it."""
+    try:
+        with open(os.path.join(cfg.changes, "definition", repo.key + ".json")) as f:
+            return {u["id"]: u for u in json.load(f)}
+    except OSError:
+        return {}
 
 
 @functools.lru_cache(maxsize=None)
-def units(repo: Repo, commit: str) -> dict:
-    """The rows of the repo's status page as the commit holds it: unit -> whether it is added. A row is one marked 🟢 or 🔴,
-    one of a table with done and total columns (added when they are equal), a checklist line (under its group's name), or a
-    name in a folded list of those not started."""
-    r = subprocess.run(["git", "-C", repo.path, "show", f"{commit}:{repo.page}"], capture_output=True, text=True) if repo.page and commit else None
-    out, group, cols, rest = {}, "", None, False
-    for line in r.stdout.splitlines() if r and not r.returncode else ():
-        if m := re.search(r"<summary>.*?<b>(.+?)</b>", line):
-            rest = bool(re.fullmatch(r"\d+ not started", m[1]))
-            group = "" if rest else m[1]
-        elif "</details>" in line:
-            group, rest = "", False
-        elif rest and " · " in line:
-            out.update({_plain(x): False for x in line.split(" · ")})
-        elif m := re.match(r"\s*- \[([ xX])\] (.+)", line):
-            out[(group + "/" if group else "") + _plain(m[2])] = m[1] != " "
-        if not line.startswith("|"):
-            cols = None
-            continue
-        cells = [x.strip() for x in line.strip().strip("|").split("|")]
-        low = [x.lower() for x in cells]
-        if all(re.fullmatch(r":?-+:?", x) for x in cells):
-            continue
-        if cells[0] in ("🟢", "🔴") and len(cells) > 1:
-            out[_plain(cells[1])] = cells[0] == "🟢"
-        elif "total" in low and (done := next((i for i, x in enumerate(low) if x in ("done", "implemented")), None)) is not None:
-            cols = (done, low.index("total"))
-        elif cols and len(cells) > max(cols):
-            n = [cells[i].replace(",", "") for i in cols]
-            if all(x.isdigit() for x in n):
-                out[_plain(cells[0])] = n[0] == n[1]
-    return out
+def holds(repo: Repo, commit: str, symbol: str) -> bool:
+    """The code at a commit references the symbol: a read of the tree, nothing built and nothing run."""
+    return bool(repo.added) and subprocess.run(["sh", "-c", repo.added, "added", symbol], cwd=repo.path, capture_output=True, env={**os.environ, "HD_LIVE": commit}).returncode == 0
 
 
-@functools.lru_cache(maxsize=None)
-def holds(repo: Repo, commit: str, unit: str) -> bool:
-    """The code at a commit holds the unit: its row on the repo's status page says so; a symbol the page does not list is
-    asked of the repo's own rule. A read of the tree, nothing built and nothing run."""
-    page = units(repo, commit)
-    if unit in page:
-        return page[unit]
-    return bool(repo.added) and subprocess.run(["sh", "-c", repo.added, "added", unit], cwd=repo.path, capture_output=True, env={**os.environ, "HD_LIVE": commit}).returncode == 0
+def progress(cfg: Config, all: dict, repo: Repo) -> list:
+    """(unit, done) for every unit nothing finer stands for. A unit is done when a change that names it is live, or was
+    closed because live already did what its scenarios ask."""
+    units = definition(cfg, repo)
+    coarse = {u.get("of") for u in units.values()}
+    made = {u for c in all.values() if c.repo.key == repo.key and not c.members and (landing(cfg, c) or (c.closed and result(c).get("passed"))) for u in c.units}
+    return [(u, u["id"] in made) for u in units.values() if u["id"] not in coarse]
 
 
-def added(c: Change) -> bool:
-    """Live already holds a unit the change is to add, and it has no code yet: only then is a replay on live worth its time,
-    to learn whether what is there also does what the criteria ask."""
-    live = live_commit(c.repo)
+def added(cfg: Config, c: Change) -> bool:
+    """Live's code already references a symbol of a unit the change is to make true, and it has no code yet: only then is a
+    replay on live worth its time, to learn whether what is there also does what the criteria ask."""
+    live, units = live_commit(c.repo), definition(cfg, c.repo)
     return (not c.members and not tip(c) and not judged(c) and any(x.get("steps") for x in c.criteria)
-            and bool(live) and any(holds(c.repo, live, u) for u in c.units))
+            and bool(live) and any(holds(c.repo, live, s) for u in c.units for s in units.get(u, {}).get("symbols", ())))
 
 
 def close(c: Change, why: str) -> None:
@@ -458,7 +432,7 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
     if not c.members and not agreed(c):   # written first, from the sources, by the run that then builds to them
         return Step("run", "no criteria: they come first", "dev", "code")
     at, r = tip(c), ready(c)
-    if added(c):   # live holds its unit: does it also do what the criteria ask? Played once, never again as live moves
+    if added(cfg, c):   # live holds its unit: does it also do what the criteria ask? Played once, never again as live moves
         res = result(c)
         if not res:
             return Step("premise", f"live already holds {', '.join(c.units)}: its scenarios are played there before any code")

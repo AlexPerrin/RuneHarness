@@ -5,7 +5,7 @@ drives: [lab]
 
 repos:
   client:
-    {path: ~/osrs-plugins-reverse, remote: origin, live: main, base: refs/remotes/origin/main, prefix: client, page: docs/progress.md}
+    {path: ~/osrs-plugins-reverse, remote: origin, live: main, base: refs/remotes/origin/main, prefix: client}
   fork:
     path: ~/src/OpenRune-Server
     remote: fork
@@ -18,7 +18,7 @@ repos:
     replay: python3 "$HD_ROOT/stack/replay.py"   # on a server of the merged tree, with clients of its own
     deploy: python3 stack/server.py deploy live ~/src/OpenRune-Server $HD_LIVE 43594 8443 8084
     running: python3 stack/server.py running live
-    page: PROGRESS.md   # the status page: its rows are the units a change names
+    define: python3 "$HD_ROOT/stack/define.py"   # the units its sources show: the wiki's transcripts and shops, the cache's tables
     added: git grep -q -w -F -e "$1" "$HD_LIVE" -- content api   # the code at live holds the unit: its symbol is referenced there
   central:
     {path: ~/src/OpenRune-Central-Server, remote: fork, live: staging, base: refs/remotes/origin/main, upstream: OpenRune/OpenRune-Central-Server, check: bash ./gradlew build, server: true, locked_in: fork}

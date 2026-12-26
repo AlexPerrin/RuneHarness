@@ -181,11 +181,14 @@ The list offers a judge before code, and one `land` line for all the passed chan
 they land on one check and one replay, each its own commit, and alone when that is refused; `land.py` derives each change's step again before
 the wait for the repo's lock and inside it, so a landing asked twice is done once (exit 0, "live already") and one whose facts
 moved does nothing (exit 1). `stack/dialogue.py` and `stack/shop.py` write scenarios from the wiki's transcript and stock table. `hd show` ends a brief with its
-track's rules. A change names its `units`: rows of its repo's status page (`page` in hd.yaml: the fork's `PROGRESS.md`, the client's
-`docs/progress.md`), read from the live commit by `facts.units` and listed by `hd units <track> [--todo]`. A row's own mark
-says whether live holds it: 🟢 or 🔴, done equal to total, a ticked line, a name among those not started. A symbol the page
-counts but does not list (`npc.herquin`) is a unit too, asked of the repo's `added` command, the page's own rule: the code at
-the commit references it. `hd new --unit` refuses what is neither. Nothing is built or run to answer. Only a change with nothing judged, no code yet and a unit live already holds has the step `premise`: `land.py <slug>...
+track's rules. **The definition.** `changes/definition/<repo>.json` is a product's definition of done: units `{id, kind, source, symbols, of}`.
+`hd define <track>` revises it from the repo's `define` command (the server's `stack/define.py`: the wiki's NPC transcripts
+and shop pages, the cache's tables of quests, bosses, skills and minigames, each unit's symbols the cache's NPCs of its name);
+`hd define <track> --unit <id> --kind --source [--symbol]... [--of <coarser unit>]` adds what an analysis found. A unit is
+upserted, never dropped; one that others are `of` is counted by them. A change names its `units` (`hd new --unit`, refused
+when the definition has none such). `hd progress [track] [--todo]` counts a unit done when a change naming it is live, or was
+closed because live already passed its scenarios. A repo's `added` command says whether the code at a commit references a
+symbol, with nothing built or run. Only a change with nothing judged, no code yet and a unit whose symbol live's code already references has the step `premise`: `land.py <slug>...
 --premise` plays the scenarios of all such changes of a repo on one server of live, each change up to its first refused
 scenario, none again, and writes each result to `state/result/<repo>/<slug>-<criteria digest>.json` (a cache; the landing's
 replay writes there too). Refused, the dev fixes what is there. Passed, there is nothing to build: a change whose scenarios a

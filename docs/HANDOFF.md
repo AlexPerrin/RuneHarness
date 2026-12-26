@@ -45,6 +45,12 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 
 ## Not built
 
+0. The definition of done is the server's alone, and coarse: 3,973 units on the copy (3,127 dialogues, 514 shops, and the
+   cache's 332 quests, bosses, skills and minigames, none yet split into parts). Not built: the client's `define` (its API
+   methods, packets and plugins, which `tracks/client/progress.py` already counts from code); a unit's scenarios written
+   from the unit itself (`hd new --unit dialogue:<npc>` in place of the generator flags); units from RSProx recordings;
+   units for changes landed before the definition; a replay of done units after an upstream merge writing progress back.
+
 1. `local/checks` (pushed to the server fork, not in staging): its merge into staging with a `stack.lock`, and the filling of
    `~/.cache/openrune-check` (RSProt by version, FileStore and Central by commit), without which `./check` answers 75.
 2. The client's `./check` is in the copy alone: at the cutover it is a commit of the client repo's `main`. The live client's build

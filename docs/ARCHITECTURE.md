@@ -18,7 +18,7 @@ harness/decide.py      ledger → Step: next(change) over ordered guards, plan()
 harness/act.py         Step → world: candidates, keys, jobs in systemd scopes, staging merges, briefs, the wake
 harness/publish.py     the card (recorded acts and texts) and the publish (logged steps, resume)
 harness/kpi.py         hd kpi: one query per harness goal metric
-harness/hook.py        SessionStart/End (the orchestrator's session), PreToolUse/PostToolUse (bind a run on its brief, two
+harness/hook.py        SessionStart/End (the orchestrator's session), PreToolUse/PostToolUse (bind a run on its brief, the
                        denials, the scope line, the context limit), SubagentStop (the hand-back line)
 harness/orchestrator.sh  the supervisor (§13)
 harness/driver.sh      the driver's console (§13)
@@ -655,7 +655,7 @@ tests/test_store.py            every migration upgrades every older fixture; CHE
 tests/test_observe.py          fetch, landed, candidate (linear, merged, conflicting), procs over a throwaway git repo
 tests/test_publish.py          publish() over a fake GitHub transport: killed after step n → resumes at n+1 with the card's texts
 tests/test_act.py             the pass acts on every Step kind it lists (a brief, a job start, a merge, a card) over a temporary ledger
-tests/test_hook.py             the hook's JSON in and out: bind, the denials, the scope line, the hand-back and its refusal
+tests/test_hook.py             the hook's JSON in and out: bind, the denials, a run's directory and devices, the scope line, the hand-back and its refusal
 ```
 decide.py takes a Ledger and never runs a subprocess, so it is tested over real snapshots, not fakes.
 
@@ -779,7 +779,14 @@ flowchart LR
 
 A run is bound by the hook on its first Read or Bash naming `state/briefs/<id>.md` (or, failing that, on the run id
 of its hand-back line), its transcript path recorded; from then on every Bash command of the run is prefixed with `hd scope
-<id>`. Every Bash command of any agent, a run's reader included, runs with `HD_AGENT=<agent id>` exported: its shell
+<id>`, with `HD_DIR` its own directory `state/runs/<id>/` (git-ignored; made by the hook, named in the brief, removed with the
+run's scope) and `ANDROID_SERIAL` its change's mobile (`none` without one; `WSLENV` hands it to adb.exe). The session's
+scratchpad is every run's, so no run writes there. **Devices**: the ups' records (`state/<slug>/serial`, `up.json`'s desktops) say whose
+each mobile and desktop is. The hook refuses an agent's Bash or `osrs-devtools` call that names one of another change's:
+its serial, or its port beside a word of adb, devtools or a host; in the command, or in any helper script the
+command runs or that script runs or imports, variables filled in (hook.names). Not read as naming: a git, hd or grep
+command's own arguments, and committed code (a suite's fixtures). A name a script computes some other way is not seen. An agent of
+no run has no device. Every Bash command of any agent, a run's reader included, runs with `HD_AGENT=<agent id>` exported: its shell
 descends from the session's claude, so `hd` would find that session. Under it `hd` refuses the bare view, `hd restart` and
 `hd tick` without `--dry-run`; the pass that `act.tick_later` starts behind an agent's command drops it. An agent interrupted in its console (the transcript's last line), or a run started before the earliest live
 orchestrator row (none live: every started run), ends as a console death and its successor is listed. An agent whose run
@@ -824,7 +831,7 @@ Harness defects are facts the pass computes into `alert` rows, one per `(kind, s
 | `run-lost` | change | two runs of a change ended `console` or `stop` without a record |
 | `runs-per-head` | change | more than five runs since the last submission |
 | `ask-stale` | ask id | an ask still open after its change submitted twice |
-| `denied` | run:rule | a hook denial (`hd approve`/`hd close` run by an agent; inside a quoted argument or a heredoc body fed to a non-shell it is text, after `-c` or `eval` or in a heredoc into a shell it runs); the event names the command |
+| `denied` | run:rule | a hook denial of the user's commands (`hd approve`/`hd close` run by an agent; inside a quoted argument or a heredoc body fed to a non-shell it is text, after `-c` or `eval` or in a heredoc into a shell it runs); the event names the command |
 | `fault` | run | `hd fault`: a run met a broken script or a step it could not do |
 | `ci-runner` | gate key | fork CI failed three times at a step the head does not touch |
 | `kpi` | metric | a metric past its target at the day's roll-up |

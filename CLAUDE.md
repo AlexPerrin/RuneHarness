@@ -19,7 +19,7 @@ harness/decide.py ledger → Step: next(change) over the ordered guards, plan() 
 harness/act.py Step → world: candidates, keys, jobs in systemd scopes, staging merges, briefs, the wake
 harness/publish.py the card (recorded acts and texts) and the publish (logged steps, resume)
 harness/kpi.py hd kpi: one query per harness metric
-harness/hook.py SessionStart/End, PreToolUse/PostToolUse (bind a run on its brief, approve/close denied, the scope line, the context limit), SubagentStop (the hand-back)
+harness/hook.py SessionStart/End, PreToolUse/PostToolUse (bind a run on its brief, approve/close and another change's device denied, the scope line, the context limit), SubagentStop (the hand-back)
 hd.yaml        the repos, the agent count, the context limit, the held band, the pins
 mcp/           osrs-mcp (cache, wiki, gamevals) and the devtools front for mobile and desktop
 tracks/        one directory per repo: track.sh (build | up | down | gate | ship | measure | log | test | recipe), track.md (rules, seed criteria), scripts; the product repos hold product code only
@@ -58,6 +58,8 @@ when the cause is in its design; a limit found is a bug of the change on its mec
 
 ## Shared rules (every role, both products)
 - **Evidence** goes in `evidence/<slug>/` of this repo, never a session scratchpad.
+- **Scripts** a run writes go in its own `state/runs/<id>/` (`$HD_DIR`), and the device they act on is its own up's: a call
+  naming another change's serial or port is refused.
 - **Testing tools over screenshots**: mobile, desktop and server state is read through the MCP data tools
   (`osrs-devtools-mobile`, `osrs-devtools-desktop`, `osrs-mcp`) and the track scripts' `log`; a screenshot only when
   no data tool answers, or as evidence of how something is drawn.

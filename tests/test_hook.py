@@ -8,6 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
 import hook  # noqa: E402
 import store  # noqa: E402
 
+STOP_SCOPE = hook.act.stop_scope   # the real one: setUp puts a stand-in in its place
+
 
 class Hook(unittest.TestCase):
     def setUp(self):
@@ -58,6 +60,66 @@ class Hook(unittest.TestCase):
         self.assertIsNotNone(r["started_at"])
         out = hook.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": "ls"}, "agent_id": "ag1"})
         self.assertRegex(out["hookSpecificOutput"]["updatedInput"]["command"], r"^export HD_AGENT=ag1; .*hd\.py scope 1; ls$")
+
+    def runs(self):
+        """Two runs, each with a mobile and a desktop up, and a third with none, over a state dir of their own."""
+        import json
+        root = Path(self.dir.name)
+        self.addCleanup(setattr, store, "STATE", store.STATE); self.addCleanup(setattr, hook.act, "STATE", hook.act.STATE)
+        store.STATE = hook.act.STATE = str(root / "state")
+        for i, slug, port, desk in ((2, "x-a", 5996, 7978), (3, "x-b", 5998, 7979), (4, "x-c", None, None)):
+            self.db.execute("INSERT INTO run(id, change, role, mode, input, brief, listed_at, started_at, agent_id) VALUES (?,?,'dev','code','i','b','t','t',?)", (i, slug, slug))
+            if port:
+                (root / "state" / slug).mkdir(parents=True)
+                (root / "state" / slug / "serial").write_text(f"emulator-{port}\n")
+                (root / "state" / slug / "up.json").write_text(json.dumps({"desktops": f"desktop199:{desk}"}))
+        return root
+
+    def call(self, agent, tool="Bash", **ti):
+        """(refused, the hook's reason or the command it lets run)"""
+        o = hook.pre_tool_use({"tool_name": tool, "tool_input": ti, "agent_id": agent, "cwd": self.dir.name}).get("hookSpecificOutput", {})
+        return o.get("permissionDecision") == "deny", o.get("permissionDecisionReason") or o.get("updatedInput", {}).get("command")
+
+    def test_each_run_has_its_own_directory_until_it_ends(self):
+        import subprocess
+        from unittest import mock
+        root = self.runs()
+        for agent, i, serial in (("x-a", 2, "emulator-5996"), ("x-b", 3, "emulator-5998"), ("x-c", 4, "none")):
+            _, cmd = self.call(agent, command="ls")
+            self.assertTrue((root / f"state/runs/{i}").is_dir())   # there when its first command runs
+            out = subprocess.run(["bash", "-c", cmd.split("; ")[1] + '; echo "$HD_DIR $ANDROID_SERIAL $WSLENV"'], env={"WSLENV": "X"}, capture_output=True, text=True).stdout
+            self.assertEqual(out, f"{root}/state/runs/{i} {serial} ANDROID_SERIAL:X\n")
+        with mock.patch.object(subprocess, "run"):
+            STOP_SCOPE(2)
+        self.assertEqual(sorted(p.name for p in (root / "state/runs").iterdir()), ["3", "4"])
+
+    def test_another_changes_device_is_refused_wherever_it_is_named(self):   # fault 797: a shared helper drove another run's emulator
+        root = self.runs()
+        for port, desk, refused in ((5998, 7979, ("x-a", "x-c", "a-reader")), (5996, 7978, ("x-b", "x-c"))):
+            d = root / f"wield{port}"; d.mkdir()
+            (d / "g.py").write_text(f'import os\nos.environ["ANDROID_SERIAL"]="emulator-{port}"\n')
+            (d / "nav.py").write_text("import os, g\n")
+            (d / "tap.sh").write_text(f"P={port}\n/x/adb.exe -s emulator-$P shell input tap 1 1\n")
+            (d / "desk.py").write_text(f'import devtools_bridge as b\nb.post("u", "m", {{"arguments": {{"port": {desk}}}}})\n')
+            own = "x-a" if port == 5996 else "x-b"
+            for cmd in (f"adb.exe -s emulator-{port} logcat -c", f"adb connect 127.0.0.1:{port + 1}", f"curl http://127.0.0.1:{desk}/mcp", f"python3 {d}/g.py",
+                        f"cd {d} && python3 - < g.py", f"cd {d.name}; python3 nav.py", f"S={d}; bash $S/tap.sh", f"python3 {d}/desk.py",
+                        f"cat > n.py <<'EOF'\nS='emulator-{port}'\nEOF\npython3 n.py", f'git log "$(adb -s emulator-{port} shell id)"'):
+                for agent in refused:
+                    no, why = self.call(agent, command=cmd)
+                    self.assertTrue(no, (agent, cmd)); self.assertIn("another change's up", why)
+                self.assertFalse(self.call(own, command=cmd)[0], (own, cmd))   # its own device
+            for tool, arg in (("mcp__osrs-devtools-mobile__click", {"serial": f"emulator-{port}"}), ("mcp__osrs-devtools-desktop__click", {"port": desk})):
+                for agent in refused:
+                    self.assertTrue(self.call(agent, tool, **arg)[0], (agent, tool))
+                self.assertFalse(self.call(own, tool, **arg)[0])
+
+    def test_a_device_only_mentioned_is_not_driven(self):
+        self.runs()
+        for cmd in ('hd fault 2 "sent input to emulator-5998"', "grep -rn emulator-5998 evidence | head", 'git commit -m "x\nemulator-5998" f.py',
+                    "sed -n 7979,7990p notes.txt", f"python3 -m unittest {Path(hook.__file__).parents[1]}/tests/test_hook.py"):   # the last: a suite whose fixtures name it
+            self.assertFalse(self.call("x-a", command=cmd)[0], cmd)
+        self.assertTrue(self.call("x-a", command="grep -o emulator-5998 f | xargs -I{} adb -s {} shell id")[0])
 
     def test_handback_ends_the_run_once_and_blocks_a_missing_line(self):
         self.db.execute("UPDATE run SET agent_id='ag1', started_at='t' WHERE id=1")

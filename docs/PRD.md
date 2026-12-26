@@ -37,7 +37,8 @@ of the feature.
   branch the merging change supersedes. A server change is built and judged on staging (its candidate is staging plus
   its head), so it is proved on what the test server runs; upstream it reaches only its feature's package (G4).
 - **H5** Every process a run starts is the run's: stopped with it, bounded by one count of builds and one of agents,
-  named after its change or run. No mobile or desktop contacts Jagex, checked by its bring-up.
+  named after its change or run. Its scripts are in its own directory and its device is its own up's: a call naming
+  another change's is refused. No mobile or desktop contacts Jagex, checked by its bring-up.
 - **H6** Harness and client changes ship one at a time by fast-forward of the live branch to a checked candidate,
   each dependency in it landed or closed first; a change has landed only once it passed its own checks.
 - **H7** A build artifact (image, volume, container, clone, build copy, context) exists only while a fact names it:

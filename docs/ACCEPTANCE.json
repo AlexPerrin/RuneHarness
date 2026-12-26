@@ -41,6 +41,7 @@
   ],
   "H5": [
     "test_hook.Hook.test_bind_on_the_brief_then_scope_each_command",
+    "test_hook.Hook.test_another_changes_device_is_refused_wherever_it_is_named",
     "test_decide.Tempo.test_agent_count_and_held_band",
     "live: hd-run-<id>.scope per run, stopped at the hand-back; hd close ends the change's jobs"
   ],

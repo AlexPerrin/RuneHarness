@@ -88,6 +88,14 @@ class Generated(unittest.TestCase):
         self.assertEqual(dialogue.stops("==Again==" + text.split("==Again==")[1]), (2, {"returns": 1, "opens": 1}))   # alone, its 'above' has nothing above
         self.assertEqual(dialogue.stops("==Again==" + text.split("==Again==")[1], {"Bob's Wares"}), (2, {"returns": 1}))   # a shop of the definition is read with the shop's steps
 
+    def test_a_way_the_game_picks_and_a_section_under_its_own_heading_are_not_whole(self):
+        pick = "==Standard dialogue==\n* {{trandom}}\n* {{topt|Dialogue 1}}\n** '''Guard:''' Obey!\n** {{tact|end}}\n* {{topt|Dialogue 2}}\n** '''Guard:''' Move!\n** {{tact|end}}\n"
+        self.assertEqual(dialogue.stops(pick), (2, {"random": 2}))
+        under = "==Standard dialogue==\n===After the quest===\n* '''Boulder:''' Hey, friend!\n* {{tact|end}}\n"
+        self.assertEqual(dialogue.stops(under), (1, {"state": 1}))
+        over = "==Overhead dialogue==\n* '''Guard:''' Hello there.\n* {{tact|end}}\n"
+        self.assertEqual(dialogue.stops(over), (1, {"state": 1}))
+
     def test_a_section_the_transcript_lacks_is_refused_with_those_it_has(self):
         with self.assertRaises(SystemExit) as e:
             dialogue.criteria("Bob", TEXT, "d", only=["After"])

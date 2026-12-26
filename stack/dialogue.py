@@ -202,14 +202,23 @@ def criteria(npc: str, text: str, day: str, option: str = "Talk-to", only=()) ->
 
 
 def stops(text: str, shops=()) -> tuple:
-    """How many ways a transcript has, and what of them a run completes: kind -> how many. `state`: a section that is
-    neither the transcript's only one nor its Standard dialogue starts from a state or an act its heading names; the others
-    are what a way ends in that no generated step reads."""
-    rows, out, only = criteria("", text, ""), {}, len(sections(text)) == 1
+    """How many ways a transcript has, and what of them a run completes: kind -> how many. `state`: a section under a
+    heading of its own (a subsection, overhead lines, or one that is neither the transcript's only section nor its Standard
+    dialogue) starts from a state or an act its heading names, not from Talk-to; `random`: the game picks the way, no
+    option does; the others are what a way ends in that no generated step reads."""
+    rows, out, only, path, picked = criteria("", text, ""), {}, len(sections(text)) == 1, [], set()
+    for raw in text.splitlines():   # the sections whose way the game picks
+        if m := re.match(r"(={2,})\s*(.*?)\s*=+\s*$", raw):
+            path = path[:len(m[1]) - 2] + [plain(m[2])]
+        elif "{{trandom" in raw:
+            picked.add("/".join(path))
     for r in rows:
-        then = r.get("then", "")
-        if not only and not r["source"].endswith("section Standard dialogue"):   # its heading names a state or another start: the author's
+        then, where = r.get("then", ""), r["source"].split(", section ", 1)[-1]
+        if "/" in where or where.startswith("Overhead") or not only and where != "Standard dialogue":   # the author's
             out["state"] = out.get("state", 0) + 1
+            continue
+        if where in picked:
+            out["random"] = out.get("random", 0) + 1
             continue
         m = re.match(r"(opens2?|receives|gives)=(.*)", then)
         kind = ("" if not then or m and m[1] == "opens" and m[2].strip() in shops else "opens" if m and m[1].startswith("opens") else m[1] if m

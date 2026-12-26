@@ -18,6 +18,7 @@ repos:
     replay: python3 "$HD_ROOT/stack/replay.py"   # on a server of the merged tree, with clients of its own
     deploy: python3 stack/server.py deploy live ~/src/OpenRune-Server $HD_LIVE 43594 8443 8084
     running: python3 stack/server.py running live
+    added: git grep -q -w -F -e "$1" "$HD_LIVE" -- content api   # the code at live holds the unit: its symbol is referenced there
   central:
     {path: ~/src/OpenRune-Central-Server, remote: fork, live: staging, base: refs/remotes/origin/main, upstream: OpenRune/OpenRune-Central-Server, check: bash ./gradlew build, server: true, locked_in: fork}
   filestore:

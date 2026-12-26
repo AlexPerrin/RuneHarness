@@ -48,6 +48,7 @@ class Repo:
     replay: str = 'python3 "$HD_ROOT/stack/verify.py"'   # replays the changes it is given on the merged tree, run in it
     deploy: str = ""     # makes what runs equal live
     running: str = ""    # prints the commit that runs
+    added: str = ""      # exit 0 when the code at $HD_LIVE holds the unit "$1": the repo's own progress rule, with nothing running
     server: bool = False   # its changes are live once the test server runs them
     locked_in: str = ""  # a library: the repo whose stack.lock names its live commit
     gamevals: bool = False
@@ -94,6 +95,7 @@ class Change:
     goal: str = ""
     hold: str = ""
     closed: str = ""
+    units: tuple = ()     # what of the product it adds, by the exact symbol the repo's progress counts (npc.herquin)
     members: tuple = ()   # a feature's package: the slugs it carries
 
     @property
@@ -130,7 +132,7 @@ STANDING = {   # a package's criteria (the pr-text skill): none is written, none
            {"id": "net-change", "text": "the comment covers the net change since the last published head", "source": "the last card", "judged": TEXT}],
     "release": [{"id": "notes-needs", "text": "the notes say what the release needs to run", "source": "the release's files", "judged": TEXT},
                 {"id": "notes-changes", "text": "the notes name each member's change, and nothing that is not in the commit", "source": "the members", "judged": TEXT}]}
-FIELDS = {"track", "priority", "deps", "feature", "goal", "hold", "closed"}
+FIELDS = {"track", "priority", "deps", "feature", "goal", "hold", "closed", "units"}
 
 
 def parse(folder: str, cfg: Config) -> Change:
@@ -147,7 +149,7 @@ def parse(folder: str, cfg: Config) -> Change:
         raise SystemExit(f"{slug}: track must be one of {', '.join(cfg.repos)} and priority P0 to P4")
     title = next((line[2:].strip() for line in m[2].splitlines() if line.startswith("# ")), slug)
     return Change(slug, cfg.repos[f["track"]], folder, title, f.get("priority", "P2"), tuple(f.get("deps") or ()),
-                  *(str(f.get(k) or "") for k in ("feature", "goal", "hold", "closed")))
+                  *(str(f.get(k) or "") for k in ("feature", "goal", "hold", "closed")), tuple(f.get("units") or ()))
 
 
 def changes(cfg: Config) -> dict:
@@ -244,14 +246,44 @@ def verdicts(c: Change) -> list:
     return read_marks(c.repo, f"refs/hd/{c.slug}/verdict/")
 
 
-def premise(c: Change):
-    """Whether the change's scenarios were refused on live before any code: the mark of the last time they were played there."""
-    return next(iter(read_marks(c.repo, f"refs/hd/{c.slug}/premise")), None)
+def result(c: Change) -> dict:
+    """How the change's scenarios, as they are now, last ended on a tree: {tree, commit, passed}, or {}. One table for the
+    premise, the landing's replay and progress; a cache: without it they are played again."""
+    try:
+        with open(os.path.join(store.STATE, "result", c.repo.key, f"{c.slug}-{c.criteria_digest}.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
 
 
-def set_premise(c: Change, live: str, holds: bool) -> None:
-    old = premise(c)
-    mark(c.repo, f"refs/hd/{c.slug}/premise", live, {"criteria": c.criteria_digest, "holds": holds}, old.oid if old else "")
+def set_result(c: Change, tree: str, commit: str, passed: bool) -> None:
+    path = os.path.join(store.STATE, "result", c.repo.key, f"{c.slug}-{c.criteria_digest}.json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w") as f:
+        json.dump({"tree": tree, "commit": commit, "passed": passed}, f)
+    os.replace(path + ".new", path)
+
+
+@functools.lru_cache(maxsize=None)
+def holds(repo: Repo, commit: str, unit: str) -> bool:
+    """The code at a commit holds the unit, by the repo's own rule: a read of the tree, nothing built and nothing run."""
+    return bool(repo.added) and subprocess.run(["sh", "-c", repo.added, "added", unit], cwd=repo.path, capture_output=True, env={**os.environ, "HD_LIVE": commit}).returncode == 0
+
+
+def added(c: Change) -> bool:
+    """Live already holds a unit the change is to add, and it has no code yet: only then is a replay on live worth its time,
+    to learn whether what is there also does what the criteria ask."""
+    live = live_commit(c.repo)
+    return (not c.members and not tip(c) and not judged(c) and any(x.get("steps") for x in c.criteria)
+            and bool(live) and any(holds(c.repo, live, u) for u in c.units))
+
+
+def close(c: Change, why: str) -> None:
+    """Write `closed` into the change's front matter and commit its folder."""
+    front, body = re.match(r"---\n(.*?)\n---\n(.*)", c.read("change.md"), re.S).groups()
+    with open(os.path.join(c.dir, "change.md"), "w") as f:
+        f.write("---\n" + yaml.safe_dump({**(yaml.safe_load(front) or {}), "closed": why}, sort_keys=False) + "---\n" + body)
+    save(c.dir, f"{c.slug}: closed")
 
 
 def set_ready(c: Change) -> Mark:
@@ -380,12 +412,12 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
     if not c.members and not agreed(c):   # written first, from the sources, by the run that then builds to them
         return Step("run", "no criteria: they come first", "dev", "code")
     at, r = tip(c), ready(c)
-    if not at and not c.members and not judged(c) and any(x.get("steps") for x in c.criteria):   # all it must do is replayed: is it done already?
-        p = premise(c)
-        if not p or p.data["criteria"] != c.criteria_digest:
-            return Step("premise", "its scenarios are played on live before any code")
-        if not p.data["holds"]:
-            return Step("wait", f"its scenarios pass on live {p.commit[:7]} with no code: nothing to build. Close it, or criteria that show what is missing")
+    if added(c):   # live holds its unit: does it also do what the criteria ask? Played once, never again as live moves
+        res = result(c)
+        if not res:
+            return Step("premise", f"live already holds {', '.join(c.units)}: its scenarios are played there before any code")
+        if res["passed"]:
+            return Step("wait", f"its scenarios pass on live {res['commit'][:7]} with no code: nothing to build. Close it, or criteria that show what is missing")
     if not at or not r or r.commit != at:
         return Step("run", f"{c.branch} is not marked ready" if at else "no code", "dev", "code")
     v = current_verdict(c)

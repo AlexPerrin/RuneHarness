@@ -91,10 +91,12 @@ One loop serves every track. What differs by track is what the checks are and wh
 ```mermaid
 flowchart LR
   N([hd new: a change]) --> G{generated<br/>criteria?}
-  G -->|yes| PR{its scenarios<br/>on live, no code}
+  G -->|yes| U{live's code<br/>holds its unit?}
   G -->|no| S[dev run: criteria from the sources,<br/>frozen by hd criteria]
-  S --> PR
-  PR -->|pass| X([nothing to build:<br/>the user closes it])
+  S --> U
+  U -->|no| D
+  U -->|yes| PR{its scenarios<br/>on live, once}
+  PR -->|pass| X([nothing to build:<br/>closed])
   PR -->|refused| D[the same dev run: code on its branch,<br/>land.py --check until it passes, hd ready]
   D --> J{anything judged?}
   J -->|yes| Q[qa run: hd verdict]
@@ -135,8 +137,9 @@ its source.
    RSProx recordings and the wiki: scenarios where a client can read the result, paths for scope. `hd criteria` checks their
    form and freezes them; it refuses a branch that already holds code, and a criterion with neither steps nor paths that does
    not say why no program can show it.
-3. **Premise**: when nothing is judged, `land.py <slug> --premise` plays the scenarios on live as it is. If they pass there is
-   nothing to build, and the change waits for the user's close.
+3. **Premise**: the change names its unit (`npc.herquin`). If the code on live does not hold it, there is something to build
+   and no replay asks. If it does, `land.py <slug>... --premise` plays the scenarios on live once: passed, there is nothing to
+   build (a generated change is closed, another waits for the user's close); refused, the dev fixes what is there.
 4. **Code**: the same run works on `dev/<slug>`, a branch from upstream `main`. `land.py <slug> --check` merges it with staging
    in a worktree, numbers new custom ids, runs `./check` (lint, cache, symbols, build, the touched modules' tests, boot) and
    replays the scenarios on a server and clients of its own. FAIL lines go back to the dev until it passes, then `hd ready`.

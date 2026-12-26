@@ -49,8 +49,8 @@ class Loop(Sandbox):
         self.assertIn("step 1: interact_npc needs npcName", self.hd("criteria", "x", ok=1))
         self.assertIn("no criteria: they come first", self.next("x"))   # refused, nothing is agreed
         f.write_text(json.dumps(TALK[:1]))
-        self.assertIn("then: ", self.hd("criteria", "x", "--paths", "a*.txt"))
-        self.assertIn("land.py x --premise", self.next("x"))
+        self.assertNotIn("then: ", self.hd("criteria", "x", "--paths", "a*.txt"))
+        self.assertIn("no code", self.next("x"))
         self.assertEqual([x["id"] for x in json.loads(f.read_text())], ["talk", "scope"])
         self.assertIn("one changes only by an answer", self.hd("criteria", "x", ok=1))
         self.change("late", criteria=False)
@@ -61,13 +61,17 @@ class Loop(Sandbox):
     def test_a_dialogue_is_filed_with_its_criteria_and_no_run_writes_any(self):
         b = "'" * 3
         (self.d / "wiki").write_text(f"==Standard dialogue==\n* {b}Doomsayer:{b} Dooooom!\n* {b}Player:{b} Where?\n* {{{{tact|end}}}}\n")
-        self.hd("new", "doom", "--track", "server", "--title", "feat: the Doomsayer talks", "--dialogue", "Doomsayer", "--wikitext", self.d / "wiki", "--at", "3232,3232,0", "--paths", "doom*.txt")
+        self.assertIn("server knows no npc.dommsayer", self.hd("new", "typo", "--track", "server", "--title", "t", "--unit", "npc.dommsayer", ok=1))
+        self.hd("new", "absent", "--track", "server", "--title", "feat: four", "--unit", "four", "--dialogue", "Doomsayer", "--wikitext", self.d / "wiki", "--at", "1,1,0")
+        self.assertIn('Agent(dev, "hd show absent code")', self.next("absent"))   # the code does not hold it: built with no replay first
+        self.hd("new", "doom", "--track", "server", "--title", "feat: the Doomsayer talks", "--unit", "one", "--dialogue", "Doomsayer", "--wikitext", self.d / "wiki", "--at", "3232,3232,0", "--paths", "doom*.txt")
         rows = json.loads((self.d / "changes/doom/criteria.json").read_text())
         self.assertEqual([x["id"] for x in rows], ["standard-dialogue", "scope"])
         self.assertEqual([s["tool"] for s in rows[0]["steps"]], ["type_chat", "wait_for", "wait_for", "interact_npc", "wait_for", "get_dialogue", "continue_dialogue", "continue_dialogue"])
         self.assertEqual(rows[0]["steps"][0]["arguments"], {"text": "::tele 3232 3232 0"})
-        self.assertIn("premise", self.next("doom"))   # no run yet: is it there already?
-        self.assertNotIn("Agent(", self.hd())
+        self.assertTrue(rows[0]["generated"])
+        self.assertIn("premise", self.next("doom"))   # the code holds its unit: no run before its scenarios are played on live
+        self.assertNotIn("show doom", self.hd())
 
     def test_a_dev_corrects_how_a_scenario_gets_there_and_not_what_it_expects(self):
         self.change("doom", criteria=False)
@@ -145,7 +149,7 @@ class Loop(Sandbox):
         self.judge("doom")
         before = self.live()
         self.land("doom")
-        self.assertEqual((self.d / "merged").read_text().split(), ["a.txt", "check", "code.txt", "stack.lock", before, "doom"])
+        self.assertEqual((self.d / "merged").read_text().split(), ["a.txt", "check", "code.txt", "stack.lock", "symbols.txt", before, "doom"])
 
     def test_a_dependency_must_land_and_for_a_client_must_run(self):
         self.passed("srv", a_txt="1\n")
@@ -264,7 +268,7 @@ class Loop(Sandbox):
         self.assertIn("hd show new code", lines[1])
 
     def test_scenarios_that_pass_on_live_with_no_code_leave_nothing_to_build_and_a_brief_ends_with_its_tracks_rules(self):
-        self.change("talk", criteria=TALK[:1])
+        self.change("talk", criteria=TALK[:1], unit="one")
         brief = self.hd("show", "talk", "code")
         self.assertLess(brief.index("## the rules of the track (tracks/fork/track.md)"), brief.index("## your run (harness/brief/code.md)"))
         self.assertIn("premise ", self.next("talk"))
@@ -278,6 +282,27 @@ class Loop(Sandbox):
         self.assertIn("something to build", self.land("talk", "--premise"))
         self.assertEqual(len((self.d / "played").read_text().splitlines()), 3)   # the first refused scenario's steps: the second is not played
         self.assertIn("Agent(dev", self.next("talk"))
+
+    def test_unbuilt_changes_are_played_on_live_together_and_a_generated_one_that_passes_is_closed(self):
+        said = TALK[0]["steps"][-1]["expect"]["text"]
+        self.change("gen", criteria=[{**TALK[0], "generated": True}], unit="one")
+        self.change("own", criteria=TALK[:1], unit="one")
+        self.change("new", criteria=[{**TALK[0], "steps": [{"tool": "get_dialogue", "arguments": {}, "expect": {"text": "Something else"}}]}], unit="one")
+        self.assertIn("land.py gen new own --premise", self.hd())
+        self.assertEqual(sum(l.startswith("premise ") for l in self.hd().splitlines()), 1)
+        (self.d / "dialogue").write_text(said)   # live says it already
+        out = self.land("gen", "new", "own", "--premise")
+        self.assertIn("gen: its scenarios pass on live", out)
+        self.assertIn("new: its scenarios are refused", out)
+        self.assertEqual(self.next("gen"), "")   # closed: a program wrote what it expects, and live does it
+        self.assertIn("already does it", (self.d / "changes/gen/change.md").read_text())
+        self.assertIn("pass on live", self.next("own"))   # its dev wrote it: the user's close
+        self.assertIn("Agent(dev", self.next("new"))
+        self.change("other", criteria=[{"id": "scope", "text": "t", "source": "s", "paths": ["a.txt"]}])
+        self.commit("other", a_txt="1\n")
+        self.hd("ready", "other")
+        self.land("other")   # live moves: nothing is played again
+        self.assertNotIn("premise", self.hd())
 
     def test_a_blocker_filed_on_another_track_is_waited_for(self):
         self.change("app", track="client")

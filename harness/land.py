@@ -3,6 +3,7 @@
 push. Nothing is live before the push, which git refuses if live moved. Killed anywhere and run again, it is right.
 
   land.py <change> [--check]            --check: the same merge and checks, no verdict needed, nothing pushed
+  land.py <change>... --premise         their scenarios on live with no code, on one server: is there anything to build?
   land.py --from <ref> --repo <repo>    a moved pin, or upstream main: no verdict; every landed change's scenarios replay
   land.py --revert <change> --why <w>   a closed change leaves live
   land.py --deploy <repo>               make what runs equal live
@@ -193,6 +194,10 @@ def land(cfg, repo, name: str, build, slugs, check_only=False, of=()) -> str:
             check(cfg, repo, w, live)
             verify(cfg, w, repo, live, slugs(live))
             head = git(w, "rev-parse", "HEAD")
+            every = facts.changes(cfg)
+            for s in slugs(live):   # what was replayed here is what progress counts
+                if s in every and any(x.get("steps") for x in every[s].criteria):
+                    facts.set_result(every[s], git(w, "rev-parse", "HEAD^{tree}"), head, True)
             if check_only or push(repo, w, live):
                 break
     drop(repo, w)
@@ -272,21 +277,31 @@ def land_together(cfg, cs: list) -> str:
         return head
 
 
-def premise(cfg, c) -> bool:
-    """The change's scenarios on live as it is, before any code: refused, there is something to build. Recorded as its mark."""
-    facts.fetch(c.repo)
-    live = facts.live_commit(c.repo)
-    with only_one(f"premise-{c.slug}.{c.repo.key}"):
-        w = worktree(c.repo, f"premise-{c.slug}", live)
-        check(cfg, c.repo, w, live)
+def premise(cfg, cs: list) -> dict:
+    """These changes' scenarios on live as it is, before any code, on one server: slug -> whether they passed. Each result is
+    recorded; a change whose criteria a generator wrote and that passes is closed: live already does it."""
+    repo = cs[0].repo
+    if len({c.repo.key for c in cs}) != 1:
+        raise SystemExit("changes of one repo are played together")
+    facts.fetch(repo)
+    live = facts.live_commit(repo)
+    with only_one(f"premise.{repo.key}"):
+        w = worktree(repo, "premise", live)
+        tree = git(w, "rev-parse", "HEAD^{tree}")
+        check(cfg, repo, w, live)
         try:
-            verify(cfg, w, c.repo, live, [c.slug], HD_PREMISE="1")   # one refused scenario answers it: the rest are not played
-            holds = False
-        except Refused:
-            holds = True
-        drop(c.repo, w)
-    facts.set_premise(c, live, holds)
-    return holds
+            verify(cfg, w, repo, live, [c.slug for c in cs], HD_PREMISE="1")   # a change's first refused scenario answers for it
+            refused = set()
+        except Refused as e:
+            refused = {n.split(":")[0] for r, n in e.rows if r.startswith("verify/")}
+            if not refused:
+                raise
+        drop(repo, w)
+    for c in cs:
+        facts.set_result(c, tree, live, c.slug not in refused)
+        if c.slug not in refused and all(x.get("generated") for x in c.criteria if x.get("steps")):
+            facts.close(c, f"live {live[:9]} already does it: its generated scenarios pass with no code")
+    return {c.slug: c.slug not in refused for c in cs}
 
 
 def land_ref(cfg, repo, ref: str) -> str:
@@ -322,7 +337,7 @@ def main() -> int:
     p.add_argument("--deploy", metavar="REPO")
     p.add_argument("--why", default="closed by the user")
     a = p.parse_args()
-    if sum(map(bool, (a.change, a.ref, a.revert, a.deploy))) != 1 or bool(a.ref) != bool(a.repo) or ((a.check or a.premise) and len(a.change) != 1):
+    if sum(map(bool, (a.change, a.ref, a.revert, a.deploy))) != 1 or bool(a.ref) != bool(a.repo) or (a.check and len(a.change) != 1) or (a.premise and not a.change):
         p.error("one of: <change> [--check] | <change> <change>... | --from <ref> --repo <repo> | --revert <change> | --deploy <repo>")
     cfg = facts.config()
     try:
@@ -337,7 +352,8 @@ def main() -> int:
                 p.error(f"no change {' '.join(a.change or [a.revert])}")
             c = cs[0]
             if a.premise:
-                print(f"{c.slug}: " + ("its scenarios are refused on live: there is something to build" if premise(cfg, c) else "its scenarios pass on live with no code: nothing to build"))
+                for slug, passed in premise(cfg, cs).items():
+                    print(f"{slug}: " + ("its scenarios pass on live with no code: nothing to build" if passed else "its scenarios are refused on live: there is something to build"))
                 return 0
             head = revert(cfg, c, a.why) if a.revert else land_change(cfg, c, a.check) if len(cs) == 1 else land_together(cfg, cs)
     except NotDue as e:

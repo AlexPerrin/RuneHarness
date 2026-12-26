@@ -39,7 +39,7 @@ can run beside it; `hd` lists nothing for the rest, and `land.py --check` still 
 
 | fact | stored as | written by |
 |---|---|---|
-| what is wanted | `change.md`: front matter `track priority deps feature goal hold closed`, title, body | the user, a plan run, `hd new` |
+| what is wanted | `change.md`: front matter `track priority deps feature goal hold closed units`, title, body | the user, a plan run, `hd new` |
 | what done means | `criteria.json`: `{id, text, source, on?, steps?, paths?}`: `steps` are replayed, `paths` are all the landing lets the change touch, a criterion with neither says why in `judged`. Agreed once a commit `<slug>: criteria` of this checkout holds them; a package's are standing (`facts.STANDING`) | `hd criteria`, before the code: the generators at filing, or the dev's own run |
 | a question, its answer | `ask.yaml`: `{text, options: [{id, text, effect?}], recommend?, propose?, answer?, words?}`; effects `dep`, `waive`, `add`, `correct` (the criteria in `propose` replace their ids), `accept-difference`, `close`; the asking run waits in `hd answered` unless the question is the user's | `hd ask`, `hd answer` |
 | the code | the branch `<prefix>/<slug>`; a package's is its feature | dev |
@@ -181,10 +181,14 @@ The list offers a judge before code, and one `land` line for all the passed chan
 they land on one check and one replay, each its own commit, and alone when that is refused; `land.py` derives each change's step again before
 the wait for the repo's lock and inside it, so a landing asked twice is done once (exit 0, "live already") and one whose facts
 moved does nothing (exit 1). `stack/dialogue.py` and `stack/shop.py` write scenarios from the wiki's transcript and stock table. `hd show` ends a brief with its
-track's rules. A change with nothing judged and no code yet has the step
-`premise`: `land.py <slug> --premise` plays its scenarios on live as it is and records the mark `refs/hd/<slug>/premise` (the
-criteria's digest, whether they were refused). Passed, the change waits: there is nothing to build. It stops at the first
-scenario refused and plays none again: a refusal only starts the dev run, whose own check replays them all.
+track's rules. A change names its `units`, the exact symbols the product's own progress counts (`npc.herquin`); `hd new --unit` refuses one
+the repo does not know. A repo's `added` command says, from the code at a commit and with nothing running, whether it holds a
+unit. Only a change with nothing judged, no code yet and a unit live already holds has the step `premise`: `land.py <slug>...
+--premise` plays the scenarios of all such changes of a repo on one server of live, each change up to its first refused
+scenario, none again, and writes each result to `state/result/<repo>/<slug>-<criteria digest>.json` (a cache; the landing's
+replay writes there too). Refused, the dev fixes what is there. Passed, there is nothing to build: a change whose scenarios a
+generator wrote is closed, another waits for the user's close. A result is not asked again when live moves. A change whose unit
+live does not hold goes to its dev with no replay.
 
 `hd --follow` prints the list, then each new line, each list from a new `hd` so that a landed harness change decides at once; it fetches the driven repos and asks GitHub, by ETag, once a minute.
 The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state. A run begins at its agent's first

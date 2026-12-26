@@ -23,7 +23,8 @@ the register when a row shows a redundancy.
 | C2 | Criteria written from the sources, as the run's first act | dev run, mode `code` | `harness/brief/code.md`, the `accuracy` skill, `tracks/<track>/track.md`: all printed by `hd show` | prose |
 | C3 | Criteria frozen in a form a program decides: steps a client can play, a reason on any judged row, no code on the branch yet | `hd criteria` | `hd.py criteria`: `stack/verify.py --read`, `facts.has_code`; commit `<slug>: criteria` | check |
 | C4 | Frozen criteria change only by an answer | `hd` | `hd.py goal_stands`: `ready`, `verdict`, `ask` refuse; `criteria` refuses a second freeze | code |
-| C5 | Premise: the scenarios on live with no code | orchestrator (filed with criteria) or the dev (it froze them) | `land.py --premise`; mark `refs/hd/<slug>/premise`; `facts.next_step` | replay |
+| C5a | Premise, asked of the code: does live hold the change's unit | `hd` | `facts.added`: the repo's `added` command on the live commit; `hd new --unit` refuses an unknown symbol | check |
+| C5 | Premise, asked of a server, only where C5a says the unit is there: the scenarios on live, all such changes of a repo on one server, each to its first refusal | orchestrator, or the dev that froze them | `land.py <slug>... --premise`; `state/result/`; a generated change that passes is closed | replay |
 | D1 | A run is bound to its change, one at a time; no stack before agreed criteria | hook | `hook.py pre_tool_use` on `hd show <slug> <mode>` of a change that exists; `store.start_run` | code |
 | D2 | Code on the change's branch | the same dev run | `harness/brief/code.md`, `tracks/<track>/track.md`, skills | prose |
 | D3 | The branch merged with live, in a worktree | dev runs the command | `land.py --check`: `merge`, `worktree` | code |
@@ -66,8 +67,10 @@ flowchart TD
   A -->|no: the dev run starts here| C2[C2 write criteria,<br/>or C1 generate] --> C3[C3 freeze]
   A -->|yes| J0
   C3 --> J0{J1 anything<br/>judged?}
-  J0 -->|no| C5{C5 premise:<br/>pass on live?}
-  C5 -->|pass| X([nothing to build:<br/>user closes])
+  J0 -->|no| C5a{C5a live's code<br/>holds its unit?}
+  C5a -->|no| D2
+  C5a -->|yes| C5{C5 premise:<br/>pass on live?}
+  C5 -->|pass| X([nothing to build:<br/>closed])
   C5 -->|refused| D2
   J0 -->|yes| D2[D2 code: the same run]
   D2 --> D3[D3 merge with live] --> D4[D4 ids] --> D5{D5 check<br/>D6 scope}
@@ -234,7 +237,7 @@ Each line: what is done more than once, or by an agent where a program could; th
 | 18 | The check repeats what the replay proves, and found none of 18 failures | `boot` in `./check`, then every replay boots the same tree; check 103–280 s a tree | **open**: `./check` skips `boot` when a replay follows (the server's `local/checks`) |
 | 19 | The orchestrator spends a turn re-arming its watch | the Monitor ends after 30 minutes; an idle trial logged a turn each time | **open**: a watch that lasts the session |
 | 20 | A dev run reads other changes for an example before its first criterion | Gaius: 3 minutes and 20 calls over four earlier changes' criteria, their worktrees and `stack/dialogue.py`'s source | **open**: the brief shows one worked scenario |
-| 21 | A premise that is refused waits out every scenario's timeout, twice | Gaius: 369 s to learn there is something to build | closed in the sandbox: a premise stops at its first refused scenario and is not played again on a new server; not yet timed on a live trial |
+| 21 | A replay asks what the code can answer | Gaius: 369 s to learn there is something to build; Herquin replayed again after live moved (69 s) | closed in the sandbox: the premise is asked of the code first (C5a), of a server only for a unit live holds, once, in one batch, each change to its first refusal; not yet timed on a live trial |
 | 22 | The form check passed a step its tool would refuse | Gaius: `get_inventory` with no `inventoryId`: a question and a 152 s replay | closed: `verify.py --read` refuses a step that omits a required argument |
 
 ## 5. Where the cost is

@@ -78,6 +78,10 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   steps to replay nor paths to hold without saying why no program can show it. Each names its source. After the freeze
   the dev may correct how a scenario gets there, never what it expects. A package's criteria are standing, of its texts. A criterion is added, waived
   or edited only by an answered question, never by the run that judges, and that voids the verdict. A landed change never reopens: new scope is a new change.
+- **G7** Whether there is anything to build is asked of the code before it is asked of a server: a change names the
+  product's units it adds, and the repo's own progress rule says, with nothing running, whether live holds them. Only
+  where it does are the change's scenarios replayed on live, once, to learn whether what is there also does what is
+  asked. Progress is that same rule's count; no replay measures it.
 - **G2** Cheapest first: the checks run on the merge with the live branch before a commit is marked ready, scenarios
   before judgment, and a change with nothing judged is one run. qa judges only what neither can express, never passing
   a criterion it did not check, runs no check or replay of its own, and compares a scenario its dev wrote with the

@@ -139,7 +139,10 @@ def main(slugs: list) -> int:
     all = facts.changes(cfg)
     try:
         for slug in slugs:
+            before = failed
             for x in all[slug].criteria:
+                if failed > before and os.environ.get("HD_PREMISE"):   # a premise asks only whether anything of the change is refused
+                    break
                 for on in x.get("on", ["desktop"]) if x.get("steps") else ():
                     if on not in clients:
                         if on not in cfg.clients:
@@ -148,8 +151,6 @@ def main(slugs: list) -> int:
                     why = clients[on].unread(x["steps"]) or not read and replay(clients[on], json.loads(os.environ.get(f"HD_{on.upper()}", "{}")), x["steps"])
                     print(f"FAIL verify/{x['id']}@{on} {slug}: {why} -> {x['source']}" if why else f"ok {slug} {x['id']}@{on}")
                     failed += bool(why)
-                    if why and os.environ.get("HD_PREMISE"):   # a premise asks only whether anything is refused
-                        return 1
     except NoClient as e:
         print(f"no client: {e}")
         return 75

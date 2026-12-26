@@ -78,7 +78,7 @@ def lines(cfg=None) -> list:
     live = {r["change"]: r for r in store.live_runs(db)}
     count = {r[0]: r[1] for r in db.execute("SELECT change, count(*) FROM run GROUP BY change")}
     steps = {c.slug: (c, facts.next_step(cfg, all, c)) for c in both.values()}
-    slots, runs, rest, together, due = cfg.agents - len(live), [], [], {}, []
+    slots, runs, rest, together, due, asked = cfg.agents - len(live), [], [], {}, [], {}
     for tier, c in facts.order(both):
         s = steps[c.slug][1]
         at = f"{c.slug}  {c.repo.key} {tier}  runs {count.get(c.slug, 0)}"
@@ -89,12 +89,14 @@ def lines(cfg=None) -> list:
         if s.kind == "run":
             due.append((("judge", "code").index(s.mode) if s.mode in ("judge", "code") else 2, len(due), f'run      Agent({s.role}, "hd show {c.slug} {s.mode}")   {at}  {s.why}'))
         elif s.kind == "premise":
-            rest.append(f"premise  {LAND} {c.slug} --premise   {s.why}")
+            asked.setdefault(c.repo.key, []).append(c.slug)
         elif s.kind == "land":
             together.setdefault(c.repo.key, []).append((c.slug, at, s.why))
         else:
             rest.append(f"wait     {at}  {s.why}")
     runs += [line for _, _, line in sorted(due)[:max(slots, 0)]]   # what is nearest to landing first: a judge, then code
+    for slugs in asked.values():   # the unbuilt changes of one repo are played on live together, on one server
+        rest.append(f"premise  {LAND} {' '.join(slugs)} --premise   live already holds their units: their scenarios are played there before any code")
     for ls in together.values():   # the passed changes of one repo land on one check and one replay
         rest.append(f"land     {LAND} {' '.join(s for s, _, _ in ls)}   " + ("" if len(ls) > 1 else f"{ls[0][1]}  ") + ls[0][2])
     for repo in cfg.repos.values():
@@ -201,7 +203,11 @@ def new(a) -> None:
         raise SystemExit(f"hd new: {a.slug} exists or is no slug")
     if a.blocks and a.blocks not in all:
         raise SystemExit(f"hd new: --blocks names no change: {a.blocks}")
-    f = {"track": a.track, "priority": a.priority, "deps": a.deps, "feature": a.feature, "goal": a.goal}
+    f = {"track": a.track, "priority": a.priority, "deps": a.deps, "feature": a.feature, "goal": a.goal, "units": a.unit}
+    repo = cfg.repos.get(a.track)
+    for u in a.unit if repo else ():   # an exact symbol of the product, never a guess: one the repo does not know is refused
+        if subprocess.run(["git", "-C", repo.path, "grep", "-q", "-w", "-F", "-e", u, facts.live_commit(repo)], capture_output=True).returncode:
+            raise SystemExit(f"hd new: {repo.key} knows no {u}: a unit is the exact symbol its data names it by")
     d = os.path.join(cfg.changes, a.slug)
     write(os.path.join(d, "change.md"), "---\n" + yaml.safe_dump({k: v for k, v in f.items() if v}, sort_keys=False) + f"---\n# {a.title}\n\n{a.body}\n")
     try:
@@ -238,7 +244,7 @@ def generated(a) -> list:
         there = [{"tool": "type_chat", "arguments": {"text": f"::tele {x} {y} {plane}"}}, {"tool": "wait_for", "arguments": {"condition": "at_tile", "x": x, "y": y, "range": 1, "timeoutMs": 20000}},
                  {"tool": "wait_for", "arguments": {"condition": "ticks", "value": 3}}]
         out = [{**c, "steps": there + c["steps"]} for c in out]
-    return out
+    return [{**c, "generated": True} for c in out]   # a program wrote what it expects: a pass on live needs no one's word
 
 
 def criteria(a) -> None:
@@ -268,8 +274,8 @@ def criteria(a) -> None:
     facts.save(c.dir, f"{c.slug}: criteria")
     n = lambda k: sum(1 for x in rows if x.get(k))
     print(f"{c.slug}: criteria ({n('steps')} replayed, {n('paths')} of paths, {n('judged')} judged)")
-    if not facts.judged(c) and n("steps") and not facts.tip(c):
-        print(f"then: {LAND} {c.slug} --premise   (do the scenarios pass on live already? Then there is nothing to build)")
+    if facts.added(c):
+        print(f"then: {LAND} {c.slug} --premise   (live already holds {', '.join(c.units)}: if the scenarios pass there, there is nothing to build)")
 
 
 def goal_stands(c) -> None:
@@ -403,7 +409,7 @@ def triage(a) -> None:
         if x:
             slug = a.slug or f"{c.repo.key}-{pr['number']}-c{a.comment}"
             if a.kind == "finding":
-                new(argparse.Namespace(slug=slug, track=c.repo.key, title=f"Finding on #{pr['number']}", priority=c.priority, deps=[], feature=c.feature, goal="", blocks="",
+                new(argparse.Namespace(slug=slug, track=c.repo.key, title=f"Finding on #{pr['number']}", priority=c.priority, deps=[], feature=c.feature, goal="", blocks="", unit=[],
                                        body="\n".join("> " + line for line in x["body"].splitlines()) + f"\n\n{x['html_url']}"))
             store.connect().execute("INSERT OR REPLACE INTO finding(comment_id, repo, pr, triage, change) VALUES (?,?,?,?,?)", (a.comment, c.repo.upstream, pr["number"], a.kind, slug if a.kind == "finding" else None))
             return
@@ -479,7 +485,7 @@ def main() -> None:
     gen = (("--dialogue", {"action": "append"}), ("--section", {"action": "append"}), ("--shop", {}), ("--npc", {}), ("--at", {}), ("--paths", {"nargs": "*", "default": []}), ("--wikitext", {}))
     cmd("show", show, one, ("mode", {"nargs": "?", "choices": ["code", "judge", "plan"]}))
     cmd("new", new, one, ("--track", {"required": True}), ("--title", {"required": True}), ("--priority", {"default": "P2"}), ("--deps", {"nargs": "*", "default": []}),
-        ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}), *gen)
+        ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}), ("--unit", {"action": "append", "default": []}), *gen)
     cmd("criteria", criteria, one, *gen)
     cmd("ready", ready, one)
     cmd("verdict", verdict, one, ("rows", {}))

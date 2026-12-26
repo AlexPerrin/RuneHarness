@@ -5,7 +5,7 @@ nothing. The other commands write one record each, for the actor named.
   hd [--follow]                         the list; --follow prints it, then each line that is new
   hd show <slug> [code|criteria|judge|plan]   a run's brief; the first call with a mode starts the run (the hook)
   hd new <slug> --track --title [--priority --deps --feature --goal --body --blocks <the change that waits for it>
-                                 --absent <regex the track's base must not hold: the premise of a new thing>]
+                                 --absent <regex, any case, the track's base must not hold: the premise of a new thing>]
   hd ready <slug>                       dev: the branch's tip is done
   hd verdict <slug> <rows.json>         qa: [{id, ok, note}] for every judged criterion
   hd ask <slug> <text> --option id:text[:effect] ... [--recommend id]      hd answer <slug> <option> [words]
@@ -183,7 +183,7 @@ def new(a) -> None:
         raise SystemExit(f"hd new: --blocks names no change: {a.blocks}")
     if a.absent:   # the premise: what the change adds is not there yet
         repo = cfg.repos.get(a.track) or next((r for r in cfg.repos.values() if a.track in (r.key, r.prefix)), None)
-        hits = repo and facts.git(repo.path, "grep", "-n", "-I", "-E", a.absent, repo.base, "--", ":!*.rscm", ":!*.toml", ":!*.md", ok=(0, 1, 128)).splitlines()
+        hits = repo and facts.git(repo.path, "grep", "-n", "-I", "-i", "-E", a.absent, repo.base, "--", ":!*.rscm", ":!*.toml", ":!*.md", ok=(0, 1, 128)).splitlines()
         if hits:
             raise SystemExit(f"hd new: {repo.base} already has /{a.absent}/ ({len(hits)} lines), so this is not a new thing: file what differs from the source instead\n" + "\n".join(h.split(":", 1)[1][:160] for h in hits[:5]))
     f = {"track": a.track, "priority": a.priority, "deps": a.deps, "feature": a.feature, "goal": a.goal}

@@ -7,9 +7,10 @@ description: Drives the loop autonomously and supervises every run: spawns, insp
 1. Arm a Monitor on `python3 -u harness/hd.py --follow`; it prints the list, then each new line. Re-arm it when it ends.
 2. Act on each line. `run`: call Agent exactly as printed, in the background. `land` or `deploy`: run the printed command
    in the background, unless a live run is landing that change; a `--from` landing that exits 1 becomes a change
-   (`hd new`) carrying its lines. `wait` on an ask whose recommended option has an effect of dep, waive or close: check
-   the fact it rests on, then `hd answer`. Exit 75 is the host's: fix it or leave it, it says nothing about the change.
-   Cards, triage and other asks are the driver's.
+   (`hd new`) carrying its lines. `wait` on an ask: with a recommended option that is internal, check the fact it
+   rests on and `hd answer` it at once. One with no recommendation, or that accepts a difference from the official game or
+   concerns OpenRune upstream, a client release or a permission, is the user's: PushNotification at once, the change, the question and its options in a line. So is a `card`.
+   Triage is the driver's. Exit 75 is the host's: fix it or leave it, it says nothing about the change.
 3. Supervise each `live` line: is the agent moving its change toward what its folder asks? Read its transcript and look at
    the facts yourself. One that waits on nothing, repeats a failure, treats a symptom or leaves its change: SendMessage it
    the fact and what to do, or `hd stop` it and TaskStop its agent. A change on its third run of one kind needs your look.

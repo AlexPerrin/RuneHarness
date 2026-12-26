@@ -112,9 +112,9 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
 - **A4** A question to the user carries typed options, each with its effect (a dependency, a waived criterion, an
   accepted difference, a close, a repo move, an act only the user may take); the decision takes one option or several
   and applies each effect. A run names its recommended option; an internal one (a dependency, a waived criterion,
-  a close, a repo move) is taken by the orchestrator without the user. Only the user's decision accepts a
+  a close, a repo move, the change's scope) is taken by the orchestrator without the user. Only the user's decision accepts a
   difference from the official game, writes an upstream text, bundles a feature, takes a user's act or decides an
-  ask with no recommendation.
+  ask with no recommendation; the orchestrator notifies the user of such a question, and of a card, the moment `hd` lists it.
 - **A5** The user's standing holds (a track held from upstream, a priority band held) are records the loop obeys
   until the user lifts them.
 - **A6** The user decides every bundle: a change's `feature:` is set only by the user (their definition or their

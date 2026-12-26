@@ -1,3 +1,4 @@
+import hashlib
 """A feature's package to its card, the user's approval and the publish, by the real commands over a fake `gh`."""
 import json
 import os
@@ -143,6 +144,9 @@ class Publish(Sandbox):
         (d / "release-tag.txt").write_text("243.3-v3\n")
         self.assertIn("the next release of build 243.3 is 243.3-v2", self.hd("card", "release/0.2", ok=1))
         (d / "release-tag.txt").write_text("243.4-v1\n")
+        self.assertIn("has not passed the release replay", self.hd("card", "release/0.2", ok=1))
+        (self.d / "stack").mkdir(exist_ok=True)
+        (self.d / "stack" / "release-replayed").write_text(hashlib.sha256(b"apk").hexdigest() + "\n")
         self.hd("card", "release/0.2")
         (d / "release-tag.txt").write_text("243.3-v2\n")
         card = self.hd("card", "release/0.2")

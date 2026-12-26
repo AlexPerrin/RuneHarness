@@ -186,6 +186,9 @@ another change (its serial, in any tool's arguments); and git that would move th
 `hd publish` executes the card's steps in order, each logged, and run again goes on from the first not done. A refused
 write spends the approval, and the next card names it. `hd triage` turns a maintainer's comment into a change.
 
+A release's APK is replayed as it is used (`stack/client_replay.py <server> --release`: a new install, a start after a force-stop,
+an install over itself, its network sampled, its log clean) and its sha256 recorded; `hd card` refuses an APK with no record.
+
 A repo with `releases` takes a feature as a release of its live commit: the package's branch is that commit, its folder holds
 `release-tag.txt`, `release-title.txt` and `release-notes.md`, and `evidence/<package>/assets/` every file to attach, built by the
 dev with `./check --release` and judged as built. The card names each file's sha256; the publish pushes the tag, opens a draft,

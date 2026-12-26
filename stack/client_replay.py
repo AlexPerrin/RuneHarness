@@ -3,6 +3,9 @@
 server that runs, logged in, then gone. Run by land.py in the merged worktree, whose ./check left build/check/client.apk.
 
   stack/client_replay.py <server> [<change>...]
+  stack/client_replay.py <server> --release      the tree's ./check --release APK, as a release is used: a new install, a
+                                                 start after a force-stop, an install over itself; always sampled; passed, its
+                                                 sha256 is recorded (state/stack/release-replayed), which hd card asks of an APK
 With no scenario it still proves the build: the app installs, signs in and draws the game, on a network seen closed. Either
 way the device's log must hold no exception the plugin host caught for a plugin, nor a crash of the app. A tree whose
 network inputs (NETWORK below) no sample has passed yet is sampled too (stack/network.py): once they pass, the next tree
@@ -43,14 +46,33 @@ def thrown(log: str) -> list:
     return [f"FAIL client/exception {what}: {cause}".rstrip(": ") + " -> the plugin host's log must be clean on a new install" for what, cause in out]
 
 
+def as_released(adb, login, apk: str) -> list:
+    """The starts a release must survive after its first: FAIL lines."""
+    import mobile
+    said, starts = [], []
+    run = login.run
+    login.run = lambda: (starts.append(adb("logcat", "-d", "-v", "threadtime")), run())[1]   # a start clears the log: what it held is checked first
+
+    adb("shell", "am", "force-stop", mobile.PKG)
+    if (got := login.run()) != "LOGGED_IN":
+        said.append(f"FAIL client/restart after a force-stop: {got} -> the app must start and sign in again")
+    if "Success" not in (out := adb("install", "-r", mobile.win(apk))):
+        said.append(f"FAIL client/upgrade the APK does not install over itself: {out.strip()[-200:]} -> same signature, same or higher versionCode")
+    elif (got := login.run()) != "LOGGED_IN":
+        said.append(f"FAIL client/upgrade after an install over itself: {got} -> the app must keep its data and sign in")
+    return said + thrown("\n".join(starts))
+
+
 def main(name: str, slugs: list) -> int:
+    release = slugs == ["--release"]
+    slugs = [] if release else slugs
     checkout = os.getcwd()
     os.environ["CLIENT_BUILD"] = os.path.join(checkout, "build", "check")
     import mobile   # reads CLIENT_BUILD
     import server
     who = os.path.basename(checkout)
     passed, inputs = os.path.join(server.STATE, "network-sampled"), network_inputs(checkout)
-    sample = inputs not in (open(passed).read().split() if os.path.exists(passed) else ())
+    sample = release or inputs not in (open(passed).read().split() if os.path.exists(passed) else ())
     try:
         serial = mobile.start(name, who=who, sample=sample)
         code = 0
@@ -59,7 +81,15 @@ def main(name: str, slugs: list) -> int:
             print(r.stdout, end="")
             code = r.returncode
         import mobile_login
-        log = mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")
+        apk = os.path.join(os.environ["CLIENT_BUILD"], "client.apk")
+        first = ""
+        if release:
+            on = server.labels(name)
+            first = mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")   # each start clears the device's log
+            if said := as_released(mobile_login.device(serial), mobile_login.Login(mobile_login.device(serial), name + who, on["hd.http"], server.container(name)), apk):
+                print("\n".join(said))
+                code = 1
+        log = first + mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")
         open(os.path.join(os.environ["CLIENT_BUILD"], "replay.logcat"), "w").write(log)
         if code in (0, 1) and (bad := thrown(log)):
             print("\n".join(bad))
@@ -78,6 +108,9 @@ def main(name: str, slugs: list) -> int:
             elif code == 0:
                 with open(passed, "a") as f:
                     f.write(inputs + "\n")
+                if release:
+                    with open(os.path.join(server.STATE, "release-replayed"), "a") as f:
+                        f.write(hashlib.sha256(open(apk, "rb").read()).hexdigest() + "\n")
         return code
     except server.Failed as e:
         print(e)

@@ -127,6 +127,10 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
             t[p["slug"]] = {"tag": texts.get("release-tag.txt", "").strip(), "title": texts.get("release-title.txt", "").strip(), "notes": texts.get("release-notes.md", "")}
             if not t[p["slug"]]["tag"] or not p.get("assets"):
                 raise SystemExit(f"hd card: {p['slug']} needs release-tag.txt and the files to attach in evidence/{p['slug']}/assets/")
+            played = os.path.join(os.environ.get("HD_STACK") or os.path.join(ROOT, "state", "stack"), "release-replayed")
+            for a in p["assets"]:   # the APK a release attaches is the one that was installed, restarted and installed over itself
+                if a["path"].endswith(".apk") and a["sha256"] not in (open(played).read().split() if os.path.exists(played) else ()):
+                    raise SystemExit(f"hd card: {os.path.basename(a['path'])} of {p['slug']} has not passed the release replay: in its tree, ./check --release then stack/client_replay.py <server> --release")
             if draft := pr and pr["release"]:   # a publish that stopped left its draft: the files go to that one
                 k["pr"] = draft
             else:

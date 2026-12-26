@@ -46,8 +46,10 @@ next build we reverse. We keep no version number of our own; `hd card` refuses a
 A release is the client's package (`members:` in what `hd show` prints): no PR. Its branch is the live commit, unchanged. In its
 folder write `release-tag.txt`, `release-title.txt` and
 `release-notes.md` (what it needs to run, what changed since the last release: each member, in a line). Build the files to attach
-with `./check --release` in a worktree at that commit, through `harness/land.py`'s build slot, and copy the APK, named as the
-release, and its notices into `evidence/<package>/assets/`. The card names each file by its sha256; the user approves it and
+with `./check --release` in a worktree at that commit, through `harness/land.py`'s build slot, run `stack/client_replay.py <server> --release` there (a new
+install, a start after a force-stop, an install over itself, its network, its log), and copy the APK, named as the
+release, and its notices into `evidence/<package>/assets/`: `hd card` refuses an APK that replay has not passed. Write no
+criterion for what the check or that replay holds. The card names each file by its sha256; the user approves it and
 `hd publish` tags and uploads. Never a tag, a draft or an upload by hand. A release's criteria are of its files, its notes and
 its device run: none asks anything of the repo's documents, which a release cannot edit; what a run finds wrong in one is `hd new`,
 not a member.

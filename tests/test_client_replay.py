@@ -21,5 +21,19 @@ class Thrown(unittest.TestCase):
         self.assertEqual(client_replay.thrown(LOG.splitlines()[0]), [])
 
 
+class Released(unittest.TestCase):
+    def test_a_release_must_start_again_and_install_over_itself_with_a_clean_log(self):
+        sys.modules.setdefault("mobile", type(sys)("mobile")).PKG = "pkg"
+        sys.modules["mobile"].win = lambda p: p
+
+        class Login:
+            def __init__(self, got): self.got = iter(got)
+            def run(self): return next(self.got)
+        adb = lambda log, install="Success": lambda *a: log if a[0] == "logcat" else install if a[0] == "install" else ""
+        self.assertEqual(client_replay.as_released(adb(""), Login(["LOGGED_IN", "LOGGED_IN"]), "a.apk"), [])
+        said = client_replay.as_released(adb(LOG, "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]"), Login(["FAILED: the app died"]), "a.apk")
+        self.assertEqual([l.split(" ", 2)[1] for l in said], ["client/restart", "client/upgrade", "client/exception"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -25,14 +25,14 @@ class Hd(unittest.TestCase):
         import contextlib, io, os
         db = store.connect()
         db.execute("INSERT INTO session(pid, pid_start, definition, started_at, role) VALUES (?, 1, 'd', 't', 'driver')", (os.getpid(),))
-        db.execute("INSERT INTO event(at, kind, change, detail) VALUES ('t', 'card', 'c', 'card c @abc'), ('t', 'ended', 'c', 'run 1: closed with its change'), ('t', 'landed', 'c', 'abc on main'), ('t', 'alert', 'c', 'alert 1 fault')")
+        db.execute("INSERT INTO event(at, kind, change, detail) VALUES ('t', 'card', 'c', 'card c @abc'), ('t', 'ended', 'c', 'run 1: closed with its change'), ('t', 'landed', 'c', 'abc on main'), ('t', 'alert', 'c', 'alert 1 fault'), ('t', 'decide', 'c', 'q (a*) yes')")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             hd.view(db, hd.act.cfg())
-        self.assertIn("card     c", out.getvalue()); self.assertIn("goals    ", out.getvalue())
+        self.assertIn("card     c", out.getvalue()); self.assertIn("decide   c", out.getvalue()); self.assertIn("goals    ", out.getvalue())
         for kind in ("ended", "landed", "alert"):   # updates are the orchestrator's: the driver shows only what needs the user
             self.assertNotIn(f"{kind:<9}c", out.getvalue())
-        self.assertEqual(db.execute("SELECT seen_event FROM session").fetchone()[0], 4)
+        self.assertEqual(db.execute("SELECT seen_event FROM session").fetchone()[0], 5)
         db.execute("UPDATE session SET role='orchestrator', seen_event=0")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

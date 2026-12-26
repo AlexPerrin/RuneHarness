@@ -21,7 +21,9 @@ The last line of a `--check` that passed names the tree; one its scenarios refus
 - Read state with the devtools' data tools; a screenshot only for how something is drawn. Take down what you brought up.
 
 ## Scenarios
-Steps are devtools calls played in order on a new account at its first login. `walk_to` near a target first (`interact_npc` finds
+Steps are devtools calls played in order on a new account at its first login. A new account stands in Lumbridge, and `walk_to` goes
+straight, around nothing: for a place elsewhere, `on` admin, `::tele` to the nearest entrance, and the walk from there is what the
+criterion says. `walk_to` near a target first (`interact_npc` finds
 only what is loaded, on mobile only what is on screen); prefer a target that stands still; `wait_for` the state, then a reading
 step (`get_dialogue`, `get_inventory`, `get_var`) whose `expect` holds what is said or held. The text is the source's, its line
 breaks left out.

@@ -12,7 +12,7 @@ import subprocess
 import time
 
 import facts
-from store import STATE, now
+from store import ROOT, STATE, now
 
 OWNER = "AlexPerrin"
 
@@ -54,7 +54,12 @@ def gh(url: str):
 
 
 def pr_of(c):
-    """The package's PR by its feature's branch, the open one else the latest: a dict, {} when there is none, None unknown."""
+    """The package's PR by its feature's branch, the open one else the latest: a dict, {} when there is none, None unknown.
+    Of a repo that takes releases, its release by the tag in release-tag.txt."""
+    if c.repo.releases:
+        rs, tag = gh(f"repos/{c.repo.upstream}/releases?per_page=100"), c.read("release-tag.txt").strip()
+        r = next((r for r in rs or () if r["tag_name"] == tag), None)
+        return rs if rs is None else {"release": r["id"], "merged_at": None if r["draft"] else r["published_at"]} if r else {}
     ps = gh(f"repos/{c.repo.upstream}/pulls?head={OWNER}:{c.feature}&state=all")
     if not ps:
         return ps if ps is None else {}
@@ -93,8 +98,10 @@ def card_head(pkgs: list) -> str:
 
 def package(c, pr) -> dict:
     """A package as the card takes it: its marked head and the texts in its folder."""
-    names = [n for n in (os.listdir(c.dir) if os.path.isdir(c.dir) else ()) if n.startswith("pr-") and n.endswith((".md", ".txt"))]
-    return {"slug": c.slug, "repo": c.repo.key, "head": facts.tip(c), "pr": pr or None, "texts": {n: c.read(n) for n in names}}
+    names = [n for n in (os.listdir(c.dir) if os.path.isdir(c.dir) else ()) if n.startswith(("pr-", "release-")) and n.endswith((".md", ".txt"))]
+    held = os.path.join(os.environ.get("HD_EVIDENCE") or os.path.join(ROOT, "evidence"), c.slug, "assets")   # what a release attaches: every file the dev built there
+    assets = [{"path": os.path.join(held, n), "sha256": hashlib.sha256(open(os.path.join(held, n), "rb").read()).hexdigest()} for n in sorted(os.listdir(held))] if os.path.isdir(held) else []
+    return {"slug": c.slug, "repo": c.repo.key, "head": facts.tip(c), "pr": pr or None, "texts": {n: c.read(n) for n in names}, "assets": assets}
 
 
 def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
@@ -105,6 +112,16 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
     steps, t, tail, head = [], {}, [], card_head(pkgs)
     for p in pkgs:
         T, pr, texts, k = repos[p["repo"]], p["pr"], p["texts"], {"repo": p["repo"], "slug": p["slug"]}
+        if T.releases:   # the tag, a draft, each file, then the release: no one sees it before its files are there
+            t[p["slug"]] = {"tag": texts.get("release-tag.txt", "").strip(), "title": texts.get("release-title.txt", "").strip(), "notes": texts.get("release-notes.md", "")}
+            if not t[p["slug"]]["tag"] or not p.get("assets"):
+                raise SystemExit(f"hd card: {p['slug']} needs release-tag.txt and the files to attach in evidence/{p['slug']}/assets/")
+            if draft := pr and pr["release"]:   # a publish that stopped left its draft: the files go to that one
+                k["pr"] = draft
+            else:
+                steps += [{"name": "tag", "head": p["head"], "tag": t[p["slug"]]["tag"], **k}, {"name": "draft", **k}]
+            steps += [*({"name": "asset", **a, **k} for a in p["assets"]), {"name": "release", **k}]
+            continue
         x = {"title": texts.get("pr-title.txt", "").strip(), "body": texts.get("pr-body.md", ""), "comment": texts.get("pr-comment.md", "").strip()}
         done = answered(T.upstream, pr["number"]) if pr else set()
         replies = sorted(n for n in texts if n.startswith("pr-reply-") and n[9:-3] not in done)   # a finding we already answered gets no second reply
@@ -144,7 +161,7 @@ def render(db, c, repos) -> str:
     first, prs = {}, {s["slug"]: s["pr"] for s in steps if s.get("pr")}
     for s in steps:
         first.setdefault(s["slug"], s)
-    targets = [repos[s["repo"]].upstream + (f"#{prs[slug]}" if slug in prs else " (new PR)") for slug, s in first.items()]
+    targets = [repos[s["repo"]].upstream + (f" release {t[slug]['tag']}" if repos[s["repo"]].releases else f"#{prs[slug]}" if slug in prs else " (new PR)") for slug, s in first.items()]
     out = [f"{c['feature']} @{c['head'][:7]}  " + ", ".join(targets)
            + (f"   (the last publish was refused: {t['refusal']})" if t.get("refusal") else "")]
     for n, s in enumerate(steps, 1):
@@ -154,7 +171,11 @@ def render(db, c, repos) -> str:
                 "edit": lambda: f"edit title/body   ── title ──  {x['title']}\n── body ──\n{x['body'].rstrip()}",
                 "ci": lambda: f"CI at {s['head'][:7]}",
                 "comment": lambda: f"comment   ── text ──\n{x['comment']}",
-                "ready": lambda: "ready for review"}[s["name"]]()
+                "ready": lambda: "ready for review",
+                "tag": lambda: f"tag {s['tag']} at {s['head'][:7]}",
+                "draft": lambda: f"draft release   ── title ──  {x['title']}\n── notes ──\n{x['notes'].rstrip()}",
+                "asset": lambda: f"attach {os.path.basename(s['path'])}   sha256 {s['sha256']}",
+                "release": lambda: "publish the release"}[s["name"]]()
         out.append(f"  {n} {repos[s['repo']].upstream}: {line}")
     out.append(f"  yes: ! python3 harness/hd.py approve {c['feature']} {c['head'][:7]}   no: hd hold {c['feature']} \"<why>\"   close: ! python3 harness/hd.py close {c['feature']} \"<why>\"")
     return "\n".join(out)
@@ -184,8 +205,8 @@ def publish(db, card_id: int, repos: dict) -> str:
     prs = {s["slug"]: s["pr"] for s in steps if s.get("pr")}
     for row in db.execute("SELECT * FROM publish_step WHERE card=? AND done_at IS NOT NULL", (card_id,)):   # resumed: the PRs it opened
         r = json.loads(row["result_json"] or "{}")
-        if "pr" in r:
-            prs[steps[row["n"] - 1]["slug"]] = r["pr"]
+        if "pr" in r or "release" in r:
+            prs[steps[row["n"] - 1]["slug"]] = r.get("pr") or r["release"]
     try:
         for row in db.execute("SELECT * FROM publish_step WHERE card=? AND done_at IS NULL ORDER BY n", (card_id,)).fetchall():
             s = steps[row["n"] - 1]
@@ -213,6 +234,25 @@ def publish(db, card_id: int, repos: dict) -> str:
             elif s["name"] == "comment":
                 r = write("POST", f"repos/{up}/issues/{pr}/comments", {"body": x["comment"]})
                 result = {"comment": r.get("id")}
+            elif s["name"] == "tag":
+                r = subprocess.run(["git", "-C", T.path, "push", "-q", T.remote, f"{s['head']}:refs/tags/{s['tag']}"], capture_output=True, text=True)
+                if r.returncode:
+                    raise Refused(f"tag {s['tag']} at {s['head'][:7]}: {r.stderr.strip()[-200:]}")
+                result = {"tagged": s["head"]}
+            elif s["name"] == "draft":
+                r = write("POST", f"repos/{up}/releases", {"tag_name": x["tag"], "name": x["title"], "body": x["notes"], "draft": True, "prerelease": "-dev." in x["tag"]})
+                prs[s["slug"]] = r["id"]
+                result = {"release": r["id"]}
+            elif s["name"] == "asset":   # the file the card named, byte for byte
+                if not os.path.exists(s["path"]) or hashlib.sha256(open(s["path"], "rb").read()).hexdigest() != s["sha256"]:
+                    raise Refused(f"{s['path']} is not the file the card named")
+                r = subprocess.run(["gh", "release", "upload", x["tag"], s["path"], "-R", up, "--clobber"], capture_output=True, text=True)
+                if r.returncode:
+                    raise Refused(f"upload {os.path.basename(s['path'])}: {r.stderr.strip()[-200:]}")
+                result = {"attached": os.path.basename(s["path"])}
+            elif s["name"] == "release":
+                write("PATCH", f"repos/{up}/releases/{pr}", {"draft": False})
+                result = {"released": x["tag"]}
             elif s["name"] == "ready":
                 p = read(f"repos/{up}/pulls/{pr}")
                 if p is None:

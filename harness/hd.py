@@ -53,7 +53,7 @@ def feature_lines(cfg, db, steps: dict) -> list:
             continue
         ps = [(c, s) for c, s in ps if not prs[c.slug].get("merged_at")]
         for c, _ in ps:
-            for x in publish.comments(c.repo.upstream, prs[c.slug]["number"]) if prs[c.slug] else ():
+            for x in publish.comments(c.repo.upstream, prs[c.slug]["number"]) if prs[c.slug] and not c.repo.releases else ():
                 if x["user"]["type"] != "Bot" and x["user"]["login"] not in (publish.OWNER, *cfg.bots) and not db.execute("SELECT 1 FROM finding WHERE comment_id=?", (x["id"],)).fetchone():
                     out.append(f"triage   {x['id']} #{prs[c.slug]['number']} {x['user']['login']}: {x['body'][:160]!r}")
         if not ps:

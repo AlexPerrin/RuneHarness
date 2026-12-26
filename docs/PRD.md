@@ -98,7 +98,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
 ## A. Authority
 
 - **A1** Only a write to an OpenRune repo and a client release need the user. Each is one card in the driver's
-  chat: every act in order, each exact text, the verdict, the evidence, and the three commands. A feature's card
+  chat: every act in order, each exact text, the verdict, the evidence, and the three commands. A release's card names
+  the live commit, the tag, the notes and each attached file by its digest, and the publish attaches those files alone. A feature's card
   covers every sister PR (one per repo), and its one approval publishes them all; a member added or changed after a
   publish makes a new card whose one comment covers the net change. An id on an open PR changes only by a card.
 - **A2** `hd approve <feature> <head>` is the user's alone: their own `!` command, or, in a remote session where `!` cannot be

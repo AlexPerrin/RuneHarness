@@ -170,3 +170,8 @@ its session's process is gone. The hook denies agents `hd approve`, `hd close`, 
 `hd card <feature>` records the acts and exact texts, one card for the feature's packages; `hd approve` is the user's;
 `hd publish` executes the card's steps in order, each logged, and run again goes on from the first not done. A refused
 write spends the approval, and the next card names it. `hd triage` turns a maintainer's comment into a change.
+
+A repo with `releases` takes a feature as a release of its live commit: the package's branch is that commit, its folder holds
+`release-tag.txt`, `release-title.txt` and `release-notes.md`, and `evidence/<package>/assets/` every file to attach, built by the
+dev with `./check --release` and judged as built. The card names each file's sha256; the publish pushes the tag, opens a draft,
+attaches the files, refusing one that is not the file the card named, and only then releases it.

@@ -42,6 +42,7 @@ class Repo:
     base: str            # the ref a dev branch starts from
     prefix: str = "dev"
     upstream: str = ""   # owner/name on GitHub, where a feature's PR goes
+    releases: bool = False   # its upstream takes a feature as a release of the live commit, not as a PR
     pins: tuple = ()
     check: str = "./check"   # run in the merged tree
     replay: str = 'python3 "$HD_ROOT/stack/verify.py"'   # replays the changes it is given on the merged tree, run in it

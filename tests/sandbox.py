@@ -51,7 +51,7 @@ class Sandbox(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         d = self.d = Path(self.tmp.name)
-        self.env = {**os.environ, "HD_CONFIG": str(d / "hd.yaml"), "HD_STATE": str(d / "state"), "HD_SLOTS": str(d / "slots"), "SANDBOX": str(d),
+        self.env = {**os.environ, "HD_CONFIG": str(d / "hd.yaml"), "HD_STATE": str(d / "state"), "HD_SLOTS": str(d / "slots"), "SANDBOX": str(d), "HD_EVIDENCE": str(d / "evidence"),
                     "GIT_CONFIG_GLOBAL": str(d / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "PYTHONDONTWRITEBYTECODE": "1"}
         (d / "gitconfig").write_text("[user]\nname=dev\nemail=dev@example.invalid\n[init]\ndefaultBranch=main\n[advice]\ndetachedHead=false\n")
         (d / "dialogue").write_text("Dooooom!")
@@ -90,7 +90,7 @@ class Sandbox(unittest.TestCase):
             "repos": {
                 "server": {"path": "server", "remote": "fork", "live": "staging", "base": "refs/remotes/origin/main", "upstream": "Up/server", "server": True,
                            "deploy": f'echo "$HD_LIVE" > {self.d}/running', "running": f"cat {self.d}/running", **server},
-                "client": {"path": "client", "remote": "origin", "live": "main", "base": "refs/remotes/origin/main", "prefix": "client"},
+                "client": {"path": "client", "remote": "origin", "live": "main", "base": "refs/remotes/origin/main", "prefix": "client", "upstream": "Up/client", "releases": True},
                 "library": {"path": "library", "remote": "fork", "live": "main", "base": "refs/remotes/origin/main", "server": True, "locked_in": "server"}}}
         (self.d / "hd.yaml").write_text(json.dumps(self.cfg))
 

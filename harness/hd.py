@@ -342,6 +342,8 @@ def card(a) -> None:
     prs = {c.slug: publish.pr_of(c) for c in ps}
     if None in prs.values():
         raise SystemExit("hd card: GitHub did not answer")
+    if bad := next((why for c in ps if c.repo.releases and not prs[c.slug].get("merged_at") and (why := publish.release_name(c))), ""):
+        raise SystemExit(f"hd card: {bad}")
     db = store.connect()
     last = db.execute("SELECT a.spent_why FROM card JOIN approval a ON a.card=card.id WHERE feature=? ORDER BY id DESC LIMIT 1", (a.feature,)).fetchone()
     refusal = last["spent_why"] if last and (last["spent_why"] or "").startswith("refused") else ""

@@ -14,7 +14,7 @@ if a[:2] == ["release", "upload"]:
 method, url = a[a.index("-X") + 1], a[a.index("-X") + 2]
 data = json.load(sys.stdin) if "--input" in a else None
 S = d + "/github.json"
-s = json.load(open(S)) if os.path.exists(S) else {"pr": None, "comments": [], "writes": [], "check": "success", "releases": []}
+s = json.load(open(S)) if os.path.exists(S) else {"pr": None, "comments": [], "writes": [], "check": "success", "releases": [{"id": 9, "tag_name": "243.3-v1", "draft": False, "published_at": "then"}]}
 def out(code, body, save=True):
     if save: json.dump(s, open(S, "w"))
     print(f"HTTP/2.0 {code} X\r\n\r\n" + json.dumps(body), end=""); sys.exit(0 if code < 400 else 1)
@@ -22,9 +22,9 @@ if method != "GET":
     if os.path.exists(d + "/refuse"): out(422, {"message": "refused"})
     s["writes"].append([method, url.split("/", 3)[-1] if "repos" in url else url, data])
 if url.endswith("/releases") and method == "POST":
-    s["releases"].append({"id": 1, "tag_name": data["tag_name"], "draft": True, "published_at": None}); out(201, s["releases"][0])
+    s["releases"].append({"id": 1, "tag_name": data["tag_name"], "draft": True, "published_at": None}); out(201, s["releases"][-1])
 if "/releases?" in url: out(200, s["releases"])
-if url.endswith("/releases/1"): s["releases"][0].update(draft=False, published_at="now"); out(200, s["releases"][0])
+if url.endswith("/releases/1"): s["releases"][-1].update(draft=False, published_at="now"); out(200, s["releases"][-1])
 if url.endswith("/pulls") and method == "POST":
     s["pr"] = {"number": 7, "state": "open", "draft": True, "title": data["title"], "body": data["body"], "merged_at": None, "node_id": "N7",
                "head": {"sha": os.popen(f"git -C {d}/server-fork.git rev-parse " + data["head"].split(":")[1]).read().strip()}}
@@ -126,8 +126,8 @@ class Publish(Sandbox):
         d = self.d / "changes" / slug
         d.mkdir(parents=True)
         (d / "criteria.json").write_text('[{"id": "judged", "text": "the artifact is the one tested", "source": "the user"}]')
-        (d / "release-tag.txt").write_text("243.3-v0.2\n")
-        (d / "release-title.txt").write_text("osrs-runelite 243.3-v0.2\n")
+        (d / "release-tag.txt").write_text("243.3-v2\n")
+        (d / "release-title.txt").write_text("osrs-runelite 243.3-v2\n")
         (d / "release-notes.md").write_text("Needs a revision-243 server.\n")
         self.git("client", "fetch", "-q", "origin")
         head = self.git("client", "rev-parse", "origin/main")
@@ -137,22 +137,29 @@ class Publish(Sandbox):
         self.assertIn("hd card: pr-release-0.2-client needs release-tag.txt and the files", self.hd("card", "release/0.2", ok=1))
         assets = self.d / "evidence" / slug / "assets"
         assets.mkdir(parents=True)
-        (assets / "osrs-runelite-243.3-v0.2.apk").write_text("apk")
+        (assets / "osrs-runelite-243.3-v2.apk").write_text("apk")
+        (d / "release-tag.txt").write_text("243.3-v0.1.3\n")
+        self.assertIn("a release is tagged <OSRS build>-v<n>, as 243.3-v1", self.hd("card", "release/0.2", ok=1))
+        (d / "release-tag.txt").write_text("243.3-v3\n")
+        self.assertIn("the next release of build 243.3 is 243.3-v2", self.hd("card", "release/0.2", ok=1))
+        (d / "release-tag.txt").write_text("243.4-v1\n")
+        self.hd("card", "release/0.2")
+        (d / "release-tag.txt").write_text("243.3-v2\n")
         card = self.hd("card", "release/0.2")
-        for text in ("Up/client release 243.3-v0.2", f"tag 243.3-v0.2 at {head[:7]}", "Needs a revision-243 server.", "attach osrs-runelite-243.3-v0.2.apk   sha256 "):
+        for text in ("Up/client release 243.3-v2", f"tag 243.3-v2 at {head[:7]}", "Needs a revision-243 server.", "attach osrs-runelite-243.3-v2.apk   sha256 "):
             self.assertIn(text, card)
         self.assertFalse((self.d / "github.json").exists() and self.github()["writes"])
         self.hd("approve", "release/0.2", head[:7])
-        (assets / "osrs-runelite-243.3-v0.2.apk").write_text("another build")
+        (assets / "osrs-runelite-243.3-v2.apk").write_text("another build")
         self.assertIn("is not the file the card named", self.hd("publish", "release/0.2"))
-        self.assertEqual(self.github()["releases"][0]["draft"], True)   # nothing was released
-        (assets / "osrs-runelite-243.3-v0.2.apk").write_text("apk")
+        self.assertEqual(self.github()["releases"][-1]["draft"], True)   # nothing was released
+        (assets / "osrs-runelite-243.3-v2.apk").write_text("apk")
         self.hd("card", "release/0.2")
         self.hd("approve", "release/0.2", head[:7])
         self.assertIn("published", self.hd("publish", "release/0.2"))
-        self.assertEqual(sh(self.d / "client-up.git", "git", "rev-parse", "243.3-v0.2", env=self.env), head)
-        self.assertEqual((self.d / "uploads").read_text(), "243.3-v0.2 osrs-runelite-243.3-v0.2.apk Up/client\n")
-        self.assertEqual(self.github()["releases"][0]["draft"], False)
+        self.assertEqual(sh(self.d / "client-up.git", "git", "rev-parse", "243.3-v2", env=self.env), head)
+        self.assertEqual((self.d / "uploads").read_text(), "243.3-v2 osrs-runelite-243.3-v2.apk Up/client\n")
+        self.assertEqual(self.github()["releases"][-1]["draft"], False)
         self.assertEqual([w[1] for w in self.github()["writes"]], ["releases", "releases/1"])   # one draft, though two publishes
 
     def test_a_held_feature_has_no_card(self):

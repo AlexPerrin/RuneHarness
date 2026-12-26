@@ -67,6 +67,17 @@ def pr_of(c):
     return p and {"number": p["number"], "head": p["head"]["sha"], "draft": p["draft"], "title": p["title"], "body": p["body"], "merged_at": p.get("merged_at"), "state": p["state"]}
 
 
+def release_name(c) -> str:
+    """'' when the package's tag is the next of its OSRS build (<build>-v<n>: 243.3-v1, then 243.3-v2; a new build starts at
+    v1), else what it must be. We keep no version of our own."""
+    tag = c.read("release-tag.txt").strip()
+    m = re.fullmatch(r"(\d+\.\d+)-v(\d+)", tag)
+    if not m:
+        return f"release-tag.txt is '{tag}': a release is tagged <OSRS build>-v<n>, as 243.3-v1"
+    out = [int(x[1]) for r in gh(f"repos/{c.repo.upstream}/releases?per_page=100") or () if not r["draft"] and (x := re.fullmatch(re.escape(m[1]) + r"-v(\d+)", r["tag_name"]))]
+    return "" if int(m[2]) == max(out, default=0) + 1 else f"release-tag.txt is {tag}: the next release of build {m[1]} is {m[1]}-v{max(out, default=0) + 1}"
+
+
 def comments(upstream: str, number: int) -> list:
     return [x for kind in ("issues", "pulls") for x in gh(f"repos/{upstream}/{kind}/{number}/comments") or []]
 
@@ -240,7 +251,7 @@ def publish(db, card_id: int, repos: dict) -> str:
                     raise Refused(f"tag {s['tag']} at {s['head'][:7]}: {r.stderr.strip()[-200:]}")
                 result = {"tagged": s["head"]}
             elif s["name"] == "draft":
-                r = write("POST", f"repos/{up}/releases", {"tag_name": x["tag"], "name": x["title"], "body": x["notes"], "draft": True, "prerelease": "-dev." in x["tag"]})
+                r = write("POST", f"repos/{up}/releases", {"tag_name": x["tag"], "name": x["title"], "body": x["notes"], "draft": True})
                 prs[s["slug"]] = r["id"]
                 result = {"release": r["id"]}
             elif s["name"] == "asset":   # the file the card named, byte for byte

@@ -41,8 +41,10 @@ what is on screen. `wait_for` the state, then a reading step (`get_var`, `get_wi
 - native, where `native/` or `protmap/` changes: each new address is read back in Ghidra at the build the store pins.
 
 ## Releases
+A release is named by the OSRS build it repacks and a count: `243.3-v1`, then `243.3-v2` when we patch it, and `243.4-v1` for the
+next build we reverse. We keep no version number of our own; `hd card` refuses any other tag, and one that is not the next.
 A release is the client's package (`members:` in what `hd show` prints): no PR. Its branch is the live commit, unchanged. In its
-folder write `release-tag.txt` (`<OSRS build>-v<our version>`, `docs/releasing.md` of the client repo), `release-title.txt` and
+folder write `release-tag.txt`, `release-title.txt` and
 `release-notes.md` (what it needs to run, what changed since the last release: each member, in a line). Build the files to attach
 with `./check --release` in a worktree at that commit, through `harness/land.py`'s build slot, and copy the APK, named as the
 release, and its notices into `evidence/<package>/assets/`. The card names each file by its sha256; the user approves it and

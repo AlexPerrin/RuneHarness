@@ -234,6 +234,16 @@ def verdicts(c: Change) -> list:
     return read_marks(c.repo, f"refs/hd/{c.slug}/verdict/")
 
 
+def premise(c: Change):
+    """Whether the change's scenarios were refused on live before any code: the mark of the last time they were played there."""
+    return next(iter(read_marks(c.repo, f"refs/hd/{c.slug}/premise")), None)
+
+
+def set_premise(c: Change, live: str, holds: bool) -> None:
+    old = premise(c)
+    mark(c.repo, f"refs/hd/{c.slug}/premise", live, {"criteria": c.criteria_digest, "holds": holds}, old.oid if old else "")
+
+
 def set_ready(c: Change) -> Mark:
     """The dev's mark on the branch's tip. It names the mark it replaces, so marking the same commit again is a new mark."""
     old = ready(c)
@@ -354,6 +364,12 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
     if not c.criteria:
         return Step("run", "no criteria", "qa", "criteria")
     at, r = tip(c), ready(c)
+    if not at and not c.members and not judged(c) and any(x.get("steps") for x in c.criteria):   # all it must do is replayed: is it done already?
+        p = premise(c)
+        if not p or p.data["criteria"] != c.criteria_digest:
+            return Step("premise", "its scenarios are played on live before any code")
+        if not p.data["holds"]:
+            return Step("wait", f"its scenarios pass on live {p.commit[:7]} with no code: nothing to build. Close it, or criteria that show what is missing")
     if not at or not r or r.commit != at:
         return Step("run", f"{c.branch} is not marked ready" if at else "no code", "dev", "code")
     v = current_verdict(c)

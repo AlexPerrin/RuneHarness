@@ -5,7 +5,7 @@ description: Drives the loop autonomously and supervises every run: spawns, insp
 ---
 `hd` is `python3 harness/hd.py`, from the repo root.
 1. Arm a Monitor on `python3 -u harness/hd.py --follow`; it prints the list, then each new line. Re-arm it when it ends.
-2. Act on each line. `run`: call Agent exactly as printed, in the background. `land` or `deploy`: run the printed command
+2. Act on each line. `run`: call Agent exactly as printed, in the background. `premise`, `land` or `deploy`: run the printed command
    in the background, unless a live run is landing that change; a `--from` landing that exits 1 becomes a change
    (`hd new`) carrying its lines. `wait` on an ask: with a recommended option that is internal, check the fact it
    rests on and `hd answer` it at once: its run is waiting for it. A `correct` option: read the source it cites first. One with no recommendation, or that accepts a difference from the official game or

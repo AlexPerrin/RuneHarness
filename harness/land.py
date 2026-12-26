@@ -30,6 +30,10 @@ RERERE = ("-c", "rerere.enabled=true", "-c", "rerere.autoupdate=true")
 FAIL = re.compile(r"^FAIL (?P<rule>\S+) (?P<note>.*)$", re.M)
 
 
+class NotDue(Exception):
+    """Landing is not these changes' step: nothing was done."""
+
+
 class Refused(Exception):
     """The change fails: [(rule, note)]."""
     def __init__(self, rows):
@@ -157,10 +161,14 @@ def push(repo, w: str, live: str) -> bool:
     raise CouldNotRun(f"push to {repo.remote}/{repo.live}: {r.stderr.strip()[-400:]}")
 
 
-def is_live(repo, c, live: str) -> str:
-    """The change's landing when live holds its tip: a second landing of it, asked while the first ran, adds nothing."""
-    sha = facts.landings(repo, live).get(c.slug, "")
-    return sha if sha and facts.is_ancestor(repo, facts.tip(c), live) else ""
+def due(cfg, cs: list) -> str:
+    """'' when landing is the step of every one of these changes, as hd derives it now; else whose is not. Asked before the
+    wait for the repo's lock and again inside it: what another landing did meanwhile is a fact like any other."""
+    fresh = facts.changes(cfg)
+    steps = {c.slug: facts.next_step(cfg, fresh, fresh[c.slug]) for c in cs}
+    if all(x.kind == "done" for x in steps.values()):
+        return "live already"
+    return "; ".join(f"{s}: {x.kind} {x.why}".strip() for s, x in steps.items() if x.kind != "land")
 
 
 def land(cfg, repo, name: str, build, slugs, check_only=False, of=()) -> str:
@@ -174,8 +182,8 @@ def land(cfg, repo, name: str, build, slugs, check_only=False, of=()) -> str:
         while True:
             facts.fetch(repo)
             live = facts.live_commit(repo)
-            if not check_only and of and all(is_live(repo, c, live) for c in of):
-                return is_live(repo, of[-1], live)
+            if not check_only and of and (why := due(cfg, of)):
+                raise NotDue(why)
             w = worktree(repo, name, live)
             message = build(w)
             if repo.gamevals:
@@ -218,10 +226,8 @@ def land_change(cfg, c, check_only=False) -> str:
     at = facts.tip(c)
     if not at:
         raise SystemExit(f"{c.slug}: no branch {c.branch}")
-    if not check_only:
-        v, r = facts.current_verdict(c), facts.ready(c)
-        if not (v and v.data["ok"] and v.commit == at) and not (not v and r and r.commit == at and not facts.judged(c)):
-            raise SystemExit(f"{c.slug}: no passing verdict at {at[:7]}")
+    if not check_only and (why := due(cfg, [c])):
+        raise NotDue(why)
 
     def build(w):
         merge(w, at, c.repo.gamevals)
@@ -239,10 +245,10 @@ def land_together(cfg, cs: list) -> str:
     """Several changes of one repo on one check and one replay: each its own commit on live's line, pushed at once. A refusal
     cannot name whose it is, so each then lands alone."""
     repo = cs[0].repo
-    for c in cs:
-        v, r, at = facts.current_verdict(c), facts.ready(c), facts.tip(c)
-        if c.repo != repo or c.members or not at or (not (v and v.data["ok"] and v.commit == at) and not (not v and r and r.commit == at and not facts.judged(c))):
-            raise SystemExit(f"{c.slug}: not a passed change of {repo.key}")
+    if len({c.repo.key for c in cs}) != 1:
+        raise SystemExit("changes of one repo land together")
+    if why := due(cfg, cs):
+        raise NotDue(why)
 
     def build(w):
         for n, c in enumerate(cs):
@@ -264,6 +270,23 @@ def land_together(cfg, cs: list) -> str:
         if not head:
             raise
         return head
+
+
+def premise(cfg, c) -> bool:
+    """The change's scenarios on live as it is, before any code: refused, there is something to build. Recorded as its mark."""
+    facts.fetch(c.repo)
+    live = facts.live_commit(c.repo)
+    with only_one(f"premise-{c.slug}.{c.repo.key}"):
+        w = worktree(c.repo, f"premise-{c.slug}", live)
+        check(cfg, c.repo, w, live)
+        try:
+            verify(cfg, w, c.repo, live, [c.slug])
+            holds = False
+        except Refused:
+            holds = True
+        drop(c.repo, w)
+    facts.set_premise(c, live, holds)
+    return holds
 
 
 def land_ref(cfg, repo, ref: str) -> str:
@@ -292,13 +315,14 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("change", nargs="*")
     p.add_argument("--check", action="store_true")
+    p.add_argument("--premise", action="store_true")
     p.add_argument("--from", dest="ref")
     p.add_argument("--repo")
     p.add_argument("--revert", metavar="CHANGE")
     p.add_argument("--deploy", metavar="REPO")
     p.add_argument("--why", default="closed by the user")
     a = p.parse_args()
-    if sum(map(bool, (a.change, a.ref, a.revert, a.deploy))) != 1 or bool(a.ref) != bool(a.repo) or (a.check and len(a.change) != 1):
+    if sum(map(bool, (a.change, a.ref, a.revert, a.deploy))) != 1 or bool(a.ref) != bool(a.repo) or ((a.check or a.premise) and len(a.change) != 1):
         p.error("one of: <change> [--check] | <change> <change>... | --from <ref> --repo <repo> | --revert <change> | --deploy <repo>")
     cfg = facts.config()
     try:
@@ -312,7 +336,13 @@ def main() -> int:
             if None in cs:
                 p.error(f"no change {' '.join(a.change or [a.revert])}")
             c = cs[0]
+            if a.premise:
+                print(f"{c.slug}: " + ("its scenarios are refused on live: there is something to build" if premise(cfg, c) else "its scenarios pass on live with no code: nothing to build"))
+                return 0
             head = revert(cfg, c, a.why) if a.revert else land_change(cfg, c, a.check) if len(cs) == 1 else land_together(cfg, cs)
+    except NotDue as e:
+        print(f"nothing landed: {e}")
+        return 0 if str(e) == "live already" else 1
     except Refused as e:
         print(e)
         return 1

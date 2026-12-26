@@ -170,9 +170,12 @@ busy client again (a read, a walk's click), as while it loads a map region. A cl
 ## Runs and sessions
 
 The list offers a judge before code and code before new criteria, and one `land` line for all the passed changes of a repo:
-they land on one check and one replay, each its own commit, and alone when that is refused; a landing asked again for a
-change live already adds nothing. `stack/dialogue.py` and `stack/shop.py` write scenarios from the wiki's transcript and stock table. `hd show` ends a brief with its
-track's rules. `hd new --absent <regex>` refuses a new thing its track's base already holds.
+they land on one check and one replay, each its own commit, and alone when that is refused; `land.py` derives each change's step again before
+the wait for the repo's lock and inside it, so a landing asked twice is done once (exit 0, "live already") and one whose facts
+moved does nothing (exit 1). `stack/dialogue.py` and `stack/shop.py` write scenarios from the wiki's transcript and stock table. `hd show` ends a brief with its
+track's rules. A change with nothing judged and no code yet has the step
+`premise`: `land.py <slug> --premise` plays its scenarios on live as it is and records the mark `refs/hd/<slug>/premise` (the
+criteria's digest, whether they were refused). Passed, the change waits: there is nothing to build.
 
 `hd --follow` prints the list, then each new line, each list from a new `hd` so that a landed harness change decides at once; it fetches the driven repos and asks GitHub, by ETag, once a minute.
 The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state. A run begins at its agent's first

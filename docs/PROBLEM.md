@@ -86,36 +86,99 @@ Everything in docs/ARCHITECTURE.md serves one of these four. A mechanism that se
 
 ## 4. The workflow
 
+One loop serves every track. What differs by track is what the checks are and where a change ends.
+
 ```mermaid
 flowchart LR
-  U([user: a change, P0–P4]) --> C[criteria agreed before code<br/>qa, from accuracy sources and upstream rules]
-  C --> D[dev: one head on the change's branch<br/>built and checked on its candidate tree]
-  D --> S[scripts check the candidate<br/>fork CI, lint, texts, gameval ids]
-  S -->|fail| D
-  S --> Q[qa judges every criterion in game<br/>verdict bound to the head]
+  N([hd new: a change]) --> C[criteria<br/>generated, or a qa run]
+  C --> PR{its scenarios<br/>on live, no code}
+  PR -->|pass| X([nothing to build:<br/>the user closes it])
+  PR -->|refused| D[dev run: code on its branch,<br/>land.py --check until it passes, hd ready]
+  D --> J{anything judged?}
+  J -->|yes| Q[qa run: hd verdict]
   Q -->|fail| D
-  Q --> ST[(staging: the test server<br/>runs every checked head)]
-  Q -->|client/harness| L([live on the branch])
-  ST -->|"the user's feature:"| PK[package: upstream main + the members' commits<br/>gated and judged for upstream's rules]
-  PK --> CARD[one card per feature, its sister PRs:<br/>acts, exact texts, verdict, evidence]
-  Q -->|release| CARD
-  CARD --> Y{{user: approve / hold / close}}
-  Y -->|yes| P[publish: push, PR, CI, one comment, ready]
-  P --> M([maintainers])
-  M -->|finding: a new change of the feature| C
-  M -->|merged| L
+  J -->|no| L
+  Q -->|pass| L[land.py: merge with live, ids,<br/>check, replay, push, deploy]
+  L -->|refused: a failed verdict| D
+  L --> LIVE([live])
+  LIVE -->|a feature or a release| K[hd card: acts and exact texts]
+  K --> Y{{user: approve / hold / close}}
+  Y -->|approve| P[hd publish]
+  P --> M([maintainers, or the release])
+  M -->|a comment: hd triage| N
 ```
 
-A **change** is one unit of work on one track, defined by the user or by a planning run, with a priority and the
-changes it depends on. Its **criteria** are agreed before code: scripted ones a check runs, judged ones the evaluator
-checks in game. A dev **submits** one head; its **candidate** tree is base plus dependencies plus head, built once.
-The scripts check the candidate; qa judges the head; the test server runs **staging**, every checked server head
-merged into one branch, and a server change is done once the test server runs it: a change is our work. Upstream
-contribution is second: the user names a change's **feature** (its PR bundle: Central's auth rework, friends, a
-quest), and per repo the feature's **package** is upstream main plus its member changes' commits, checked and judged
-for upstream's rules. A feature (its sister PRs across repos together) or a release becomes a **card**; the user's
-**approval** is the only thing that lets the harness **publish**, and it publishes exactly the card. A client or harness change needs no card: once checked it **ships**, a fast-forward of its live branch. A maintainer's word becomes
-a new change of that feature; once it lands on staging the PR is packaged again.
+### The rule under every step
+
+A step is never remembered, it is derived. `hd` reads the facts (the change's folder, the marks on its commits, what is live,
+the runs alive) and prints, per change, the one step that is due and the exact command or agent call for it. Whoever performs a
+step (the orchestrator, the user, a second session) runs that command, and the command derives the step again once it holds
+the lock for what it changes. So a step asked twice is done once, a step whose facts moved is refused, and a session killed
+at any point loses nothing: the next `hd` prints what is due from what is there.
+
+Three kinds of thing decide, in this order of preference:
+- **code** makes the mistake impossible (ids numbered at the merge, a card that publishes only what it names);
+- **a check or a replay** refuses it by program (`./check`, a criterion's scenario or paths);
+- **a judged criterion** is read by a qa run, only for what no program can show.
+
+Criteria are fixed before code. After that they change only by the user's answer or an answer the orchestrator gives to a
+proposed correction with its source.
+
+### A server change (track `fork`)
+
+1. **Filed**: `hd new <slug> --track fork`, by the user, a planning run, a run that met a limit, or `hd triage`.
+2. **Criteria**: for a dialogue or a shop, `stack/dialogue.py` and `stack/shop.py` write the scenarios from the wiki. For
+   anything else a qa run writes them from RSProx recordings and the wiki: scenarios where a client can read the result, paths
+   for scope, judged rows for the rest.
+3. **Premise**: when nothing is judged, `land.py <slug> --premise` plays the scenarios on live as it is. If they pass there is
+   nothing to build, and the change waits for the user's close.
+4. **Code**: a dev run works on `dev/<slug>`, a branch from upstream `main`. `land.py <slug> --check` merges it with staging in a
+   worktree, numbers new custom ids, runs `./check` (lint, cache, symbols, build, the touched modules' tests, boot) and replays
+   the scenarios on a server and clients of its own. FAIL lines go back to the dev until it passes, then `hd ready`.
+5. **Judge**: only if a criterion is judged. A qa run reads each judged row once and records `hd verdict`.
+6. **Land**: `land.py <slug>...` lands every passed change of the repo on one check and one replay, each its own commit on
+   staging with a `Change:` trailer, pushes, and deploys the test server. The change is done: it is our work.
+
+### A client change (track `client`)
+
+The same six steps, with these differences. The branch starts from the client's `main`, and landing is `main` itself. `./check` is
+lint (personal data on added lines), build, privacy (telemetry lines, endpoints), apk (signature, alignment, one ABI, notices)
+and native (every offset inside its function). The replay installs the tree's APK on an emulator of its own against the test
+server, signs in, and refuses an exception in the device's log; when the files that decide the network change, it also samples
+what the app asks the network for. A client change that cannot be shown without server work files that with
+`hd new --blocks <slug>` and waits for it to land.
+
+### A client release
+
+A release is the client's package: a change whose members are the changes since the last release. Once they are live a dev
+run writes the tag (`<OSRS build>-v<n>`), title and notes, builds the files with `./check --release`, and runs
+`stack/client_replay.py <server> --release` (a new install, a start after a force-stop, an install over itself, the network,
+the log). A qa run judges the notes against the APK. `hd card` then shows the tag, the notes and each file by its sha256; after
+the user's approval `hd publish` pushes the tag, opens a draft, attaches the files and releases it.
+
+### Contributing a feature upstream
+
+The user names a change's `feature`. Per repo, the feature's package is upstream `main` plus its members' commits, checked,
+and judged for upstream's rules (their template, one change, no deferral, every claim true of the head). `hd card <feature>`
+shows every act and exact text for all its PRs; `hd publish`, after the user's approval, pushes, opens or edits the PR, waits
+for upstream's checks, posts one comment and marks it ready. A maintainer's comment becomes a new change of that feature by
+`hd triage`; when it lands the package is built again and a new card follows.
+
+### Routine work no change starts
+
+- **Upstream `main` moved, or a pin moved**: `hd` prints `land.py --from <ref> --repo <repo>`; it merges, checks and replays
+  every landed change's scenarios.
+- **What runs is not what is live**: `hd` prints `deploy`.
+- **A closed change that had landed**: `land.py --revert <slug>`.
+- **A question**: `hd ask` with options; the run waits on `hd answered`. The orchestrator answers what is internal; the
+  driver shows the user what is theirs (scope, an accepted difference, a close).
+- **A run past its context limit** hands off in `handoff.md`; the next run of the change reads it.
+
+### The harness itself and the lab
+
+A harness change is a change of track `harness` in a worktree of this repo, checked by `./check` (the tests), landed on the
+branch the loop runs from, and deployed by merging it into the running checkout. The lab (`AlexPerrin/pr-lab`) is our own repo
+as its own upstream: every step above, the GitHub ones included, runs there with no maintainer and no game.
 
 ## 5. Constraints of the world
 

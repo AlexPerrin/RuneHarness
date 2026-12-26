@@ -1,19 +1,13 @@
 # Harness track
 
-Changes to this repo. The pass creates your worktree `.worktrees/<slug>` on branch `harness/<slug>` from the live
-branch; the dev ref stays local. A test per requirement touched; decide.py is tested over ledger snapshots, never
-fakes. Run `python3 -m unittest discover -s tests` and `bash tracks/harness/replay.sh` (writing replay.md if it differs) yourself, commit, then `hd submit <slug>`: the pass gates the
-candidate (tests, replay) and ships it by fast-forward of the live branch.
+Changes to this repo. Your worktree is `.worktrees/<slug>` on branch `harness/<slug>`, from the branch the loop runs from.
+A test for each requirement touched, in `tests/`, over a sandbox of real git repos (`tests/sandbox.py`), never a fake of the
+harness's own parts. `./check [name part]` runs them; `harness/land.py <slug> --check` runs it on your branch merged with live.
+Then `hd ready`.
 
-The replay runs the candidate's `hd tick --dry-run --offline` over a snapshot of the live ledger against its base's
-(the candidate's merge base with the live branch, with the live definitions on both sides), so only the change's own
-effect shows. A change that must plan differently (a new guard, a changed reason text) writes
-`evidence/<slug>/replay.md` saying what differs and why; the replay then passes with that note. The replay is
-deterministic (the ledger brought to rest, the definitions and HD_ROOT frozen once: docs/ARCHITECTURE.md §9), so a
-replay failure handed back is answered by replay.md or a new head: `hd submit` refuses the same head unexplained.
+Update docs/PRD.md and docs/ARCHITECTURE.md with what the change makes true, each fact once, in the document that owns it.
+A rule goes in code or a check before it goes in an agent's definition or a track's rules.
 
-## Seed criteria
-- tests  | the suite passes at the candidate | script: python3 -m unittest discover -s tests
-- replay | the candidate pass over a snapshot of the live ledger plans what the live pass plans, or evidence/<slug>/replay.md explains the difference | script: bash tracks/harness/replay.sh
-- fork-tools | the fork track's scripts pass their suite | script: python3 -m unittest tracks/fork/server/test_tools.py
-- client-tools | the client track's scripts pass their suite | script: python3 -m unittest tracks/client/test_track.py
+## Standing criteria
+- scope: `paths`, the modules, tests and documents the definition names.
+- Judged only: that the change removes its cause, where the definition names one, with no special case left beside it.

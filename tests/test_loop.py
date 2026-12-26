@@ -225,13 +225,18 @@ class Loop(Sandbox):
         self.assertIn("hd show old judge", lines[0])
         self.assertIn("hd show new criteria", lines[1])
 
-    def test_a_new_thing_the_base_already_has_is_not_filed_and_a_brief_ends_with_its_tracks_rules(self):
-        self.commit("seed", fortunato_kt="fun fortunato() {}\n")
-        self.git("server", "push", "-q", "origin", "dev/seed:main")
-        self.git("server", "fetch", "-q", "origin")
-        self.assertIn("already has /[Ff]ortunato/ (2 lines)", self.hd("new", "talk", "--track", "server", "--title", "feat: Fortunato's Talk-to", "--absent", "[Ff]ortunato", ok=1))
-        self.hd("new", "talk", "--track", "server", "--title", "feat: Valaine's Talk-to", "--absent", "[Vv]alaine")
-        self.assertIn("## the track's rules (tracks/fork/track.md)", self.hd("show", "talk", "criteria"))
+    def test_scenarios_that_pass_on_live_with_no_code_leave_nothing_to_build_and_a_brief_ends_with_its_tracks_rules(self):
+        self.change("talk", criteria=TALK[:1])
+        self.assertIn("## the track's rules (tracks/fork/track.md)", self.hd("show", "talk", "code"))
+        self.assertIn("premise ", self.next("talk"))
+        self.assertIn("land.py talk --premise", self.next("talk"))
+        (self.d / "dialogue").write_text(TALK[0]["steps"][-1]["expect"]["text"])   # live says it already
+        self.assertIn("nothing to build", self.land("talk", "--premise"))
+        self.assertIn("pass on live", self.next("talk"))
+        (self.d / "dialogue").write_text("Hello.")
+        (self.d / "changes/talk/criteria.json").write_text(json.dumps([{**TALK[0], "text": "again"}]))
+        self.assertIn("something to build", self.land("talk", "--premise"))
+        self.assertIn("Agent(dev", self.next("talk"))
 
     def test_a_blocker_filed_on_another_track_is_waited_for(self):
         self.change("app", track="client")

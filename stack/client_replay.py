@@ -51,7 +51,8 @@ def as_released(adb, login, apk: str) -> list:
     import mobile
     said, starts = [], []
     run = login.run
-    login.run = lambda: (starts.append(adb("logcat", "-d", "-v", "threadtime")), run())[1]   # a start clears the log: what it held is checked first
+    # a start clears the log: what it held is checked first. A release is not debuggable, so no sign-in can be written into it: by the browser
+    login.run = lambda: (starts.append(adb("logcat", "-d", "-v", "threadtime")), run(True))[1]
 
     adb("shell", "am", "force-stop", mobile.PKG)
     if (got := login.run()) != "LOGGED_IN":
@@ -74,7 +75,7 @@ def main(name: str, slugs: list) -> int:
     passed, inputs = os.path.join(server.STATE, "network-sampled"), network_inputs(checkout)
     sample = release or inputs not in (open(passed).read().split() if os.path.exists(passed) else ())
     try:
-        serial = mobile.start(name, who=who, sample=sample)
+        serial = mobile.start(name, browser=release, who=who, sample=sample)
         code = 0
         if slugs:
             r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, "HD_MOBILE": json.dumps({"serial": serial})}, stdout=subprocess.PIPE, text=True)

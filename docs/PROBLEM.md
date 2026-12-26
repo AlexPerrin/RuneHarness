@@ -1,6 +1,6 @@
 # The problem
 
-What the harness is for, derived from what the work is and what the v7 and v8 runs show. docs/PRD.md turns this into
+What the harness is for, derived from what the work is and what the v7 and v8 runs show. docs/REQUIREMENTS.md turns this into
 requirements; docs/ARCHITECTURE.md is the one solution built to them.
 
 ## 1. The work
@@ -34,8 +34,8 @@ The actors:
 
 ## 2. What the runs show
 
-v7 (6 days, 132 runs) and v8 (47 hours, 844 runs, 11,800 events) were measured from their own records
-(docs/V8-BRIEF.md, docs/V9-BRIEF.md). The findings that shape the problem:
+v7 (6 days, 132 runs) and v8 (47 hours, 844 runs, 11,800 events) were measured from their own records. The findings that
+shape the problem:
 
 - **A change's life is mostly waiting.** v7: 30% waiting on maintainers, 30% waiting for someone to spawn the next
   run, 21% queued behind other changes, 10% waiting on the user, 5% an agent working. v8 cut the spawn wait from a

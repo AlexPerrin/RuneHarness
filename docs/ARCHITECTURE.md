@@ -1,6 +1,6 @@
 # Architecture
 
-The one solution built to docs/PRD.md. What happened is stored as commits and refs in the repo it happened to; `hd`
+The one solution built to docs/REQUIREMENTS.md. What happened is stored as commits and refs in the repo it happened to; `hd`
 derives each change's next step from those and changes nothing; `land.py` moves live branches and `hd publish` carries
 out a card the user approved. docs/HANDOFF.md says what of this is built.
 

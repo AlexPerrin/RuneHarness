@@ -160,7 +160,7 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
 
 `python3 -m unittest discover -s tests`: the next step over change folders and a throwaway git repo; a landing killed
 at each step and run again, and two at once; the publish over a fake GitHub transport; the hook's JSON. Each check of a
-product repo refuses the commit it was written for (G5). docs/ACCEPTANCE.json lists each requirement with its proof.
+product repo refuses the commit it was written for (G5).
 Live checks: a harness change lands through its own loop (H4); an upstream merge with a clashing id lands with no agent
 run (H9, H10); a library change goes live as one staging commit (H6); an upstream change reaches a ready PR after one
 approval and a publish killed after its push resumes (A2); a maintainer finding reaches a new PR comment through the

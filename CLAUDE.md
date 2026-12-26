@@ -6,7 +6,10 @@ AlexPerrin/OpenRune-Server, its Central AlexPerrin/OpenRune-Central-Server and i
 AlexPerrin/OpenRune-FileStore, contributed upstream to OpenRune/OpenRune-Server, OpenRune/OpenRune-Central-Server and
 OpenRune/OpenRune-FileStore). It is neither product's code.
 
-**New session: read docs/HANDOFF.md first (what is built, what is next), then docs/PROBLEM.md (what the harness is for), docs/PRD.md
+**Docs: PROBLEM, REQUIREMENTS and ARCHITECTURE are the source of truth; PROCEDURES is the map of the steps and their logged
+cost; HANDOFF is what is built and what is next, gone at the cutover. Nothing else is kept: history is git's.**
+
+**New session: read docs/HANDOFF.md first (what is built, what is next), then docs/PROBLEM.md (what the harness is for), docs/REQUIREMENTS.md
 (M, H, G, A, T requirements) and docs/ARCHITECTURE.md (the parts, where each fact lives); docs/PROCEDURES.md maps every step of
 routine work to what implements it, with the logged runs and the register of redundancies.** This is branch `v10`; v9 runs
 from `main` in the main checkout and drives the product repos until the cutover.
@@ -29,9 +32,9 @@ A write to OpenRune and a client release is a card, published by `hd publish` on
 `! python3 harness/hd.py approve <feature> <head>`, or, where `!` cannot be sent, their "approve" in the driver's chat.
 
 ## Iteration protocol
-docs/PROBLEM.md, docs/PRD.md and docs/ARCHITECTURE.md are the only source of truth. Every iteration reads them first,
+docs/PROBLEM.md, docs/REQUIREMENTS.md and docs/ARCHITECTURE.md are the only source of truth. Every iteration reads them first,
 reduces the work surface (fewer concepts, steps, special cases, files, knobs), and updates them last, each fact in the
-one document that owns it. PROBLEM and PRD state the workflow in its simplest terms (agents build a complete PR → the user reviews it as text in the console and says yes → it is published upstream → maintainer feedback becomes changes on that PR), so ARCHITECTURE can change
+one document that owns it. PROBLEM and REQUIREMENTS state the workflow in its simplest terms (agents build a complete PR → the user reviews it as text in the console and says yes → it is published upstream → maintainer feedback becomes changes on that PR), so ARCHITECTURE can change
 without brittleness: every fix finds its root cause against that workflow and fixes it there, rewriting the mechanism
 when the cause is in its design; a limit found is a bug of the change on its mechanism, never passed on. Code, tests, config keys and docs traceable to no requirement are removed.
 

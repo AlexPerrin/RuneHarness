@@ -1,4 +1,4 @@
-"""The server's bring-up, where it needs no docker (PRD H5, H8)."""
+"""The server's bring-up, where it needs no docker (REQUIREMENTS H5, H8)."""
 import contextlib
 import io
 import subprocess

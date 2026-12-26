@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""How the harness performs against the pyramid (docs/PRD.md T7): outside the loop, reads only.
+"""How the harness performs against the pyramid (docs/REQUIREMENTS.md T7): outside the loop, reads only.
 
   kpi.py [--last N | --since <ISO time>] [--json]
 

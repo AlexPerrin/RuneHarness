@@ -1,7 +1,7 @@
 # Hand-off: v10
 
 This branch, `v10`, is the harness that replaces v9. v9 runs from `main` in the main checkout and drives every product repo.
-Work here only in this worktree; `hd.yaml`'s `drives` keeps v10 off v9's repos. Read docs/PROBLEM.md, docs/PRD.md and
+Work here only in this worktree; `hd.yaml`'s `drives` keeps v10 off v9's repos. Read docs/PROBLEM.md, docs/REQUIREMENTS.md and
 docs/ARCHITECTURE.md; `./check` runs every test (about 10 s), over throwaway repos with a fake test server, client and GitHub.
 
 ## Built and tested in the sandbox
@@ -58,7 +58,7 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
    keys, and `./check` itself. The API probe as a check; `tracks/central` and `tracks/filestore` rules in v10's commands.
 5. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
 6. The move of v9's open changes into `changes/`.
-7. docs/ACCEPTANCE.json and three skills (dupes, pr-text, probe) still speak of v9. `hd show <slug> plan` has no brief of
+7. Three skills (dupes, pr-text, probe) still speak of v9. `hd show <slug> plan` has no brief of
    its own (`harness/brief/plan.md`): planning a goal has never run on v10.
 8. A session started before a change to `.claude/agents/` keeps the old definitions: the definitions hold only what an agent
    may never do, so a changed procedure (`harness/brief/`) reaches the next run at once, a changed never-list at the next

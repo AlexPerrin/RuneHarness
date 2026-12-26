@@ -48,7 +48,7 @@ harness/   hd.py (the commands), store, observe, decide, act, publish, kpi, hook
 tracks/    one directory per repo: build, up, down, gate, ship, measure, log, test
 mcp/       osrs-mcp (cache, wiki, gamevals) and the devtools front for mobile and desktop
 .claude/   agents and skills
-docs/      PROBLEM, PRD, ARCHITECTURE: the source of truth
+docs/      PROBLEM, REQUIREMENTS, ARCHITECTURE: the source of truth
 tests/     python3 -m unittest discover -s tests
 ```
 
@@ -67,7 +67,7 @@ Public acts wait for your explicit approval, given in the driver console.
 ## Documentation
 
 - [docs/PROBLEM.md](docs/PROBLEM.md): what the harness is for, the workflow, the goals
-- [docs/PRD.md](docs/PRD.md): requirements
+- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): requirements
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the ledger, the state machine, the modules
 - [CLAUDE.md](CLAUDE.md): the rules every session runs under
 

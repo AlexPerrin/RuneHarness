@@ -1,5 +1,11 @@
 # Issues
 
+- **A client tree already checked cannot be replayed again.** `land.py`'s `once()` skips the client's `./check` on a
+  tree that passed, but `worktree()` makes the check worktree afresh, so the `build/check/client.apk` that
+  `stack/client_replay.py` plays is gone and `--check` exits 75 (seen when a scenario was edited after its tree was
+  checked). Removing `state/ok/client/<tree>` rebuilds it once. Fix: keep what a replay plays with the passed mark, or
+  rebuild when it is missing.
+
 - **Feature proposals for the held cards' changes are not yet asked.** Once h-feature-prs ships, each proposed bundle
   is one `hd ask` on its first change with an option `feature <branch> <slug…>` for the user: session reliability
   (server-reconnect, server-resumed-session-logout, live-session-drops-after-login); Central auth with its server

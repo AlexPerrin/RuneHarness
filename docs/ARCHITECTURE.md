@@ -164,7 +164,7 @@ busy client again (a read, a walk's click), as while it loads a map region. A cl
 
 ## Runs and sessions
 
-`hd --follow` prints the list, then each new line; it fetches the driven repos and asks GitHub, by ETag, once a minute.
+`hd --follow` prints the list, then each new line, each list from a new `hd` so that a landed harness change decides at once; it fetches the driven repos and asks GitHub, by ETag, once a minute.
 The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state. A run begins at its agent's first
 `hd show <slug> <mode>`, which the hook records; one live run per change is a unique index. It ends on one line backed by
 its record (`<slug>: ready <sha> | PASS | FAIL | criteria | filed <slug> | ask | handoff`), by `hd stop`, or as lost when

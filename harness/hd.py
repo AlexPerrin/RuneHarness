@@ -109,7 +109,8 @@ def lines(cfg=None) -> list:
 
 
 def follow() -> None:
-    """The list, then every line that is new. What cannot call us is asked once a minute."""
+    """The list, then every line that is new. What cannot call us is asked once a minute. Each list is a new `hd`: the
+    harness's code as it is now decides, not as it was when the session started."""
     seen = set()
     while True:
         cfg = facts.config()
@@ -121,7 +122,7 @@ def follow() -> None:
                         facts.git(repo.path, "fetch", "-q", repo.base.split("/")[2])
                 except facts.GitError as e:
                     print(f"fault    {e}", flush=True)
-        now = lines()
+        now = subprocess.run([sys.executable, os.path.abspath(__file__)], capture_output=True, text=True).stdout.splitlines()
         for line in now:
             if line not in seen:
                 print(line, flush=True)

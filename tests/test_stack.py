@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import desktop  # noqa: E402
 import javcheck  # noqa: E402
 import mobile  # noqa: E402
+import verify  # noqa: E402
 import server  # noqa: E402
 
 
@@ -49,6 +50,12 @@ class Stack(unittest.TestCase):
         self.assertEqual("8.8.8.8", phone(opens="8.8.8.8"))
         self.assertEqual("static.runelite.net does not answer", phone(silent="static.runelite.net"))
         self.assertIn("were not tried", mobile.reachable(lambda *a: ""))   # adb that answers nothing proves nothing
+
+    def test_what_is_said_is_compared_as_a_reader_sees_it(self):
+        said = {"text": "for I am<br>the <col=ff0000>Doomsayer</col>! I roam", "options": [{"text": "Yes."}, {"text": "No."}]}
+        self.assertEqual("", verify.differs({"text": "I am the Doomsayer!", "options": [{"text": "No."}]}, said))
+        self.assertIn("without 'the Doomsayers'", verify.differs({"text": "the Doomsayers"}, said))
+        self.assertIn("options has no", verify.differs({"options": [{"text": "Maybe."}]}, said))
 
 
 if __name__ == "__main__":

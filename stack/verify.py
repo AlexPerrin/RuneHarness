@@ -9,6 +9,7 @@ scenario pass on less than it says. exit 0 all passed · 1 FAIL lines · 75 a cl
 """
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -100,7 +101,7 @@ def differs(want, got, at="") -> str:
     if isinstance(want, list) and isinstance(got, list):   # each wanted item is among those there
         return next((f"{at or 'answer'} has no {w!r}" for w in want if all(differs(w, g) for g in got)), "")
     if isinstance(want, str) and isinstance(got, str):
-        return "" if want in got else f"{at or 'answer'} is {got[:120]!r}, without {want!r}"
+        return "" if want in got or want in re.sub(r"<[^>]*>", "", got.replace("<br>", " ")) else f"{at or 'answer'} is {got[:120]!r}, without {want!r}"
     return "" if want == got else f"{at or 'answer'} is {got!r}, not {want!r}"
 
 
@@ -108,8 +109,9 @@ def replay(client: Client, where: dict, steps: list) -> str:
     """'' when every step holds, else the first that does not. where: the arguments naming this change's own client."""
     for n, s in enumerate(steps, 1):
         ok, got = client.call(s["tool"], {**where, **s.get("arguments", {})})
-        if ok and s["tool"] == "walk_to":   # a mobile's answers as it sets off, a desktop's on arrival
-            ok, got = client.call("wait_for", {**where, "condition": "at_tile", "x": s["arguments"]["x"], "y": s["arguments"]["y"], "range": 1, "timeoutMs": 60000})
+        if s["tool"] == "walk_to":   # judged by where the player comes to stand: a mobile's answers as it sets off, a desktop's fails a tile short
+            ok, got = client.call("wait_for", {**where, "condition": "at_tile", "x": s["arguments"]["x"], "y": s["arguments"]["y"], "range": 1,
+                                               "timeoutMs": 60000 if ok else 1000})
         if not ok:
             why = str(got)[:200]
         elif isinstance(got, dict) and got.get("met") is False:

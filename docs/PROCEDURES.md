@@ -23,7 +23,7 @@ the register when a row shows a redundancy.
 | C2 | Criteria written from the sources, as the run's first act | dev run, mode `code` | `harness/brief/code.md`, the `accuracy` skill, `tracks/<track>/track.md`: all printed by `hd show` | prose |
 | C3 | Criteria frozen in a form a program decides: steps a client can play, a reason on any judged row, no code on the branch yet | `hd criteria` | `hd.py criteria`: `stack/verify.py --read`, `facts.has_code`; commit `<slug>: criteria` | check |
 | C4 | Frozen criteria change only by an answer | `hd` | `hd.py goal_stands`: `ready`, `verdict`, `ask` refuse; `criteria` refuses a second freeze | code |
-| C5a | Premise, asked of the code: does live hold the change's unit | `hd` | `facts.added`: the repo's `added` command on the live commit; `hd new --unit` refuses an unknown symbol | check |
+| C5a | Premise, asked of the code: does live hold the change's unit | `hd` | `facts.added`: the unit's row on the repo's status page at the live commit (`facts.units`, `hd units`), the repo's `added` command for a symbol the page does not list; `hd new --unit` refuses what is neither | check |
 | C5 | Premise, asked of a server, only where C5a says the unit is there: the scenarios on live, all such changes of a repo on one server, each to its first refusal | orchestrator, or the dev that froze them | `land.py <slug>... --premise`; `state/result/`; a generated change that passes is closed | replay |
 | D1 | A run is bound to its change, one at a time; no stack before agreed criteria | hook | `hook.py pre_tool_use` on `hd show <slug> <mode>` of a change that exists; `store.start_run` | code |
 | D2 | Code on the change's branch | the same dev run | `harness/brief/code.md`, `tracks/<track>/track.md`, skills | prose |

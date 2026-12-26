@@ -197,6 +197,14 @@ def edit(c, **fields) -> None:
     write(os.path.join(c.dir, "change.md"), "---\n" + yaml.safe_dump({k: v for k, v in f.items() if v is not None}, sort_keys=False) + "---\n" + body)
 
 
+def units(a) -> None:
+    """The rows of a repo's status page on its live branch: what a change may name as its unit, and what is left to add."""
+    repo = facts.config().repos[a.track]
+    for unit, done in facts.units(repo, facts.live_commit(repo)).items():
+        if not (done and a.todo):
+            print(f"{'added' if done else 'todo '}  {unit}")
+
+
 def new(a) -> None:
     cfg, all, _ = load()
     if a.slug in all or not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", a.slug):
@@ -205,9 +213,10 @@ def new(a) -> None:
         raise SystemExit(f"hd new: --blocks names no change: {a.blocks}")
     f = {"track": a.track, "priority": a.priority, "deps": a.deps, "feature": a.feature, "goal": a.goal, "units": a.unit}
     repo = cfg.repos.get(a.track)
-    for u in a.unit if repo else ():   # an exact symbol of the product, never a guess: one the repo does not know is refused
-        if subprocess.run(["git", "-C", repo.path, "grep", "-q", "-w", "-F", "-e", u, facts.live_commit(repo)], capture_output=True).returncode:
-            raise SystemExit(f"hd new: {repo.key} knows no {u}: a unit is the exact symbol its data names it by")
+    for u in a.unit if repo else ():   # a row of the repo's status page, or a symbol its data names: never a guess
+        live = facts.live_commit(repo)
+        if u not in facts.units(repo, live) and subprocess.run(["git", "-C", repo.path, "grep", "-q", "-w", "-F", "-e", u, live], capture_output=True).returncode:
+            raise SystemExit(f"hd new: {repo.key} knows no {u}: a unit is a row of its status page ({repo.page or 'none'}; `hd units {repo.key}`) or the exact symbol its data names it by")
     d = os.path.join(cfg.changes, a.slug)
     write(os.path.join(d, "change.md"), "---\n" + yaml.safe_dump({k: v for k, v in f.items() if v}, sort_keys=False) + f"---\n# {a.title}\n\n{a.body}\n")
     try:
@@ -495,6 +504,7 @@ def main() -> None:
     cmd("hold", hold, ("what", {}), why, ("--lift", {"action": "store_true"}))
     cmd("close", hold, ("what", {}), ("why", {}))
     cmd("stop", stop, one)
+    cmd("units", units, ("track", {}), ("--todo", {"action": "store_true"}))
     cmd("triage", triage, ("comment", {"type": int}), ("kind", {"choices": ["finding", "ask", "ack"]}), ("slug", {"nargs": "?"}))
     cmd("card", card, ("feature", {}))
     cmd("approve", approve, ("feature", {}), ("head", {}))

@@ -149,7 +149,7 @@ class Loop(Sandbox):
         self.judge("doom")
         before = self.live()
         self.land("doom")
-        self.assertEqual((self.d / "merged").read_text().split(), ["a.txt", "check", "code.txt", "stack.lock", "symbols.txt", before, "doom"])
+        self.assertEqual((self.d / "merged").read_text().split(), ["PROGRESS.md", "a.txt", "check", "code.txt", "stack.lock", "symbols.txt", before, "doom"])
 
     def test_a_dependency_must_land_and_for_a_client_must_run(self):
         self.passed("srv", a_txt="1\n")
@@ -282,6 +282,16 @@ class Loop(Sandbox):
         self.assertIn("something to build", self.land("talk", "--premise"))
         self.assertEqual(len((self.d / "played").read_text().splitlines()), 3)   # the first refused scenario's steps: the second is not played
         self.assertIn("Agent(dev", self.next("talk"))
+
+    def test_a_unit_is_a_row_of_the_status_page_and_its_mark_says_whether_live_holds_it(self):
+        self.assertEqual(self.hd("units", "server").splitlines(), ["added  Giant Mole", "todo   Zulrah", "todo   Akkha", "todo   Kree'arra", "todo   Scene", "added  Packets", "todo   Agility/Run energy", "added  Agility/Stamina"])
+        self.assertEqual(self.hd("units", "server", "--todo").splitlines(), ["todo   Zulrah", "todo   Akkha", "todo   Kree'arra", "todo   Scene", "todo   Agility/Run energy"])
+        self.assertIn("a row of its status page (PROGRESS.md", self.hd("new", "typo", "--track", "server", "--title", "t", "--unit", "Giant Mule", ok=1))
+        for slug, unit in (("mole", "Giant Mole"), ("zulrah", "Zulrah")):
+            self.hd("new", slug, "--track", "server", "--title", "feat: " + slug, "--unit", unit)
+            self.agree(slug, TALK[:1])
+        self.assertIn("land.py mole --premise", self.next("mole"))   # the page says it is added: is what is there what is asked?
+        self.assertIn('Agent(dev, "hd show zulrah code")', self.next("zulrah"))   # the page says it is not: built, no replay
 
     def test_unbuilt_changes_are_played_on_live_together_and_a_generated_one_that_passes_is_closed(self):
         said = TALK[0]["steps"][-1]["expect"]["text"]

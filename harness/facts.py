@@ -48,7 +48,8 @@ class Repo:
     replay: str = 'python3 "$HD_ROOT/stack/verify.py"'   # replays the changes it is given on the merged tree, run in it
     deploy: str = ""     # makes what runs equal live
     running: str = ""    # prints the commit that runs
-    added: str = ""      # exit 0 when the code at $HD_LIVE holds the unit "$1": the repo's own progress rule, with nothing running
+    page: str = ""       # the repo's status page, a file of its tree: its rows are the units, their marks whether each is added
+    added: str = ""      # for a symbol the page counts but does not list: exit 0 when the code at $HD_LIVE holds "$1"
     server: bool = False   # its changes are live once the test server runs them
     locked_in: str = ""  # a library: the repo whose stack.lock names its live commit
     gamevals: bool = False
@@ -264,9 +265,54 @@ def set_result(c: Change, tree: str, commit: str, passed: bool) -> None:
     os.replace(path + ".new", path)
 
 
+def _plain(cell: str) -> str:
+    """A cell's name: no image, link, bold or code marks."""
+    cell = re.sub(r"<[^>]+>", "", cell)
+    return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", cell).replace("*", "").replace("`", "").strip()
+
+
+@functools.lru_cache(maxsize=None)
+def units(repo: Repo, commit: str) -> dict:
+    """The rows of the repo's status page as the commit holds it: unit -> whether it is added. A row is one marked 🟢 or 🔴,
+    one of a table with done and total columns (added when they are equal), a checklist line (under its group's name), or a
+    name in a folded list of those not started."""
+    r = subprocess.run(["git", "-C", repo.path, "show", f"{commit}:{repo.page}"], capture_output=True, text=True) if repo.page and commit else None
+    out, group, cols, rest = {}, "", None, False
+    for line in r.stdout.splitlines() if r and not r.returncode else ():
+        if m := re.search(r"<summary>.*?<b>(.+?)</b>", line):
+            rest = bool(re.fullmatch(r"\d+ not started", m[1]))
+            group = "" if rest else m[1]
+        elif "</details>" in line:
+            group, rest = "", False
+        elif rest and " · " in line:
+            out.update({_plain(x): False for x in line.split(" · ")})
+        elif m := re.match(r"\s*- \[([ xX])\] (.+)", line):
+            out[(group + "/" if group else "") + _plain(m[2])] = m[1] != " "
+        if not line.startswith("|"):
+            cols = None
+            continue
+        cells = [x.strip() for x in line.strip().strip("|").split("|")]
+        low = [x.lower() for x in cells]
+        if all(re.fullmatch(r":?-+:?", x) for x in cells):
+            continue
+        if cells[0] in ("🟢", "🔴") and len(cells) > 1:
+            out[_plain(cells[1])] = cells[0] == "🟢"
+        elif "total" in low and (done := next((i for i, x in enumerate(low) if x in ("done", "implemented")), None)) is not None:
+            cols = (done, low.index("total"))
+        elif cols and len(cells) > max(cols):
+            n = [cells[i].replace(",", "") for i in cols]
+            if all(x.isdigit() for x in n):
+                out[_plain(cells[0])] = n[0] == n[1]
+    return out
+
+
 @functools.lru_cache(maxsize=None)
 def holds(repo: Repo, commit: str, unit: str) -> bool:
-    """The code at a commit holds the unit, by the repo's own rule: a read of the tree, nothing built and nothing run."""
+    """The code at a commit holds the unit: its row on the repo's status page says so; a symbol the page does not list is
+    asked of the repo's own rule. A read of the tree, nothing built and nothing run."""
+    page = units(repo, commit)
+    if unit in page:
+        return page[unit]
     return bool(repo.added) and subprocess.run(["sh", "-c", repo.added, "added", unit], cwd=repo.path, capture_output=True, env={**os.environ, "HD_LIVE": commit}).returncode == 0
 
 

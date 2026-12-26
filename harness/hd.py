@@ -338,7 +338,12 @@ def criteria(a) -> None:
     made = sorted({*c.units, *a.unit})
     rows += [x for x in generated([units[u] for u in made if u in units], a) if x["id"] not in {y["id"] for y in rows}]
     if a.paths and not any(x.get("paths") for x in rows):
-        rows.append({"id": "scope", "text": "the change touches these paths alone", "source": "the definition", "paths": a.paths})
+        scope, live = {"id": "scope", "text": "the change touches these paths alone", "source": "the definition", "paths": list(a.paths)}, facts.live_commit(c.repo)
+        for u in (units[u] for u in made if u in units and units[u]["kind"] in WRITTEN and c.repo.spawns):   # an NPC live places nowhere is placed by the change
+            if u["symbols"] and subprocess.run(["git", "-C", c.repo.path, "grep", "-q", "-w", "-F", *(x for s in u["symbols"] for x in ("-e", s)), live, "--", c.repo.spawns]).returncode:
+                scope["paths"].append(c.repo.spawns + "/*")
+                scope["text"] += f", and {c.repo.spawns}: live places none of {', '.join(u['symbols'])}"
+        rows.append(scope)
     ids = [x.get("id") for x in rows]
     if not rows or len(set(ids)) != len(ids) or any(not x.get(k) for x in rows for k in ("id", "text", "source")):
         raise SystemExit("hd criteria: criteria.json is a list of {id, text, source, on?, steps? | paths? | judged?}, each id once, and not empty")

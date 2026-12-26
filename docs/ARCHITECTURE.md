@@ -170,7 +170,8 @@ busy client again (a read, a walk's click), as while it loads a map region. A cl
 
 ## Runs and sessions
 
-`hd criteria <slug>` freezes what done means: `criteria.json` as the dev wrote it, with the scenarios its units produce (each starting at `--at`'s tile, `--paths` as its scope); `hd new` takes the same flags, and a change
+`hd criteria <slug>` freezes what done means: `criteria.json` as the dev wrote it, with the scenarios its units produce (each starting at `--at`'s tile, `--paths` as its scope, to which the repo's `spawns`
+folder is added when live places none of the unit's NPCs there: the change must place one); `hd new` takes the same flags, and a change
 filed with them needs no run to have criteria. It refuses criteria agreed already, a branch that holds a commit its base does
 not, a step `stack/verify.py --read` refuses, and a criterion with neither `steps` nor `paths` and no `judged` reason. Until
 then the hook lets the run start no stack. `hd show <slug> judge` prints the last tree `land.py --check` made of the change

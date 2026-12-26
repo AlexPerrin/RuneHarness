@@ -76,6 +76,8 @@ class Sandbox(unittest.TestCase):
         (p / "check").write_text(CHECK)
         (p / "check").chmod(0o755)
         (p / "code.txt").write_text("one\ntwo\nthree\n")
+        (p / "spawns").mkdir()
+        (p / "spawns/a.toml").write_text('npc = "one"\n')   # where the product places what it names: `four` is nowhere
         (p / "symbols.txt").write_text("one\nfour\n")   # what the product names: `one` is in the code, `four` is not yet
         (self.d / "sources").write_text('{"id": "talk:one", "kind": "talk", "source": "wiki One", "symbols": ["one"]}\n{"id": "talk:four", "kind": "talk", "source": "wiki Four", "symbols": ["four"]}\n'
                                         '{"id": "dialogue:Doomsayer", "kind": "dialogue", "source": "wiki Transcript:Doomsayer", "symbols": ["one"]}\n{"id": "dialogue:Absent", "kind": "dialogue", "source": "wiki Transcript:Absent", "symbols": ["four"]}\n'
@@ -97,7 +99,7 @@ class Sandbox(unittest.TestCase):
             "clients": {"desktop": [sys.executable, str(self.d / "devtools.py")], "admin": [sys.executable, str(self.d / "devtools.py")]},
             "repos": {
                 "server": {"path": "server", "remote": "fork", "live": "staging", "base": "refs/remotes/origin/main", "upstream": "Up/server", "server": True,
-                           "deploy": f'echo "$HD_LIVE" > {self.d}/running', "running": f"cat {self.d}/running", "define": f"cat {self.d}/sources", "added": 'git grep -q -w -F -e "$1" "$HD_LIVE" -- code.txt', **server},
+                           "deploy": f'echo "$HD_LIVE" > {self.d}/running', "running": f"cat {self.d}/running", "define": f"cat {self.d}/sources", "spawns": "spawns", "added": 'git grep -q -w -F -e "$1" "$HD_LIVE" -- code.txt', **server},
                 "client": {"path": "client", "remote": "origin", "live": "main", "base": "refs/remotes/origin/main", "prefix": "client", "upstream": "Up/client", "releases": True},
                 "library": {"path": "library", "remote": "fork", "live": "main", "base": "refs/remotes/origin/main", "server": True, "locked_in": "server"}}}
         (self.d / "hd.yaml").write_text(json.dumps(self.cfg))

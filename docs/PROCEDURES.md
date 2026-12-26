@@ -16,6 +16,7 @@ the register when a row shows a redundancy.
 
 | id | step | performed by | implemented in | layer |
 |---|---|---|---|---|
+| C3a | A filed scope gains the spawn folder when live places none of the unit's NPCs | `hd` | `hd.py criteria`: the repo's `spawns`, a read of live's tree | code |
 | P0 | The definition of done is revised from the sources; an analysis adds a unit or splits one | `hd define`, a run | `hd.py define`; the repo's `define` (`stack/define.py`: wiki, cache, the folder of RSProx recordings); `changes/definition/<repo>.json`; `hd progress` counts it | code |
 | P1 | A goal is planned into changes | dev run, mode `plan` | `hd show <slug> plan`; `.claude/agents/dev.md`; each change by `hd new` | prose |
 | P2 | A change is filed: track, priority, definition, what it waits for; with a generator's flags, its criteria too (C1, C3) | user, a run, `hd triage` | `hd.py new` writes `changes/<slug>/change.md`; `--blocks` adds the dependency | code |

@@ -49,6 +49,7 @@ class Repo:
     deploy: str = ""     # makes what runs equal live
     running: str = ""    # prints the commit that runs
     define: str = ""     # prints the units the sources show, a JSON object a line: {id, kind, source, symbols, of}
+    spawns: str = ""     # the folder of the tree that places NPCs in the world: a unit none of whose symbols it names is not there to act on
     added: str = ""      # exit 0 when the code at $HD_LIVE references the symbol "$1": read from the tree, nothing run
     server: bool = False   # its changes are live once the test server runs them
     locked_in: str = ""  # a library: the repo whose stack.lock names its live commit

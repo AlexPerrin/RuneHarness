@@ -68,6 +68,11 @@ class Loop(Sandbox):
         self.hd("new", "doom", "--track", "server", "--title", "feat: the Doomsayer talks", "--unit", "dialogue:Doomsayer", "--wikitext", self.d / "wiki", "--at", "3232,3232,0", "--paths", "doom*.txt")
         rows = json.loads((self.d / "changes/doom/criteria.json").read_text())
         self.assertEqual([x["id"] for x in rows], ["standard-dialogue", "scope"])
+        self.assertEqual(rows[1]["paths"], ["doom*.txt"])   # live places it
+        self.hd("new", "nowhere", "--track", "server", "--title", "feat: four", "--unit", "dialogue:Absent", "--wikitext", self.d / "wiki", "--paths", "four*.txt")
+        scope = json.loads((self.d / "changes/nowhere/criteria.json").read_text())[-1]
+        self.assertEqual(scope["paths"], ["four*.txt", "spawns/*"])   # live places it nowhere: the change may
+        self.assertIn("live places none of four", scope["text"])
         self.assertEqual([s["tool"] for s in rows[0]["steps"]], ["type_chat", "wait_for", "wait_for", "interact_npc", "wait_for", "get_dialogue", "continue_dialogue", "continue_dialogue"])
         self.assertEqual(rows[0]["steps"][0]["arguments"], {"text": "::tele 3232 3232 0"})
         self.assertTrue(rows[0]["generated"])
@@ -150,7 +155,7 @@ class Loop(Sandbox):
         self.judge("doom")
         before = self.live()
         self.land("doom")
-        self.assertEqual((self.d / "merged").read_text().split(), ["a.txt", "check", "code.txt", "stack.lock", "symbols.txt", before, "doom"])
+        self.assertEqual((self.d / "merged").read_text().split(), ["a.txt", "check", "code.txt", "spawns", "stack.lock", "symbols.txt", before, "doom"])
 
     def test_a_dependency_must_land_and_for_a_client_must_run(self):
         self.passed("srv", a_txt="1\n")

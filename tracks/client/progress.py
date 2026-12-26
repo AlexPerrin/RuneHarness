@@ -141,7 +141,9 @@ def units():
     import json
     out = []
     add = lambda id, kind, source, measured: out.append({"id": id, "kind": kind, "source": source, "symbols": [], "measured": bool(measured)})
-    report = os.environ.get("API_PROBE") or os.path.join(os.environ.get("HD_ROOT", "."), "evidence/client-api/api-probe.tsv")
+    tree = subprocess.run(["git", "-C", ROOT, "rev-parse", os.environ.get("HD_LIVE", "HEAD") + "^{tree}"], capture_output=True, text=True).stdout.strip()
+    kept = os.path.join(os.environ.get("HD_STATE") or os.path.join(os.environ.get("HD_ROOT", "."), "state"), "probe", tree + ".tsv")   # the report the landing's replay kept for live's tree
+    report = kept if os.path.exists(kept) else os.environ.get("API_PROBE") or os.path.join(os.environ.get("HD_ROOT", "."), "evidence/client-api/api-probe.tsv")
     try:   # the probe's report (tracks/client/api-probe.sh): every API method called on a live instance in the running app
         lines = read(report).splitlines()
     except OSError:

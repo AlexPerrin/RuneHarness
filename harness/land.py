@@ -205,6 +205,8 @@ def land(cfg, repo, name: str, build, slugs, check_only=False, of=()) -> str:
     if not check_only:
         facts.fetch(repo)
         deploy(repo)
+        if repo.define:   # what is live moved: the definition's units are measured on it again. A source that does not answer revises nothing
+            subprocess.run([sys.executable, os.path.join(ROOT, "harness", "hd.py"), "define", repo.key])
     return head
 
 

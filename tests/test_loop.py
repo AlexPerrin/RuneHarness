@@ -337,6 +337,29 @@ class Loop(Sandbox):
         self.assertEqual(self.hd("progress"), "server  1/2  50.00%   api 1/2\n")
         self.assertEqual(self.hd("progress", "server", "--todo"), "api:Scene.getTiles()  RuneLite net.runelite.api.Scene\n")
 
+    def test_the_probe_of_a_landing_keeps_each_methods_last_conclusive_result_and_refuses_one_that_passed_on_live(self):
+        import os, subprocess, sys
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        c = self.d / "app"
+        (c / "tools").mkdir(parents=True)
+        (c / "tools/api-probe.sh").write_text('#!/bin/sh\nmkdir -p "$1" && cp "$REPORT" "$1/api-probe.tsv"\n')
+        (c / "tools/api-probe.sh").chmod(0o755)
+        sh(c, "git", "init", "-q", ".", env=self.env)
+        sh(c, "git", "add", "-A", env=self.env)
+        sh(c, "git", "commit", "-qm", "app", env=self.env)
+        tree = sh(c, "git", "rev-parse", "HEAD^{tree}", env=self.env).strip()
+        report = lambda *r: (self.d / "report").write_text("# build: b\ninterface\tmethod\tresult\tnative\tevidence\n" + "".join(f"net.runelite.api.Client\t{m}\t{x}\t\te\n" for m, x in r))
+        def probe(as_tree):
+            env = {**os.environ, **self.env, "HD_STATE": str(self.d / "state"), "CLIENT_BUILD": str(c / "build"), "REPORT": str(self.d / "report"), "HD_TREE": as_tree, "HD_LIVE": "HEAD"}
+            code = f"import sys; sys.path[:0] = [{root + '/stack'!r}, {root + '/harness'!r}]; import client_replay; print(chr(10).join(client_replay.probe({str(c)!r}, 'serial', 'x')))"
+            return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True).stdout
+        report(("a()", "pass"), ("b()", "pass"), ("c()", "unreached"))
+        self.assertIn("ok x api@probe 2 of 3 methods pass", probe(tree))   # kept for the tree that is live
+        report(("a()", "unreached"), ("b()", "mismatch"), ("c()", "pass"))
+        self.assertIn("FAIL verify/api@probe x: Client.b() passed on live and is now mismatch", probe("next"))
+        kept = (self.d / "state/probe/next.tsv").read_text()
+        self.assertEqual([l.split("\t")[2] for l in kept.splitlines()[2:]], ["pass", "mismatch", "pass"])   # a() was not reached: what live showed stands
+
     def test_a_replay_is_compared_with_what_the_official_game_is_recorded_sending_after_the_same_option(self):
         import os, sys
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))

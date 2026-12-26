@@ -6,7 +6,8 @@ server that runs, logged in, then gone. Run by land.py in the merged worktree, w
   stack/client_replay.py <server> --release      the tree's ./check --release APK, as a release is used: a new install, a
                                                  start after a force-stop, an install over itself; always sampled; passed, its
                                                  sha256 is recorded (state/stack/release-replayed), which hd card asks of an APK
-With no scenario it still proves the build: the app installs, signs in and draws the game, on a network seen closed. Either
+With no scenario it still proves the build: the app installs, signs in and draws the game, on a network seen closed. Then
+the tree's API probe runs in that app (`probe` below): its report is the measure of the client's API units. Either
 way the device's log must hold no exception the plugin host caught for a plugin, nor a crash of the app. A tree whose
 network inputs (NETWORK below) no sample has passed yet is sampled too (stack/network.py): once they pass, the next tree
 that changes none of them is not sampled again.
@@ -73,6 +74,46 @@ def as_released(adb, login, apk: str) -> list:
     return said + thrown("\n".join(starts))
 
 
+CONCLUSIVE = ("pass", "mismatch")   # what a call on a live instance showed; unreached and skipped show nothing of the method
+
+
+def rows(path: str) -> tuple:
+    """A probe report's header lines and {(interface, method): its row}."""
+    try:
+        lines = open(path).read().splitlines()
+    except OSError:
+        return [], {}
+    return [l for l in lines if l.startswith("#")], {tuple(l.split("\t")[:2]): l for l in lines if l and not l.startswith("#") and not l.startswith("interface\t")}
+
+
+def probe(checkout: str, serial: str, who: str) -> list:
+    """The tree's API probe on the mobile that runs its APK (the product's tools/api-probe.sh): every RuneLite API method called
+    on a live instance in the app. Its report is kept for the tree (state/probe/<tree>.tsv), each method with its last
+    conclusive result: what the report of live's tree had, unless this run showed otherwise. A method that passed on live and
+    does not here is a FAIL line."""
+    import store
+    folder = os.path.join(store.STATE, "probe")
+    out = os.path.join(os.environ["CLIENT_BUILD"], "probe")
+    r = subprocess.run(["tools/api-probe.sh", out], cwd=checkout, env={**os.environ, "ANDROID_SERIAL": serial}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if r.returncode:
+        return [f"FAIL verify/api@probe {who}: the probe did not finish: {r.stdout.strip().splitlines()[-1] if r.stdout.strip() else 'no output'} -> tools/api-probe.sh"]
+    head, now = rows(os.path.join(out, "api-probe.tsv"))
+    live = subprocess.run(["git", "rev-parse", os.environ.get("HD_LIVE", "HEAD") + "^{tree}"], cwd=checkout, capture_output=True, text=True).stdout.strip()
+    _, was = rows(os.path.join(folder, live + ".tsv"))
+    said, kept = [], {}
+    for key, row in now.items():
+        old, result = was.get(key, ""), row.split("\t")[2]
+        if old and old.split("\t")[2] == "pass" and result not in ("pass", "unreached", "skipped"):
+            said.append(f"FAIL verify/api@probe {who}: {key[0].removeprefix('net.runelite.api.')}.{key[1]} passed on live and is now {result}: {row.split(chr(9))[-1][:160]} -> tools/api-probe.sh")
+        kept[key] = old if old and result not in CONCLUSIVE else row
+    os.makedirs(folder, exist_ok=True)
+    tree = os.environ.get("HD_TREE") or subprocess.run(["git", "rev-parse", "HEAD^{tree}"], cwd=checkout, capture_output=True, text=True).stdout.strip()
+    with open(os.path.join(folder, tree + ".tsv"), "w") as f:
+        f.write("\n".join([*head, "interface\tmethod\tresult\tnative\tevidence", *kept.values()]) + "\n")
+    n = sum(1 for x in kept.values() if x.split("\t")[2] == "pass")
+    return said or [f"ok {who} api@probe {n} of {len(kept)} methods pass ({sum(1 for x in now.values() if x.split(chr(9))[2] == 'pass')} shown by this run)"]
+
+
 def main(name: str, slugs: list) -> int:
     release = slugs == ["--release"]
     slugs = [] if release else slugs
@@ -90,6 +131,10 @@ def main(name: str, slugs: list) -> int:
             r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, "HD_MOBILE": json.dumps({"serial": serial})}, stdout=subprocess.PIPE, text=True)
             print(r.stdout, end="")
             code = r.returncode
+        if code == 0 and os.path.exists(os.path.join(checkout, "tools", "api-probe.sh")):
+            said = probe(checkout, serial, slugs[0] if slugs else who)
+            print("\n".join(said))
+            code = 1 if said[0].startswith("FAIL") else 0
         import mobile_login
         apk = os.path.join(os.environ["CLIENT_BUILD"], "client.apk")
         first = ""

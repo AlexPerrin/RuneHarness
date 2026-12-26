@@ -1,6 +1,6 @@
 # RuneHarness
 
-The harness that moves changes to their live targets for two products: the client (AlexPerrin/osrs-plugins-reverse:
+The harness that moves changes to their live targets for two products: the client (AlexPerrin/RuneLight:
 RuneLite plugins in the official OSRS Android app, APK releases) and the test server (the OpenRune fork
 AlexPerrin/OpenRune-Server, its Central AlexPerrin/OpenRune-Central-Server and its cache library
 AlexPerrin/OpenRune-FileStore, contributed upstream to OpenRune/OpenRune-Server, OpenRune/OpenRune-Central-Server and

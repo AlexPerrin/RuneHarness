@@ -14,7 +14,7 @@ work only when you say yes.
 
 | product | repos |
 |---|---|
-| **Client**: RuneLite plugins inside the official OSRS Android app | [osrs-plugins-reverse](https://github.com/AlexPerrin/osrs-plugins-reverse) |
+| **Client**: RuneLite plugins inside the official OSRS Android app | [RuneLight](https://github.com/AlexPerrin/RuneLight) |
 | **Server**: the [OpenRune](https://github.com/OpenRune) test server, with contributions sent upstream | [OpenRune-Server](https://github.com/AlexPerrin/OpenRune-Server), [-Central-Server](https://github.com/AlexPerrin/OpenRune-Central-Server), [-FileStore](https://github.com/AlexPerrin/OpenRune-FileStore) |
 
 It is neither product's code; it is the machinery that moves their changes to their live targets.

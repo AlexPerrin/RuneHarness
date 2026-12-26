@@ -8,6 +8,7 @@ push. Nothing is live before the push, which git refuses if live moved. Killed a
   land.py --deploy <repo>               make what runs equal live
 exit 0 landed (or checked) · 1 the change fails, one line each · 75 could not run, nothing recorded about the change
 """
+import fnmatch
 import argparse
 import contextlib
 import fcntl
@@ -208,6 +209,10 @@ def land_change(cfg, c, check_only=False) -> str:
 
     def build(w):
         merge(w, at, c.repo.gamevals)
+        if allowed := [g for x in c.criteria for g in x.get("paths", ())]:   # a criterion's paths: all the change may touch
+            out = [f for f in git(w, "diff", "--name-only", "--cached", "HEAD").splitlines() if not any(fnmatch.fnmatch(f, g) for g in allowed)]
+            if out:
+                raise Refused([("scope/path", f"{f} is outside what the criteria let this change touch ({', '.join(allowed)})") for f in out])
         return f"{c.title}\n\nChange: {c.slug}"
     try:
         return land(cfg, c.repo, c.slug, build, lambda live: [c.slug], check_only)

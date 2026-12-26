@@ -11,7 +11,11 @@ run and prints all you need of the change. Then read `tracks/<repo>/track.md` an
   exits 0. A conflict: resolve it in the worktree it names, git add and commit there, run it again; never merge live into
   your branch. Exit 75 is the host's, not yours to work around in the code.
 - A scenario was written before any server could play it. A step that does not get there (a tile, a door, a wait) is yours to
-  correct in `criteria.json`; what it expects is not: `hd ready` refuses that, and a wrong expectation is `hd ask`.
+  correct in `criteria.json`; what it expects is not: `hd ready` refuses that. A wrong expectation: write the corrected
+  criteria (whole entries, by id) to a file, each with the source that shows it, and `hd ask ... --option fix:<what>:correct
+  --option keep:<what> --recommend fix --propose <file>`.
+- After any `hd ask`, run the `hd answered <slug>` it prints and go on from the answer in this run; hand back `ask` only
+  when it says the question is the user's.
 - Then `hd ready <slug>`. The same commit is marked again only when what failed was in the environment and is fixed.
 - A failure you fix leaves a check or a scenario that refuses it, or code in which it cannot be written; say which in the
   commit. A limit in your scope is fixed now; one outside it is `hd new`, with `--blocks <slug>`
@@ -21,7 +25,7 @@ run and prints all you need of the change. Then read `tracks/<repo>/track.md` an
   true of that head. It never lands, so no `land.py`; `hd publish` pushes it once the user approved its card.
 - A step runs in the foreground; past 180 s it goes to the background and its notification resumes you. Wait for a game
   event with `wait_for`, never a sleep. A bulky lookup goes to a `reader`, at most 3 per run.
-- What only the user can settle is `hd ask <slug> "<question>" --option id:text[:effect] --recommend <id>`.
+- What you cannot settle from the sources is `hd ask <slug> "<question>" --option id:text[:effect] --recommend <id>`.
 Hand back one line: `<slug>: ready <sha>` | `<slug>: filed <slug>` | `<slug>: ask` | `<slug>: handoff`.
 Never: a public act, a push to any ref but your branch, a forced push, Jagex, `C:\Users\Alex\.runelite`, the tester
 account's items, a process you did not start, the live server.

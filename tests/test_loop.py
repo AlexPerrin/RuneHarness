@@ -145,6 +145,42 @@ class Loop(Sandbox):
         self.assertEqual([c["id"] for c in json.loads(f.read_text())], ["judged", "more"])
         self.assertIn("FAIL", self.hd("verdict", "x", self.d / "rows.json"))
 
+    def test_a_wrong_expectation_is_corrected_by_an_answer_and_its_asker_goes_on(self):
+        self.change("x", criteria=False)
+        f = self.d / "changes/x/criteria.json"
+        was = {"id": "says", "text": "he greets", "source": "wiki", "on": ["admin"], "steps": [{"tool": "get_dialogue", "arguments": {}, "expect": {"text": "Helo"}}]}
+        f.write_text(json.dumps([was]))
+        sh(self.d, "git", "add", "changes/x", env=self.env)
+        sh(self.d, "git", "commit", "-qm", "x: criteria", env=self.env)
+        (self.d / "q.json").write_text('[{"id": "other"}]')
+        (self.d / "p.json").write_text(json.dumps([{**was, "steps": [{**was["steps"][0], "expect": {"text": "Hello"}}]}]))
+        self.assertIn("corrects criteria that exist", self.hd("ask", "x", "?", "--option", "f:fix:correct", "--propose", self.d / "q.json", ok=1))
+        self.assertIn("then: hd answered x", self.hd("ask", "x", "the wiki says Hello", "--option", "f:fix:correct", "--option", "k:keep", "--recommend", "f", "--propose", self.d / "p.json"))
+        self.hd("answer", "x", "f")
+        self.assertEqual(self.hd("answered", "x").strip(), "x: answered f")
+        self.assertEqual(json.loads(f.read_text())[0]["steps"][0]["expect"], {"text": "Hello"})
+        self.commit("x", a_txt="1\n")
+        self.hd("ready", "x")
+        self.hd("ask", "x", "may it differ?", "--option", "y:yes:accept-difference says", "--option", "n:no")
+        self.assertIn("the user's to answer", self.hd("answered", "x"))
+
+    def test_a_criterions_paths_are_all_the_change_may_touch(self):
+        self.change("x", criteria=False)
+        f = self.d / "changes/x/criteria.json"
+        f.write_text(json.dumps([{"id": "scope", "text": "a.txt alone", "source": "the definition", "paths": ["a*.txt"]}, {"id": "judged", "text": "reads well", "source": "the user"}]))
+        sh(self.d, "git", "add", "changes/x", env=self.env)
+        sh(self.d, "git", "commit", "-qm", "x: criteria", env=self.env)
+        self.commit("x", a_txt="1\n", b_txt="1\n")
+        r = self.land("x", "--check", ok=1)
+        self.assertIn("FAIL scope/path b.txt is outside", r)
+        w = self.d / "server/.worktrees/x"
+        sh(w, "git", "rm", "-q", "b.txt", env=self.env)
+        sh(w, "git", "commit", "-qm", "no b", env=self.env)
+        self.land("x", "--check")
+        self.hd("ready", "x")
+        (self.d / "rows.json").write_text(json.dumps([{"id": "judged", "ok": True}]))
+        self.assertIn("PASS", self.hd("verdict", "x", self.d / "rows.json"))
+
     def test_a_blocker_filed_on_another_track_is_waited_for(self):
         self.change("app", track="client")
         self.hd("new", "srv", "--track", "server", "--title", "fix: what app needs", "--blocks", "app")

@@ -97,7 +97,7 @@ def report(rows: list) -> dict:
         for s in ms:
             if s["result"] == "refused" and s["name"].startswith("check-"):   # before the ready mark: the dev's own loop
                 found[s["step"]] += len(s.get("rules", [])) or 1
-        moved = collections.Counter(o["effect"].split()[0] for a in (c.asks if c else ()) for o in a["options"] if o["id"] == a.get("answer") and o.get("effect", "").split()[:1] in (["add"], ["waive"], ["accept-difference"]))
+        moved = collections.Counter(o["effect"].split()[0] for a in (c.asks if c else ()) for o in a["options"] if o["id"] == a.get("answer") and o.get("effect", "").split()[:1] in (["add"], ["waive"], ["accept-difference"], ["correct"]))
         changes[slug] = {
             "goal_moved": dict(moved),
             "runs": len(mine), "agent_minutes": round(sum(r["minutes"] for r in mine), 1), "cost": sum(r["cost"] for r in mine),

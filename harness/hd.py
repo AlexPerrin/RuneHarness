@@ -79,6 +79,8 @@ def lines(cfg=None) -> list:
     for tier, c in facts.order(both):
         s = steps[c.slug][1]
         at = f"{c.slug}  {c.repo.key} {tier}  runs {count.get(c.slug, 0)}"
+        if c.slug in live and s.why.startswith("ask: "):
+            rest.append(f"wait     {at}  {s.why}   (its run waits for the answer)")
         if c.slug in live or s.kind in ("done", "card") or tier > cfg.hold or not c.repo.drives:
             continue
         if s.kind == "run":
@@ -211,7 +213,7 @@ def verdict(a) -> None:
     rows, r = json.load(open(a.rows)), facts.ready(c)
     if not r or r.commit != facts.tip(c):
         raise SystemExit(f"hd verdict: {c.branch} has no ready mark at its tip")
-    want, got = {x["id"] for x in c.criteria if not x.get("steps")}, {x["id"] for x in rows}
+    want, got = {x["id"] for x in c.criteria if not x.get("steps") and not x.get("paths")}, {x["id"] for x in rows}
     if missing := want - got:
         raise SystemExit(f"hd verdict: not judged: {', '.join(sorted(missing))}")
     if stray := got - {x["id"] for x in c.criteria}:
@@ -223,20 +225,41 @@ def verdict(a) -> None:
     print(f"{c.slug}: {'PASS' if ok else 'FAIL'}" + (f"\nthen: {LAND} {c.slug}" if ok and not c.members else ""))
 
 
-EFFECTS = ("dep", "waive", "add", "close", "accept-difference")
+EFFECTS = ("dep", "waive", "add", "close", "accept-difference", "correct")
 
 
 def ask(a) -> None:
     _, _, c = get(a.slug)
     goal_stands(c)   # the user's answer is committed with the folder as it is
+    propose = json.load(open(a.propose)) if a.propose else []
+    if stray := {x["id"] for x in propose} - {x["id"] for x in c.criteria}:
+        raise SystemExit(f"hd ask: --propose corrects criteria that exist, not {', '.join(sorted(stray))}")
     options = [dict(zip(("id", "text", "effect"), o.split(":", 2))) for o in a.option]
     if bad := [o["effect"] for o in options if o.get("effect") and o["effect"].split()[0] not in EFFECTS]:
         raise SystemExit(f"hd ask: no such effect: {', '.join(bad)}")
     if a.recommend and a.recommend not in {o["id"] for o in options}:
         raise SystemExit(f"hd ask: --recommend names no option")
-    write(os.path.join(c.dir, "ask.yaml"), yaml.safe_dump(c.asks + [{"text": a.text, "options": options, **({"recommend": a.recommend} if a.recommend else {})}], sort_keys=False))
+    write(os.path.join(c.dir, "ask.yaml"), yaml.safe_dump(c.asks + [{"text": a.text, "options": options, **({"recommend": a.recommend} if a.recommend else {}), **({"propose": propose} if propose else {})}], sort_keys=False))
     facts.save(c.dir, f"{c.slug}: ask")
-    print(f"{c.slug}: ask")
+    print(f"{c.slug}: ask\nthen: hd answered {c.slug}   (it ends when the question is answered; hand back `{c.slug}: ask` only when it says the user's)")
+
+
+USERS = ("accept-difference", "close")
+
+
+def answered(a) -> None:
+    """Ends when the change's open question is answered, with the answer: the run that asked goes on. A question only the user settles ends it at once."""
+    while True:
+        asks = get(a.slug)[2].asks
+        q = next((x for x in asks if not x.get("answer")), None)
+        if not q:
+            last = asks[-1] if asks else {}
+            print(f"{a.slug}: answered {last.get('answer', '')}" + (f": {last['words']}" if last.get("words") else ""))
+            return
+        if any(o.get("effect", "").split()[:1] in ([u] for u in USERS) for o in q["options"]):
+            print(f"{a.slug}: the user's to answer: hand back `{a.slug}: ask`")
+            return
+        time.sleep(5)
 
 
 def answer(a) -> None:
@@ -255,6 +278,9 @@ def answer(a) -> None:
         write(os.path.join(c.dir, "criteria.json"), json.dumps([*c.criteria, {"id": what, "text": a.words or o["text"], "source": "the answer on the change"}], indent=1) + "\n")
     elif kind == "accept-difference":
         write(os.path.join(c.dir, "criteria.json"), json.dumps([{**x, "text": a.words, "source": "user"} if x["id"] == what else x for x in c.criteria], indent=1) + "\n")
+    elif kind == "correct":   # the asker's corrected criteria, agreed by this answer
+        new = {x["id"]: x for x in q.get("propose", ())}
+        write(os.path.join(c.dir, "criteria.json"), json.dumps([new.get(x["id"], x) for x in c.criteria], indent=1) + "\n")
     elif kind == "close":
         edit(c, closed=a.words or o["text"])
     q.update(answer=a.option, words=a.words)
@@ -362,7 +388,8 @@ def main() -> None:
         ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}))
     cmd("ready", ready, one)
     cmd("verdict", verdict, one, ("rows", {}))
-    cmd("ask", ask, one, ("text", {}), ("--option", {"action": "append", "required": True}), ("--recommend", {}))
+    cmd("ask", ask, one, ("text", {}), ("--option", {"action": "append", "required": True}), ("--recommend", {}), ("--propose", {"default": ""}))
+    cmd("answered", answered, one)
     cmd("answer", answer, one, ("option", {}), ("words", {"nargs": "?", "default": ""}))
     cmd("hold", hold, ("what", {}), why, ("--lift", {"action": "store_true"}))
     cmd("close", hold, ("what", {}), ("why", {}))

@@ -8,7 +8,7 @@ description: Drives the loop autonomously and supervises every run: spawns, insp
 2. Act on each line. `run`: call Agent exactly as printed, in the background. `land` or `deploy`: run the printed command
    in the background, unless a live run is landing that change; a `--from` landing that exits 1 becomes a change
    (`hd new`) carrying its lines. `wait` on an ask: with a recommended option that is internal, check the fact it
-   rests on and `hd answer` it at once. One with no recommendation, or that accepts a difference from the official game or
+   rests on and `hd answer` it at once: its run is waiting for it. A `correct` option: read the source it cites first. One with no recommendation, or that accepts a difference from the official game or
    concerns OpenRune upstream, a client release or a permission, is the user's: PushNotification at once, the change, the question and its options in a line. So is a `card`.
    Triage is the driver's. Exit 75 is the host's: fix it or leave it, it says nothing about the change.
 3. Supervise each `live` line: is the agent moving its change toward what its folder asks? Read its transcript and look at

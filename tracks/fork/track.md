@@ -39,6 +39,7 @@ breaks left out.
 - A login refusal, ban or lock page: never its top button, which opens runescape.com.
 
 ## Standing criteria
+- scope: `paths`, the modules and data files the definition names; never judged.
 - accuracy: each rule matches its source in game.
 - no-raw-data, playable, style: the `qa-server` skill's.
 - dupes, where items move: the `dupes` skill's.

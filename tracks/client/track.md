@@ -35,7 +35,8 @@ what is on screen. `wait_for` the state, then a reading step (`get_var`, `get_wi
   mobile, a push of any ref but your branch, a tag or a release.
 
 ## Standing criteria
-- state-doc: `docs/client-state.md` says what the change makes true, and nothing the scenarios or the evidence do not show.
+- scope: `paths`, the directories the definition names; never judged. `docs/client-state.md` is in them only when the change
+  alters what that document already says: every change writing to it makes each conflict with the next.
 - native, where `native/` or `protmap/` changes: each new address is read back in Ghidra at the build the store pins.
 
 ## Releases

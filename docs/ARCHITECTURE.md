@@ -37,8 +37,8 @@ can run beside it; `hd` lists nothing for the rest, and `land.py --check` still 
 | fact | stored as | written by |
 |---|---|---|
 | what is wanted | `change.md`: front matter `track priority deps feature goal hold closed`, title, body | the user, a plan run, `hd new` |
-| what done means | `criteria.json`: `{id, text, source, on?, steps?}` | qa, before the code |
-| a question, its answer | `ask.yaml`: `{text, options: [{id, text, effect?}], recommend?, answer?, words?}` | `hd ask`, `hd answer` |
+| what done means | `criteria.json`: `{id, text, source, on?, steps?, paths?}`: `steps` are replayed, `paths` are all the landing lets the change touch, the rest is judged | qa, before the code |
+| a question, its answer | `ask.yaml`: `{text, options: [{id, text, effect?}], recommend?, propose?, answer?, words?}`; effects `dep`, `waive`, `add`, `correct` (the criteria in `propose` replace their ids), `accept-difference`, `close`; the asking run waits in `hd answered` unless the question is the user's | `hd ask`, `hd answer` |
 | the code | the branch `<prefix>/<slug>`; a package's is its feature | dev |
 | the dev says it is done | `refs/hd/<slug>/ready` | `hd ready` |
 | the judgment | `refs/hd/<slug>/verdict/<n>` | `hd verdict`; `land.py` when it refuses |

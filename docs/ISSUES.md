@@ -1,5 +1,9 @@
 # Issues
 
+- **A release APK cannot be signed in by `stack/mobile.py`.** It is not debuggable, so its sign-in cannot be seeded, and
+  `start <name> browser` waits for ever on Chrome's first-run screen, which `mobile_login.step` does not know. Fix: tap
+  "Use without an account" there, or have the prepared AVD show no first run. Also, `adb root` drops the reverses.
+
 - **An answered request to correct criteria starts no criteria run.** `hd ask` has no effect for it, so after
   `hd answer` the list calls for dev code, whose changed expectations `hd ready` refuses against the answer's own commit.
   The orchestrator spawns the criteria run by hand. Fix: an effect that makes `criteria` the change's next step.

@@ -19,7 +19,8 @@ only, never commit or quote them.
 
 ## The check (dev before submission; qa once, every row)
 1. Re-read each source; never trust the criteria's quotes.
-2. Compare the branch against the recordings tick by tick, on a server of the checked tree (`tracks/fork/track.md`).
+2. What a scenario replays is compared with the source by its steps. Timings and effects a recording shows and no step reads: compare
+   tick by tick, on a server of the checked tree (`tracks/fork/track.md`).
 3. A divergence is fixed, never a caveat or a quirk entry; one the server cannot fix is `hd ask`, once.
    Only the user's answer to that accepts one.
 4. Record per rule: matches, diverges (evidence), guess. A late find is also a missed criterion: add the row.

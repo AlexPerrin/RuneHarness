@@ -17,6 +17,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -209,12 +210,9 @@ def launch(name, n, d, state, on, classpath, agent, account, session, character)
     home, port, w = f"{d}/home", 7779 + int(n), win(d)
     copy(f"{DESK}/home", home, "/E", "/XD", "screenshots", "logs", "/XF", "main_file_cache.*")
     cache = f"{home}/.rlcustom/jagexcache/oldschool/LIVE"   # the disk cache is the server's own: a login fetches no group over JS5
-    os.makedirs(cache, exist_ok=True)
-    p = subprocess.Popen(["docker", "exec", server.container(name), "tar", "-c", "-C", "/app/.data/cache/LIVE", "."], stdout=subprocess.PIPE)
-    sh("tar", "-x", "-C", cache, stdin=p.stdout)
-    p.stdout.close()
-    if p.wait():
-        raise Failed("the server's cache was not copied")
+    with tempfile.TemporaryDirectory(dir=state) as t:   # Windows writes it: a large write to /mnt/c from here fails (ENOMEM) once memory is fragmented
+        sh("docker", "cp", f"{server.container(name)}:/app/.data/cache/LIVE/.", t)
+        copy(t, cache, "/E")
     settings = [f"{home}/.rlcustom/settings.properties"]
     if os.path.isdir(f"{home}/.rlcustom/profiles2"):
         settings += [e.path for e in os.scandir(f"{home}/.rlcustom/profiles2") if e.name.endswith(".properties")]

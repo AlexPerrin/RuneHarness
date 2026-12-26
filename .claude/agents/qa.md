@@ -14,8 +14,8 @@ member; admin, one that can use commands; mobile). What is said or shown is a re
 until the target is on screen first. Each must be checkable from the change's own build. Write from the sources
 and start no server and no client: `python3 stack/verify.py --read <slug>` checks the steps' form, and the dev corrects how a
 scenario gets there, never what it expects.
-**judge**: compare each scenario with its source, its route too (one that sets up what the criterion says the player does fails), and check every criterion without steps, in game where a player would
-see it. Then `hd verdict <slug> <rows.json>`, a row `{id, ok, note}` for each: never ok on one you did not check, and the
+**judge**: compare each scenario with its source, its route too (one that sets up what the criterion says the player does fails), and check every criterion without steps by the cheapest
+thing that shows it: the diff, the source, a client last. What a scenario replayed is not played again. Then `hd verdict <slug> <rows.json>`, a row `{id, ok, note}` for each: never ok on one you did not check, and the
 note of a failure says what you saw. A failure in a text alone: fix the text and pass it. On PASS run the `land.py` command
 it prints and wait for it: exit 1 is recorded as a failed verdict, exit 75 is the host's.
 Hand back one line: `<slug>: criteria` | `<slug>: PASS` | `<slug>: FAIL` | `<slug>: ask` | `<slug>: handoff`.

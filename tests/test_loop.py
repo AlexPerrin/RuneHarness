@@ -73,6 +73,10 @@ class Loop(Sandbox):
         (self.d / "stock").write_text("{{StoreLine|name=Bronze dagger|stock=10}}\n{{StoreLine|name=Cabbage|stock=3}}\n")
         self.hd("define", "server", "--unit", "shop:Doom Wares", "--kind", "shop", "--source", "wiki Doom Wares")
         self.hd("new", "wares", "--track", "server", "--title", "feat: doom and wares", "--unit", "dialogue:Doomsayer", "--wikitext", self.d / "wiki-shop", "--shoptext", self.d / "stock")
+        self.assertNotIn("hold", (self.d / "changes/wares/change.md").read_text())
+        log = sh(self.d / "changes", "git", "log", "--format=%s", "--", "wares", env=self.env).split("\n")
+        self.assertEqual(log[-1], "wares: filed")   # held from its first commit until its criteria are there: no list between offers a run
+        self.assertIn("hold: 'being filed", sh(self.d / "changes", "git", "show", "HEAD~2:./wares/change.md", env=self.env))
         row = json.loads((self.d / "changes/wares/criteria.json").read_text())[0]
         self.assertEqual([s["tool"] for s in row["steps"][-3:]], ["continue_dialogue", "wait_for", "list_shop"])   # the way opens a shop: its stock is read
         self.assertEqual(row["steps"][-1]["expect"], {"items": [{"name": "Bronze dagger", "stockQuantity": 10}, {"name": "Cabbage", "stockQuantity": 3}]})

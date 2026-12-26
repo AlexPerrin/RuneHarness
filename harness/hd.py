@@ -273,6 +273,9 @@ def new(a) -> None:
     for u in a.unit if repo else ():   # a unit of the definition of done, never a guess
         if u not in facts.definition(cfg, repo):
             raise SystemExit(f"hd new: {repo.key}'s definition has no unit {u}: `hd progress {repo.key} --todo` lists them, `hd define` adds what an analysis found")
+    written = bool(repo) and any(facts.definition(cfg, repo)[u]["kind"] in WRITTEN for u in a.unit)   # a program writes what done means from the unit's source
+    if written:
+        f["hold"] = "being filed: its unit's criteria are not written yet"   # the list offers no run on a change half filed
     d = os.path.join(cfg.changes, a.slug)
     write(os.path.join(d, "change.md"), "---\n" + yaml.safe_dump({k: v for k, v in f.items() if v}, sort_keys=False) + f"---\n# {a.title}\n\n{a.body}\n")
     try:
@@ -286,8 +289,11 @@ def new(a) -> None:
         edit(all[a.blocks], deps=[*all[a.blocks].deps, a.slug])
         facts.save(all[a.blocks].dir, f"{a.blocks}: waits for {a.slug}")
     print(f"filed {a.slug}" + (f": {a.blocks} waits for it, hand back `{a.blocks}: filed {a.slug}`" if a.blocks else ": nothing waits for it, go on with your own change"))
-    if repo and any(facts.definition(cfg, repo)[u]["kind"] in WRITTEN for u in a.unit):   # a program writes what done means from the unit's source
+    if written:
         criteria(a)
+        c = load()[1][a.slug]
+        edit(c, hold=None)
+        facts.save(c.dir, f"{a.slug}: filed with its criteria")
 
 
 WRITTEN = {"dialogue", "shop"}   # the kinds of unit whose scenarios a program writes from the source

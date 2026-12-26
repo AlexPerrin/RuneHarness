@@ -396,6 +396,12 @@ class Loop(Sandbox):
                          ["the official game opens interface 300 as modal", "ours alone opens interface 301 as modal"])
         self.assertEqual(ab.compare([ours(same + "    [synth_sound] id=2266, loops=1, delay=0\n")], [official, again], "npc.shop_farming:op3"), [])   # seen in one: not required, not refused
         self.assertIn("nothing was compared", ab.compare(["[1]\n"], [official], "npc.shop_farming:op3")[0])   # silence is no match
+        music = "    [runclientscript] id=music_now_playing_text (3932), types=[], values=[]\n"
+        click = "[1]\n    [opnpc3_v2] npc=(index=4309, id=shop_farming (13339), coord=(1, 2, 0))\n"
+        cancelled = click + "[2]\n    [move_gameclick] coord=(5, 5, 0)\n" + music   # clicked, then walked elsewhere before arriving
+        left = click + opened + "[3]\n    [move_gameclick] coord=(5, 5, 0)\n" + music   # the shop opened, then the player walked off
+        self.assertEqual(ab.compare([ours(same)], [cancelled, left], "npc.shop_farming:op3"), [])   # what the walk caused is not the option's
+        self.assertIsNone(ab.compare([ours(same)], [cancelled], "npc.shop_farming:op3"))   # never seen to take place: no sighting
 
     def test_unbuilt_changes_are_played_on_live_together_and_a_generated_one_that_passes_is_closed(self):
         said = TALK[0]["steps"][-1]["expect"]["text"]

@@ -15,7 +15,7 @@ TEXT = """{{Transcript|npc}}
 ** {{tact|[[Bob's Shop.]] opens.}}
 * {{topt|Not at the moment}}
 ** '''Player:''' Not at the moment.
-** '''Bob:''' I havent{{sic}} got all day.
+** '''Bob:''' I havent{{sic|Missing apostrophe}} got all day.
 ** {{tact|end}}
 ==Overhead dialogue==
 * '''Bob:''' {{overhead|Hey!}}

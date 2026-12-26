@@ -135,10 +135,7 @@ def replay(client: Client, where: dict, steps: list) -> str:
 
 def clear(client: Client, where: dict) -> None:
     """Nothing the scenario before left open: a menu still showing takes the digits of the next one's first typed line as a pick."""
-    if not {"get_dialogue", "press_key", "wait_for"} <= set(client.tools):
-        return
-    ok, got = client.call("get_dialogue", where)
-    if ok and isinstance(got, dict) and got.get("type", "none") != "none":
+    if {"press_key", "wait_for"} <= set(client.tools):   # Escape closes a dialogue and a shop alike, and nothing when nothing is open
         client.call("press_key", {**where, "key": "Escape"})
         client.call("wait_for", {**where, "condition": "ticks", "value": 2})
 

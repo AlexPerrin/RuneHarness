@@ -30,7 +30,7 @@ def fetch(npc: str) -> tuple:
 
 
 def plain(s: str) -> str:
-    s = re.sub(r"\{\{sic\}\}", "", s)
+    s = re.sub(r"\{\{sic(\|[^}]*)?\}\}", "", s)   # the wiki's note that the game's own text is so
     s = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", s)
     s = re.sub(r"\{\{(?:colou?r)\|[^|}]*\|([^}]*)\}\}", r"\1", s)
     return re.sub(r"'{2,}", "", s).strip()

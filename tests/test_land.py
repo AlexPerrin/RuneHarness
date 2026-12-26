@@ -84,7 +84,7 @@ class Land(Sandbox):
         (self.d / "menu").write_text("")   # the first scenario ends on its options
         self.land("x", "--check")
         self.assertEqual([__import__("json").loads(l)["name"] for l in (self.d / "played").read_text().splitlines()],
-                         ["get_dialogue", "get_dialogue", "press_key", "wait_for", "get_dialogue"])
+                         ["get_dialogue", "press_key", "wait_for", "get_dialogue"])
         self.assertFalse((self.d / "menu").exists())
 
     def test_a_replay_due_where_the_checks_build_is_gone_runs_the_check_again(self):

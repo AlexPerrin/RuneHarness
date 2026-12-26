@@ -35,7 +35,9 @@ for line in sys.stdin:
         said = open(os.environ["SANDBOX"] + "/dialogue").read()
         if m["params"]["name"] == "wait_for": r = {"met": bool(said)}
         elif m["params"]["name"] == "get_dialogue": r = {"open": True, "text": said, **({"type": "options"} if os.path.exists(os.environ["SANDBOX"] + "/menu") else {})}
-        elif m["params"]["name"] == "press_key": os.remove(os.environ["SANDBOX"] + "/menu"); r = {"done": True}
+        elif m["params"]["name"] == "press_key":
+            if os.path.exists(os.environ["SANDBOX"] + "/menu"): os.remove(os.environ["SANDBOX"] + "/menu")
+            r = {"done": True}
         else: r = {"done": True}
         r = {"content": [{"type": "text", "text": json.dumps(r)}]}
     print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)

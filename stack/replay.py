@@ -58,7 +58,10 @@ def main(slugs: list) -> int:
         ours = desktop.transcripts(name) if recorded and folder else []
         for (s, id, op), ids in recorded.items() if ours else ():
             official = [open(p, errors="replace").read() for i in ids if os.path.exists(p := os.path.join(folder, i + ".txt"))]
-            if why := ab.compare(ours, official, op):
+            why = ab.compare(ours, official, op)
+            if why is None:
+                r.stdout += f"ok {s} {id}@recording not compared: rsprox {', '.join(ids)} shows {op} only walked away from\n"
+            elif why:
                 r.stdout += f"FAIL verify/{id}@recording {s}: after {op}, {'; '.join(why)} -> rsprox {', '.join(ids)}\n"
                 r.returncode = 1
             else:

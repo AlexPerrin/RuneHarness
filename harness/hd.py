@@ -293,7 +293,7 @@ def unit(a) -> None:
     facts.save(c.dir, f"{c.slug}: makes {', '.join(a.unit)}")
 
 
-def generated(units: list, a) -> list:
+def generated(units: list, a, all: dict, also: list) -> list:
     """What a program writes from a unit's source: a dialogue's scenarios from its transcript, a shop's stock from its page.
     --at: each starts beside its target."""
     sys.path.insert(0, os.path.join(store.ROOT, "stack"))
@@ -305,6 +305,11 @@ def generated(units: list, a) -> list:
         if u["kind"] == "dialogue":
             text, day = (open(a.wikitext).read(), "file") if a.wikitext else dialogue.fetch(name)
             rows = dialogue.criteria(name, text, day, only=a.section or ())
+            for i, row in enumerate(rows):   # a way that ends by opening a shop reads that shop: the shop's unit is made true with it
+                page = (re.fullmatch(r"opens=(.+)", row.get("then", "")) or ["", ""])[1].strip()
+                if shop_unit := next((all[k] for k in ("shop:" + page, "shop:" + page + ".") if page and k in all), None):
+                    rows[i] = shop.after(row, shop_unit["id"].split(":", 1)[1], *((open(a.shoptext).read(), "file") if a.shoptext else shop.fetch(shop_unit["id"].split(":", 1)[1])))
+                    also.append(shop_unit["id"])
         elif u["kind"] == "shop":
             if not (a.npc or u.get("npc")):
                 raise SystemExit(f"hd criteria: the wiki names no owner of {name}: --npc, who is traded with")
@@ -335,8 +340,9 @@ def criteria(a) -> None:
     if facts.has_code(c):
         raise SystemExit(f"hd criteria: {c.branch} already holds code: what done means is written from the sources before it")
     rows = c.criteria
-    made = sorted({*c.units, *a.unit})
-    rows += [x for x in generated([units[u] for u in made if u in units], a) if x["id"] not in {y["id"] for y in rows}]
+    made, also = sorted({*c.units, *a.unit}), []
+    rows += [x for x in generated([units[u] for u in made if u in units], a, units, also) if x["id"] not in {y["id"] for y in rows}]
+    made = sorted({*made, *also})
     if a.paths and not any(x.get("paths") for x in rows):
         scope, live = {"id": "scope", "text": "the change touches these paths alone", "source": "the definition", "paths": list(a.paths)}, facts.live_commit(c.repo)
         for u in (units[u] for u in made if u in units and units[u]["kind"] in WRITTEN and c.repo.spawns):   # an NPC live places nowhere is placed by the change
@@ -568,7 +574,7 @@ def main() -> None:
             s.add_argument(*names.split(), **kw)
         s.set_defaults(fn=fn)
     one, why = ("slug", {}), ("why", {"nargs": "?", "default": ""})
-    gen = (("--unit", {"action": "append", "default": []}), ("--section", {"action": "append"}), ("--npc", {}), ("--at", {}), ("--paths", {"nargs": "*", "default": []}), ("--wikitext", {}))
+    gen = (("--unit", {"action": "append", "default": []}), ("--section", {"action": "append"}), ("--npc", {}), ("--at", {}), ("--paths", {"nargs": "*", "default": []}), ("--wikitext", {}), ("--shoptext", {}))
     cmd("show", show, one, ("mode", {"nargs": "?", "choices": ["code", "judge", "plan"]}))
     cmd("new", new, one, ("--track", {"required": True}), ("--title", {"required": True}), ("--priority", {"default": "P2"}), ("--deps", {"nargs": "*", "default": []}),
         ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}), *gen)

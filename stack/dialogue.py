@@ -6,7 +6,8 @@ section, every line, speaker and option an `expect`, so what is said is replayed
 A section is named by its heading, or parent/heading; none means every section that is a dialogue. The steps start at the
 click on the npc: how the player gets there and the state a section needs (a quest's stage) go before them, and are the
 author's. A scenario ends where the transcript does: at its end, or at the first thing it does that is not a line (a shop
-opens, an item is given), which the criterion's text names for a reading step to check.
+opens, an item is given), which the row carries as `then`: hd reads a shop of the definition with that shop's own steps;
+any other is named in the criterion's text for a reading step to check.
 """
 import json
 import re
@@ -126,7 +127,7 @@ def criteria(npc: str, text: str, day: str, option: str = "Talk-to", only=()) ->
                                 + ": every line, its speaker and its options as the transcript has them"
                                 + (f"; then: {then} (add the step that reads it)" if then else ", to its end"),
                         "source": f"https://oldschool.runescape.wiki/w/Transcript:{npc.replace(' ', '_')} (revision {day}), section {name}",
-                        "steps": s})
+                        "steps": s, **({"then": then} if then else {})})
     return out
 
 

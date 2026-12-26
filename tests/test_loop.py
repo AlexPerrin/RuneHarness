@@ -69,6 +69,15 @@ class Loop(Sandbox):
         rows = json.loads((self.d / "changes/doom/criteria.json").read_text())
         self.assertEqual([x["id"] for x in rows], ["standard-dialogue", "scope"])
         self.assertEqual(rows[1]["paths"], ["doom*.txt"])   # live places it
+        (self.d / "wiki-shop").write_text(f"==Standard dialogue==\n* {b}Doomsayer:{b} Dooooom!\n* {{{{tact|opens=Doom Wares}}}}\n")
+        (self.d / "stock").write_text("{{StoreLine|name=Bronze dagger|stock=10}}\n{{StoreLine|name=Cabbage|stock=3}}\n")
+        self.hd("define", "server", "--unit", "shop:Doom Wares", "--kind", "shop", "--source", "wiki Doom Wares")
+        self.hd("new", "wares", "--track", "server", "--title", "feat: doom and wares", "--unit", "dialogue:Doomsayer", "--wikitext", self.d / "wiki-shop", "--shoptext", self.d / "stock")
+        row = json.loads((self.d / "changes/wares/criteria.json").read_text())[0]
+        self.assertEqual([s["tool"] for s in row["steps"][-3:]], ["continue_dialogue", "wait_for", "list_shop"])   # the way opens a shop: its stock is read
+        self.assertEqual(row["steps"][-1]["expect"], {"items": [{"name": "Bronze dagger", "stockQuantity": 10}, {"name": "Cabbage", "stockQuantity": 3}]})
+        self.assertIn("then: Doom Wares opens with 2 items", row["text"])
+        self.assertIn("- shop:Doom Wares", (self.d / "changes/wares/change.md").read_text())   # and the shop is made true with the dialogue
         self.hd("new", "nowhere", "--track", "server", "--title", "feat: four", "--unit", "dialogue:Absent", "--wikitext", self.d / "wiki", "--paths", "four*.txt")
         scope = json.loads((self.d / "changes/nowhere/criteria.json").read_text())[-1]
         self.assertEqual(scope["paths"], ["four*.txt", "spawns/*"])   # live places it nowhere: the change may

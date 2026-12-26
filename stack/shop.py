@@ -45,6 +45,16 @@ def criteria(page: str, npc: str, text: str, day: str, option: str = "Trade") ->
                        {"tool": "list_shop", "expect": {"items": items}}]}]
 
 
+def after(row: dict, page: str, text: str, day: str) -> dict:
+    """A dialogue's scenario that ends by opening this shop, with the steps that read it: the line is continued, the shop
+    opens, its stock is the table's."""
+    reads = criteria(page, "", text, day)[0]
+    return {**{k: v for k, v in row.items() if k != "then"},
+            "text": row["text"].split("; then: ")[0] + f"; then: {page} opens with {len(reads['steps'][-1]['expect']['items'])} items, each with the stock the table gives",
+            "source": row["source"] + "; " + reads["source"],
+            "steps": row["steps"] + [{"tool": "continue_dialogue"}, *reads["steps"][1:]]}
+
+
 def main(a: list) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("page")

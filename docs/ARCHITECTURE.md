@@ -206,7 +206,7 @@ symbol, with nothing built or run. Only a change with nothing judged, no code ye
 scenario, none again, and writes each result to `state/result/<repo>/<slug>-<criteria digest>.json` (a cache; the landing's
 replay writes there too). Refused, the dev fixes what is there. Passed, there is nothing to build: a change whose scenarios a
 generator wrote is closed, another waits for the user's close. A result is not asked again when live moves. A change whose unit
-live does not hold goes to its dev with no replay.
+live does not hold goes to its dev with no replay. A dialogue's way that ends by opening a shop of the definition is generated with that shop's reading steps (the stock table of its wiki page), and the change names the shop's unit too: one landing makes both true.
 
 `hd --follow` prints the list, then each new line, each list from a new `hd` so that a landed harness change decides at once; it fetches the driven repos and asks GitHub, by ETag, once a minute.
 The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state. A run begins at its agent's first

@@ -23,8 +23,8 @@
 #                     RuneLite desktop on the live stack (fork track live-desktop); the report's first line names the platform
 #   measure GOAL BUILD:archive  official.py BUILD: the official build from Google Play, Jagex-signed, into ~/osrs-plugins-reverse/<BUILD>/ (the client-official goal)
 #   log <slug> PATTERN  logcat since the run's marker, filtered
-#   progress          progress.py on the slug's build copy (after build): docs/progress.md, progress.svg, progress-history.csv and the
-#                     README progress block written into the dev clone, for the dev to commit (check-progress, gate/gate.sh, checks them)
+#   progress          progress.py on the slug's build copy (after build): docs/progress.md and progress.svg written into
+#                     the dev clone when a metric moved, for the dev to commit (check-progress, gate/gate.sh, checks them)
 #   netqa start|stop  samples the app's sockets and DNS between the two calls
 # Windows locations, run through WSL interop (override in the environment):
 #   ANDROID_SDK       /mnt/c/Users/Alex/AppData/Local/Android/Sdk   platform-tools/adb.exe (ADB overrides adb alone), emulator/emulator.exe

@@ -284,11 +284,11 @@ def holds(repo: Repo, commit: str, symbol: str) -> bool:
 
 def progress(cfg: Config, all: dict, repo: Repo) -> list:
     """(unit, done) for every unit nothing finer stands for. A unit is done when a change that names it is live, or was
-    closed because live already did what its scenarios ask."""
+    closed because live already did what its scenarios ask, or when the program that defines it measured it true of the code."""
     units = definition(cfg, repo)
     coarse = {u.get("of") for u in units.values()}
     made = {u for c in all.values() if c.repo.key == repo.key and not c.members and (landing(cfg, c) or (c.closed and result(c).get("passed"))) for u in c.units}
-    return [(u, u["id"] in made) for u in units.values() if u["id"] not in coarse]
+    return [(u, bool(u.get("measured")) or u["id"] in made) for u in units.values() if u["id"] not in coarse]
 
 
 def added(cfg: Config, c: Change) -> bool:

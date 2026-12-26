@@ -10,7 +10,11 @@ Metrics (all counted from source, nothing hand-maintained):
 - RuneLite API: abstract methods of each interface the host backs that the Android* class
   implements (tracks/client/progress/ApiCoverage.java; needs host/build.sh output in re/host/classes).
 
-Usage: tracks/client/progress.py [ROOT] [--out DIR] [--no-history] [--dry-run] [--check]
+Usage: tracks/client/progress.py [ROOT] [--out DIR] [--no-history] [--dry-run] [--check] [--units]
+  --units prints the client's definition of done for `hd define client` (hd.yaml `define`), a JSON object a line:
+  {id, kind, source, symbols, measured}: every method of the RuneLite API interfaces the host backs, every opcode of the
+  client's size tables, every zone sub-prot, every core and Plugin Hub plugin of docs/plugin-host.md; `measured` is what the
+  counts above call implemented (a plugin: `runs`).
   ROOT is a client checkout (default $BUILD, else $CLONE) holding re/host/classes (host/build.sh: a build copy), re/runelite,
   docs/android-protocol.md and docs/plugin-host.md; --out the checkout the files are written to (default ROOT).
   --dry-run prints the numbers and per-interface API gaps without writing any file (for agents).
@@ -129,6 +133,44 @@ def api():
         iface, impl, done, total, *_ = line.split()
         rows.append((iface.split(".")[-1], int(done), int(total)))
     return rows
+
+
+def units():
+    """The client's definition of done, each unit with what the code shows of it today."""
+    import json
+    out = []
+    add = lambda id, kind, source, measured: out.append({"id": id, "kind": kind, "source": source, "symbols": [], "measured": bool(measured)})
+    rl = os.path.join(ROOT, "re/runelite")
+    cp = ":".join([os.path.join(ROOT, "re/host/classes")] + [os.path.join(rl, j) for j in sorted(os.listdir(rl)) if j.endswith(".jar")] + [os.path.join(SDK, "platforms/android-37.0/android.jar")])
+    res = subprocess.run(["java", "-cp", cp, os.path.join(os.path.dirname(os.path.abspath(__file__)), "progress/ApiCoverage.java"), "--each"] + [a for pair in API_PAIRS for a in pair],
+                         capture_output=True, text=True)
+    if res.returncode:
+        sys.exit("ApiCoverage failed (rerun after host/build.sh finishes):\n" + res.stderr[-2000:])
+    for line in sorted(set(res.stdout.splitlines())):
+        method, state = line.rsplit(" ", 1)
+        add("api:" + method, "api", "RuneLite net.runelite.api." + method.split(".")[0], state == "done")
+    def used(prot):   # the named prots something outside their enum refers to: a codec is written for them
+        out = set()
+        for f in os.listdir(ANDROID):
+            if f.endswith(".kt") and f != prot + ".kt":
+                src = read(os.path.join(ANDROID, f))
+                for a in [prot] + re.findall(r"typealias (\w+) = " + prot + r"\b", src):
+                    out |= set(re.findall(r"\b" + a + r"\.([A-Z][A-Z0-9_]*)\b", src))
+        return out
+    for way, file, has in (("s2c", "AndroidGameServerProt.kt", used("AndroidGameServerProt")), ("c2s", "AndroidGameClientProt.kt", used("AndroidGameClientProt"))):
+        src = read(os.path.join(ANDROID, file))
+        named = {int(o): n for n, o in enum_entries(src) if not placeholder(n)}
+        for o in range(int(re.search(r"(\d+) entries", src).group(1))):
+            add(f"packet:{way}:{named.get(o, o)}", "packet", f"the Android client's {way} size table, opcode {o}", o in named and named[o] in has)
+    doc = read(os.path.join(ROOT, "docs/android-protocol.md")).split("## Zone packets")[1].split("\n## ")[0]
+    for n, name, payload in re.findall(r"^\| (\d+) \| (\w+) \|[^|]*\|([^|]*)\|", doc, re.M):
+        add("zone:" + name, "zone", f"the Android client's zone handler, index {n}", payload.strip())
+    doc = read(os.path.join(ROOT, "docs/plugin-host.md"))
+    for kind, section in (("plugin", "Core plugin status"), ("hub plugin", "Plugin Hub status")):
+        sect = doc.split("## " + section, 1)[1].split("\n## ", 1)[0] if "## " + section in doc else ""
+        for name, state in re.findall(r"^\|\s*([^|\n]+?)\s*\|\s*`?(runs|starts|throws|untested)`?\s*\|", sect, re.M | re.I):
+            add(f"{kind.replace(' ', '-')}:{name}", kind, "RuneLite " + section.lower().replace(" status", ""), state.lower() == "runs")
+    print("\n".join(json.dumps(u, ensure_ascii=False) for u in out))
 
 
 def plugins(section="Core plugin status"):
@@ -278,6 +320,8 @@ def stale(md, head):
 def main():
     global ANDROID
     ANDROID = android_sources()
+    if "--units" in sys.argv:
+        return units()
     p = protocol()
     z_done, z_names = zone()
     rows = api()

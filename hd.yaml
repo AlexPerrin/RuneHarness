@@ -6,7 +6,7 @@ drives: [lab]
 recordings: ~/osrs-plugins-reverse/re/ref/rsprox/txt   # RSProx recordings of the official game, decoded to text: a recording added here adds its units (hd define) and is what a replay is compared with
 repos:
   client:
-    {path: ~/osrs-plugins-reverse, remote: origin, live: main, base: refs/remotes/origin/main, prefix: client}
+    {path: ~/osrs-plugins-reverse, remote: origin, live: main, base: refs/remotes/origin/main, prefix: client, define: 'python3 "$HD_ROOT/tracks/client/progress.py" . --units'}
   fork:
     path: ~/src/OpenRune-Server
     remote: fork

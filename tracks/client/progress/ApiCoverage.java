@@ -9,7 +9,8 @@ import java.lang.reflect.Modifier;
  */
 public class ApiCoverage {
     public static void main(String[] args) throws Exception {
-        for (int i = 0; i + 1 < args.length; i += 2) {
+        boolean each = args.length > 0 && args[0].equals("--each");   // one line a method: "<iface>.<method>(<types>) done|missing"
+        for (int i = each ? 1 : 0; i + 1 < args.length; i += 2) {
             // Load without initializing: host classes' static initializers may call into Native,
             // which has no library on the desktop JVM.
             ClassLoader cl = ApiCoverage.class.getClassLoader();
@@ -21,10 +22,16 @@ public class ApiCoverage {
                 if (!Modifier.isAbstract(m.getModifiers())) continue;
                 total++;
                 String owner = impl.getMethod(m.getName(), m.getParameterTypes()).getDeclaringClass().getSimpleName();
-                if (owner.endsWith("Stub") || owner.endsWith("Bag")) missing.append(' ').append(m.getName());
+                boolean stub = owner.endsWith("Stub") || owner.endsWith("Bag");
+                if (stub) missing.append(' ').append(m.getName());
                 else done++;
+                if (each) {
+                    StringBuilder types = new StringBuilder();
+                    for (Class<?> t : m.getParameterTypes()) types.append(types.length() > 0 ? "," : "").append(t.getSimpleName());
+                    System.out.println(args[i] + "." + m.getName() + "(" + types + ") " + (stub ? "missing" : "done"));
+                }
             }
-            System.out.println(args[i] + " " + args[i + 1] + " " + done + " " + total + missing);
+            if (!each) System.out.println(args[i] + " " + args[i + 1] + " " + done + " " + total + missing);
         }
     }
 }

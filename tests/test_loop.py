@@ -324,6 +324,13 @@ class Loop(Sandbox):
         self.assertIn("server  3/4  75.00%   dialogue 1/1", self.hd("progress"))
         self.assertEqual(define.ops(str(self.d / "rec")), {"npc.banker1_west:op3": {"12", "40"}, "loc.door_a:op1": {"12"}})
 
+    def test_a_unit_the_defining_program_measures_true_of_the_code_is_done_with_no_change(self):
+        (self.d / "sources").write_text('{"id": "api:Client.getTickCount()", "kind": "api", "source": "RuneLite net.runelite.api.Client", "symbols": [], "measured": true}\n'
+                                        '{"id": "api:Scene.getTiles()", "kind": "api", "source": "RuneLite net.runelite.api.Scene", "symbols": [], "measured": false}\n')
+        self.hd("define", "server")
+        self.assertEqual(self.hd("progress"), "server  1/2  50.00%   api 1/2\n")
+        self.assertEqual(self.hd("progress", "server", "--todo"), "api:Scene.getTiles()  RuneLite net.runelite.api.Scene\n")
+
     def test_a_replay_is_compared_with_what_the_official_game_is_recorded_sending_after_the_same_option(self):
         import os, sys
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))

@@ -49,6 +49,20 @@ class Store(unittest.TestCase):
         built = dict(db.execute("SELECT head, built FROM verdict").fetchall())
         self.assertEqual(built, {"judged": f"t_c{'c' * 12}_f{'f' * 12}", "resubmitted": None})
 
+    def test_the_retired_state_doc_seed_is_waived_on_open_changes(self):   # h-client-state-doc-conflicts: its check verb is gone
+        db = sqlite3.connect(":memory:")
+        db.row_factory = sqlite3.Row
+        for n, sql in enumerate(store.MIGRATIONS[:11], start=1):
+            db.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version={n};\nCOMMIT;")
+        for rid in ("probe", "state-doc"):
+            db.execute("INSERT INTO criterion(change, rid, kind, text, source, created_at) VALUES ('x', ?, 'script', 't', 'seed', 't')", (rid,))
+        db.execute("INSERT INTO job(kind, key, change, ok, detail) VALUES ('gate', 'k', 'x', 0, 'state-doc (no probe result)')")
+        db.commit()
+        store.migrate(db)
+        L = store.Ledger(db)
+        self.assertEqual([c["rid"] for c in L.criteria("x")], ["probe"])
+        self.assertEqual(L.job("gate", "k")["ok"], 1)   # a gate that failed on it alone reads as passed
+
     def test_the_same_head_with_a_new_candidate_replaces_its_submission(self):   # a dep's head moved: the candidate follows
         self.assertTrue(store.submit(self.db, "c", "h1", "t1", "c1", None, None))
         self.db.execute("UPDATE submission SET at='old'")

@@ -1,6 +1,6 @@
 ---
 name: qa-client
-description: "The client reviewer's aggregate for a release, and the dev's self-check for a client change: device regression, network QA, native claims, the single APK, parity with desktop (A/B). Judges the criterion state-doc and the release rows."
+description: "The client reviewer's aggregate for a release, and the dev's self-check for a client change: device regression, network QA, native claims, the single APK, parity with desktop (A/B). Judges the release rows."
 ---
 # QA, client (judgment; the device bring-up and the probe are scripts)
 
@@ -10,7 +10,7 @@ Facts: `tracks/client/track.sh up <slug>` (emulator, install after the repack-lo
 ## A client change (dev, before hand-over)
 - The changed plugin or host path shown working on the device: a data-tool dump or a logcat extract, never a
   screenshot unless the claim is about drawing.
-- **state-doc**: `docs/client-state.md` rewritten from the probe report, not by hand.
+- The probe report is `api-probe.tsv` in the change's evidence dir; its figure goes in no file of the client repo.
 - **A/B** when the change claims parity with desktop: both clients in the same state by the same commands, stepped in
   lockstep; per step the plugin's widgets, varps and highlight targets; a screenshot only for a drawing difference.
 

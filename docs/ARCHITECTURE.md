@@ -95,7 +95,7 @@ CREATE TABLE criterion (
   text   TEXT NOT NULL, cmd TEXT,                      -- cmd: a scripted criterion, run by the gate on the candidate
   source TEXT NOT NULL CHECK (source IN ('seed','accuracy','answer','finding','user')),
   source_id INTEGER,                                   -- answer.ask or finding.comment_id
-  upstream_only INTEGER NOT NULL DEFAULT 0, waived INTEGER NOT NULL DEFAULT 0,
+  upstream_only INTEGER NOT NULL DEFAULT 0, waived INTEGER NOT NULL DEFAULT 0,   -- waived: also the seed rows of a line track.md dropped, by a migration
   created_at TEXT NOT NULL,
   UNIQUE (change, rid)
 );

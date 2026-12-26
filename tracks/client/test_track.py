@@ -61,17 +61,41 @@ class Rows(unittest.TestCase):
         rc, out = s.row("check-probe"); s.assertEqual((rc, "probe built at" in out), (0, True))
         (s.ev / "api-probe.tsv").write_text("# result: pass 1 / 2 = 50.0%\n")
         rc, out = s.row("check-probe"); s.assertEqual((rc, "no '# build:' line" in out), (1, True))
+        (s.ev / "api-probe.tsv").write_text("# build: 0.1.2-gabcdef12\n# result: error\n")
+        rc, out = s.row("check-probe"); s.assertEqual((rc, "no '# result: pass" in out), (1, True))
 
-    def test_no_apk_input_needs_no_mobile_run(s):  # a change of README.md, tools/protmap/, tools/ghidra_scripts/ and docs/ alone (a tools-only change): evidence, probe and state-doc pass with no run; host/ needs one
+    def test_state_doc_merge_of_two_probed_changes(s):  # client-mobile-worldmap-close-walks: each change wrote its probe's figure into docs/client-state.md, and the second to ship conflicted
+        root = Path(s.env["HD_ROOT"]); (root / "tracks").mkdir(); (root / "tracks/client").symlink_to(TRACK.parent)
+        rows = [l[2:].split(" | ") for l in (TRACK.parent / "track.md").read_text().split("## Seed criteria")[1].splitlines() if l.startswith("- ")]
+        rows = {r[0]: r[2].removeprefix("script: ") for r in rows if r[0] != "progress"}   # progress reads the whole client tree: class Progress
+        s.assertLessEqual({"repack-log", "mobile-evidence", "probe"}, set(rows))
+        repo = Path(tempfile.mkdtemp()); g = lambda *a: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *a], capture_output=True, text=True, check=True).stdout.strip()
+        g("init", "-q", "-b", "main"); (repo / "host").mkdir(); (repo / "host/main.java").write_text("main"); (repo / "docs").mkdir()
+        (repo / "docs/client-state.md").write_text("# Client state\n\nThe api-probe is 94.5% (1183/1252); report in evidence/main/api-probe.tsv.\n")
+        g("add", "-A"); g("commit", "-qm", "main"); base = g("rev-parse", "HEAD")
+        for slug, done, pct in (("a", 1184, "94.6"), ("b", 1186, "94.7")):
+            g("checkout", "-qb", slug, base); (repo / f"host/{slug}.java").write_text(slug); g("add", "-A"); g("commit", "-qm", slug); head = g("rev-parse", "HEAD")
+            ev = root / "evidence" / slug; ev.mkdir(parents=True); (root / f"harness/changes/{slug}.md").write_text("")
+            (ev / "repack-t.log").write_text(GOOD); (ev / "login.logcat.txt").write_text("x")
+            env = {**s.env, "HD_REPO": str(repo), "SLUG": slug, "BASE": base, "HEAD": head, "EVIDENCE": str(ev), "BUILD": str(repo)}
+            check = lambda cmd: subprocess.run(cmd, shell=True, cwd=repo, env=env, capture_output=True, text=True)
+            s.assertEqual(check(rows["probe"]).returncode, 1)   # its own report stays required
+            (ev / "api-probe.tsv").write_text(f"# build: 0.1.2-g{head[:8]}\n# result: pass {done} / 1252 = {pct}%\n")
+            for rid, cmd in rows.items():
+                r = check(cmd); s.assertEqual(r.returncode, 0, f"{slug} {rid}: {r.stdout}{r.stderr}")
+        r = subprocess.run(["git", "-C", str(repo), "merge-tree", "--write-tree", "--name-only", "a", "b"], capture_output=True, text=True)   # as act.candidate merges
+        s.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_no_apk_input_needs_no_mobile_run(s):  # a change of README.md, tools/protmap/, tools/ghidra_scripts/ and docs/ alone (a tools-only change): evidence and probe pass with no run; host/ needs one
         repo = Path(tempfile.mkdtemp()); g = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, check=True).stdout.strip()
         g("init", "-q"); (repo / "host").mkdir(); (repo / "host/a.java").write_text("a"); g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
         base = g("rev-parse", "HEAD"); (repo / "tools/protmap").mkdir(parents=True); (repo / "tools/protmap/p.py").write_text("p"); (repo / "tools/ghidra_scripts").mkdir(); (repo / "tools/ghidra_scripts/g.py").write_text("g"); (repo / "docs").mkdir(); (repo / "docs/d.md").write_text("d"); (repo / "README.md").write_text("r")
         g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "protmap")
         s.env.update(HD_REPO=str(repo), BASE=base, HEAD=g("rev-parse", "HEAD"))
-        for v in ("check-evidence", "check-probe", "check-state-doc"):
+        for v in ("check-evidence", "check-probe"):
             rc, out = s.row(v); s.assertEqual((rc, "no APK input changed" in out), (0, True), v)
         (repo / "host/a.java").write_text("b"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "host"); s.env["HEAD"] = g("rev-parse", "HEAD")
-        for v in ("check-evidence", "check-probe", "check-state-doc"):
+        for v in ("check-evidence", "check-probe"):
             s.assertEqual(s.row(v)[0], 1, v)
         probe = lambda at: (s.ev / "api-probe.tsv").write_text(f"# build: 0.1.2-g{at[:8]}\n# result: pass 1 / 2 = 50.0%\n")
         probed = s.env["HEAD"]; probe(probed); (repo / "protmap").mkdir()   # fault 755: past the probed build only paths the APK never contains changed, then host/ did

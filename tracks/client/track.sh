@@ -38,7 +38,7 @@ root=${HD_ROOT:-$(cd "$self/../.." && pwd)}; hd="python3 $root/harness/hd.py"
 repo=${HD_REPO:-$HOME/osrs-plugins-reverse}   # the main checkout (re/ lives there)
 case $verb in recipe) printf 'build client-2\ngate client-1\nship client-1\n'; exit 0 ;; esac
 [ -f "$root/harness/changes/$slug.md" ] || [ -f "$root/harness/goals/$slug.md" ] || case $slug in live) ;; *) echo "no change or goal \"$slug\": tracks/client/track.sh <verb> <slug> [arg]" >&2; exit 2 ;; esac
-case ${1:-} in build|check-log|tree) exec "$self/build/build.sh" "$@" ;; gate|check-evidence|check-probe|check-netqa|check-state-doc|check-progress) exec "$self/gate/gate.sh" "$@" ;; esac
+case ${1:-} in build|check-log|tree) exec "$self/build/build.sh" "$@" ;; gate|check-evidence|check-probe|check-netqa|check-progress) exec "$self/gate/gate.sh" "$@" ;; esac
 state=$root/state/$slug; mkdir -p "$state"
 ev=${EVIDENCE:-$root/evidence/$slug}; mkdir -p "$ev"
 copy=$repo/.worktrees/$slug-build   # measure probes in it
@@ -308,4 +308,4 @@ print("\n".join(sorted(seen)))' "$uid"
 case $verb:$arg in measure:*:archive) exec python3 "$self/official.py" "${arg%%:*}" ;; esac   # the client-official goal's job: the official build from Google Play into the archive
 case $verb in up|avd|measure|measure-desktop) trap '[ $? = 0 ] || down >&2 || true' EXIT ;; esac   # a failed boot leaves no mobile behind
 case $verb in up|down|avd|check-blocked|ship|measure|measure-desktop|log|netqa|progress) "${verb//-/_}" ;;
-  *) echo "verbs: build avd up down gate check-blocked check-log check-evidence check-probe check-netqa check-state-doc check-progress tree ship measure log netqa progress" >&2; exit 2 ;; esac
+  *) echo "verbs: build avd up down gate check-blocked check-log check-evidence check-probe check-netqa check-progress tree ship measure log netqa progress" >&2; exit 2 ;; esac

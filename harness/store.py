@@ -196,7 +196,8 @@ UPDATE verdict SET built = (SELECT s.tree || coalesce((SELECT group_concat(p, ''
                             FROM submission s WHERE s.change=verdict.change AND s.head=verdict.head AND s.at <= verdict.at);
 """
 SCHEMA_11 = "ALTER TABLE submission ADD COLUMN base TEXT;"   # the commit the candidate was made on (hd.make_candidate); NULL before this column: made again before a judge (decide.remake_due)
-MIGRATIONS = [SCHEMA_1, SCHEMA_2, SCHEMA_3, SCHEMA_4, SCHEMA_5, SCHEMA_6, SCHEMA_7, SCHEMA_8, SCHEMA_9, SCHEMA_10, SCHEMA_11]
+SCHEMA_12 = "UPDATE criterion SET waived=1 WHERE rid='state-doc' AND source='seed';"   # the client seed whose check is gone: act.seed adds the seeds of track.md and takes none away
+MIGRATIONS = [SCHEMA_1, SCHEMA_2, SCHEMA_3, SCHEMA_4, SCHEMA_5, SCHEMA_6, SCHEMA_7, SCHEMA_8, SCHEMA_9, SCHEMA_10, SCHEMA_11, SCHEMA_12]
 
 
 OWNER = "AlexPerrin"   # our GitHub login: the fork, the PR heads' owner, the comments that are ours

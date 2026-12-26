@@ -183,8 +183,8 @@ def new(a) -> None:
         raise SystemExit(f"hd new: --blocks names no change: {a.blocks}")
     if a.absent:   # the premise: what the change adds is not there yet
         repo = cfg.repos.get(a.track) or next((r for r in cfg.repos.values() if a.track in (r.key, r.prefix)), None)
-        hits = repo and facts.git(repo.path, "grep", "-n", "-I", "-i", "-E", a.absent, repo.base, "--", ":!*.rscm", ":!*.toml", ":!*.md", ok=(0, 1, 128)).splitlines()
-        hits += repo and [f"{repo.base}:{f}" for f in facts.git(repo.path, "ls-tree", "-r", "--name-only", repo.base).splitlines() if re.search(a.absent, f, re.I)] or []   # a file named for it
+        hits = repo and facts.git(repo.path, "grep", "-n", "-I", "-i", "-E", a.absent, repo.base, "--", ":!*.rscm", ":!*.toml", ":!*.md", ":!*.csv", ":!*dump*", ok=(0, 1, 128)).splitlines()
+        hits += repo and [f"{repo.base}:{f}" for f in facts.git(repo.path, "ls-tree", "-r", "--name-only", repo.base).splitlines() if re.search(a.absent, f, re.I) and "dump" not in f] or []   # a file named for it
         if hits:
             raise SystemExit(f"hd new: {repo.base} already has /{a.absent}/ ({len(hits)} lines), so this is not a new thing: file what differs from the source instead\n" + "\n".join(h.split(":", 1)[1][:160] for h in hits[:5]))
     f = {"track": a.track, "priority": a.priority, "deps": a.deps, "feature": a.feature, "goal": a.goal}

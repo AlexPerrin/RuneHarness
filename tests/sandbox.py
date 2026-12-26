@@ -15,6 +15,7 @@ sys.path[:0] = [str(ROOT / "harness"), str(ROOT / "stack")]
 CHECK = """#!/bin/sh
 # exit 0 | 1 with FAIL lines | 75
 echo "$HD_TREE" >> "$SANDBOX/checked"
+: > built.out   # what a check builds stays in its worktree
 [ -e down ] && { echo "docker is down"; exit 75; }
 [ -e BAD ] && { echo "FAIL lint/bad BAD exists -> delete it"; exit 1; }
 exit 0

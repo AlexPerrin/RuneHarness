@@ -113,13 +113,14 @@ def run(cmd: str, w: str, **env) -> str:
     raise CouldNotRun(f"{cmd}: exit {r.returncode}{'' if r.returncode != 1 else ' and no FAIL line'}\n{r.stdout[-600:]}")
 
 
-def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), **env) -> None:
-    """A command on the merged tree, not run again on a tree it passed. Each is a line of state/steps.jsonl, for kpi.py."""
+def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), again=False, **env) -> None:
+    """A command on the merged tree, not run again on a tree it passed (unless `again`: what it built is gone and is needed).
+    Each is a line of state/steps.jsonl, for kpi.py."""
     tree = git(w, "rev-parse", "HEAD^{tree}")
     passed = os.path.join(STATE, "ok", repo.key, tree + what)
     step = {"at": time.time(), "repo": repo.key, "name": os.path.basename(w), "tree": tree, "step": "replay" if what else "check", "result": "cached"}
     try:
-        if os.path.exists(passed):
+        if os.path.exists(passed) and not again:
             return
         print(f"tree {tree}: {cmd.split()[0]} runs in {w}", file=sys.stderr, flush=True)
         step["result"] = "could not run"
@@ -139,9 +140,9 @@ def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), **e
             f.write(json.dumps({**step, "seconds": round(time.time() - step["at"], 1)}) + "\n")
 
 
-def check(cfg, repo, w: str, live: str) -> None:
+def check(cfg, repo, w: str, live: str, again=False) -> None:
     """The repo's own checks, in a build slot."""
-    once(repo, w, "", f"{repo.check} --base {live}" if repo.check.endswith("./check") else repo.check, slot(cfg.builds), HD_LIVE=live)
+    once(repo, w, "", f"{repo.check} --base {live}" if repo.check.endswith("./check") else repo.check, slot(cfg.builds), again, HD_LIVE=live)
 
 
 def verify(cfg, w: str, repo, live: str, slugs: list, **env) -> None:
@@ -149,6 +150,9 @@ def verify(cfg, w: str, repo, live: str, slugs: list, **env) -> None:
     plays = {s: [x for x in facts.Change(s, repo, os.path.join(cfg.changes, s), s).criteria if x.get("steps")] for s in slugs}
     plays = {s: p for s, p in plays.items() if p}
     if plays or repo.replay != facts.Repo.replay:   # a command of the repo's own also makes what a run plays on by hand
+        what = "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12]
+        if repo.built and not os.path.exists(os.path.join(w, repo.built)) and not os.path.exists(os.path.join(STATE, "ok", repo.key, git(w, "rev-parse", "HEAD^{tree}") + what)):
+            check(cfg, repo, w, live, again=True)   # the tree's check passed in a worktree that is gone: the replay due here needs what it builds
         once(repo, w, "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12], f"{repo.replay} {' '.join(plays)}", HD_LIVE=live, HD_CONFIG=facts.CONFIG, HD_RECORDINGS=cfg.recordings, **env)
 
 

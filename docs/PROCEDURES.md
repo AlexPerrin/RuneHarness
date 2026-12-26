@@ -242,6 +242,7 @@ Each line: what is done more than once, or by an agent where a program could; th
 | 20 | A dev run reads other changes for an example before its first criterion | Gaius: 3 minutes and 20 calls over four earlier changes' criteria, their worktrees and `stack/dialogue.py`'s source | **open**: the brief shows one worked scenario |
 | 21 | A replay asks what the code can answer | Gaius: 369 s to learn there is something to build; Herquin replayed again after live moved (69 s) | closed in the sandbox: the premise is asked of the code first (C5a), of a server only for a unit live holds, once, in one batch, each change to its first refusal; not yet timed on a live trial |
 | 22 | The form check passed a step its tool would refuse | Gaius: `get_inventory` with no `inventoryId`: a question and a 152 s replay | closed: `verify.py --read` refuses a step that omits a required argument |
+| 23 | A check remembered as passed left no build where its replay was due | the copy: a client tree checked again in a new worktree, `no build/check/client.apk`, could not run | closed: a repo names what its check builds (`built`); a replay due where it is missing runs the check again |
 
 ## 5. Where the cost is
 

@@ -155,7 +155,7 @@ class Loop(Sandbox):
         self.judge("doom")
         before = self.live()
         self.land("doom")
-        self.assertEqual((self.d / "merged").read_text().split(), ["a.txt", "check", "code.txt", "spawns", "stack.lock", "symbols.txt", before, "doom"])
+        self.assertEqual((self.d / "merged").read_text().split(), ["a.txt", "built.out", "check", "code.txt", "spawns", "stack.lock", "symbols.txt", before, "doom"])
 
     def test_a_dependency_must_land_and_for_a_client_must_run(self):
         self.passed("srv", a_txt="1\n")

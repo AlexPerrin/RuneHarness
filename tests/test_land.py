@@ -76,6 +76,22 @@ class Land(Sandbox):
         self.assertIn("land.py y", self.next("y"))
         self.assertEqual(self.live(), before)
 
+    def test_a_replay_due_where_the_checks_build_is_gone_runs_the_check_again(self):
+        import json, shutil
+        self.cfg["repos"]["server"]["built"] = "built.out"
+        (self.d / "hd.yaml").write_text(json.dumps(self.cfg))
+        self.change("x", criteria=[{"id": "talk", "text": "t", "source": "s", "steps": [{"tool": "get_dialogue", "arguments": {}}]}])
+        self.commit("x", a_txt="1\n")
+        self.hd("ready", "x")
+        self.land("x", "--check")
+        self.land("x", "--check")   # the tree's check and replay both passed: nothing runs
+        self.assertEqual(len((self.d / "checked").read_text().split()), 1)
+        for f in (self.d / "state/ok/server").iterdir():
+            if "-" in f.name:
+                f.unlink()   # the replay is due again, in a worktree the check never built in
+        self.land("x", "--check")
+        self.assertEqual(len((self.d / "checked").read_text().split()), 2)
+
     def test_a_tree_that_passed_is_not_checked_twice(self):
         self.change("x")
         self.commit("x", a_txt="1\n")

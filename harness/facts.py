@@ -281,11 +281,11 @@ def definition(cfg: Config, repo: Repo) -> dict:
 @functools.lru_cache(maxsize=None)
 def held(repo: Repo, commit: str) -> set:
     """What the code at a commit names, as the repo's `added` command prints it: one read of the tree, nothing built and
-    nothing run, kept by commit."""
+    nothing run, kept by commit and by the harness's own."""
     commit = repo.added and commit and git(repo.path, "rev-parse", "-q", "--verify", commit + "^{commit}", ok=(0, 1))
     if not commit:
         return set()
-    path = os.path.join(store.STATE, "held", repo.key, commit)
+    path = os.path.join(store.STATE, "held", repo.key, commit + "-" + git(store.ROOT, "rev-parse", "--short", "HEAD"))   # read again by a harness that changed
     if not os.path.exists(path):
         r = subprocess.run(["sh", "-c", repo.added], cwd=repo.path, capture_output=True, text=True, env={**os.environ, "HD_LIVE": commit, "HD_ROOT": store.ROOT})
         if r.returncode:

@@ -1,5 +1,6 @@
 """One change through the whole loop by the real commands, and what each fact makes the next step."""
 import json
+import re
 import unittest
 
 from tests.sandbox import Sandbox, sh
@@ -172,7 +173,7 @@ class Loop(Sandbox):
         sh(self.d, "git", "commit", "-qm", "x: criteria", env=self.env)
         self.commit("x", a_txt="1\n", b_txt="1\n")
         r = self.land("x", "--check", ok=1)
-        self.assertIn("FAIL scope/path b.txt is outside", r)
+        self.assertIn("FAIL scope/path x: b.txt is outside", r)
         w = self.d / "server/.worktrees/x"
         sh(w, "git", "rm", "-q", "b.txt", env=self.env)
         sh(w, "git", "commit", "-qm", "no b", env=self.env)
@@ -198,6 +199,27 @@ class Loop(Sandbox):
         self.assertNotIn("Agent(qa", self.next("x"))
         self.land("x")
         self.assertEqual(self.next("x"), "")
+
+    def test_passed_changes_of_a_repo_land_together_and_a_judge_is_due_before_new_criteria(self):
+        self.write_config(replay="true")
+        paths = lambda g: [{"id": "scope", "text": "its file", "source": "the definition", "paths": [g]}]
+        for s in ("a", "b"):
+            self.change(s, criteria=paths(f"{s}.txt"))
+            sh(self.d, "git", "add", "changes", env=self.env)
+            sh(self.d, "git", "commit", "-qm", f"{s}: criteria", env=self.env)
+            self.commit(s, **{f"{s}_txt": "1\n"})
+            self.hd("ready", s)
+        self.assertIn("land.py a b   ready at", self.hd())
+        self.land("a", "b")
+        self.assertEqual([self.at_live("a.txt").strip(), self.at_live("b.txt").strip(), self.next("a"), self.next("b")], ["1", "1", "", ""])
+        self.assertEqual(re.findall(r"^Change: (\w+)$", sh(self.d / "server-fork.git", "git", "log", "--first-parent", "-2", "--format=%B", "staging", env=self.env), re.M), ["b", "a"])
+        self.change("new", criteria=False)
+        self.change("old")
+        self.commit("old", c_txt="1\n")
+        self.hd("ready", "old")
+        lines = [l for l in self.hd().splitlines() if l.startswith("run")]
+        self.assertIn("hd show old judge", lines[0])
+        self.assertIn("hd show new criteria", lines[1])
 
     def test_a_blocker_filed_on_another_track_is_waited_for(self):
         self.change("app", track="client")

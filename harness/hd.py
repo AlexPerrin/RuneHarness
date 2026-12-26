@@ -75,7 +75,7 @@ def lines(cfg=None) -> list:
     live = {r["change"]: r for r in store.live_runs(db)}
     count = {r[0]: r[1] for r in db.execute("SELECT change, count(*) FROM run GROUP BY change")}
     steps = {c.slug: (c, facts.next_step(cfg, all, c)) for c in both.values()}
-    slots, runs, rest = cfg.agents - len(live), [], []
+    slots, runs, rest, together, due = cfg.agents - len(live), [], [], {}, []
     for tier, c in facts.order(both):
         s = steps[c.slug][1]
         at = f"{c.slug}  {c.repo.key} {tier}  runs {count.get(c.slug, 0)}"
@@ -84,13 +84,14 @@ def lines(cfg=None) -> list:
         if c.slug in live or s.kind in ("done", "card") or tier > cfg.hold or not c.repo.drives:
             continue
         if s.kind == "run":
-            if slots > 0:
-                runs.append(f'run      Agent({s.role}, "hd show {c.slug} {s.mode}")   {at}  {s.why}')
-                slots -= 1
+            due.append((("judge", "code", "criteria").index(s.mode) if s.mode in ("judge", "code", "criteria") else 3, len(due), f'run      Agent({s.role}, "hd show {c.slug} {s.mode}")   {at}  {s.why}'))
         elif s.kind == "land":
-            rest.append(f"land     {LAND} {c.slug}   {at}  {s.why}")
+            together.setdefault(c.repo.key, []).append((c.slug, at, s.why))
         else:
             rest.append(f"wait     {at}  {s.why}")
+    runs += [line for _, _, line in sorted(due)[:max(slots, 0)]]   # what is nearest to landing first: a judge, then code, then criteria
+    for ls in together.values():   # the passed changes of one repo land on one check and one replay
+        rest.append(f"land     {LAND} {' '.join(s for s, _, _ in ls)}   " + ("" if len(ls) > 1 else f"{ls[0][1]}  ") + ls[0][2])
     for repo in cfg.repos.values():
         if not repo.drives:
             continue

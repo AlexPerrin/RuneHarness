@@ -195,6 +195,14 @@ def deploy(repo) -> None:
             run(repo.deploy, ROOT, HD_LIVE=facts.live_commit(repo))
 
 
+def scoped(w: str, c) -> None:
+    """A criterion's paths are all the change may touch: refused on the merge just made, before it is committed."""
+    if allowed := [g for x in c.criteria for g in x.get("paths", ())]:
+        out = [f for f in git(w, "diff", "--name-only", "--cached", "HEAD").splitlines() if not any(fnmatch.fnmatch(f, g) for g in allowed)]
+        if out:
+            raise Refused([(f"scope/path", f"{c.slug}: {f} is outside what the criteria let this change touch ({', '.join(allowed)})") for f in out])
+
+
 def land_change(cfg, c, check_only=False) -> str:
     """A change. A refusal is a failed verdict carrying its lines, so the next step is the dev's."""
     if c.members:
@@ -209,10 +217,7 @@ def land_change(cfg, c, check_only=False) -> str:
 
     def build(w):
         merge(w, at, c.repo.gamevals)
-        if allowed := [g for x in c.criteria for g in x.get("paths", ())]:   # a criterion's paths: all the change may touch
-            out = [f for f in git(w, "diff", "--name-only", "--cached", "HEAD").splitlines() if not any(fnmatch.fnmatch(f, g) for g in allowed)]
-            if out:
-                raise Refused([("scope/path", f"{f} is outside what the criteria let this change touch ({', '.join(allowed)})") for f in out])
+        scoped(w, c)
         return f"{c.title}\n\nChange: {c.slug}"
     try:
         return land(cfg, c.repo, c.slug, build, lambda live: [c.slug], check_only)
@@ -220,6 +225,37 @@ def land_change(cfg, c, check_only=False) -> str:
         if not check_only:
             facts.add_verdict(c, False, [{"id": r, "ok": False, "note": n} for r, n in e.rows], "land")
         raise
+
+
+def land_together(cfg, cs: list) -> str:
+    """Several changes of one repo on one check and one replay: each its own commit on live's line, pushed at once. A refusal
+    cannot name whose it is, so each then lands alone."""
+    repo = cs[0].repo
+    for c in cs:
+        v, r, at = facts.current_verdict(c), facts.ready(c), facts.tip(c)
+        if c.repo != repo or c.members or not at or (not (v and v.data["ok"] and v.commit == at) and not (not v and r and r.commit == at and not facts.judged(c))):
+            raise SystemExit(f"{c.slug}: not a passed change of {repo.key}")
+
+    def build(w):
+        for n, c in enumerate(cs):
+            merge(w, facts.tip(c), repo.gamevals)
+            scoped(w, c)
+            if n < len(cs) - 1:
+                git(w, "add", "-u")
+                git(w, "commit", "-q", "--allow-empty", "--no-verify", "-m", f"{c.title}\n\nChange: {c.slug}")
+        return f"{cs[-1].title}\n\nChange: {cs[-1].slug}"
+    try:
+        return land(cfg, repo, "-".join(c.slug for c in cs)[:80], build, lambda live: [c.slug for c in cs])
+    except Refused:
+        head = ""
+        for c in cs:
+            try:
+                head = land_change(cfg, c)
+            except Refused as e:
+                print(e)
+        if not head:
+            raise
+        return head
 
 
 def land_ref(cfg, repo, ref: str) -> str:
@@ -246,7 +282,7 @@ def revert(cfg, c, why: str) -> str:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("change", nargs="?")
+    p.add_argument("change", nargs="*")
     p.add_argument("--check", action="store_true")
     p.add_argument("--from", dest="ref")
     p.add_argument("--repo")
@@ -254,8 +290,8 @@ def main() -> int:
     p.add_argument("--deploy", metavar="REPO")
     p.add_argument("--why", default="closed by the user")
     a = p.parse_args()
-    if sum(map(bool, (a.change, a.ref, a.revert, a.deploy))) != 1 or bool(a.ref) != bool(a.repo) or (a.check and not a.change):
-        p.error("one of: <change> [--check] | --from <ref> --repo <repo> | --revert <change> | --deploy <repo>")
+    if sum(map(bool, (a.change, a.ref, a.revert, a.deploy))) != 1 or bool(a.ref) != bool(a.repo) or (a.check and len(a.change) != 1):
+        p.error("one of: <change> [--check] | <change> <change>... | --from <ref> --repo <repo> | --revert <change> | --deploy <repo>")
     cfg = facts.config()
     try:
         if a.deploy:
@@ -264,10 +300,11 @@ def main() -> int:
         if a.ref:
             head = land_ref(cfg, cfg.repos[a.repo], a.ref)
         else:
-            c = facts.changes(cfg).get(a.change or a.revert)
-            if not c:
-                p.error(f"no change {a.change or a.revert}")
-            head = revert(cfg, c, a.why) if a.revert else land_change(cfg, c, a.check)
+            cs = [facts.changes(cfg).get(s) for s in a.change or [a.revert]]
+            if None in cs:
+                p.error(f"no change {' '.join(a.change or [a.revert])}")
+            c = cs[0]
+            head = revert(cfg, c, a.why) if a.revert else land_change(cfg, c, a.check) if len(cs) == 1 else land_together(cfg, cs)
     except Refused as e:
         print(e)
         return 1

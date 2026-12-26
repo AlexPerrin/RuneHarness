@@ -31,16 +31,26 @@ The server's `./check` ran on real trees: it refuses ffa30243b (symbols) and 443
 0e3de57af6d7 (its four failures are upstream's), 4e9f9f6c6311 and 4ccfe04a1569. Three older trees qa passed are refused for
 `mesanim.scared` alone, and 76c29530c33b for LevelUpGuideTest, a defect of its own that 768c98b13 fixes.
 
+The client's copy (`~/src/client-copy`: `origin.git` its remote; the copy's hd.yaml drives it beside the server's) holds the client's
+`./check` on its `main`: lint, build, privacy, apk, 5.5 min on a clean tree, each stage seen to refuse a broken input. `land.py`
+runs it and then `stack/client_replay.py`, the APK on a mobile of its own on `server-of-deploy-try`. A release is a card
+(`releases: true` on the repo), proven on the fake GitHub alone.
+
+`harness/kpi.py` (with `. env` of a copy) prints each run's minutes, tokens and validation calls and each change's failures by
+the layer that found them; `state/steps.jsonl` holds each check and replay the landings ran.
+
 ## Not built
 
 1. `local/checks` (pushed to the server fork, not in staging): its merge into staging with a `stack.lock`, and the filling of
    `~/.cache/openrune-check` (RSProt by version, FileStore and Central by commit), without which `./check` answers 75.
-2. The live client's build in `state/client/` (client.apk, devtools.jar, devtools-desktop.jar) and the live key pair in `state/key`
-   are copies made by hand from v9: the client's check is to leave the first there. `tracks/client`, `central` and `filestore`,
-   `tracks/fork/track.sh` and what it runs are v9's. The steps of a revision bump are in v9's `tracks/fork/track.md`.
+2. The client's `./check` is in the copy alone: at the cutover it is a commit of the client repo's `main`. The live client's build
+   in `state/client/` and the live key pair in `state/key` are copies made by hand from v9; a client landing is to leave its build
+   there. `tracks/client/track.md` is v10's; the scripts beside it, `tracks/central`, `filestore` and `tracks/fork/track.sh` are v9's.
+   The steps of a revision bump are in v9's `tracks/fork/track.md`.
 3. Libraries: landing a Central or FileStore change through `stack.lock`; `land.py` refuses them.
-4. The client's `./check` and bring-up in its own repo. `tracks/*/track.md` as v10's standing criteria.
-5. Clean-up of what no open change, live tree or live run names; goals; client releases as cards; the KPI script.
+4. The network sample of a client replay (the app's sockets while the scenarios play, against the three allowed hosts) and the
+   API probe as checks; `tracks/central` and `tracks/filestore` rules in v10's commands.
+5. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
 6. The move of v9's open changes into `changes/`.
 7. docs/PROBLEM.md, docs/ACCEPTANCE.json and three skills (dupes, pr-text, probe) still speak of v9.
 

@@ -133,7 +133,7 @@ def main(name: str, slugs: list) -> int:
             r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, "HD_MOBILE": json.dumps({"serial": serial})}, stdout=subprocess.PIPE, text=True)
             print(r.stdout, end="")
             code = r.returncode
-        if code == 0 and os.path.exists(os.path.join(checkout, "tools", "api-probe.sh")):
+        if code == 0 and not release and os.path.exists(os.path.join(checkout, "tools", "api-probe.sh")):   # a release's tree was probed at its landing
             said = probe(checkout, serial, slugs[0] if slugs else who)
             print("\n".join(said))
             code = 1 if said[0].startswith("FAIL") else 0

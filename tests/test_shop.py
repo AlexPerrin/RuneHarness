@@ -14,6 +14,9 @@ TEXT = """==Stock==
 
 
 class Shop(unittest.TestCase):
+    def test_a_table_with_no_title_in_brackets_asks_the_wiki_nothing(self):
+        self.assertEqual(shop.named(TEXT), TEXT)   # only a name that may be a page's title, not the game's, is looked up
+
     def test_every_line_of_the_table_is_read_from_the_open_shop(self):
         c, = shop.criteria("Some Shop", "Valaine", TEXT, "2026-01-01")
         self.assertEqual([c["id"], c["steps"][0]["arguments"], c["steps"][-1]], ["stock", {"npcName": "Valaine", "option": "Trade"},

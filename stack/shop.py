@@ -21,7 +21,26 @@ def fetch(page: str) -> tuple:
     p = next(iter(json.loads(out)["query"]["pages"].values()))
     if "revisions" not in p:
         raise SystemExit(f"shop: the wiki has no page {page}")
-    return p["revisions"][0]["slots"]["main"]["*"], p["revisions"][0]["timestamp"][:10]
+    return named(p["revisions"][0]["slots"]["main"]["*"]), p["revisions"][0]["timestamp"][:10]
+
+
+def named(text: str) -> str:
+    """The table with each item under the name the game gives it: the wiki lists an item by its page's title, which tells
+    'Thorny hedge (bagged)' from the hedge built in a house where the game calls it 'Thorny hedge'. The item's own page says
+    which, in its infobox."""
+    titles = sorted({m for m in re.findall(r"\|\s*name\s*=\s*([^|}]*\([^|}]*\))\s*[|}]", "".join(l[0] for l in LINE.finditer(text)))})
+    for i in range(0, len(titles), 50):
+        out = subprocess.run(["curl", "-s", "-A", "openrune-research", "--get", API.split("&titles=")[0] + "&redirects=1", "--data-urlencode", "titles=" + "|".join(titles[i:i + 50])],
+                             capture_output=True, text=True).stdout
+        q = json.loads(out).get("query", {})
+        came = {x["from"]: x["to"] for x in q.get("normalized", []) + q.get("redirects", [])}
+        pages = {p["title"]: p["revisions"][0]["slots"]["main"]["*"] for p in q.get("pages", {}).values() if "revisions" in p}
+        for t in titles[i:i + 50]:
+            page = came.get(came.get(t, t), came.get(t, t))
+            n = re.search(r"\{\{Infobox Item[^}]*?\|\s*name1?\s*=\s*([^|\n}]+)", pages.get(page, ""), re.S)
+            if n and n[1].strip() != t and "(" not in n[1]:   # one name for the page: a page of several versions names each, and is left alone
+                text = re.sub(r"(\|\s*name\s*=\s*)" + re.escape(t) + r"(\s*[|}])", lambda m: m[1] + n[1].strip() + m[2], text)
+    return text
 
 
 def stock(text: str) -> list:

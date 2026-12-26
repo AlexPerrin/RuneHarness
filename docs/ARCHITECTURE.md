@@ -141,7 +141,8 @@ tree's server and each client the scenarios name (`desktop`, a member; `admin`, 
 
 `stack/client_replay.py <server> <slug>...` is the client's `replay` command: the APK its `./check` left in `build/check/`, on one
 more mobile of that server (`mobile.py start <server> as <who>`, an account of its own), which must install it, sign in and draw the
-game before any scenario plays; then the mobile is gone.
+game before any scenario plays; a crash of the app or an exception the plugin host caught in the device's log is a `FAIL client/exception`
+line (the log is `build/check/replay.logcat`); then the mobile is gone.
 
 `stack/server.py deploy` runs a commit's server on fixed ports, with `<name>`'s own keys and database. It first stops what
 runs, copies the database and renames the old container; a server that does not get ready, or a deploy cut short, is answered

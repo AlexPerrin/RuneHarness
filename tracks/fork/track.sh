@@ -4,7 +4,7 @@
 # criteria read: SLUG HEAD T TCOMMIT BASE CLONE BUILD EVIDENCE CENTRAL. build, tree, rsprot and module are build/build.sh's (the code a build
 # runs), test, spotless, gate, gate-ci and ci-step gate/gate.sh's (the code a gate runs). Verbs:
 #   up [N]            server-<slug> from or:<T>, its embedded Central serving the up's jav_config from file:// (an or:<T> whose Central reads
-#                     none: first rebuilt with that Central merged with Central's staging, as the deploy's composite) on the change's ports (quest mode: QUEST_MODE, else the change's front
+#                     none: first rebuilt with that Central merged with Central's staging, as the deploy's composite) on a free pair of ports, recorded in up.json (claim; quest mode: QUEST_MODE, else the change's front
 #                     matter quest-mode, else respect-progress; or assume-completed), N desktops logged in by token (auth type 7) with
 #                     Play alone, no form typed, through that Central's sign-in: it serves jav_config, OIDC and game-session over https on
 #                     the http port (server/issuer.py key's secret, which game.yml's token-login block also holds, and certificate), each
@@ -65,7 +65,17 @@ ready() {  # ready <container> [was]: blocks until "Server ready in" since its o
     [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ] || { echo "$1 is not running"; return 1; }; sleep 5
   done
 }
-port() { echo $(( 20000 + 16#$(printf %s "$slug" | sha1sum | cut -c1-3) * 2 + $1 )); }   # game +0, http +1; shortcut: two slugs may hash alike, pick from up.json when it happens
+claim() {  # claim KEY=VALUE...: sets game and http to a free pair (even, odd) and writes the stack record with it: $last, the slug's previous pair, if still free, else the least whose ports no
+  # other record names and nothing on the host listens on (a container's published ports listen). One claim at a time: the next reads this record
+  { flock 8; local p; p=$(ss -Hltn | python3 -c 'import glob, json, sys
+held = {int(l.split()[3].rsplit(":", 1)[1]) for l in sys.stdin}
+for f in glob.glob(sys.argv[1] + "/state/*/up.json"):
+    try: d = json.load(open(f))
+    except (OSError, ValueError): continue   # its down removed it meanwhile
+    held |= {d.get("game"), d.get("http")}
+g = next((g for g in [*map(int, sys.argv[2:]), *range(20000, 28192, 2)] if not held & {g, g + 1}), None)
+print(g, g + 1) if g else sys.exit("no free pair of ports in 20000-28191")' "$root" ${last:-}); read -r game http <<< "$p"
+    stack "$@" game:="$game" http:="$http"; } 8> "$root/state/ports.lock"; }
 quest_mode() { m=${QUEST_MODE:-$(awk '/^---$/{n++; next} n==1 && /^quest-mode:/{print $2}' "$root/harness/changes/$slug.md" 2>/dev/null)}; echo "${m:-respect-progress}"; }   # QUEST_MODE, else the change's front matter quest-mode, else respect-progress
 idle_off() { sed -E 's/^([[:space:]]*idle-logout:[[:space:]]*).*/\1false/'; }   # stdin game.yml with idle logout off: a run's desktops idle while its agent reads (live keeps the image's); a tree without the key has no idle logout
 quests() { case $1 in respect-progress|assume-completed) ;; *) echo "quest-mode \"$1\": respect-progress or assume-completed" >&2; return 1 ;; esac   # quests MODE: stdin game.yml with quest-requirements mode MODE
@@ -241,7 +251,7 @@ up() {
   docker image inspect "or:$T" >/dev/null 2>&1 || { echo "no image or:$T: build first"; return 1; }
   rsp=$("$self/build/build.sh" module "$slug" "$T")   # the RSProt version and module commit T pins (none: T pins no locally published RSProt)
   devtools_jar   # the jar every desktop of this up loads
-  game=$(port 0); http=$(port 1)
+  last=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["game"])' "$state/up.json" 2>/dev/null) || last=   # restart, or an up over an up: its ports again
   down >/dev/null   # a previous up's desktops and containers
   set -E; trap 'why="$BASH_COMMAND (status $?)"' ERR   # the step set -e ends at, in the function it failed in (it may print nothing)
   trap 'echo "up ended before it was up, at: ${why:-$BASH_COMMAND} (the server log: $state/failed-up.log)" >&2; { docker logs "server-$slug" > "$state/failed-up.log" 2>&1; [ -z "${inst:-}" ] || cp "$desk/run/${inst#desktop}/home/.runelite/logs/client.log" "$state/failed-up-client.log"; } 2>/dev/null || true; down >/dev/null 2>&1' EXIT   # a failed or stopped up names the step it ended at and keeps the server's log, then leaves no half-up instance: its desktops and containers go
@@ -250,8 +260,8 @@ up() {
   modulus=$(modulus_of < "$state/key/game.key"); devtoken=$(openssl rand -hex 16)   # the up's devtools token: its desktops' endpoints answer no other caller
   staff=$(for i in $(tr , ' ' <<< "${STAFF:-}"); do account "$i"; done | paste -sd' ')   # STAFF=1,2: those desktops' accounts administrators
   cs="server-$slug"
-  stack started="$(date -u +%FT%TZ)" script="$self/track.sh" repo="$repo" containers="$cs" T="$T" rsprot="$rsp" \
-    modulus="$modulus" game:="$game" http:="$http" desktops= accounts= staff="$staff" token="$devtoken"   # before its first container: down and hd's repair act on what it names
+  claim started="$(date -u +%FT%TZ)" script="$self/track.sh" repo="$repo" containers="$cs" T="$T" rsprot="$rsp" \
+    modulus="$modulus" desktops= accounts= staff="$staff" token="$devtoken"   # before its first container: down and hd's repair act on what it names
   tpl=$self/server/jav_config.ws.template
   # Central's sign-in: game.yml trusts the secret of server/issuer.py key; Central signs tokens with it and serves https with its certificate
   python3 "$self/server/issuer.py" key "$state/token" >> "$state/game.yml"

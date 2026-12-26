@@ -102,7 +102,7 @@ staged home holding each revision's RuneLite jars), rebuilt by `server/desktop_t
 client stops on a fatal error (its `error_game_<code>` line, a JS5 refusal) fails the up's login. Each up creates the desktops it needs (instance N is `DESKTOP_DIR/run/N`, devtools port 7779+N, owned
 by the up's slug); only a JVM carrying `-Dosrstest.marker=osrs-test-runN` is ever stopped, never the user's own
 RuneLite. The stack's record is `state/<slug>/up.json`, mirrored into the ledger's `stack` row; `down` removes what
-it names. A client change's mobile (client `up`) and its `live-desktop` share the slug's record, each setting and dropping
+it names. Its `game` and `http` are the up's host ports, a pair free when `up` took it: read them there. A client change's mobile (client `up`) and its `live-desktop` share the slug's record, each setting and dropping
 its own fields: the record goes once it names neither. Each desktop's devtools endpoint answers only a request carrying the up's bearer token. Windows processes a
 run starts are recorded under the run's scope (`state/winpids/`), which `hd stop` ends with the run.
 

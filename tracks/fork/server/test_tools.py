@@ -1992,7 +1992,7 @@ class TokenLogin(unittest.TestCase):  # a desktop's token login (auth type 7) th
         (d / "build").mkdir(); (d / "build/build.sh").write_text(f'echo "$T|$CENTRAL|$HD_KEY" > {d}/args; echo \'{{"T": "built"}}\' > {d}/build.json\n')
         (d / "build/build.sh").chmod(0o755)
         fns = SRC[SRC.index("file_central() {"):SRC.index("central_jav() {")]
-        run = lambda T, central="": subprocess.run(["bash", "-c", f"set -euo pipefail\ncrepo={c}; self={d}; state={d}; slug=x; T={T}; CENTRAL={central}\n{fns}\nif file_central; then echo file; else central_staged; fi"], capture_output=True, text=True)
+        run = lambda T, central="": subprocess.run(["bash", "-c", f"set -euo pipefail\ncrepo={c}; self={d}; state={d}; slug=x; T={T}; CENTRAL={central}\n{fns}\nif file_central; then echo file; else T=$(central_staged); echo \"$T\"; fi"], capture_output=True, text=True)
         tree = lambda r: g("rev-parse", r + "^{tree}")[:12]
         s.assertEqual(run(f"abc_c{tree('staging')}").stdout, "file\n")                     # built with a file:// Central: as it is
         r = run("abc"); s.assertEqual(r.stdout, "built\n", r.stderr)                          # the published Central: rebuilt with staging's
@@ -2002,6 +2002,8 @@ class TokenLogin(unittest.TestCase):  # a desktop's token login (auth type 7) th
         m = (d / "args").read_text().split("|")[1].split(":")[1]
         s.assertEqual(g("rev-parse", m + "^@").split(), [g("rev-parse", "head"), g("rev-parse", "staging")])   # the head merged with staging
         s.assertEqual(g("show", f"{m}:central-app/src/main/B.kt"), "x"); s.assertTrue(run(f"abc_c{tree(m)}").stdout == "file\n")
+        (d / "build/build.sh").write_text("echo 'CONFLICT (content): a.kt'; exit 3\n")   # alert 140: a failed build, build.json naming the old T
+        r = run("abc"); s.assertEqual((r.returncode, r.stdout), (3, "")); s.assertIn("CONFLICT (content): a.kt", r.stderr)
 
     def test_a_desktop_home_holds_no_preferences_the_launcher_does_not_write(s):  # fault 179: a static preferences.dat (no Jagex Account prompt day) stopped the launcher's dated one and Existing User landed on the prompt
         s.assertNotIn("preferences.dat", SRC.split("\ndesktop_start() {")[1].split("\n}")[0])

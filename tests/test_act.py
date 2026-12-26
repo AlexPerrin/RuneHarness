@@ -280,10 +280,11 @@ class Kpi(unittest.TestCase):
         store.submit(db, "x", head, stale[0], stale[1], None, None)
         with mock.patch.object(act, "cfg", return_value=cfg), mock.patch.object(hd, "change", return_value=decide.Change("dep", "harness")):
             act.remake(db, ch, T, head)   # nothing landed: the same tree stands
-            self.assertEqual(db.execute("SELECT tree FROM submission").fetchone()[0], stale[0])
+            self.assertEqual(tuple(db.execute("SELECT tree, base FROM submission").fetchone()), (stale[0], g("rev-parse", "main")))   # its base recorded: not made again
             (repo / "a").write_text("2"); g("commit", "-qam", "the dep lands")
             act.remake(db, ch, T, head)
-            tree, tcommit = db.execute("SELECT tree, tcommit FROM submission").fetchone()
+            tree, tcommit, base = db.execute("SELECT tree, tcommit, base FROM submission").fetchone()
+            self.assertEqual(base, g("rev-parse", "main"))
             self.assertNotEqual(tree, stale[0])
             self.assertTrue(act.is_ancestor(str(repo), g("rev-parse", "main"), tcommit))   # the candidate carries the landed dep
             (repo / "b").write_text("conflict"); g("add", "b"); g("commit", "-qm", "conflict")

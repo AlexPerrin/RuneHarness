@@ -93,7 +93,7 @@ class SubmitAfterReplay(unittest.TestCase):  # G5: a head failed by the replay c
         hd.act.is_ancestor = lambda *a: False
         hd.act.tick_later = lambda: None
         self.made = []
-        hd.make_candidate = lambda db, cfg, ch, T, head, cmd: self.made.append(head) or ("t" * 40, "d" * 40, None)
+        hd.make_candidate = lambda db, cfg, ch, T, head, cmd: self.made.append(head) or ("t" * 40, "d" * 40, None, "b" * 40)
         db = self.db = store.connect()
         db.execute("INSERT INTO submission(change, head, tree, tcommit, at) VALUES ('h-x', ?, ?, ?, 't')", ("c" * 40, "t" * 40, "d" * 40))
         db.execute("INSERT INTO criterion(change, rid, kind, text, cmd, source, created_at) VALUES ('h-x', 'replay', 'script', 'r', 'bash tracks/harness/replay.sh', 'seed', 't')")

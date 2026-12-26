@@ -368,10 +368,16 @@ def dev_due(C, ch):
 
 def remake_due(C, ch):
     """A dep landed since the submission: the candidate holds the dep as it stood then (hd submit merges the deps' heads),
-    so it is made again on the current base and deps (act.remake, hd.make_candidate) before it is built, gated or judged."""
+    so it is made again on the current base and deps (act.remake, hd.make_candidate) before it is built, gated or judged.
+    So is a candidate still to be judged that was made on another staging than the current one: a judge plays what the
+    test server would run, and a head that no longer merges is its dev's first. A verdict that stands keeps its candidate."""
     s = sub(C, ch)
-    if not s or not ch.deps:
+    if not s:
         return None
+    T = C.cfg.tracks[ch.track]
+    staging = C.L.ref(T.name, STAGING) if T.candidate_base(ch) == STAGING else None
+    if staging and s["base"] != staging and judge_due(C, ch):
+        return Step("remake", f"staging at {staging[:7]}, the candidate of {s['head'][:7]} made on {s['base'][:7] if s['base'] else 'an unrecorded base'}: made again before its judge", key=s["head"])
     marks = "SELECT max(at) a FROM event WHERE change=? AND kind IN ('remade', 'candidate-conflict')"
     seen = max(s["at"], C.L.one(marks, ch.slug)["a"] or "")
     for dep in ch.deps:

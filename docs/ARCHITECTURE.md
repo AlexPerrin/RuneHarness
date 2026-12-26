@@ -14,6 +14,7 @@ harness/ids.py      custom ids on a server merge
 harness/publish.py  the card, the approval, the publish; reads of GitHub
 harness/store.py    the five tables, live runs
 harness/hook.py     binds a run to its agent, denials, the hand-back line, the context limit
+harness/kpi.py      each run's minutes, tokens and validation calls; each change's failures by the layer that found them
 stack/verify.py     replays scenarios on running clients
 stack/server.py     a test server of one checked tree
 stack/desktop.py    its desktops: RuneLite through RSProx on Windows
@@ -21,7 +22,7 @@ stack/mobile.py     its mobile: our APK on an Android emulator on Windows
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
 hd.yaml             the repos, `drives`, the clients, agents, hold, free, context_limit
-state/              hd.db  ok/<repo>/<tree>  gh/  *.lock   (git-ignored; all but hd.db can be deleted)
+state/              hd.db  ok/<repo>/<tree>  steps.jsonl  gh/  *.lock   (git-ignored; all but hd.db can be deleted)
 ```
 
 In a product repo: `./check`; on the server's staging alone, the pin `local/checks` (`./check`, `api/checks`) and
@@ -72,7 +73,8 @@ order; it waits for its members to land.
 `./check --base <live>` in the merged tree, or the command `hd.yaml` names. Exit 0: passed. Exit 1: the change fails, one
 line each, `FAIL <stage>/<rule> <what> -> <fix>`. Anything else, 75 by convention: could not run, which says nothing
 about the change; so does exit 1 without a FAIL line. A pass is an empty file `state/ok/<repo>/<tree>`; the checks are in
-the tree, so the tree is the whole key.
+the tree, so the tree is the whole key. Each check and replay the landing runs, or finds already passed, is a line of
+`state/steps.jsonl` (the change, the tree, the seconds, the rules that refused), which `harness/kpi.py` reads.
 
 The server's stages, cheapest first, each run only when the one before it passed (`local/checks`):
 
@@ -103,8 +105,10 @@ flowchart LR
   replays the resolution at the landing.
 - `--from <ref>`: a moved pin or upstream main, with every landed change's scenarios in place of a verdict. `--revert`: a
   closed change leaves. `--deploy`: what runs becomes live.
-- **Custom ids** (a repo with `gamevals`): upstream main's name keeps its id, else the live one. The other gets a free id
-  from upstream's own `fix_gameval_conflicts.py`, at most 65534. Saves key ids by name.
+- **Custom ids** (a repo with `gamevals`): a dev writes a new name with `-1` and the merge numbers it. Of two names with one
+  id, upstream main's keeps it, else the live one. Each id given is a free one from upstream's own `fix_gameval_conflicts.py`,
+  at most 65534. A `gamevals.toml` or `.rscm` both sides changed is ours with what the other side added to each section, so
+  it never conflicts. Saves key ids by name.
 
 ## Stack
 

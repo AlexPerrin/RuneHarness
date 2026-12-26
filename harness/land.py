@@ -84,9 +84,13 @@ def drop(repo, w: str) -> None:
     git(repo.path, "worktree", "prune")
 
 
-def merge(w: str, commit: str) -> None:
-    """Merge without committing; a conflict git has seen resolved before is resolved the same way."""
+def merge(w: str, commit: str, gamevals=False) -> None:
+    """Merge without committing; a conflict git has seen resolved before is resolved the same way, and one in a file of
+    custom ids by keeping both sides' lines."""
     git(w, *RERERE, "merge", "--no-ff", "--no-commit", commit, ok=(0, 1))
+    for f in git(w, "diff", "--name-only", "--diff-filter=U").splitlines() if gamevals else ():
+        if ids.is_ids(f):
+            ids.union(w, f)
     if files := git(w, "diff", "--name-only", "--diff-filter=U"):
         raise Refused([("land/conflict", f"{f} conflicts with live -> resolve it in {w}, git add and commit there, then land --check again") for f in files.splitlines()])
 
@@ -104,16 +108,28 @@ def run(cmd: str, w: str, **env) -> None:
 
 
 def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), **env) -> None:
-    """A command on the merged tree, not run again on a tree it passed."""
+    """A command on the merged tree, not run again on a tree it passed. Each is a line of state/steps.jsonl, for kpi.py."""
     tree = git(w, "rev-parse", "HEAD^{tree}")
     passed = os.path.join(STATE, "ok", repo.key, tree + what)
-    if os.path.exists(passed):
-        return
-    print(f"tree {tree}: {cmd.split()[0]} runs in {w}", file=sys.stderr, flush=True)
-    with within:
-        run(cmd, w, HD_TREE=tree, **env)
-    os.makedirs(os.path.dirname(passed), exist_ok=True)
-    open(passed, "w").close()
+    step = {"at": time.time(), "repo": repo.key, "name": os.path.basename(w), "tree": tree, "step": "replay" if what else "check", "result": "cached"}
+    try:
+        if os.path.exists(passed):
+            return
+        print(f"tree {tree}: {cmd.split()[0]} runs in {w}", file=sys.stderr, flush=True)
+        step["result"] = "could not run"
+        with within:
+            step["at"] = time.time()   # the wait for a build slot is not the step's
+            try:
+                run(cmd, w, HD_TREE=tree, **env)
+            except Refused as e:
+                step.update(result="refused", rules=[r for r, _ in e.rows])
+                raise
+        step["result"] = "passed"
+        os.makedirs(os.path.dirname(passed), exist_ok=True)
+        open(passed, "w").close()
+    finally:
+        with open(os.path.join(STATE, "steps.jsonl"), "a") as f:
+            f.write(json.dumps({**step, "seconds": round(time.time() - step["at"], 1)}) + "\n")
 
 
 def check(cfg, repo, w: str, live: str) -> None:
@@ -191,7 +207,7 @@ def land_change(cfg, c, check_only=False) -> str:
             raise SystemExit(f"{c.slug}: no passing verdict at {at[:7]}")
 
     def build(w):
-        merge(w, at)
+        merge(w, at, c.repo.gamevals)
         return f"{c.title}\n\nChange: {c.slug}"
     try:
         return land(cfg, c.repo, c.slug, build, lambda live: [c.slug], check_only)
@@ -206,7 +222,7 @@ def land_ref(cfg, repo, ref: str) -> str:
     at = git(repo.path, "rev-parse", "--verify", f"{ref}^{{commit}}")
 
     def build(w):
-        merge(w, at)
+        merge(w, at, repo.gamevals)
         return f"Merge {ref} {at[:9]}"
     return land(cfg, repo, "ref-" + re.sub(r"\W+", "-", ref), build, lambda live: sorted(facts.landings(repo, live)))
 

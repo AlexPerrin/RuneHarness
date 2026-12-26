@@ -40,5 +40,67 @@ class Losers(unittest.TestCase):
             self.assertEqual({n for n, _ in ids.names_at(d, "HEAD", Tool)}, {"gamevals.toml", "obj.rscm"})
 
 
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main", "-c", "advice.detachedHead=false"]
+TOOL = Path.home() / "src/OpenRune-Server/tools/scripts/fix_gameval_conflicts.py"
+
+
+class Merged(unittest.TestCase):
+    """Two changes that add ids to one file, on a real merge."""
+    FILE = "content/a/gamevals.toml"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.d = self.tmp.name
+        self.git("init", "-q")
+        self.write("[gamevals.varp]\nold = 65534\n", "base")
+        self.git("branch", "base")
+
+    def git(self, *a, ok=(0,)):
+        r = subprocess.run([*GIT, "-C", self.d, *a], capture_output=True, text=True)
+        self.assertIn(r.returncode, ok, r.stderr)
+        return r.stdout
+
+    def write(self, text, message):
+        p = Path(self.d) / self.FILE
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+        self.git("add", ".")
+        self.git("commit", "-qm", message)
+
+    def conflict(self, ours, theirs):
+        self.git("checkout", "-q", "-b", "theirs", "base")
+        self.write(theirs, "theirs")
+        self.git("checkout", "-q", "main")
+        self.write(ours, "ours")
+        self.git("merge", "--no-commit", "theirs", ok=(1,))
+        ids.union(self.d, self.FILE)
+        self.assertEqual(self.git("diff", "--name-only", "--diff-filter=U"), "")
+        return (Path(self.d) / self.FILE).read_text()
+
+    def test_both_sides_lines_are_kept_and_a_section_both_opened_is_one(self):
+        text = self.conflict("[gamevals.varp]\nold = 65534\na = 65533\n\n[gamevals.varbit]\nx = 65534\n",
+                             "[gamevals.varp]\nold = 65534\nb = 65533\n\n[gamevals.varbit]\ny = 65534\n")
+        self.assertEqual(text, "[gamevals.varp]\nold = 65534\na = 65533\nb = 65533\n\n[gamevals.varbit]\nx = 65534\ny = 65534\n")
+
+    @unittest.skipUnless(TOOL.is_file(), "upstream's tool is in the server's clone")
+    def test_the_landing_numbers_what_clashes_and_what_was_written_unnumbered(self):
+        """live's name keeps its id; the other name that took it, and a name written -1, get free ones."""
+        (Path(self.d) / "tools/scripts").mkdir(parents=True)
+        (Path(self.d) / "tools/scripts/fix_gameval_conflicts.py").write_text(TOOL.read_text())
+        (Path(self.d) / ids.MANIFEST).parent.mkdir(parents=True)
+        (Path(self.d) / ids.MANIFEST).write_text("[max_ids]\nvarp = 100\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "tool")
+        self.git("branch", "-f", "base")
+        self.conflict("[gamevals.varp]\nold = 65534\nlive = 65533\n", "[gamevals.varp]\nold = 65534\nmine = 65533\nlater = -1\n")
+
+        class Repo:
+            path, base = self.d, "base"
+        moved = ids.renumber(Repo, self.d, "main", RuntimeError)
+        self.assertEqual(moved, {("varp", "later"): (-1, 65532), ("varp", "mine"): (65533, 65531)})
+        self.assertIn("live = 65533", (Path(self.d) / self.FILE).read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,7 @@ from `main` in the main checkout and drives the product repos until the cutover.
 
 ```
 harness/   facts.py (a change, its marks, its next step)  hd.py (the list, the commands)  land.py (onto a live branch)
-           ids.py  publish.py (card, approval, publish)  store.py (five tables)  hook.py  orchestrator.sh  driver.sh
+           ids.py  publish.py (card, approval, publish)  store.py (five tables)  hook.py  kpi.py (the metrics)  orchestrator.sh  driver.sh
 stack/     verify.py (scenario replay)
 changes/   one folder per change; harness/changes and harness/goals are v9's, copied at the cutover
 check      this repo's checks: ./check [name part]

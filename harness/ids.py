@@ -48,11 +48,38 @@ def losers(entries: dict, value, upstream: set, live: set) -> list:
     return out
 
 
+def union(w: str, path: str) -> None:
+    """A gamevals file both sides changed: ours, with what theirs added to each section and without what it removed. An id
+    both took is renumber()'s."""
+    def side(n):
+        sections = {}   # header -> its lines
+        here = sections.setdefault("", [])
+        for line in subprocess.run(["git", "-C", w, "show", f":{n}:{path}"], capture_output=True, text=True).stdout.splitlines():
+            if line.strip().startswith("["):
+                here = sections.setdefault(line.strip(), [])
+            elif line.strip():
+                here.append(line)
+        return sections
+    base, ours, theirs = side(1), side(2), side(3)
+    for h, lines in theirs.items():
+        was, mine = base.get(h, []), ours.setdefault(h, [])
+        mine[:] = [x for x in mine if x in lines or x not in was] + [x for x in lines if x not in was and x not in mine]
+    (Path(w) / path).write_text("\n\n".join("\n".join([h, *ls] if h else ls) for h, ls in ours.items() if ls) + "\n")
+    subprocess.run(["git", "-C", w, "add", "--", path], check=True)
+
+
+def is_ids(path: str) -> bool:
+    return path.endswith(("/gamevals.toml", ".rscm"))
+
+
 def renumber(repo, w: str, live: str, CouldNotRun) -> dict:
-    """Rewrite the clashing ids of the merged worktree; returns {(table, name): (old, new)}."""
+    """Number the merged worktree's custom ids: a clashing one moves, one written -1 gets its first. Returns
+    {(table, name): (old, new)}."""
     root, tool = Path(w), upstream_tool(w)
     entries = tool.collect_entries(root)
-    move = losers(entries, tool.preferred_value, names_at(repo.path, repo.base, tool), names_at(repo.path, live, tool))
+    upstream = names_at(repo.path, repo.base, tool)
+    move = losers(entries, tool.preferred_value, upstream, names_at(repo.path, live, tool))
+    move += [k for k in sorted(entries) if tool.preferred_value(entries[k]) == -1 and k not in upstream]
     if not move:
         return {}
     if not (root / MANIFEST).is_file():

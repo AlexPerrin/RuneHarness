@@ -61,7 +61,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   upstream's README sets out, and OpenRune-Developer-Tools as the desktops' devtools plugin. A harness stand-in for what these tools do
   goes. Login works for any client: every desktop and the APK sign in by that one path, each proved on the live stack. Each
   remaining deviation is named with its reason in docs/ARCHITECTURE.md; Privacy outranks the reference.
-- **H9** A landing gives a custom id that clashes, or exceeds the client's limit, a free one, with no dev run: the name
+- **H9** No one writes a custom id: a new name is numbered by the merge, and a landing gives one that clashes, or exceeds
+  the client's limit, a free one, with no dev run: the name
   upstream `main` holds keeps its id, else the name already live. Saves key ids by name, so
   none is lost. A package is renumbered the same way before its card.
 - **H10** A moved pin or upstream `main` lands on staging with no dev or qa run once the merge passes its checks and
@@ -145,7 +146,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   No agent runs to look for problems.
 - **T7** `hd` prints runs to spawn, landings, deployments, waits with their reason, cards, questions, triage lines, live
   runs with how many each change has had, and goals, all derived. Harness metrics are a script outside the loop, over
-  a named window of recent runs.
+  a named window of recent runs: each run's time, tokens and validation steps, and for each change the layer (check,
+  replay, judgment) that found each failure.
 - **T8** A goal is measured whenever its target's tree moves; a goal below target with nothing open lists one dev
   run in plan mode, which files changes and no code. A goal's number moves when a unit it counts lands.
 

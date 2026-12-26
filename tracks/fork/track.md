@@ -33,8 +33,8 @@ breaks left out.
 - Upstream's AGENTS.md and CONTRIBUTING.md on `origin/main` hold. No comments, no KDoc. No tests but the dupe tests of an
   item-moving flow (`dupes` skill), a rule with several cases, or one a reviewer asked for. Commit subjects `feat:` or `fix:`.
 - State in varbits and varps, game data in the cache, symbols and never raw ids. The official id when the cache has one
-  (`gameval_search`); else a name of ours with `-1` and upstream's `tools/scripts/fix_gameval_conflicts.py`: a clash is
-  renumbered at the landing.
+  (`gameval_search`); else a name of ours written `-1`, never a number: `land.py` numbers it in the merge, there and at the landing, and two
+  changes that add to one `gamevals.toml` do not conflict.
 - Theirs wins: before writing, `gh pr list -R OpenRune/OpenRune-Server --state all --search <x>`. Never write on GitHub.
 - A login refusal, ban or lock page: never its top button, which opens runescape.com.
 

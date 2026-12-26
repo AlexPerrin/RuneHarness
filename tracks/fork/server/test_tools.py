@@ -2062,7 +2062,7 @@ class StackRecord(unittest.TestCase):  # each step re-derived the stack: down lo
     line = lambda s, pre: next(l for l in s.t.splitlines() if l.startswith(pre))
 
     def test_up_writes_the_record_before_its_first_container(s):
-        rec = s.up.index("  stack started=")
+        rec = s.up.index("  claim started=")
         for c in ('docker run -d --name "server-$slug"', "desktop_start"):
             s.assertLess(rec, s.up.index(c))
         for f in ('script="$self/track.sh"', 'containers="$cs"', 'modulus="$modulus"', 'staff="$staff"', 'token="$devtoken"'):
@@ -2134,6 +2134,52 @@ img=${{5%%:*}}; img=${{5#*:}}; f=${{@: -1}}; case $f in */game.key) cat {root}/$
         r = run("pair"); s.assertEqual(r.returncode, 0, r.stderr + r.stdout); s.assertIn(f"key: the live pair's {keys['pair'][:8]}", r.stdout)
         r = run("other"); s.assertEqual(r.returncode, 4)
         s.assertIn(f"carries game.key {keys['other'][:8]} and client.key {keys['other'][:8]}, not the live pair's {keys['pair'][:8]}", r.stdout)
+
+
+class Ports(unittest.TestCase):  # h-fork-ports-collide-by-hash: ports hashed from the slug gave these two slugs one pair, and the second up failed on "port is already allocated"
+    A, B = "fork-hotkey-settings-ops", "server-friends-chat-clan-channels"
+    fns = "\n".join([StackRecord.line(StackRecord, "atomic()"), *("%s() {" % n + SRC.split(f"\n{n}() {{")[1].split(end)[0] + end for n, end in (("stack", "; }\n"), ("claim", "ports.lock\"; }\n")))])
+    last = next(l for l in SRC.splitlines() if l.startswith("  last="))
+
+    def setUp(s):
+        s.t = Path(tempfile.mkdtemp()); s.addCleanup(shutil.rmtree, s.t); (s.t / "bin").mkdir(); s.listen()
+
+    def listen(s, *ports):  # what the host listens on, as ss lists it
+        (s.t / "bin/ss").write_text("#!/bin/bash\n" + "".join(f"echo 'LISTEN 0 4096 {a}:{p} {a}:*'\n" for p in ports for a in ("0.0.0.0", "[::]"))); (s.t / "bin/ss").chmod(0o755)
+
+    def up(s, slug):  # the port choice of an up of slug, run as up runs it: the last pair read, down's removal of the record, the claim
+        st = s.t / "state" / slug; st.mkdir(parents=True, exist_ok=True)
+        return subprocess.Popen(["bash", "-c", f'set -euo pipefail; hd=:; root={s.t}; slug={slug}; state={st}\n{s.fns}\n{s.last}\nrm -f "$state/up.json"\nclaim containers=server-$slug\necho $game $http'],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**os.environ, "PATH": f"{s.t}/bin:{os.environ['PATH']}"})
+
+    def pair(s, slug):
+        p = s.up(slug); out, err = p.communicate(timeout=60); s.assertEqual(p.returncode, 0, err)
+        r = json.loads((s.t / "state" / slug / "up.json").read_text()); s.assertEqual(out.split(), [str(r["game"]), str(r["http"])]); s.assertEqual(r["containers"], f"server-{slug}")
+        return r["game"], r["http"]
+
+    def test_two_slugs_of_one_hash_hold_two_pairs_and_each_command_reads_its_own(s):
+        a, b = s.pair(s.A), s.pair(s.B)
+        s.assertFalse(set(a) & set(b))
+        hs = "handshake() {" + SRC.split("\nhandshake() {")[1].split('"$game" "$@"; }')[0] + '"$game" "$@"; }'
+        for slug, (game, _) in ((s.A, a), (s.B, b)):
+            out = subprocess.run(["bash", "-c", f"set -euo pipefail; self=/x; slug={slug}; state={s.t}/state/{slug}\nrevision() {{ echo 243; }}; python3() {{ [ $1 = -c ] && command python3 \"$@\" || echo $2; }}\n{hs}\nhandshake"], capture_output=True, text=True)
+            s.assertEqual(out.stdout.split()[:1], [str(game)], out.stderr)
+        s.assertEqual((s.pair(s.B), s.pair(s.A)), (b, a))   # restart, or an up over an up: the recorded pair again
+        (s.t / "state" / s.A / "up.json").unlink(); s.assertEqual(s.pair("c"), a)   # free after its down
+
+    def test_a_pair_with_either_port_listened_on_is_skipped(s):
+        a = s.pair(s.A); s.listen(a[0] + 2, a[1] + 4)
+        s.assertEqual(s.pair(s.B), (a[0] + 6, a[1] + 6))
+        s.listen(a[1]); s.assertNotIn(a[1], s.pair(s.A))   # its own last pair, taken while it was down
+        s.listen(*range(20000, 28192, 2)); p = s.up("c"); s.assertIn("no free pair", p.communicate(timeout=60)[1]); s.assertNotEqual(p.returncode, 0)
+
+    def test_ups_at_one_moment_take_different_pairs(s):
+        ps = [s.up(f"s{i}") for i in range(12)]; out = [p.communicate(timeout=60) for p in ps]
+        s.assertEqual([p.returncode for p in ps], [0] * 12, out); s.assertEqual(len({x for o, _ in out for x in o.split()}), 24)
+
+    def test_up_takes_its_ports_from_the_claim_alone(s):
+        up = StackRecord.up; s.assertLess(up.index(s.last), up.index("  down >/dev/null")); s.assertLess(up.index("  down >/dev/null"), up.index("  claim "))
+        s.assertLess(up.index("  claim "), min(up.index("$game"), up.index("$http"), up.index("central_jav")))
 
 
 class CallerEnv(unittest.TestCase):  # h-gate-tests-read-live-state: a gate's FILESTORE composite suffixed every build key and sent the spotless row to publish a FileStore

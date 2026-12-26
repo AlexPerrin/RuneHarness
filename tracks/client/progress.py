@@ -12,9 +12,10 @@ Metrics (all counted from source, nothing hand-maintained):
 
 Usage: tracks/client/progress.py [ROOT] [--out DIR] [--no-history] [--dry-run] [--check] [--units]
   --units prints the client's definition of done for `hd define client` (hd.yaml `define`), a JSON object a line:
-  {id, kind, source, symbols, measured}: every method of the RuneLite API interfaces the host backs, every opcode of the
-  client's size tables, every zone sub-prot, every core and Plugin Hub plugin of docs/plugin-host.md; `measured` is what the
-  counts above call implemented (a plugin: `runs`).
+  {id, kind, source, symbols, measured}: every method of every RuneLite API interface as the probe's report has it
+  ($API_PROBE, default $HD_ROOT/evidence/client-api/api-probe.tsv; `measured` is its `pass`: called on a live instance in the
+  running app), every opcode of the client's size tables, every zone sub-prot, every core and Plugin Hub plugin of
+  docs/plugin-host.md (`measured`: a codec is written; `runs`).
   ROOT is a client checkout (default $BUILD, else $CLONE) holding re/host/classes (host/build.sh: a build copy), re/runelite,
   docs/android-protocol.md and docs/plugin-host.md; --out the checkout the files are written to (default ROOT).
   --dry-run prints the numbers and per-interface API gaps without writing any file (for agents).
@@ -140,15 +141,16 @@ def units():
     import json
     out = []
     add = lambda id, kind, source, measured: out.append({"id": id, "kind": kind, "source": source, "symbols": [], "measured": bool(measured)})
-    rl = os.path.join(ROOT, "re/runelite")
-    cp = ":".join([os.path.join(ROOT, "re/host/classes")] + [os.path.join(rl, j) for j in sorted(os.listdir(rl)) if j.endswith(".jar")] + [os.path.join(SDK, "platforms/android-37.0/android.jar")])
-    res = subprocess.run(["java", "-cp", cp, os.path.join(os.path.dirname(os.path.abspath(__file__)), "progress/ApiCoverage.java"), "--each"] + [a for pair in API_PAIRS for a in pair],
-                         capture_output=True, text=True)
-    if res.returncode:
-        sys.exit("ApiCoverage failed (rerun after host/build.sh finishes):\n" + res.stderr[-2000:])
-    for line in sorted(set(res.stdout.splitlines())):
-        method, state = line.rsplit(" ", 1)
-        add("api:" + method, "api", "RuneLite net.runelite.api." + method.split(".")[0], state == "done")
+    report = os.environ.get("API_PROBE") or os.path.join(os.environ.get("HD_ROOT", "."), "evidence/client-api/api-probe.tsv")
+    try:   # the probe's report (tracks/client/api-probe.sh): every API method called on a live instance in the running app
+        lines = read(report).splitlines()
+    except OSError:
+        sys.exit(f"no probe report at {report}: tracks/client/api-probe.sh writes it from a device logged in on the test server")
+    build = next((l.split(": ", 1)[1].strip() for l in lines if l.startswith("# build: ")), "unknown")
+    for line in lines:
+        f = line.split("\t")
+        if not line.startswith("#") and len(f) >= 3 and f[0] != "interface":
+            add("api:" + f[0].removeprefix("net.runelite.api.") + "." + f[1], "api", f"RuneLite {f[0]}; probe of build {build}: {f[2]}", f[2] == "pass")
     def used(prot):   # the named prots something outside their enum refers to: a codec is written for them
         out = set()
         for f in os.listdir(ANDROID):

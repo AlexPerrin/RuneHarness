@@ -194,9 +194,10 @@ change's scenarios from its source at that moment, each carrying the unit's `rec
 `stack/replay.py` logs each desktop out, decodes the RSProx recording of its own session (`desktop.transcripts`) and
 `stack/ab.py` compares what our server sent after the option with what the official recordings show: the interfaces
 opened, inventories sent, scripts run, sounds played and events given, which no client revision renumbers. What every
-official window holds and ours lacks, or ours holds and none of them does, is a `FAIL verify/<id>@recording` line. The client's `define` is `tracks/client/progress.py --units`: every method of the RuneLite API interfaces the host backs,
-every opcode of the Android client's size tables, every zone sub-prot, every core and Plugin Hub plugin, each `measured`
-true or false by that program from the code (a plugin: `runs` in docs/plugin-host.md). `hd progress [track] [--todo]`
+official window holds and ours lacks, or ours holds and none of them does, is a `FAIL verify/<id>@recording` line. The client's `define` is `tracks/client/progress.py --units`: every method of every RuneLite API interface as the probe's
+report has it (`evidence/client-api/api-probe.tsv`, written by `tracks/client/api-probe.sh` from the running app; `measured`
+is its `pass`, and the unit's source names the build probed), every opcode of the Android client's size tables and every
+zone sub-prot (`measured`: a codec is written), every core and Plugin Hub plugin (`runs` in docs/plugin-host.md). `hd progress [track] [--todo]`
 counts a unit done when its defining program measured it true, when a change naming it is live, or when one was closed
 because live already passed its scenarios. A repo's `added` command says whether the code at a commit references a
 symbol, with nothing built or run. Only a change with nothing judged, no code yet and a unit whose symbol live's code already references has the step `premise`: `land.py <slug>...

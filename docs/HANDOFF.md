@@ -48,10 +48,10 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 0. The definition of done is the server's alone: 8,372 units on the copy (3,127 dialogues and 514 shops, 192 and 55 of them
    with official recordings of their option; 4,399 other recorded options; the cache's 332 quests, bosses, skills and
    minigames, none yet split into parts). The comparison with recordings is proven by hand on the copy (Iffie's Talk-to
-   matches recording 3219) and in the sandbox. The client's is 1,344 units, 1,258 measured true of the code (93.6%): 866 API
-   methods, 263 packets, 15 zone sub-prots, 90 core and 110 Plugin Hub plugins; measured from the working checkout, and
-   "implemented" is the host declaring the method, not the probe confirming it. Not built: the probe's result as a client
-   unit's measure; scenarios written
+   matches recording 3219) and in the sandbox. The client's is 1,730 units, 1,607 measured true (92.9%): 1,252 API
+   methods by the probe's report (1,175 pass, 71 unreached, 5 skipped, 1 mismatch), 263 packets, 15 zone sub-prots, 90 core
+   and 110 Plugin Hub plugins. Not built: the probe run as part of a client landing or release, so its report follows live
+   (the report on hand is of build v0.1.1-285); a plugin's `runs` measured by a program; scenarios written
    from a recorded option that is neither Talk-to nor Trade; the fetch and decoding of a newly shared recording into the
    folder; the comparison beyond the first window (the dialogue's later pages, a purchase); a replay of done units after an
    upstream merge writing progress back.

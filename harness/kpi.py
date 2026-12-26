@@ -8,6 +8,7 @@ failure. Then the prose every run is given, and how many runs read each part.
   check    a deterministic check: land.py --check, ./check            replay   scenarios replayed by a program
   play     devtools calls made by hand                                source   the wiki, the cache, the recordings
   judged   criteria an agent had to judge (prose)                     replayed criteria that carry their steps
+  goal moved   criteria added, waived or rewritten by an answer after they were first written
 """
 import argparse
 import collections
@@ -96,7 +97,9 @@ def report(rows: list) -> dict:
         for s in ms:
             if s["result"] == "refused" and s["name"].startswith("check-"):   # before the ready mark: the dev's own loop
                 found[s["step"]] += len(s.get("rules", [])) or 1
+        moved = collections.Counter(o["effect"].split()[0] for a in (c.asks if c else ()) for o in a["options"] if o["id"] == a.get("answer") and o.get("effect", "").split()[:1] in (["add"], ["waive"], ["accept-difference"]))
         changes[slug] = {
+            "goal_moved": dict(moved),
             "runs": len(mine), "agent_minutes": round(sum(r["minutes"] for r in mine), 1), "cost": sum(r["cost"] for r in mine),
             "wall_minutes": minutes(min(r["started_at"] for r in rows if r["change"] == slug), max((r["ended_at"] or "") for r in rows if r["change"] == slug)),
             "replayed": sum(1 for x in c.criteria if x.get("steps")) if c else 0, "judged": sum(1 for x in c.criteria if not x.get("steps")) if c else 0,
@@ -119,10 +122,10 @@ def show(rep: dict) -> None:
         t, c = r["tokens"], r["calls"]
         print(f"{r['id']:<4} {r['change'][:30]:30}  {r['mode']:8} {r['minutes']:5.1f} {k(t.get('input_tokens', 0) + t.get('cache_creation_input_tokens', 0)):>7} {k(t.get('cache_read_input_tokens', 0)):>8} {k(t.get('output_tokens', 0)):>7} {k(r['cost']):>7}"
               f"  {c.get('check', 0):5} {c.get('replay', 0):6} {c.get('play', 0):4} {c.get('source', 0):6}   {r['end'].split(': ')[-1][:24]}")
-    print("\nchange                          runs  wall  agents  check replay(min)    cost  criteria replayed/judged   failures found by         landed")
+    print("\nchange                          runs  wall  agents  check replay(min)    cost  criteria replayed/judged   failures found by         goal moved   landed")
     for slug, c in rep["changes"].items():
         print(f"{slug[:30]:30}  {c['runs']:4} {c['wall_minutes']:5.1f} {c['agent_minutes']:7.1f} {c['machine_minutes']['check']:6.1f} {c['machine_minutes']['replay']:6.1f}      {k(c['cost']):>7}"
-              f"  {c['replayed']:8}/{c['judged']:<6}          {', '.join(f'{a} {n}' for a, n in c['failures_found_by'].items()) or 'none':24}  {'yes' if c['landed'] else 'no'}")
+              f"  {c['replayed']:8}/{c['judged']:<6}          {', '.join(f'{a} {n}' for a, n in c['failures_found_by'].items()) or 'none':24}  {', '.join(f'{a} {n}' for a, n in c['goal_moved'].items()) or '-':11}  {'yes' if c['landed'] else 'no'}")
     print("\nprose                                         words  runs that read it")
     for f, p in rep["prose"].items():
         print(f"{f:44} {p['words']:6}  {p['runs_read']}")

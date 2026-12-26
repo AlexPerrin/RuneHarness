@@ -1,5 +1,6 @@
 """The hook's JSON in and out: bind, the denials, the scope line, the hand-back."""
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -54,13 +55,13 @@ class Hook(unittest.TestCase):
 
     def test_bind_on_the_brief_then_scope_each_command(self):
         out = hook.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": "ls", "timeout": 5}, "agent_id": "ag1"})
-        self.assertEqual(out["hookSpecificOutput"]["updatedInput"], {"command": "export HD_AGENT=ag1; ls", "timeout": 5})   # no run's: marked only
+        self.assertEqual(out["hookSpecificOutput"]["updatedInput"], {"command": f"export HD_AGENT=ag1 GIT_CEILING_DIRECTORIES={hook.act.STATE}; ls", "timeout": 5})   # no run's: marked only
         hook.pre_tool_use({"tool_name": "Read", "tool_input": {"file_path": "/x/state/briefs/1.md"}, "agent_id": "ag1"})
         r = self.db.execute("SELECT agent_id, started_at FROM run WHERE id=1").fetchone()
         self.assertEqual(r["agent_id"], "ag1")
         self.assertIsNotNone(r["started_at"])
         out = hook.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": "ls"}, "agent_id": "ag1"})
-        self.assertRegex(out["hookSpecificOutput"]["updatedInput"]["command"], r"^export HD_AGENT=ag1; .*hd\.py scope 1; ls$")
+        self.assertRegex(out["hookSpecificOutput"]["updatedInput"]["command"], r"^export HD_AGENT=ag1 .*hd\.py scope 1; ls$")
 
     def runs(self):
         """Two runs, each with a mobile and a desktop up, and a third with none, over a state dir of their own."""
@@ -93,6 +94,23 @@ class Hook(unittest.TestCase):
         with mock.patch.object(subprocess, "run"):
             STOP_SCOPE(2)
         self.assertEqual(sorted(p.name for p in (root / "state/runs").iterdir()), ["3", "4"])
+
+    def test_git_in_a_runs_directory_never_finds_the_checkout(self):   # fault 843: a fixture's git there moved the live checkout
+        import subprocess
+        root = self.runs()
+        git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=root, check=True, capture_output=True, text=True).stdout
+        git("init", "-q", "-b", "main"); git("commit", "-q", "--allow-empty", "-m", "live"); (root / "harness").mkdir()
+        def bash(agent, script):   # the hook's exports without its hd call
+            cmd = re.sub(r"python3 \S*hd\.py scope \d+;", "", self.call(agent, command=script)[1])
+            return subprocess.run(["bash", "-c", cmd], cwd=root, capture_output=True, text=True)
+        was = git("for-each-ref"), git("symbolic-ref", "HEAD")
+        for agent in ("x-a", "a-reader"):
+            for d in ("2", "2/fix/deep", ""):
+                r = bash(agent, f"mkdir -p state/runs/{d} && cd state/runs/{d} && git checkout -q -b b")
+                self.assertIn("not a git repository", r.stderr)
+        self.assertEqual((git("for-each-ref"), git("symbolic-ref", "HEAD")), was)
+        for script, top in (('cd "$HD_DIR" && git init -q s && mkdir s/sub && cd s/sub', root / "state/runs/2/s"), ("cd harness", root)):
+            self.assertEqual(bash("x-a", script + " && git rev-parse --show-toplevel").stdout.strip(), str(top.resolve()))
 
     def test_another_changes_device_is_refused_wherever_it_is_named(self):   # fault 797: a shared helper drove another run's emulator
         root = self.runs()

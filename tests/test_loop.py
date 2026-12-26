@@ -301,7 +301,9 @@ class Loop(Sandbox):
 
     def test_the_definition_of_done_is_the_harnesss_own_and_progress_is_how_much_of_it_runs(self):
         self.assertIn("definition has no unit talk:one", self.hd("new", "early", "--track", "server", "--title", "t", "--unit", "talk:one", ok=1))
-        self.assertIn("server: 5 units, 5 new, 0 revised", self.hd("define", "server"))
+        said = self.hd("define", "server")
+        self.assertIn("server: 5 units, 5 new, 0 revised", said)
+        self.assertIn("server: 3 of 4 generated scenarios are whole, 0 units wholly; a run completes: receives 1", said)
         self.assertIn("server: 5 units, 0 new, 0 revised", self.hd("define", "server"))   # the same sources: nothing moves
         self.assertEqual(self.hd("progress"), "server  0/5  0.00%   dialogue 0/2  quest 0/1  talk 0/2\n")
         self.assertIn("no unit quest:y to be a part of", self.hd("define", "server", "--unit", "quest:y/kill", "--kind", "step", "--source", "recording 12", "--of", "quest:y", ok=1))

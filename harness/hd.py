@@ -19,6 +19,7 @@ nothing. The other commands write one record each, for the actor named.
   hd publish <feature>                  carry out the approved card, from its first step not done
 """
 import argparse
+import collections
 import json
 import os
 import re
@@ -231,6 +232,12 @@ def define(a) -> None:
         f.write("[\n" + ",\n".join(json.dumps(units[k], ensure_ascii=False, sort_keys=True) for k in sorted(units)) + "\n]\n")
     facts.save(folder, f"definition: {repo.key} +{len(new)} ~{len(revised)} -{len(gone)}")
     print(f"{repo.key}: {len(units)} units, {len(new)} new, {len(revised)} revised" + (f", {len(gone)} no longer shown by the sources" if gone else ""))
+    left = collections.Counter()
+    for u in units.values():
+        left.update(u.get("open", {}))
+    if ways := sum(u.get("ways", 0) for u in units.values()):   # what the generator leaves: its largest kind is the next rule to write
+        whole = sum(1 for u in units.values() if u.get("ways") and not u.get("open"))
+        print(f"{repo.key}: {ways - sum(left.values())} of {ways} generated scenarios are whole, {whole} units wholly; a run completes: " + (", ".join(f"{k} {n}" for k, n in left.most_common()) or "none"))
 
 
 def progress(a) -> None:

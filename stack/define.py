@@ -19,6 +19,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dialogue  # noqa: E402
+
 API = "https://oldschool.runescape.wiki/api.php?action=query&list=categorymembers&cmlimit=500&format=json&cmtitle=Category:"
 
 
@@ -92,11 +95,17 @@ def main() -> int:
     (named, options), claimed = npcs(), set()
     seen = ops(os.environ["HD_RECORDINGS"]) if os.environ.get("HD_RECORDINGS") else {}
     out = []
-    for title in members("NPC_dialogue"):
-        npc = title.removeprefix("Transcript:")
-        out.append(unit("dialogue:" + npc, "dialogue", "wiki " + title, named.get(npc.lower(), []), "Talk-to", options, seen, claimed))
     shops = members("Shops")
     pages = texts(shops)
+    talks = members("NPC_dialogue")
+    said = texts(talks)
+    for title in talks:   # with what its generated scenarios leave for a run to complete
+        npc = title.removeprefix("Transcript:")
+        try:
+            ways, left = dialogue.stops(said.get(title, ""), set(shops))
+        except Exception:
+            ways, left = 0, {"unread": 1}
+        out.append(unit("dialogue:" + npc, "dialogue", "wiki " + title, named.get(npc.lower(), []), "Talk-to", options, seen, claimed, ways=ways, **({"open": left} if left else {})))
     for page in shops:
         owners = re.findall(r"\[\[([^\]|#]+)", (re.search(r"\|\s*owner\s*=\s*(.*)", pages.get(page, "")) or ["", ""])[1])
         symbols = [s for o in owners for s in named.get(o.strip().lower(), [])]

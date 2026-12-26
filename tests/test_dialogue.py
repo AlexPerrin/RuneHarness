@@ -41,6 +41,46 @@ class Generated(unittest.TestCase):
         self.assertIn("then: Bob's Shop. opens. (add the step that reads it)", shop["text"])
         self.assertIn("section Standard dialogue/Before the quest", no["source"])
 
+    def test_a_way_that_returns_to_what_the_transcript_has_shown_is_followed_and_what_is_left_is_counted(self):
+        text = """==Talk==
+* '''Bob:''' Hello.
+* {{topt|Tell me more}}
+** '''Bob:''' It is old.
+** {{topt|How old?}}
+*** '''Bob:''' Very.
+*** {{tact|initial}}
+** {{topt|Never mind}}
+*** {{tact|previous}}
+* {{topt|Anything else?}}
+** '''Bob:''' No.
+** {{tact|other}}
+* {{topt|A gift?}}
+** {{tcond|If the player is rich:}}
+*** '''Bob:''' You have enough.
+*** {{tact|continues}}
+** {{tcond|Otherwise:}}
+*** '''Bob:''' Take this.
+*** {{tact|receives=a coin}}
+* {{topt|Bye}}
+** '''Bob:''' Bye.
+** {{tact|end}}
+==Again==
+* {{topt|Bye}}
+** {{tact|above}}
+* {{topt|Wares?}}
+** {{tact|opens=Bob's Wares}}
+"""
+        rows = {r["id"]: r for r in dialogue.criteria("Bob", text, "d")}
+        first = {"type": "options", "options": [{"option": n, "text": t} for n, t in enumerate(["Tell me more", "Anything else?", "A gift?", "Bye"], 1)]}
+        self.assertEqual(rows["talk-tell-me-more-how-old"]["steps"][-1], {"tool": "continue_dialogue", "expect": first})   # the initial options, read and not picked
+        self.assertEqual(rows["talk-tell-me-more-never-mind"]["steps"][-1]["expect"]["options"], [{"option": 1, "text": "How old?"}, {"option": 2, "text": "Never mind"}])
+        self.assertEqual(rows["talk-anything-else"]["steps"][-1]["expect"], {"type": "options", "options": [{"text": "Tell me more"}, {"text": "A gift?"}, {"text": "Bye"}]})
+        self.assertEqual(rows["talk-a-gift"]["steps"][-1]["expect"]["text"], "You have enough.")   # continues below: the other case is not this way's
+        self.assertEqual([s["expect"] for s in rows["again-bye"]["steps"][-2:]], [{"type": "npc", "speaker": "Bob", "text": "Bye."}, {"type": "none"}])   # same as above
+        self.assertFalse([r["id"] for r in rows.values() if r.get("then") and r["id"] != "again-wares"])
+        self.assertEqual(dialogue.stops(text), (7, {"opens": 1}))
+        self.assertEqual(dialogue.stops(text, {"Bob's Wares"}), (7, {}))   # a shop of the definition is read with the shop's steps
+
     def test_a_section_the_transcript_lacks_is_refused_with_those_it_has(self):
         with self.assertRaises(SystemExit) as e:
             dialogue.criteria("Bob", TEXT, "d", only=["After"])

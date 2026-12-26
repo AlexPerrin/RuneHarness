@@ -80,7 +80,7 @@ class Sandbox(unittest.TestCase):
         (p / "spawns").mkdir()
         (p / "spawns/a.toml").write_text('npc = "one"\n')   # where the product places what it names: `four` is nowhere
         (p / "symbols.txt").write_text("one\nfour\n")   # what the product names: `one` is in the code, `four` is not yet
-        (self.d / "sources").write_text('{"id": "talk:one", "kind": "talk", "source": "wiki One", "symbols": ["one"]}\n{"id": "talk:four", "kind": "talk", "source": "wiki Four", "symbols": ["four"]}\n'
+        (self.d / "sources").write_text('{"id": "talk:one", "kind": "talk", "source": "wiki One", "symbols": ["one"], "ways": 4, "open": {"receives": 1}}\n{"id": "talk:four", "kind": "talk", "source": "wiki Four", "symbols": ["four"]}\n'
                                         '{"id": "dialogue:Doomsayer", "kind": "dialogue", "source": "wiki Transcript:Doomsayer", "symbols": ["one"]}\n{"id": "dialogue:Absent", "kind": "dialogue", "source": "wiki Transcript:Absent", "symbols": ["four"]}\n'
                                         '{"id": "quest:x", "kind": "quest", "source": "cache quest_x", "symbols": []}\n')   # what the official game is seen to hold
         (p / ".gitignore").write_text(".worktrees/\n")

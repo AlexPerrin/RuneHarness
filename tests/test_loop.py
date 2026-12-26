@@ -82,7 +82,7 @@ class Loop(Sandbox):
         self.assertEqual(row["steps"][-1]["expect"], {"items": [{"name": "Bronze dagger", "stockQuantity": 10}, {"name": "Cabbage", "stockQuantity": 3}]})
         self.assertIn("then: Doom Wares opens with 2 items", row["text"])
         self.assertIn("- shop:Doom Wares", (self.d / "changes/wares/change.md").read_text())   # and the shop is made true with the dialogue
-        self.assertIn("no recording shows where Absent stands: --at", self.hd("new", "lost", "--track", "server", "--title", "feat: four", "--unit", "dialogue:Absent", "--wikitext", self.d / "wiki", ok=1))
+        self.assertIn("no spawn of live shows where Absent stands: --at", self.hd("new", "lost", "--track", "server", "--title", "feat: four", "--unit", "dialogue:Absent", "--wikitext", self.d / "wiki", ok=1))
         self.assertFalse((self.d / "changes/lost").exists())
         self.hd("new", "nowhere", "--track", "server", "--title", "feat: four", "--unit", "dialogue:Absent", "--wikitext", self.d / "wiki", "--paths", "four*.txt", "--at", "5,6,0")
         scope = json.loads((self.d / "changes/nowhere/criteria.json").read_text())[-1]
@@ -309,8 +309,15 @@ class Loop(Sandbox):
         self.assertIn("definition has no unit talk:one", self.hd("new", "early", "--track", "server", "--title", "t", "--unit", "talk:one", ok=1))
         said = self.hd("define", "server")
         self.assertIn("server: 5 units, 5 new, 0 revised", said)
-        self.assertIn("server: 3 of 4 generated scenarios are whole, 0 units wholly; a run completes: receives 1", said)
-        self.assertTrue(self.hd("progress", "server", "--todo").startswith("talk:one  wiki One  4 scenarios, receives 1 for a run\n"))   # generated ones first
+        self.assertIn("server: 5 of 6 generated scenarios are whole, 2 units wholly; a run completes: receives 1", said)
+        todo = self.hd("progress", "server", "--todo")
+        self.assertTrue(todo.startswith("dialogue:Absent  wiki Transcript:Absent  1 scenarios, whole\n"))   # those a run adds no step to come first
+        self.assertIn("talk:one  wiki One  4 scenarios, receives 1 for a run\n", todo)
+        gaps = self.hd("progress", "server", "--gaps")   # what stands between each undone unit and done, from the definition and the code
+        self.assertIn("measure", gaps)   # dialogue:Doomsayer: live's code names `one`, its scenarios are whole and a recording places it
+        self.assertIn("place", gaps)     # dialogue:Absent: whole, in no code, and nothing says where it stands
+        self.assertIn("source", gaps)    # the units no generator writes
+        self.assertEqual(self.hd("progress", "server", "--todo", "measure").split()[0], "dialogue:Doomsayer")
         self.assertIn("server: 5 units, 0 new, 0 revised", self.hd("define", "server"))   # the same sources: nothing moves
         self.assertEqual(self.hd("progress"), "server  0/5  0.00%   dialogue 0/2  quest 0/1  talk 0/2\n")
         self.assertIn("no unit quest:y to be a part of", self.hd("define", "server", "--unit", "quest:y/kill", "--kind", "step", "--source", "recording 12", "--of", "quest:y", ok=1))

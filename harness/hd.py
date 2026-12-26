@@ -9,7 +9,7 @@ nothing. The other commands write one record each, for the actor named.
   hd criteria <slug> [--unit <id>]... [--section <heading>]... [--npc <npc>] [--at x,y,plane] [--paths <glob>...]
                                         dev, before any code: freeze criteria.json, with the scenarios its units produce
   hd define <track> [--unit <id> --kind --source [--symbol]... [--of <unit>]]   revise the definition of done: from the sources, or one unit
-  hd unit <slug> <unit>...              name the units a filed change makes true      hd progress [track] [--todo]
+  hd unit <slug> <unit>...              name the units a filed change makes true      hd progress [track] [--gaps | --todo [gap]]
   hd ready <slug>                       dev: the branch's tip is done
   hd verdict <slug> <rows.json>         qa: [{id, ok, note}] for every judged criterion
   hd ask <slug> <text> --option id:text[:effect] ... [--recommend id]      hd answer <slug> <option> [words]
@@ -248,7 +248,18 @@ def progress(a) -> None:
         rows = facts.progress(cfg, all, repo) if a.track in ("", repo.key) else []
         if not rows:
             continue
+        if a.gaps:   # what stands between each undone unit and done, counted: where planning looks first
+            live, n = facts.live_commit(repo), collections.Counter()
+            for u, done in rows:
+                if not done:
+                    n[facts.gap(repo, u, live)] += 1
+            print(f"{repo.key}  {sum(done for _, done in rows)} of {len(rows)} done")
+            print("\n".join(f"  {n[k]:>5}  {k:<9} {why}" for k, why in facts.GAPS if n[k]))
+            print(f"  `hd progress {repo.key} --todo <gap>` lists them")
+            continue
         if a.todo:
+            live = facts.live_commit(repo)
+            rows = [(u, done) for u, done in rows if done or a.todo is True or facts.gap(repo, u, live) == a.todo]
             left = lambda u: sum(u.get("open", {}).values()) if u.get("ways") else float("inf")   # those a run adds no scenario step to come first
             print("\n".join(f"{u['id']}  {u['source']}" + ("" if not u.get("ways") else f"  {u['ways']} scenarios, " + (", ".join(f"{k} {n}" for k, n in u["open"].items()) + " for a run" if u.get("open") else "whole"))
                             for u, done in sorted(rows, key=lambda r: left(r[0])) if not done))
@@ -274,8 +285,8 @@ def new(a) -> None:
         if u not in facts.definition(cfg, repo):
             raise SystemExit(f"hd new: {repo.key}'s definition has no unit {u}: `hd progress {repo.key} --todo` lists them, `hd define` adds what an analysis found")
     written = bool(repo) and any(facts.definition(cfg, repo)[u]["kind"] in WRITTEN for u in a.unit)   # a program writes what done means from the unit's source
-    if lost := [u for u in a.unit if written and facts.definition(cfg, repo)[u]["kind"] in WRITTEN and not (a.at or facts.definition(cfg, repo)[u].get("at"))]:
-        raise SystemExit(f"hd new: no recording shows where {lost[0].split(':', 1)[1]} stands: --at x,y,plane")   # before anything is filed
+    if lost := [u for u in a.unit if written and facts.definition(cfg, repo)[u]["kind"] in WRITTEN and not (a.at or facts.place(repo, facts.live_commit(repo), facts.definition(cfg, repo)[u]))]:
+        raise SystemExit(f"hd new: no recording and no spawn of live shows where {lost[0].split(':', 1)[1]} stands: --at x,y,plane")   # before anything is filed
     if written:
         f["hold"] = "being filed: its unit's criteria are not written yet"   # the list offers no run on a change half filed
     d = os.path.join(cfg.changes, a.slug)
@@ -310,7 +321,7 @@ def unit(a) -> None:
     facts.save(c.dir, f"{c.slug}: makes {', '.join(a.unit)}")
 
 
-def generated(units: list, a, all: dict, also: list) -> list:
+def generated(units: list, a, all: dict, also: list, repo) -> list:
     """What a program writes from a unit's source: a dialogue's scenarios from its transcript, a shop's stock from its page.
     Each starts at --at, or on the tile a recording shows its target standing on."""
     sys.path.insert(0, os.path.join(store.ROOT, "stack"))
@@ -334,9 +345,10 @@ def generated(units: list, a, all: dict, also: list) -> list:
             rows = shop.criteria(name, a.npc or u["npc"], text, day)
         else:
             continue
-        if not (a.at or u.get("at")):   # a scenario that starts nowhere is refused for where it stands, which says nothing of what is built
-            raise SystemExit(f"hd criteria: no recording shows where {name} stands: --at x,y,plane")
-        x, y, plane = (int(n) for n in a.at.split(",")) if a.at else u["at"]
+        there = [int(n) for n in a.at.split(",")] if a.at else facts.place(repo, facts.live_commit(repo), u)
+        if not there:   # a scenario that starts nowhere is refused for where it stands, which says nothing of what is built
+            raise SystemExit(f"hd criteria: no recording and no spawn of live shows where {name} stands: --at x,y,plane")
+        x, y, plane = there
         there = [{"tool": "type_chat", "arguments": {"text": f"::tele {x} {y} {plane}"}}, {"tool": "wait_for", "arguments": {"condition": "at_tile", "x": x, "y": y, "range": 1, "timeoutMs": 20000}},
                  {"tool": "wait_for", "arguments": {"condition": "ticks", "value": 3}}]
         out += [{**c, "steps": there + c["steps"], **({"recorded": u["recorded"]} if u.get("recorded") else {})} for c in rows]   # what the official game is recorded doing here
@@ -358,7 +370,7 @@ def criteria(a) -> None:
         raise SystemExit(f"hd criteria: {c.branch} already holds code: what done means is written from the sources before it")
     rows = c.criteria
     made, also = sorted({*c.units, *a.unit}), []
-    rows += [x for x in generated([units[u] for u in made if u in units], a, units, also) if x["id"] not in {y["id"] for y in rows}]
+    rows += [x for x in generated([units[u] for u in made if u in units], a, units, also, c.repo) if x["id"] not in {y["id"] for y in rows}]
     made = sorted({*made, *also})
     if a.paths and not any(x.get("paths") for x in rows):
         scope, live = {"id": "scope", "text": "the change touches these paths alone", "source": "the definition", "paths": list(a.paths)}, facts.live_commit(c.repo)
@@ -606,7 +618,7 @@ def main() -> None:
     cmd("close", hold, ("what", {}), ("why", {}))
     cmd("stop", stop, one)
     cmd("define", define, ("track", {}), ("--unit", {"default": ""}), ("--kind", {"default": ""}), ("--source", {"default": ""}), ("--symbol", {"action": "append", "default": []}), ("--of", {"default": ""}))
-    cmd("progress", progress, ("track", {"nargs": "?", "default": ""}), ("--todo", {"action": "store_true"}))
+    cmd("progress", progress, ("track", {"nargs": "?", "default": ""}), ("--todo", {"nargs": "?", "const": True, "default": False}), ("--gaps", {"action": "store_true"}))
     cmd("triage", triage, ("comment", {"type": int}), ("kind", {"choices": ["finding", "ask", "ack"]}), ("slug", {"nargs": "?"}))
     cmd("card", card, ("feature", {}))
     cmd("approve", approve, ("feature", {}), ("head", {}))

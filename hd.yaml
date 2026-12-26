@@ -21,7 +21,7 @@ repos:
     running: python3 stack/server.py running live
     define: python3 "$HD_ROOT/stack/define.py"   # the units its sources show: the wiki's transcripts and shops, the cache's tables, the recordings
     spawns: .data/raw-cache/map/npcs   # where NPCs are placed: a unit's NPC that is in none of its files is placed by the change
-    added: git grep -q -w -F -e "$1" "$HD_LIVE" -- content api   # the code at live holds the unit: its symbol is referenced there
+    added: python3 "$HD_ROOT/stack/code.py"   # every symbol the code at $HD_LIVE names, and <symbol>:op<n> for each option it handles
   central:
     {path: ~/src/OpenRune-Central-Server, remote: fork, live: staging, base: refs/remotes/origin/main, upstream: OpenRune/OpenRune-Central-Server, check: bash ./gradlew build, server: true, locked_in: fork}
   filestore:

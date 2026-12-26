@@ -279,9 +279,60 @@ def definition(cfg: Config, repo: Repo) -> dict:
 
 
 @functools.lru_cache(maxsize=None)
+def held(repo: Repo, commit: str) -> set:
+    """What the code at a commit names, as the repo's `added` command prints it: one read of the tree, nothing built and
+    nothing run, kept by commit."""
+    commit = repo.added and commit and git(repo.path, "rev-parse", "-q", "--verify", commit + "^{commit}", ok=(0, 1))
+    if not commit:
+        return set()
+    path = os.path.join(store.STATE, "held", repo.key, commit)
+    if not os.path.exists(path):
+        r = subprocess.run(["sh", "-c", repo.added], cwd=repo.path, capture_output=True, text=True, env={**os.environ, "HD_LIVE": commit, "HD_ROOT": store.ROOT})
+        if r.returncode:
+            return set()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".part", "w") as f:
+            f.write(r.stdout)
+        os.replace(path + ".part", path)
+    with open(path) as f:
+        return set(f.read().split("\n")) - {""}
+
+
+def place(repo: Repo, commit: str, unit: dict) -> list:
+    """Where a unit's scenarios start: the tile a recording shows its target on, else one the code at the commit puts it on."""
+    if unit.get("at"):
+        return unit["at"]
+    there = sorted(x.split("@")[1] for x in held(repo, commit) if "@" in x and x.split("@")[0] in unit.get("symbols", ()))
+    return [int(n) for n in there[0].split(",")] if there else []
+
+
+GAPS = (("measure", "live's code handles or names it and its scenarios are whole: one replay on live settles it, with no run"),
+        ("upstream", "upstream main's code names it and live's does not: it lands with upstream main"),
+        ("build", "no code names it; its scenarios are whole and start at a recorded tile: filed, it needs only its code"),
+        ("place", "its scenarios are whole and nothing says where it stands: a tile (`--at`), then as above"),
+        ("steps", "a run completes its scenarios: a state, another start, or an end no program reads"),
+        ("source", "no generator writes its scenarios, or the cache names nothing for it"))
+
+
+def gap(repo: Repo, unit: dict, live: str) -> str:
+    """Which of GAPS an undone unit is in, from the definition and two reads of code."""
+    ours, theirs = held(repo, live), held(repo, repo.base) if repo.base != repo.live_ref else set()
+    names = [*unit.get("symbols", ()), *unit.get("recorded", {})]
+    whole = unit["kind"] == "shop" and bool(unit.get("npc")) or bool(unit.get("ways")) and not unit.get("open")
+    if unit["kind"] not in ("dialogue", "shop") or not unit.get("symbols"):
+        return "source"
+    if not whole:
+        return "steps"
+    if any(n in ours for n in names):
+        return "measure" if place(repo, live, unit) else "place"
+    if any(n in theirs for n in names):
+        return "upstream"
+    return "build" if unit.get("at") else "place"
+
+
 def holds(repo: Repo, commit: str, symbol: str) -> bool:
-    """The code at a commit references the symbol: a read of the tree, nothing built and nothing run."""
-    return bool(repo.added) and subprocess.run(["sh", "-c", repo.added, "added", symbol], cwd=repo.path, capture_output=True, env={**os.environ, "HD_LIVE": commit}).returncode == 0
+    """The code at a commit references the symbol."""
+    return symbol in held(repo, commit)
 
 
 def progress(cfg: Config, all: dict, repo: Repo) -> list:

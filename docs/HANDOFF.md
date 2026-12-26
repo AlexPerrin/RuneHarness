@@ -51,7 +51,7 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 4. The client's criteria are mostly judged where the server's are replayed. A release's device run is `client_replay.py
    --release`; a client change still has no generator and few scenarios: what a plugin shows on the device is the next to script.
    At the cutover the real client repo takes what the copy holds: telemetry off, the release named by OSRS build, the APK read for
-   keys, and `./check` itself.
+   keys, and `./check` itself. The API probe as a check; `tracks/central` and `tracks/filestore` rules in v10's commands.
 5. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
 6. The move of v9's open changes into `changes/`.
 7. docs/PROBLEM.md, docs/ACCEPTANCE.json and three skills (dupes, pr-text, probe) still speak of v9.

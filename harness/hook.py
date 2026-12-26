@@ -267,7 +267,8 @@ def end(db, r, line, m, tpath=""):
 
 def pre_tool_use(e):
     """`hd approve` / `hd close` are the user's own → deny. Every agent's Bash command runs with
-    HD_AGENT exported: its shell descends from the session's claude, and hd refuses the session's own commands there. A
+    HD_AGENT exported: its shell descends from the session's claude, and hd refuses the session's own commands there; and
+    with state/ as git's ceiling: git in a run's directory, where no repo is, finds none instead of this checkout. A
     call that names another change's mobile or desktop, itself or in a script it runs, is refused. In
     a run: bind on the first read of its brief; every Bash command runs after `hd scope <run>` so its processes sit in
     the run's scope, with HD_DIR the run's own directory (act.run_dir) and ANDROID_SERIAL its change's mobile (`none`
@@ -284,7 +285,7 @@ def pre_tool_use(e):
     if not agent:
         return {}
     marked = lambda pre="": {"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {
-        **ti, "command": f"export HD_AGENT={agent}; {pre}{ti['command']}"}}} if name == "Bash" else {}
+        **ti, "command": f"export HD_AGENT={agent} GIT_CEILING_DIRECTORIES={shlex.quote(act.STATE)}; {pre}{ti['command']}"}}} if name == "Bash" else {}
     refuse = lambda why: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}
     db = store.connect()
     r = run_of(db, agent)

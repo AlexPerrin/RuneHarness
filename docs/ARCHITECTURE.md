@@ -783,7 +783,8 @@ A run is bound by the hook on its first Read or Bash naming `state/briefs/<id>.m
 of its hand-back line), its transcript path recorded; from then on every Bash command of the run is prefixed with `hd scope
 <id>`, with `HD_DIR` its own directory `state/runs/<id>/` (git-ignored; made by the hook, named in the brief, removed with the
 run's scope) and `ANDROID_SERIAL` its change's mobile (`none` without one; `WSLENV` hands it to adb.exe). The session's
-scratchpad is every run's, so no run writes there. **Devices**: the ups' records (`state/<slug>/serial`, `up.json`'s desktops) say whose
+scratchpad is every run's, so no run writes there. Every agent's Bash command has `GIT_CEILING_DIRECTORIES=<checkout>/state`
+exported, so git in a run's directory finds the scratch repo made there or none, never this checkout above it. **Devices**: the ups' records (`state/<slug>/serial`, `up.json`'s desktops) say whose
 each mobile and desktop is. The hook refuses an agent's Bash or `osrs-devtools` call that names one of another change's:
 its serial, or its port beside a word of adb, devtools or a host; in the command, or in any helper script the
 command runs or that script runs or imports, variables filled in (hook.names); a path is looked for once, and

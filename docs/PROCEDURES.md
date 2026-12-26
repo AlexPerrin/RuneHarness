@@ -201,21 +201,26 @@ Each line: what is done more than once, or by an agent where a program could; th
 
 | # | redundancy | evidence | state |
 |---|---|---|---|
-| 1 | A criteria run only to run a generator: C1 costs a whole run | Iffie: criteria 158k of 259k; Valaine 154k of 411k | **open**: generate at P2, no run |
-| 2 | The judge reads the sources the criteria run read | Fortunato judge: 9 source calls, 181k | closed for dialogues (C1, J1); open wherever C2 writes a judged `accuracy` row |
-| 3 | The premise is found by reading, late | Donie: a 168k criteria run; Cassie and Karim: a run each | built (C5), not yet logged |
+| 1 | A criteria run only to run a generator: C1 costs a whole run | Iffie: criteria 158k of 259k; Valaine 154k of 411k | closed: the generators run in `hd new` or `hd criteria`; no run writes criteria alone (routine G) |
+| 2 | The judge reads the sources the criteria run read | Fortunato judge: 9 source calls, 181k | closed: the dev writes the criteria in the run that builds to them; a judge exists only for a `judged` row |
+| 3 | The premise is found by reading, late | Donie: a 168k criteria run; Cassie and Karim: a run each | closed (C5): Herquin, filed with generated criteria, passed on live in 69 s with no run |
 | 4 | A judge run with nothing judged | Valaine: 89k | closed (J1; the list is computed fresh each round) |
 | 5 | Check and replay again because live moved under a ready change | Donie judge: 222 s + 450 s again; check passed 3 times | reduced (L2 lands a repo's passed changes together); open for a change that waits on a judge |
-| 6 | The judge runs `land.py --check` again | every judge run logs 1–2 check or land calls; cached, but turns | **open**: `hd show <slug> judge` could print the tree and its results |
+| 6 | The judge runs `land.py --check` again | every judge run logs 1–2 check or land calls; cached, but turns | closed: `hd show <slug> judge` prints the tree and its results; the judge runs no check and lands nothing |
 | 7 | An agent drives the device by hand for a fixed sequence | release: 23 and 25 play calls in two runs; telemetry: 25 | closed for the release (R2) and the network (D8) |
-| 8 | Rules read again inside a run | `track.md` 2–4 times a run; the client's `docs/releasing.md` up to 6; `CLAUDE.md` up to 5 | reduced (`hd show` prints the track's rules); open for the client repo's own documents |
-| 9 | The fixed cost of a run | no run under 100k; criteria runs that did almost nothing cost 107–128k | **open**: fewer runs (1, 6), not cheaper ones |
-| 10 | A run ends when it files a follow-up, and another starts | release: 6 runs, two ended on `filed` | reduced (follow-ups are P3 unless they block); **open**: filing need not end the run |
+| 8 | Rules read again inside a run | `track.md` 2–4 times a run; the client's `docs/releasing.md` up to 6; `CLAUDE.md` up to 5 | reduced: `hd show` prints the track's rules and the run's procedure once, the agent's definition holds only its never-list; open for the client repo's own documents |
+| 9 | The fixed cost of a run | no run under 100k: a context of 31k before the brief, read again from the cache at every turn (9 turns: 40k written, 400k read) | reduced: one run a change where nothing is judged; **open**: fewer turns in a run, fewer tools in its context |
+| 10 | A run ends when it files a follow-up, and another starts | release: 6 runs, two ended on `filed` | closed: `hd new` says go on; the hook backs a `filed` hand-back only by a change the run's own waits for |
 | 11 | One step performed by two actors | two landings of one batch | closed (L1) |
 | 12 | A check has no check: a change to `./check` is proven by hand | 9 and 5 full checks by hand; 59.6 and 14.5 min | **open**: the broken-tree cases as fixtures the check runs on itself |
 | 13 | Client criteria are judged where the server's are replayed | telemetry 12 judged, APK keys 7, release name 4, against 0–1 replayed | **open** |
 | 15 | The scripted sign-in waits without end on a screen it does not know | Chrome's first-run page: 12 min; a start whose first log lines were cleared: 18 min | **open**: every wait in `mobile_login` must end on a fact, the app's or the server's |
 | 14 | Refusals by text pattern | the hook's patterns for GitHub writes, live pushes, another run's mobile, git in the harness checkout | **open**: isolation in place of refusal |
+| 16 | Standing judged rows on every change | accuracy, no-raw-data, playable, style, scope: 5–6 judged rows a server change, state-doc and native on a client's; one failure found by a judge in 27 changes | closed: no row is standing; `hd criteria` refuses a judged row with no reason; a package's rows are code (`facts.STANDING`) |
+| 17 | A skill that says what a program already refuses | `network-qa`, read by 8 runs, beside `stack/network.py` | closed: the skill is gone |
+| 18 | The check repeats what the replay proves, and found none of 18 failures | `boot` in `./check`, then every replay boots the same tree; check 103–280 s a tree | **open**: `./check` skips `boot` when a replay follows (the server's `local/checks`) |
+| 19 | The orchestrator spends a turn re-arming its watch | the Monitor ends after 30 minutes; an idle trial logged a turn each time | **open**: a watch that lasts the session |
+| 20 | A dev run reads other changes for an example before its first criterion | Gaius: 3 minutes and 20 calls over four earlier changes' criteria, their worktrees and `stack/dialogue.py`'s source | **open**: the brief shows one worked scenario |
 
 ## 5. Where the cost is
 

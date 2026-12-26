@@ -9,6 +9,16 @@
      calls (`{tool, arguments, expect?}`) a client replays; what is said, held or shown is the `expect` of a reading step.
      One criterion carries `paths` (globs: the landing refuses a file outside them). `source` names the page or recording,
      never another player's name or chat.
+     ```json
+     [{"id": "greets", "on": ["admin"], "text": "Talk-to on Hans opens on his greeting", "source": "https://oldschool.runescape.wiki/w/Transcript:Hans",
+       "steps": [{"tool": "type_chat", "arguments": {"text": "::tele 3221 3219 0"}},
+                 {"tool": "wait_for", "arguments": {"condition": "at_tile", "x": 3221, "y": 3219, "range": 1, "timeoutMs": 20000}},
+                 {"tool": "interact_npc", "arguments": {"npcName": "Hans", "option": "Talk-to"}},
+                 {"tool": "wait_for", "arguments": {"condition": "dialogue", "timeoutMs": 60000}},
+                 {"tool": "get_dialogue", "expect": {"type": "npc", "speaker": "Hans", "text": "Hello. What are you doing here?"}}]},
+      {"id": "scope", "text": "Lumbridge's npc scripts alone", "source": "the definition", "paths": ["content/areas/city/lumbridge/src/main/kotlin/**"]}]
+     ```
+     That is the whole form: read no other change's folder and no generator's source for an example.
    - A criterion no steps and no paths can hold says why in `judged`. It costs a second run, by a judge: write one only for
      what no program can show, and never for what the check, the replay's own refusals or the track's rules already hold.
    Then `hd criteria <slug>`: it checks the steps' form and freezes them. Run the premise command when it prints one: if the

@@ -353,8 +353,11 @@ class Loop(Sandbox):
             env = {**os.environ, **self.env, "HD_STATE": str(self.d / "state"), "CLIENT_BUILD": str(c / "build"), "REPORT": str(self.d / "report"), "HD_TREE": as_tree, "HD_LIVE": "HEAD"}
             code = f"import sys; sys.path[:0] = [{root + '/stack'!r}, {root + '/harness'!r}]; import client_replay; print(chr(10).join(client_replay.probe({str(c)!r}, 'serial', 'x')))"
             return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True).stdout
-        report(("a()", "pass"), ("b()", "pass"), ("c()", "unreached"))
-        self.assertIn("ok x api@probe 2 of 3 methods pass", probe(tree))   # kept for the tree that is live
+        report(("a()", "unreached"), ("b()", "pass"), ("c()", "unreached"))
+        (self.d / "seed").write_text("# build: prepared\ninterface\tmethod\tresult\tnative\tevidence\nnet.runelite.api.Client\ta()\tpass\t\tin a fight\n")
+        os.environ["API_PROBE"] = str(self.d / "seed")
+        self.addCleanup(os.environ.pop, "API_PROBE")
+        self.assertIn("ok x api@probe 2 of 3 methods pass (1 shown by this run)", probe(tree))   # no report of live yet: a() is the prepared session's
         report(("a()", "unreached"), ("b()", "mismatch"), ("c()", "pass"))
         self.assertIn("FAIL verify/api@probe x: Client.b() passed on live and is now mismatch", probe("next"))
         kept = (self.d / "state/probe/next.tsv").read_text()

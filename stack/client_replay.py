@@ -89,8 +89,9 @@ def rows(path: str) -> tuple:
 def probe(checkout: str, serial: str, who: str) -> list:
     """The tree's API probe on the mobile that runs its APK (the product's tools/api-probe.sh): every RuneLite API method called
     on a live instance in the app. Its report is kept for the tree (state/probe/<tree>.tsv), each method with its last
-    conclusive result: what the report of live's tree had, unless this run showed otherwise. A method that passed on live and
-    does not here is a FAIL line."""
+    conclusive result: what the report of live's tree had, unless this run showed otherwise. Before any landing has left
+    one, that is the report of the prepared session (evidence/client-api/api-probe.tsv, or $API_PROBE). A method that passed
+    on live and does not here is a FAIL line."""
     import store
     folder = os.path.join(store.STATE, "probe")
     out = os.path.join(os.environ["CLIENT_BUILD"], "probe")
@@ -99,7 +100,8 @@ def probe(checkout: str, serial: str, who: str) -> list:
         return [f"FAIL verify/api@probe {who}: the probe did not finish: {r.stdout.strip().splitlines()[-1] if r.stdout.strip() else 'no output'} -> tools/api-probe.sh"]
     head, now = rows(os.path.join(out, "api-probe.tsv"))
     live = subprocess.run(["git", "rev-parse", os.environ.get("HD_LIVE", "HEAD") + "^{tree}"], cwd=checkout, capture_output=True, text=True).stdout.strip()
-    _, was = rows(os.path.join(folder, live + ".tsv"))
+    seed = os.environ.get("API_PROBE") or os.path.join(os.environ.get("HD_ROOT", os.path.dirname(HERE)), "evidence/client-api/api-probe.tsv")
+    _, was = rows(kept if os.path.exists(kept := os.path.join(folder, live + ".tsv")) else seed)   # no report of live yet: the prepared session's
     said, kept = [], {}
     for key, row in now.items():
         old, result = was.get(key, ""), row.split("\t")[2]

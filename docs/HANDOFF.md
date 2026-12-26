@@ -90,6 +90,8 @@ maintainer's comment through `hd triage`; `driver.sh`.
 
 ## Before the cutover, end to end
 
+0. The probe's prepared report is `evidence/client-api/api-probe.tsv` of the main checkout, where v10 runs from after the
+   cutover: the first client landing inherits its passes, and `hd define client` reads it until then. Nothing is copied.
 1. The lab, with real sessions: a change from `hd new` to a published PR on AlexPerrin/pr-lab, the orchestrator killed midway.
 2. The server beside v9, not driven: `land.py --check` of v9's real changes on the copy.
 3. The live server's change of hands: v9's stopped, its database volume copied to the volume `server-of-live`, `state/live/key` and

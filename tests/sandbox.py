@@ -27,14 +27,15 @@ for line in sys.stdin:
     m = json.loads(line)
     if "id" not in m: continue
     r = {"tools": [{"name": n, "inputSchema": {"properties": dict.fromkeys(a), "required": ["npcName"] if n == "interact_npc" else []}} for n, a in
-         {"interact_npc": ["npcName", "option"], "wait_for": ["condition", "timeoutMs", "textContains", "x", "y", "range", "value", "interfaceId"], "get_dialogue": [], "list_shop": [], "get_inventory": ["inventoryId"],
+         {"interact_npc": ["npcName", "option"], "wait_for": ["condition", "timeoutMs", "textContains", "x", "y", "range", "value", "interfaceId"], "get_dialogue": [], "press_key": ["key"], "list_shop": [], "get_inventory": ["inventoryId"],
           "continue_dialogue": [], "select_option": ["option"], "type_chat": ["text"], "walk_to": ["x", "y"]}.items()]}
     if m["method"] == "tools/call":
         a = m["params"]["arguments"]
         with open(os.environ["SANDBOX"] + "/played", "a") as f: f.write(json.dumps(m["params"]) + "\\n")
         said = open(os.environ["SANDBOX"] + "/dialogue").read()
         if m["params"]["name"] == "wait_for": r = {"met": bool(said)}
-        elif m["params"]["name"] == "get_dialogue": r = {"open": True, "text": said}
+        elif m["params"]["name"] == "get_dialogue": r = {"open": True, "text": said, **({"type": "options"} if os.path.exists(os.environ["SANDBOX"] + "/menu") else {})}
+        elif m["params"]["name"] == "press_key": os.remove(os.environ["SANDBOX"] + "/menu"); r = {"done": True}
         else: r = {"done": True}
         r = {"content": [{"type": "text", "text": json.dumps(r)}]}
     print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)

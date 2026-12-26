@@ -170,6 +170,9 @@ unsteady, exit 75, neither a pass nor the dev's failure. A step fails on a tool 
 tool does not read is refused unplayed, for the tool would ignore it, and a `walk_to` ends on arrival. The bridge asks a
 busy client again (a read, a walk's click), as while it loads a map region. A client that never answers is exit 75.
 
+Before each scenario after a client's first, `verify.py` closes what the one before left open (a read of the dialogue,
+Escape when one shows): a menu still showing takes the digits of the next scenario's first typed line as a pick.
+
 ## Runs and sessions
 
 `hd criteria <slug>` freezes what done means: `criteria.json` as the dev wrote it, with the scenarios its units produce (each starting at `--at`'s tile, `--paths` as its scope, to which the repo's `spawns`

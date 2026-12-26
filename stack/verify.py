@@ -133,9 +133,19 @@ def replay(client: Client, where: dict, steps: list) -> str:
     return ""
 
 
+def clear(client: Client, where: dict) -> None:
+    """Nothing the scenario before left open: a menu still showing takes the digits of the next one's first typed line as a pick."""
+    if not {"get_dialogue", "press_key", "wait_for"} <= set(client.tools):
+        return
+    ok, got = client.call("get_dialogue", where)
+    if ok and isinstance(got, dict) and got.get("type", "none") != "none":
+        client.call("press_key", {**where, "key": "Escape"})
+        client.call("wait_for", {**where, "condition": "ticks", "value": 2})
+
+
 def main(slugs: list) -> int:
     read, slugs = "--read" in slugs, [s for s in slugs if s != "--read"]
-    cfg, all, clients, failed = facts.config(), None, {}, 0
+    cfg, all, clients, failed, played = facts.config(), None, {}, 0, set()
     all = facts.changes(cfg)
     try:
         for slug in slugs:
@@ -148,7 +158,13 @@ def main(slugs: list) -> int:
                         if on not in cfg.clients:
                             raise NoClient(f"hd.yaml names no client {on}")
                         clients[on] = Client(on, cfg.clients[on])
-                    why = clients[on].unread(x["steps"]) or not read and replay(clients[on], json.loads(os.environ.get(f"HD_{on.upper()}", "{}")), x["steps"])
+                    where = json.loads(os.environ.get(f"HD_{on.upper()}", "{}"))
+                    why = clients[on].unread(x["steps"])
+                    if not why and not read:
+                        if on in played:
+                            clear(clients[on], where)
+                        played.add(on)
+                        why = replay(clients[on], where, x["steps"])
                     print(f"FAIL verify/{x['id']}@{on} {slug}: {why} -> {x['source']}" if why else f"ok {slug} {x['id']}@{on}")
                     failed += bool(why)
     except NoClient as e:

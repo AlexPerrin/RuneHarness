@@ -214,7 +214,8 @@ premise took 369 s to be refused: each scenario waits out its 60 s dialogue time
 server. The orchestrator was killed between the landing's push and its deploy; its successor ran the `deploy` line.
 
 Aemilia's and Antonius's questions are each closed by a rule at the filing (C3a; register 24): Metla, filed after them, has
-three scenarios with nothing for a run to add.
+three scenarios with nothing for a run to add. Metla: 1 run, 11.9 min, 411k, 21 turns, no question; check 127 s, replay 158 s refused (register 25)
+then 95 s, 3 scenarios match recording 1107; its landing made its dialogue and its shop true.
 
 ### Not yet logged
 
@@ -251,6 +252,7 @@ Each line: what is done more than once, or by an agent where a program could; th
 | 22 | The form check passed a step its tool would refuse | Gaius: `get_inventory` with no `inventoryId`: a question and a 152 s replay | closed: `verify.py --read` refuses a step that omits a required argument |
 | 23 | A check remembered as passed left no build where its replay was due | the copy: a client tree checked again in a new worktree, `no build/check/client.apk`, could not run | closed: a repo names what its check builds (`built`); a replay due where it is missing runs the check again |
 | 24 | A generated scenario stops at the first thing that is not a line; a run completes it by hand | the copy: Antonius, one question and 2 of 3 scenarios completed by the dev; of 3,588 ways in 600 transcripts 1,293 end so: 790 return to other lines of the transcript (above, below, other, initial, previous, continues), 186 open something (74 a shop of the definition), the rest give or take an item or are one of a kind | closed for a shop of the definition (the shop's steps) and for a return the transcript resolves (followed); what is left is counted by kind on each unit and printed by `hd define`: of the same 600, 778 of 3,863: an interface 221, a reference only a reader resolves 238, an item 84, one of a kind 228 |
+| 25 | A scenario that ends with a menu showing spoils the next: the digits of its typed `::tele` pick an option | Antonius: a refused replay of 191 s; Metla: 158 s; each dev added a walk to a tile it chose | closed: `verify.py` closes what is open before each scenario after the first (Metla's two scenarios without the walk, three rounds on the copy) |
 
 ## 5. Where the cost is
 

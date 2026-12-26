@@ -7,7 +7,7 @@ A section is named by its heading, or parent/heading; none means every section t
 click on the npc: how the player gets there and the state a section needs (a quest's stage) go before them, and are the
 author's. A way that returns is followed: to options the transcript has shown (previous, initial, other: they are read, not
 picked), on below (continues), or through the branch of the same option above or below. A scenario ends where the
-transcript does: at its end, or at the first thing it does that is not a line (a shop opens, an item is given), which the
+transcript does: at its end, or at the first thing it does that is not a line (a shop opens, an item is given). One item named by its own wiki page is read in the inventory. Any other the
 row carries as `then`: hd reads a shop of the definition with that shop's own steps;
 any other is named in the criterion's text for a reading step to check.
 """
@@ -43,7 +43,7 @@ RETURNS = {*SHOWN, *SAME, "other", "continue", "continues"}
 
 def same(rows: list) -> list:
     """An option whose whole branch is 'same as above' (or below) has the branch of the nearest option of the same text
-    that way in the page."""
+    that way in the page: one way through it, enough to show the option leads there."""
     out = []
     for i, (key, d, kind, who, text) in enumerate(rows):
         opt = rows[i - 1] if i else None
@@ -51,14 +51,26 @@ def same(rows: list) -> list:
             step = SAME[text]
             j = i - 1 + step
             while 0 <= j < len(rows) and not (rows[j][2] == "option" and rows[j][4] == opt[4] and j != i - 1
-                                              and not (j + 1 < len(rows) and rows[j + 1][2] == "act" and rows[j + 1][4] in SAME)):
+                                              and not (j + 1 < len(rows) and rows[j + 1][2] == "act" and rows[j + 1][4] in SAME)
+                                              and not (j < i and rows[j][0] == key and all(r[1] > rows[j][1] for r in rows[j + 1:i]))):   # not the one it is under
                 j += step
             if 0 <= j < len(rows):
+                out[-1] = (*opt[:3], "same", opt[4])   # played once: its ways are the other option's own scenarios
                 k = j + 1
                 while k < len(rows) and rows[k][0] == rows[j][0] and rows[k][1] > rows[j][1]:
                     out.append((key, rows[k][1] - rows[j][1] + opt[1], *rows[k][2:]))
                     k += 1
                 continue
+        if kind == "act" and text in SAME and opt and opt[2] == "line" and opt[1] == d:   # after a line said once more that way: what follows it there
+            there = [j for j in (range(i - 1) if SAME[text] < 0 else range(i + 1, len(rows))) if rows[j][2:] == opt[2:]]
+            if len(there) == 1 and not (there[0] < i and all(r[1] >= rows[there[0]][1] for r in rows[there[0]:i])):   # not a way back into itself
+                j = there[0]
+                k = j + 1
+                while k < len(rows) and rows[k][0] == rows[j][0] and rows[k][1] >= rows[j][1]:
+                    out.append((key, rows[k][1] - rows[j][1] + d, *rows[k][2:]))
+                    k += 1
+                if k > j + 1:
+                    continue
         out.append(rows[i])
     return out
 
@@ -73,6 +85,8 @@ def sections(text: str) -> dict:
             depth, body = len(m[1]), m[2].strip()
             if o := re.match(r"\{\{topt\|(.*)\}\}$", body):
                 row = (depth, "option", "", plain(o[1]))
+            elif o := re.match(r"\{\{tact\|receives=(?:(?:an?|some|the|\d+)\s+)?\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\.?\}\}$", body):
+                row = (depth, "item", "", o[1].strip()[:1].upper() + o[1].strip()[1:])   # one item, named by its own page
             elif o := re.match(r"\{\{tact\|(.*)\}\}$", body):
                 row = (depth, "end" if o[1].strip() == "end" else "act", "", plain(o[1]))
             elif o := re.match(r"\{\{tbox\|(.*)\}\}$", body):
@@ -84,7 +98,10 @@ def sections(text: str) -> dict:
             else:
                 continue   # a select title, a note: nothing the client shows as a line
             flat.append(("/".join(path), *row))
-    for key, *row in same(flat):
+    size = len(flat)
+    while (once := same(flat)) != flat and len(once) <= 20 * size + 1000:   # a branch taken from above may itself say 'same as above'
+        flat = once
+    for key, *row in flat:
         out.setdefault(key, []).append(tuple(row))
     return out
 
@@ -110,7 +127,7 @@ def ways(rows: list, i: int = 0, depth: int = 1, menus: tuple = ()) -> list:
         if kind != "option":
             way.append((kind, who, text, 0))
             i += 1
-            if kind in ("end", "act"):
+            if kind in ("end", "act", "item"):
                 return [way]
             continue
         menu, j = [], i   # the options of one menu: the option rows at this depth up to the next row that is not below one
@@ -120,11 +137,11 @@ def ways(rows: list, i: int = 0, depth: int = 1, menus: tuple = ()) -> list:
             j += 1
         names, out = [t for t, _ in menu], []
         for n, (t, at) in enumerate(menu, 1):
-            below = ways(rows, at + 1, d + 1, menus + ((names, n),)) or [[]]
+            below = (ways(rows, at + 1, d + 1, menus + ((names, n),)) or [[]])[:1 if rows[at][2] == "same" else None]
             for b in below:
                 on = bool(b) and b[-1][0] == "on"
                 b = b[:-1] if on else b
-                rest = [] if b and (b[-1][0] in ("end", "act", "others") or b[-1][0] == "options" and not b[-1][3]) else (ways(rows, j, depth, menus) or [[]])[0]
+                rest = [] if b and (b[-1][0] in ("end", "act", "item", "others") or b[-1][0] == "options" and not b[-1][3]) else (ways(rows, j, depth, menus) or [[]])[0]
                 out.append(way + [("options", "", names, n)] + b + rest)
         return out
     return [way] if way else []
@@ -151,6 +168,10 @@ def steps(npc: str, option: str, way: list) -> tuple:
         if kind == "act":
             then = text
             break
+        if kind == "item":   # given as the line before it is read on: it is in the inventory two ticks later
+            out += [{"tool": "wait_for", "arguments": {"condition": "ticks", "value": 2}},
+                    {"tool": "get_inventory", "arguments": {"inventoryId": 93}, "expect": {"items": [{"name": text}]}}]
+            break
         out.append({"tool": read, "expect": expect(kind, who, text)})
         read = "continue_dialogue"
         if kind == "options" and pick:   # the answer of a pick still shows the options: what follows is read two ticks later
@@ -174,7 +195,7 @@ def criteria(npc: str, text: str, day: str, option: str = "Talk-to", only=()) ->
             out.append({"id": slug, "on": ["admin"],
                         "text": f"{option} on {npc}, {name}" + (f", picking {' then '.join(repr(p) for p in picks)}" if picks else "")
                                 + ": every line, its speaker and its options as the transcript has them"
-                                + (f"; then: {then} (add the step that reads it)" if then else ", to its end"),
+                                + (f"; then: {then} (add the step that reads it)" if then else f"; then: {way[-1][2]} is in the inventory" if way and way[-1][0] == "item" else ", to its end"),
                         "source": f"https://oldschool.runescape.wiki/w/Transcript:{npc.replace(' ', '_')} (revision {day}), section {name}",
                         "steps": s, **({"then": then} if then else {})})
     return out

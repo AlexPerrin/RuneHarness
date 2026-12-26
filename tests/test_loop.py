@@ -304,6 +304,7 @@ class Loop(Sandbox):
         said = self.hd("define", "server")
         self.assertIn("server: 5 units, 5 new, 0 revised", said)
         self.assertIn("server: 3 of 4 generated scenarios are whole, 0 units wholly; a run completes: receives 1", said)
+        self.assertTrue(self.hd("progress", "server", "--todo").startswith("talk:one  wiki One  4 scenarios, receives 1 for a run\n"))   # generated ones first
         self.assertIn("server: 5 units, 0 new, 0 revised", self.hd("define", "server"))   # the same sources: nothing moves
         self.assertEqual(self.hd("progress"), "server  0/5  0.00%   dialogue 0/2  quest 0/1  talk 0/2\n")
         self.assertIn("no unit quest:y to be a part of", self.hd("define", "server", "--unit", "quest:y/kill", "--kind", "step", "--source", "recording 12", "--of", "quest:y", ok=1))

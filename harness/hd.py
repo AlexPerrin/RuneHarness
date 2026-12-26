@@ -241,7 +241,7 @@ def define(a) -> None:
 
 
 def progress(a) -> None:
-    """How much of each product's definition of done is true of what runs, by kind; --todo lists the units that are not."""
+    """How much of each product's definition of done is true of what runs, by kind; --todo lists the units that are not, those whose scenarios are generated whole first."""
     cfg = facts.config()
     all = facts.changes(cfg)
     for repo in cfg.repos.values():
@@ -249,7 +249,9 @@ def progress(a) -> None:
         if not rows:
             continue
         if a.todo:
-            print("\n".join(f"{u['id']}  {u['source']}" for u, done in rows if not done))
+            left = lambda u: sum(u.get("open", {}).values()) if u.get("ways") else float("inf")   # those a run adds no scenario step to come first
+            print("\n".join(f"{u['id']}  {u['source']}" + ("" if not u.get("ways") else f"  {u['ways']} scenarios, " + (", ".join(f"{k} {n}" for k, n in u["open"].items()) + " for a run" if u.get("open") else "whole"))
+                            for u, done in sorted(rows, key=lambda r: left(r[0])) if not done))
             continue
         kinds = {}
         for u, done in rows:

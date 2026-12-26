@@ -60,7 +60,7 @@ class Generated(unittest.TestCase):
 *** {{tact|continues}}
 ** {{tcond|Otherwise:}}
 *** '''Bob:''' Take this.
-*** {{tact|receives=a coin}}
+*** {{tact|receives=a [[coin]]}}
 * {{topt|Bye}}
 ** '''Bob:''' Bye.
 ** {{tact|end}}
@@ -76,6 +76,9 @@ class Generated(unittest.TestCase):
         self.assertEqual(rows["talk-tell-me-more-never-mind"]["steps"][-1]["expect"]["options"], [{"option": 1, "text": "How old?"}, {"option": 2, "text": "Never mind"}])
         self.assertEqual(rows["talk-anything-else"]["steps"][-1]["expect"], {"type": "options", "options": [{"text": "Tell me more"}, {"text": "A gift?"}, {"text": "Bye"}]})
         self.assertEqual(rows["talk-a-gift"]["steps"][-1]["expect"]["text"], "You have enough.")   # continues below: the other case is not this way's
+        gift = dialogue.criteria("Bob", "==Gift==\n* '''Bob:''' Take this.\n* {{tact|receives=a [[Clue scroll (easy)|clue]]}}\n* {{tact|receives=some stuff}}\n", "d")[0]
+        self.assertEqual(gift["steps"][-1], {"tool": "get_inventory", "arguments": {"inventoryId": 93}, "expect": {"items": [{"name": "Clue scroll (easy)"}]}})
+        self.assertIn("then: Clue scroll (easy) is in the inventory", gift["text"])
         self.assertEqual([s["expect"] for s in rows["again-bye"]["steps"][-2:]], [{"type": "npc", "speaker": "Bob", "text": "Bye."}, {"type": "none"}])   # same as above
         self.assertFalse([r["id"] for r in rows.values() if r.get("then") and r["id"] != "again-wares"])
         self.assertEqual(dialogue.stops(text), (7, {"opens": 1}))

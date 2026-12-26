@@ -7,7 +7,8 @@ AlexPerrin/OpenRune-FileStore, contributed upstream to OpenRune/OpenRune-Server,
 OpenRune/OpenRune-FileStore). It is neither product's code.
 
 **New session: read docs/HANDOFF.md first (what is built, what is next), then docs/PROBLEM.md (what the harness is for), docs/PRD.md
-(M, H, G, A, T requirements) and docs/ARCHITECTURE.md (the parts, where each fact lives).** This is branch `v10`; v9 runs
+(M, H, G, A, T requirements) and docs/ARCHITECTURE.md (the parts, where each fact lives); docs/PROCEDURES.md maps every step of
+routine work to what implements it, with the logged runs and the register of redundancies.** This is branch `v10`; v9 runs
 from `main` in the main checkout and drives the product repos until the cutover.
 
 ```

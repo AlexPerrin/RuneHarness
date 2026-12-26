@@ -1,5 +1,10 @@
 # Issues
 
+- **Some mobiles' account names are refused by Central.** `mobile_login.Login` names the account from a sha1 of the
+  server's and the run's name, and Central answers 401 to every name tried that holds `a55` (hda55b6f2em; hda54b6f2em is
+  taken), so such a run can never sign in. Why was not read in Central's source (a name filter is the guess). Fix: derive
+  the name from an alphabet that spells nothing.
+
 - **A release APK cannot be signed in by `stack/mobile.py`.** It is not debuggable, so its sign-in cannot be seeded, and
   `start <name> browser` waits for ever on Chrome's first-run screen, which `mobile_login.step` does not know. Fix: tap
   "Use without an account" there, or have the prepared AVD show no first run. Also, `adb root` drops the reverses.

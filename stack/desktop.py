@@ -7,6 +7,7 @@ A desktop is one directory, DESKTOP_DIR/run/<N>, claimed by its mkdir and holdin
 its devtools endpoint requires), launch.log, its own home. Its JVMs carry -Dosrstest.marker=osrs-test-run<N>; nothing without
 that marker is ever stopped, so never the user's own RuneLite.
 """
+import glob
 import hashlib
 import json
 import os
@@ -277,6 +278,22 @@ def remove(n: str, d: str) -> None:
             break
         time.sleep(1)   # a file a JVM still holds: it is stopping
     shutil.rmtree(d)   # mine() no longer lists it
+
+
+def transcripts(name: str) -> list:
+    """What RSProx recorded of each desktop of that server, as text: each is logged out, which ends its recording, and the
+    recording decoded by the RSProx it ran through."""
+    out = []
+    for n, d in mine(name):
+        desktop_login.act(7779 + int(n), "logout")
+        folder = f"{d}/home/.rsprox/binary"
+        for i, b in enumerate(sorted(glob.glob(f"{folder}/*/*.bin"))):
+            shutil.copy(b, f"{folder}/ours{i}.bin")
+            windows(f"{DESK}/jdk/bin/java.exe", f"-Duser.home={win(d)}\\home", "-cp", win(f"{DESK}/rsprox/lib-{RSPROX[:12]}") + "\\*", "net.rsprox.proxy.cli.TranscribeCommandKt", "-name", f"ours{i}",
+                    ok=lambda rc: True)
+            if os.path.exists(f"{folder}/ours{i}.txt"):
+                out.append(open(f"{folder}/ours{i}.txt", errors="replace").read())
+    return out
 
 
 def stop(name: str) -> int:

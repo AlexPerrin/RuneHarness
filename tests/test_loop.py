@@ -321,8 +321,24 @@ class Loop(Sandbox):
         import os, sys
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))
         import define
-        self.assertEqual(define.ops(str(self.d / "rec")), {"npc.banker1_west:op3": {"12", "40"}, "loc.door_a:op1": {"12"}})
         self.assertIn("server  3/4  75.00%   dialogue 1/1", self.hd("progress"))
+        self.assertEqual(define.ops(str(self.d / "rec")), {"npc.banker1_west:op3": {"12", "40"}, "loc.door_a:op1": {"12"}})
+
+    def test_a_replay_is_compared_with_what_the_official_game_is_recorded_sending_after_the_same_option(self):
+        import os, sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))
+        import ab
+        opened = "    [if_opensub] com=toplevel:mainmodal (164:16), id=shopmain (300), type=modal\n"
+        official = ("[1]\n    [opnpc3_v2] npc=(index=4309, id=shop_farming (13339), coord=(1, 2, 0))\n    [varbit] id=clock (12391), old=1, new=2\n[2]\n" + opened +
+                    "    [synth_sound] id=2266, loops=1, delay=0\n[3]\n    [if_buttonx] com=shopmain:items (300:16), sub=1\n    [if_opensub] com=toplevel:mainmodal (164:16), id=other (9), type=modal\n")
+        again = "    [opnpc3_v1] npc=(index=7, id=shop_farming (13339), coord=(1, 2, 0))\n" + opened   # the sound is not in every recording
+        ours = lambda sent: "[9]\n    [opnpc3_v1] npc=(index=1, Agelus (id=13339), coord=(1, 2, 0))\n[10]\n" + sent   # a later decoder, a later revision
+        same = "    [if_opensub] com=164:18, id=300, type=modal\n"
+        self.assertEqual(ab.compare([ours(same)], [official, again], "npc.shop_farming:op3"), [])
+        self.assertEqual(ab.compare([ours("    [if_opensub] com=164:16, id=301, type=modal\n")], [official, again], "npc.shop_farming:op3"),
+                         ["the official game opens interface 300 as modal", "ours alone opens interface 301 as modal"])
+        self.assertEqual(ab.compare([ours(same + "    [synth_sound] id=2266, loops=1, delay=0\n")], [official, again], "npc.shop_farming:op3"), [])   # seen in one: not required, not refused
+        self.assertEqual(ab.compare(["[1]\n"], [official], "npc.shop_farming:op3"), [])   # the replay never used the option
 
     def test_unbuilt_changes_are_played_on_live_together_and_a_generated_one_that_passes_is_closed(self):
         said = TALK[0]["steps"][-1]["expect"]["text"]

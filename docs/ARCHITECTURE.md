@@ -183,12 +183,18 @@ moved does nothing (exit 1). `stack/dialogue.py` and `stack/shop.py` write scena
 track's rules. **The definition.** `changes/definition/<repo>.json` is a product's definition of done: units `{id, kind, source, symbols, of}`.
 `hd define <track>` revises it from the repo's `define` command (the server's `stack/define.py`: the wiki's NPC transcripts
 and shop pages, the cache's tables of quests, bosses, skills and minigames, and every option a player is recorded using on an
-NPC or scenery object in the folder of RSProx recordings hd.yaml gives it, so a recording dropped there adds its units at the
-next run; a unit's symbols are the cache's names for it);
+NPC or scenery object in hd.yaml's `recordings`, the folder of RSProx recordings of the official game decoded to text, so a
+recording dropped there adds its units at the next run; a unit's symbols are the cache's names for it, a shop's `npc` its
+owner. Talk-to on a dialogue's NPC and Trade on a shop's owner are that unit's `recorded` ({option: recordings}), not units
+beside it; the sources' units follow the sources, while one an analysis added or a change names is never dropped);
 `hd define <track> --unit <id> --kind --source [--symbol]... [--of <coarser unit>]` adds what an analysis found. A unit is
 upserted, never dropped; one that others are `of` is counted by them. A change names its `units` (`hd new --unit`, `hd criteria --unit`, or `hd unit <slug> <unit>...` for one already filed;
 refused when the definition has none such), and a unit of a kind a program can write (`dialogue`, `shop`) produces the
-change's scenarios from its source at that moment. `hd progress [track] [--todo]` counts a unit done when a change naming it is live, or was
+change's scenarios from its source at that moment, each carrying the unit's `recorded`. When such scenarios pass,
+`stack/replay.py` logs each desktop out, decodes the RSProx recording of its own session (`desktop.transcripts`) and
+`stack/ab.py` compares what our server sent after the option with what the official recordings show: the interfaces
+opened, inventories sent, scripts run, sounds played and events given, which no client revision renumbers. What every
+official window holds and ours lacks, or ours holds and none of them does, is a `FAIL verify/<id>@recording` line. `hd progress [track] [--todo]` counts a unit done when a change naming it is live, or was
 closed because live already passed its scenarios. A repo's `added` command says whether the code at a commit references a
 symbol, with nothing built or run. Only a change with nothing judged, no code yet and a unit whose symbol live's code already references has the step `premise`: `land.py <slug>...
 --premise` plays the scenarios of all such changes of a repo on one server of live, each change up to its first refused

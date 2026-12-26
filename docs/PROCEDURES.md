@@ -26,6 +26,7 @@ the register when a row shows a redundancy.
 | C4 | Frozen criteria change only by an answer | `hd` | `hd.py goal_stands`: `ready`, `verdict`, `ask` refuse; `criteria` refuses a second freeze | code |
 | C5a | Premise, asked of the code: does live's code reference a symbol of the change's unit | `hd` | `facts.added`: the unit's `symbols` in the definition, the repo's `added` command on the live commit; `hd new --unit` refuses a unit the definition lacks | check |
 | C5 | Premise, asked of a server, only where C5a says the unit is there: the scenarios on live, all such changes of a repo on one server, each to its first refusal | orchestrator, or the dev that froze them | `land.py <slug>... --premise`; `state/result/`; a generated change that passes is closed | replay |
+| L2a | A passed scenario whose unit has official recordings: our server's packets after the option beside theirs | `land.py` (in the replay) | `stack/replay.py` `beside`, `desktop.transcripts`, `stack/ab.py` | replay |
 | D1 | A run is bound to its change, one at a time; no stack before agreed criteria | hook | `hook.py pre_tool_use` on `hd show <slug> <mode>` of a change that exists; `store.start_run` | code |
 | D2 | Code on the change's branch | the same dev run | `harness/brief/code.md`, `tracks/<track>/track.md`, skills | prose |
 | D3 | The branch merged with live, in a worktree | dev runs the command | `land.py --check`: `merge`, `worktree` | code |

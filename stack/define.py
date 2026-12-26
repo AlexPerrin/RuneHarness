@@ -2,7 +2,7 @@
 """The units of the server's definition of done that its sources show today (docs/ARCHITECTURE.md "The definition"), a
 JSON object a line: {id, kind, source, symbols[, of]}. Run by `hd define fork` in the server's clone, HD_LIVE its live commit.
 
-  stack/define.py [<folder of RSProx recordings decoded to text>]
+HD_RECORDINGS is hd.yaml's `recordings`: the folder of RSProx recordings of the official game, decoded to text.
 
   dialogue:<npc>   every NPC transcript of the wiki (Category:NPC dialogue); stack/dialogue.py writes its scenarios
   shop:<page>      every shop page of the wiki (Category:Shops), `npc` its owner; stack/shop.py writes its scenarios
@@ -88,7 +88,7 @@ def ops(folder: str) -> dict:
 
 def main() -> int:
     (named, options), claimed = npcs(), set()
-    seen = ops(sys.argv[1]) if len(sys.argv) > 1 else {}
+    seen = ops(os.environ["HD_RECORDINGS"]) if os.environ.get("HD_RECORDINGS") else {}
     out = []
     for title in members("NPC_dialogue"):
         npc = title.removeprefix("Transcript:")

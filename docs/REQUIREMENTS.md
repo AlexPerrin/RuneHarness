@@ -82,6 +82,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   shows it in the official game, written by programs over the sources and revised by any analysis that finds a finer truth.
   A unit is added or split into parts, never dropped. A change names the units it makes true. Progress is the share of
   units a live change makes true, computed by the harness from its own facts; no page another project maintains decides it.
+- **G9** A replay is validated against the official game wherever a recording shows the same act: what our server sends
+  after it is compared, by program, with what the recordings show the official server send.
 - **G8** Whether there is anything to build is asked of the code before it is asked of a server: only where live's code
   already names a unit's symbol are the change's scenarios replayed on live, once, to learn whether what is there also
   does what is asked.

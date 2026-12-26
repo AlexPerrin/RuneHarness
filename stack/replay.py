@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Replay changes' scenarios on the merged tree (docs/ARCHITECTURE.md "Stack"): its server, the clients the scenarios name, then
+then, for a scenario whose unit has official recordings, what our server sent beside what they show (stack/ab.py); then
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
 
   stack/replay.py <change>...
@@ -15,6 +16,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
+import ab  # noqa: E402
 import desktop  # noqa: E402
 import facts  # noqa: E402
 import mobile  # noqa: E402
@@ -42,11 +44,24 @@ def main(slugs: list) -> int:
         """The scenarios on a server and clients of their own, so each account is at its first login."""
         try:
             server.up(name, tree)
-            return subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, **clients(name, on)}, stdout=subprocess.PIPE, text=True)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, **clients(name, on)}, stdout=subprocess.PIPE, text=True)
+            return r if r.returncode else beside(r)
         finally:
             desktop.stop(name)
             mobile.stop(name)
             server.down(name)
+
+    def beside(r: subprocess.CompletedProcess) -> subprocess.CompletedProcess:
+        """The scenarios passed: what our server sent after each recorded option, against the official recordings of it."""
+        recorded = {(s, x["id"], op): ids for s in slugs for x in changes[s].criteria for op, ids in x.get("recorded", {}).items()}
+        folder = os.environ.get("HD_RECORDINGS", "")
+        ours = desktop.transcripts(name) if recorded and folder else []
+        for (s, id, op), ids in recorded.items() if ours else ():
+            official = [open(p, errors="replace").read() for i in ids if os.path.exists(p := os.path.join(folder, i + ".txt"))]
+            if why := ab.compare(ours, official, op):
+                r.stdout += f"FAIL verify/{id}@recording {s}: after {op}, {'; '.join(why)} -> rsprox {', '.join(ids)}\n"
+                r.returncode = 1
+        return r
 
     try:
         if missing := [c for c in on if c not in START]:

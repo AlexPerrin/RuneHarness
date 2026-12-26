@@ -71,6 +71,7 @@ class Config:
     clients: dict
     changes: str
     bots: tuple
+    recordings: str = ""   # the folder of RSProx recordings of the official game, decoded to text: a source of units, and what a replay is compared with
 
 
 def config(path: str = "") -> Config:
@@ -81,7 +82,7 @@ def config(path: str = "") -> Config:
     if stray := set(raw["drives"]) - set(repos):
         raise SystemExit(f"hd.yaml: drives names no repo: {', '.join(sorted(stray))}")
     return Config(repos, raw["agents"], raw.get("builds", 0), raw["hold"], raw.get("free", 0), raw["context_limit"], raw.get("clients", {}),
-                  place(raw.get("changes", "changes")), tuple(raw.get("bots", ())))
+                  place(raw.get("changes", "changes")), tuple(raw.get("bots", ())), place(raw["recordings"]) if raw.get("recordings") else "")
 
 
 @dataclasses.dataclass(frozen=True)

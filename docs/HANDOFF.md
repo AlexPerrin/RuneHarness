@@ -45,11 +45,13 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 
 ## Not built
 
-0. The definition of done is the server's alone: 8,652 units on the copy (3,127 dialogues, 514 shops, 4,679 options seen in
-   159 recordings, and the cache's 332 quests, bosses, skills and minigames, none yet split into parts). Not built: the
-   client's `define` (its API methods, packets and plugins, which `tracks/client/progress.py` already counts from code);
-   scenarios written from a recorded option, and a recorded option tied to the dialogue or shop it opens; the fetch and
-   decoding of a newly shared recording into the folder; a replay of done units after an upstream merge writing progress back.
+0. The definition of done is the server's alone: 8,372 units on the copy (3,127 dialogues and 514 shops, 192 and 55 of them
+   with official recordings of their option; 4,399 other recorded options; the cache's 332 quests, bosses, skills and
+   minigames, none yet split into parts). The comparison with recordings is proven by hand on the copy (Iffie's Talk-to
+   matches recording 3219) and in the sandbox, not yet inside a landing. Not built: the client's `define`; scenarios written
+   from a recorded option that is neither Talk-to nor Trade; the fetch and decoding of a newly shared recording into the
+   folder; the comparison beyond the first window (the dialogue's later pages, a purchase); a replay of done units after an
+   upstream merge writing progress back.
 
 1. `local/checks` (pushed to the server fork, not in staging): its merge into staging with a `stack.lock`, and the filling of
    `~/.cache/openrune-check` (RSProt by version, FileStore and Central by commit), without which `./check` answers 75.

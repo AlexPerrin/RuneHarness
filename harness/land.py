@@ -148,7 +148,7 @@ def verify(cfg, w: str, repo, live: str, slugs: list, **env) -> None:
     plays = {s: [x for x in facts.Change(s, repo, os.path.join(cfg.changes, s), s).criteria if x.get("steps")] for s in slugs}
     plays = {s: p for s, p in plays.items() if p}
     if plays or repo.replay != facts.Repo.replay:   # a command of the repo's own also makes what a run plays on by hand
-        once(repo, w, "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12], f"{repo.replay} {' '.join(plays)}", HD_LIVE=live, HD_CONFIG=facts.CONFIG, **env)
+        once(repo, w, "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12], f"{repo.replay} {' '.join(plays)}", HD_LIVE=live, HD_CONFIG=facts.CONFIG, HD_RECORDINGS=cfg.recordings, **env)
 
 
 def push(repo, w: str, live: str) -> bool:

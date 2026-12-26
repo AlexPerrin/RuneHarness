@@ -212,7 +212,7 @@ def define(a) -> None:
     else:
         if not repo.define:
             raise SystemExit(f"hd define: hd.yaml gives {repo.key} no `define`")
-        r = subprocess.run(repo.define, shell=True, cwd=repo.path, text=True, stdout=subprocess.PIPE, env={**os.environ, "HD_ROOT": store.ROOT, "HD_LIVE": facts.live_commit(repo)})
+        r = subprocess.run(repo.define, shell=True, cwd=repo.path, text=True, stdout=subprocess.PIPE, env={**os.environ, "HD_ROOT": store.ROOT, "HD_LIVE": facts.live_commit(repo), "HD_RECORDINGS": cfg.recordings})
         if r.returncode:
             raise SystemExit(f"hd define: {repo.key}'s define failed: nothing is revised")
         rows = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]

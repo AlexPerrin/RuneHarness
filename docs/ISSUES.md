@@ -1,5 +1,10 @@
 # Issues
 
+- **A run binds to a change that does not exist.** `harness/hook.py` binds a run on its first `hd show <name> <mode>`
+  without checking the name, so a run that mistypes its slug can hand back only under the typo, the real change counts no
+  run and what it wrote there is not committed. `hd new --track harness` is refused too, so a harness defect cannot be
+  filed as a change. Fix: bind only a change that exists; accept the harness track, or name this file as its place.
+
 - **Some mobiles' account names are refused by Central.** `mobile_login.Login` names the account from a sha1 of the
   server's and the run's name, and Central answers 401 to every name tried that holds `a55` (hda55b6f2em; hda54b6f2em is
   taken), so such a run can never sign in. Why was not read in Central's source (a name filter is the guess). Fix: derive

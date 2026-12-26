@@ -144,7 +144,8 @@ that run. `stack/verify.py <slug>...` runs each criterion that has `steps` on ev
 over that client's MCP server. A server change's scenario that fails is played once more on a new server; one that then passes is
 unsteady, exit 75, neither a pass nor the dev's failure. A step fails on a tool error, a `wait_for` answered `met: false`, or an answer without what
 `expect` names (an object: those keys; a string: contained; a list: each item is among those there). A step with an argument its
-tool does not read is refused unplayed, for the tool would ignore it, and a `walk_to` ends on arrival. A client that never answers is exit 75.
+tool does not read is refused unplayed, for the tool would ignore it, and a `walk_to` ends on arrival. The bridge asks a
+busy client again (a read, a walk's click), as while it loads a map region. A client that never answers is exit 75.
 
 ## Runs and sessions
 

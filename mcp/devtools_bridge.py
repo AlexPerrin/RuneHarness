@@ -120,6 +120,20 @@ def backend(cmd, method, params):
     return {"error": {"code": -32000, "message": (p.stderr.strip() or "no reply from the client bridge")[-300:]}}
 
 
+BUSY = "Timed out waiting for the client thread"   # the plugin's answer when the client's frame took over 5 s, as while it loads a map region
+LOOKS = 12   # times a busy client is asked again before it counts as hung
+READ = re.compile(r"get_|list_|wait_for$|observe$|find_path$|is_walkable$")   # tools that change nothing, so asking twice is asking once
+
+
+def patient(cmd, method, params):
+    """backend, asked again while the client is only busy. For what is safe to do twice: a read, a walk's click."""
+    for _ in range(LOOKS):
+        r = backend(cmd, method, {**params, "arguments": dict(params.get("arguments") or {})})
+        if BUSY not in json.dumps(r.get("result") or ""):
+            break
+    return r
+
+
 def mobiles():
     """The serials of the ups' mobiles (stack/mobile.py)."""
     return [s for f in sorted(glob.glob(os.path.join(os.path.dirname(HERE), "state", "stack", "*", "mobile", "serial")))
@@ -158,7 +172,7 @@ def walk(cmd, params):
     under the chatbox or the side panels, or a minimap point the client cannot find; a minimap click reaches every direction."""
     a = params.get("arguments") or {}
     port = {"port": a["port"]} if "port" in a else {}
-    call = lambda tool, args: backend(cmd, "tools/call", {"name": tool, "arguments": {**args, **port}})
+    call = lambda tool, args: patient(cmd, "tools/call", {"name": tool, "arguments": {**args, **port}})
     x, y, stuck, seen = a["x"], a["y"], False, []
     try:
         cx, cy = minimap(call)
@@ -264,7 +278,8 @@ def answer(name, cmd, msg):
             return reply(msg["id"], error={"code": -32602, "message": "name your desktop's devtools `port` (stack/desktop.py start prints it)"})
         if not cmd[0].startswith("http") and method == "tools/call" and not a.get("serial"):   # likewise any run's mobile
             return reply(msg["id"], error={"code": -32602, "message": "name your mobile's adb `serial` (stack/mobile.py start prints it)"})
-        r = walk(cmd, params) if desk and params.get("name") == "walk_to" else backend(cmd, method, params)
+        r = walk(cmd, params) if desk and params.get("name") == "walk_to" else \
+            (patient if method == "tools/call" and READ.match(params.get("name", "")) else backend)(cmd, method, params)
         if desk and params.get("name") != "get_client_state" and "result" in r:
             r = session(cmd, port, r)
         reply(msg["id"], **({"result": r["result"]} if "result" in r else {"error": r.get("error")}))

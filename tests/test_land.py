@@ -166,6 +166,15 @@ class Land(Sandbox):
         self.git("server", "push", "-q", "origin", "dev/up:main")
         self.git("server", "fetch", "-q", "origin")
         self.assertIn("--from refs/remotes/origin/main --repo server", self.hd())
+        self.hd("define", "server")
+        self.hd("define", "server", "--unit", "talk:up", "--kind", "talk", "--source", "wiki Up", "--symbol", "upsym")
+        self.change("theirs", criteria=[{"id": "talk", "text": "t", "source": "s", "steps": [{"tool": "get_dialogue", "arguments": {}}]}])
+        self.hd("unit", "theirs", "talk:up")
+        self.assertIn('Agent(dev, "hd show theirs code")', self.hd())   # neither live nor upstream main names it: it is built
+        self.commit("up2", branch="dev/up2", code_txt="one\ntwo\nthree\nupsym\n")
+        self.git("server", "push", "-q", "origin", "dev/up2:main")
+        self.git("server", "fetch", "-q", "origin")
+        self.assertIn("theirs  server P2  runs 0  upstream main already names upsym", self.hd())   # asked of the code: no run builds it again
         self.land("--from", "refs/remotes/origin/main", "--repo", "server")
         self.assertNotIn("--from", self.hd())
         self.assertEqual((self.at_live("a.txt"), self.at_live("up.txt")), ("1", "1"))

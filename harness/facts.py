@@ -301,6 +301,15 @@ def added(cfg: Config, c: Change) -> bool:
             and bool(live) and any(holds(c.repo, live, s) for u in c.units for s in units.get(u, {}).get("symbols", ())))
 
 
+def upstream(cfg: Config, c: Change) -> str:
+    """A symbol of the change's units that upstream main's code references and live's does not, where upstream main is not
+    on live yet: a read of two trees."""
+    live, units = live_commit(c.repo), definition(cfg, c.repo)
+    if c.members or c.repo.base == c.repo.live_ref or not git(c.repo.path, "rev-parse", "-q", "--verify", c.repo.base, ok=(0, 1)) or is_ancestor(c.repo, c.repo.base, live):
+        return ""
+    return next((s for u in c.units for s in units.get(u, {}).get("symbols", ()) if holds(c.repo, c.repo.base, s) and not holds(c.repo, live, s)), "")
+
+
 def close(c: Change, why: str) -> None:
     """Write `closed` into the change's front matter and commit its folder."""
     front, body = re.match(r"---\n(.*?)\n---\n(.*)", c.read("change.md"), re.S).groups()
@@ -441,6 +450,8 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
             return Step("premise", f"live already holds {', '.join(c.units)}: its scenarios are played there before any code")
         if res["passed"]:
             return Step("wait", f"its scenarios pass on live {res['commit'][:7]} with no code: nothing to build. Close it, or criteria that show what is missing")
+    if not at and (theirs := upstream(cfg, c)):   # nothing is built that upstream main already has: it lands first, with no run
+        return Step("wait", f"upstream main already names {theirs}: `land.py --from {c.repo.base}` lands it, then its scenarios are played there")
     if not at or not r or r.commit != at:
         return Step("run", f"{c.branch} is not marked ready" if at else "no code", "dev", "code")
     v = current_verdict(c)

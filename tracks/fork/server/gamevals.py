@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Custom gameval ids, unique across everything that goes live together: upstream main, the permanent pins, staging and
 every open dev head (a dev ref already merged into upstream main or staging is done: its ids are on that member).
-  gamevals.py check [<ref>]      ids of <ref> (default $TCOMMIT) that another member holds under another name; exit 1 if any.
+  gamevals.py check [<ref>]      ids of <ref> (default $TCOMMIT) that another member, or <ref> itself, holds under another name; exit 1 if any.
                                  Upstream main never renumbers; between two of ours the earlier taker keeps the id.
   gamevals.py assign <worktree>  every `name = -1` in <worktree> gets the highest id free in every member, below 65535
                                  (the client reads an unsigned short -1 as 65535: no id).
@@ -55,8 +55,13 @@ def maxes(ref):
 
 
 def ids(ref, mx):
-    """{(table, id): name} of the ids at <ref> above the given maxes."""
-    return {(t, i): n for p in files(ref) for t, n, i in entries(git("show", f"{ref}:{p}"), p) if i > mx.get(t, -1)}
+    """{(table, id): names} of the ids at <ref> above the given maxes; a merged tree can hold one id under two names."""
+    out = defaultdict(set)
+    for p in files(ref):
+        for t, n, i in entries(git("show", f"{ref}:{p}"), p):
+            if i > mx.get(t, -1):
+                out[t, i].add(n)
+    return out
 
 
 def members():
@@ -78,14 +83,19 @@ def first(ref, name, i):
 def check(ref):
     mx = maxes(ref)
     mine = ids(ref, mx)
-    bad = [f"area.{n} = {i} is past the server's area limit {TOP['area']}" for (t, i), n in mine.items() if t == "area" and i > TOP["area"]]
+    bad = [f"area.{n} = {i} is past the server's area limit {TOP['area']}" for (t, i), ns in mine.items() if t == "area" and i > TOP["area"] for n in sorted(ns)]
     main = ids("origin/main", mx)
-    mine = {k: n for k, n in mine.items() if main.get(k) != n}
-    bad += [f"{t}.{n} = {i} is the unsigned short -1 the client reads as no id: renumber (name = -1, then gamevals.py assign)" for (t, i), n in mine.items() if i >= SENTINEL]
-    for label, r in members():
-        for (t, i), n in ids(r, mx).items():
-            if (t, i) in mine and mine[(t, i)] != n and (label == "upstream main" or (first(r, n, i), n) < (first(ref, mine[(t, i)], i), mine[(t, i)])):
-                bad.append(f"{t}.{mine[(t, i)]} = {i} is {t}.{n} on {label}, which had it first: renumber (name = -1, then gamevals.py assign)")
+    ours = {k: left for k, ns in mine.items() if (left := ns - main.get(k, set()))}
+    bad += [f"{t}.{n} = {i} is the unsigned short -1 the client reads as no id: renumber (name = -1, then gamevals.py assign)" for (t, i), ns in ours.items() if i >= SENTINEL for n in sorted(ns)]
+    clashes = {}   # (table, id, our name, the other): the first member that holds the other; the head itself comes last
+    for label, r in members() + [("this head", ref)]:
+        theirs = mine if r == ref else ids(r, mx)
+        for t, i in ours.keys() & theirs.keys():
+            for n in ours[t, i]:
+                for m in theirs[t, i] - {n}:
+                    if (t, i, n, m) not in clashes and (label == "upstream main" or (first(r, m, i), m) < (first(ref, n, i), n)):
+                        clashes[t, i, n, m] = label
+    bad += [f"{t}.{n} = {i} is {t}.{m} on {label}, which had it first: renumber (name = -1, then gamevals.py assign)" for (t, i, n, m), label in sorted(clashes.items())]
     print("\n".join(bad) or f"gameval ids at {ref[:9]}: unique across upstream main, staging, the pins and the open dev heads")
     return 1 if bad else 0
 

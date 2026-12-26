@@ -44,8 +44,8 @@ name it in the PR notes as unsourced. Each rule is one criterion: `hd criterion 
 ## Gameval ids
 Use the official id when the cache has one (`gameval_search`). For new state write `name = -1`, run
 `tracks/fork/server/gamevals.py assign <clone>` (the highest id below 65535 free in upstream main, staging, every pin of hd.yaml
-and every dev head not yet on upstream main or staging) and push at once. The gate runs `gamevals.py check`: of two branches holding one id under two names,
-the later taker renumbers.
+and every dev head not yet on upstream main or staging) and push at once. The gate runs `gamevals.py check`: of two names holding one id, on two
+branches or both in the head (a merge brings the other in), the later taker renumbers.
 
 ## Dupe tests (upstream AGENTS.md "Unit tests")
 Every flow that moves items (`inv*` of `api/invtx` and `ProtectedAccess`, `wornUnequip`, `objRepo.add/del`, shop ops)

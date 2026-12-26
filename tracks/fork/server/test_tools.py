@@ -1335,6 +1335,21 @@ class Gamevals(Repo):
         rc, out = s.row("gamevals.py", "assign", s.repo)
         s.assertIn("varp.quest_d = 65534", out)
 
+    def test_a_clash_the_head_has_merged_is_reported(s):  # fault 800: the merged-in name hid ours in the head's own files
+        s.write("content/m/gamevals.toml", "[gamevals.varp]\nmain_1 = 102\nmain_2 = 103\n")
+        main = s.commit("feat: main takes them")
+        git(s.repo, "update-ref", "refs/remotes/origin/main", main)
+        git(s.repo, "reset", "-q", "--hard", s.base)
+        s.write("content/b/gamevals.toml", "[gamevals.varp]\nours_1 = 102\n"); s.write("content/z/gamevals.toml", "[gamevals.varp]\nours_2 = 103\nours_3 = 104\n")   # read before main's file and after it
+        s.commit("feat: ours")
+        git(s.repo, "merge", "-q", "--no-ff", "-m", "merge main", main)
+        rc, out = s.row("gamevals.py", "check", git(s.repo, "rev-parse", "HEAD"))
+        why = "on upstream main, which had it first: renumber (name = -1, then gamevals.py assign)"
+        s.assertEqual((rc, out.splitlines()), (1, [f"varp.ours_1 = 102 is varp.main_1 {why}", f"varp.ours_2 = 103 is varp.main_2 {why}"]))
+        s.write("content/b/gamevals.toml", "[gamevals.varp]\nours_1 = 104\n"); s.write("content/z/gamevals.toml", "[gamevals.varp]\nours_2 = 105\nours_3 = 104\n")
+        rc, out = s.row("gamevals.py", "check", s.commit("fix: renumbers onto an id of its own"))
+        s.assertEqual(rc, 1); s.assertIn("varp.ours_", out); s.assertIn("on this head", out); s.assertNotIn("main_", out)   # held twice by the head alone
+
     def test_missing_max_ids_fails_loudly(s):
         git(s.repo, "rm", "-q", ".data/gamevals-binary/max-ids.toml")
         head = s.commit("fix: no maxes")

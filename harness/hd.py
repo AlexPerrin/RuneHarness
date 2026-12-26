@@ -4,7 +4,8 @@ nothing. The other commands write one record each, for the actor named.
 
   hd [--follow]                         the list; --follow prints it, then each line that is new
   hd show <slug> [code|criteria|judge|plan]   a run's brief; the first call with a mode starts the run (the hook)
-  hd new <slug> --track --title [--priority --deps --feature --goal --body --blocks <the change that waits for it>]
+  hd new <slug> --track --title [--priority --deps --feature --goal --body --blocks <the change that waits for it>
+                                 --absent <regex the track's base must not hold: the premise of a new thing>]
   hd ready <slug>                       dev: the branch's tip is done
   hd verdict <slug> <rows.json>         qa: [{id, ok, note}] for every judged criterion
   hd ask <slug> <text> --option id:text[:effect] ... [--recommend id]      hd answer <slug> <option> [words]
@@ -154,6 +155,9 @@ def show(a) -> None:
     past = store.connect().execute("SELECT * FROM run WHERE change=? AND ended_at IS NOT NULL ORDER BY id", (c.slug,)).fetchall()
     if past:
         print("\n## earlier runs\n" + "\n".join(f"- {r['role']} {r['mode']}: {r['record'] or r['end_kind']}   {r['transcript']}" for r in past))
+    rules = os.path.join(store.ROOT, "tracks", {"server": "fork"}.get(c.repo.key, c.repo.key), "track.md")
+    if os.path.exists(rules):   # what every run of the track reads, given with its brief
+        print(f"\n## the track's rules ({os.path.relpath(rules, store.ROOT)})\n" + open(rules).read())
 
 
 def write(path: str, text: str) -> None:
@@ -177,6 +181,11 @@ def new(a) -> None:
         raise SystemExit(f"hd new: {a.slug} exists or is no slug")
     if a.blocks and a.blocks not in all:
         raise SystemExit(f"hd new: --blocks names no change: {a.blocks}")
+    if a.absent:   # the premise: what the change adds is not there yet
+        repo = cfg.repos.get(a.track) or next((r for r in cfg.repos.values() if a.track in (r.key, r.prefix)), None)
+        hits = repo and facts.git(repo.path, "grep", "-n", "-I", "-E", a.absent, repo.base, "--", ":!*.rscm", ":!*.toml", ":!*.md", ok=(0, 1, 128)).splitlines()
+        if hits:
+            raise SystemExit(f"hd new: {repo.base} already has /{a.absent}/ ({len(hits)} lines), so this is not a new thing: file what differs from the source instead\n" + "\n".join(h.split(":", 1)[1][:160] for h in hits[:5]))
     f = {"track": a.track, "priority": a.priority, "deps": a.deps, "feature": a.feature, "goal": a.goal}
     d = os.path.join(cfg.changes, a.slug)
     write(os.path.join(d, "change.md"), "---\n" + yaml.safe_dump({k: v for k, v in f.items() if v}, sort_keys=False) + f"---\n# {a.title}\n\n{a.body}\n")
@@ -319,7 +328,7 @@ def triage(a) -> None:
         if x:
             slug = a.slug or f"{c.repo.key}-{pr['number']}-c{a.comment}"
             if a.kind == "finding":
-                new(argparse.Namespace(slug=slug, track=c.repo.key, title=f"Finding on #{pr['number']}", priority=c.priority, deps=[], feature=c.feature, goal="", blocks="",
+                new(argparse.Namespace(slug=slug, track=c.repo.key, title=f"Finding on #{pr['number']}", priority=c.priority, deps=[], feature=c.feature, goal="", blocks="", absent="",
                                        body="\n".join("> " + line for line in x["body"].splitlines()) + f"\n\n{x['html_url']}"))
             store.connect().execute("INSERT OR REPLACE INTO finding(comment_id, repo, pr, triage, change) VALUES (?,?,?,?,?)", (a.comment, c.repo.upstream, pr["number"], a.kind, slug if a.kind == "finding" else None))
             return
@@ -394,7 +403,7 @@ def main() -> None:
     one, why = ("slug", {}), ("why", {"nargs": "?", "default": ""})
     cmd("show", show, one, ("mode", {"nargs": "?", "choices": ["code", "criteria", "judge", "plan"]}))
     cmd("new", new, one, ("--track", {"required": True}), ("--title", {"required": True}), ("--priority", {"default": "P2"}), ("--deps", {"nargs": "*", "default": []}),
-        ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}))
+        ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}), ("--absent", {"default": ""}))
     cmd("ready", ready, one)
     cmd("verdict", verdict, one, ("rows", {}))
     cmd("ask", ask, one, ("text", {}), ("--option", {"action": "append", "required": True}), ("--recommend", {}), ("--propose", {"default": ""}))

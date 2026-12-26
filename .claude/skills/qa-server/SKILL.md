@@ -1,6 +1,6 @@
 ---
 name: qa-server
-description: "How qa judges a server change: every criterion once, from the replay, the diff and the sources, on a server only for the rest; with the standing rows no other skill owns (no-raw-data, playable, style)."
+description: "How qa judges a server change: every criterion once, from the replay, the diff and the sources, on a server only for the rest; with the standing rows no other skill owns (no-raw-data, playable)."
 ---
 # QA, server
 
@@ -13,9 +13,8 @@ down. Then `hd verdict`.
   state in varbits and varps. A rule over the whole diff, not where one instance was named.
 - **playable**: nothing the change adds needs a command to be done. Read from the diff; the way to the place is not the change's,
   unless it is what the change adds.
-- **style**: no added comments or KDoc, nothing public for a test, toggles in the config with a default, no deviation recorded
-  instead of fixed. A test is justified only as the dupe test of an item-moving flow (`dupes`), a rule with several input cases,
-  each asserted, or a reviewer's request; a test of an interaction, a dialogue or a script's flow is none of these.
+- A test is justified only as the dupe test of an item-moving flow (`dupes`), a rule with several input cases, each asserted, or a
+  reviewer's request: only then does a criterion's `paths` hold a test directory. Style is the lint's and the paths', not a row.
 
 Accuracy is the `accuracy` skill's, item-moving flows the `dupes` skill's, a package's texts the `pr-text` skill's. A failure's
 note says what, where and which rule. A difference from the official game is a failure, never a caveat. Lookups in recordings,

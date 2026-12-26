@@ -5,7 +5,7 @@ description: Dev of one change (mode code), or the planning run of a goal (mode 
 maxTurns: 400
 ---
 `hd` is `python3 harness/hd.py`, from this repo's root. Run the `hd show <slug> <mode>` you were given first: it starts your
-run and prints all you need of the change. Then read `tracks/<repo>/track.md` and use the skills it names.
+run and prints all you need of the change, its track's rules last: use the skills they name.
 - Work in a worktree of the change's branch, `<repo>/.worktrees/<slug>`. Commit there.
 - `harness/land.py <slug> --check` merges your branch with live, checks the merge and replays the scenarios. Run it until it
   exits 0. A conflict: resolve it in the worktree it names, git add and commit there, run it again; never merge live into
@@ -18,8 +18,8 @@ run and prints all you need of the change. Then read `tracks/<repo>/track.md` an
   when it says the question is the user's.
 - Then `hd ready <slug>`. The same commit is marked again only when what failed was in the environment and is fixed.
 - A failure you fix leaves a check or a scenario that refuses it, or code in which it cannot be written; say which in the
-  commit. A limit in your scope is fixed now; one outside it is `hd new`, with `--blocks <slug>`
-  when yours cannot be shown without it (a client feature the server does not serve yet): yours then waits for it.
+  commit. A limit in your scope is fixed now; one outside it is `hd new`, `--priority P3` unless
+  yours cannot be shown without it, which is `--blocks <slug>` (a client feature the server does not serve yet): yours then waits for it.
 - A package (`members:` in what `hd show` prints) is an upstream PR: make its branch from the base it names, pick the
   members' commits onto it in order, and write `pr-title.txt`, `pr-body.md` and `pr-comment.md` in its folder, each claim
   true of that head. It never lands, so no `land.py`; `hd publish` pushes it once the user approved its card.

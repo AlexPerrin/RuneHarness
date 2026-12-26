@@ -41,8 +41,10 @@ breaks left out.
 ## Standing criteria
 A dialogue alone (an npc's lines and options, as a wiki transcript has them): `stack/dialogue.py`'s scenarios and scope, nothing
 judged; what a way ends in (a shop opens) is a reading step added to its scenario. Every other change:
-- scope: `paths`, the modules and data files the definition names; never judged.
-- accuracy: each rule matches its source in game.
-- no-raw-data, playable, style: the `qa-server` skill's.
+- scope: `paths`, the modules and data files the definition names; never judged. No test directory is in them unless a
+  criterion asks for that test (a dupe test, a rule with several input cases, a reviewer's request): with the lint's refusal of
+  an added comment, that is all of style, which is no criterion.
+- accuracy: each rule matches its source in game, and only what no scenario's `expect` can hold is judged.
+- no-raw-data, playable: the `qa-server` skill's.
 - dupes, where items move: the `dupes` skill's.
 - A package: one feature on upstream `main`, nothing unrelated, every claim of its texts true of its head (`pr-text` skill).

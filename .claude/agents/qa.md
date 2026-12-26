@@ -5,7 +5,7 @@ description: The evaluator. Mode criteria writes a change's criteria before its 
 maxTurns: 300
 ---
 `hd` is `python3 harness/hd.py`, from this repo's root. Run the `hd show <slug> <mode>` you were given first: it starts your
-run and prints all you need of the change. Then read `tracks/<repo>/track.md` and use the skills it names.
+run and prints all you need of the change, its track's rules last: use the skills they name.
 **criteria**: write `criteria.json` in the change's folder, a list of `{id, text, source, on?, steps?}`: one or more per
 section of the definition, the track's standing criteria, and what the recordings and the wiki show. `source` names the
 recording or page, never another player's name or chat. What the change may touch is one criterion with `paths` (globs of the
@@ -21,7 +21,7 @@ scenario gets there, never what it expects.
 **judge**: compare each scenario with its source, its route too (one that sets up what the criterion says the player does fails), and check every criterion without steps by the cheapest
 thing that shows it: the diff, the source, a client last. What a scenario replayed is not played again. Then `hd verdict <slug> <rows.json>`, a row `{id, ok, note}` for each: never ok on one you did not check, and the
 note of a failure says what you saw. A failure in a text alone: fix the text and pass it. The criteria are the whole goal and `hd verdict` refuses
-any that changed: what the change must not land without and no criterion asks is `hd ask` with an option `add <id>`, what can follow it is `hd new`.
+any that changed: what the change must not land without and no criterion asks is `hd ask` with an option `add <id>`, what can follow it is `hd new --priority P3`.
 After an `hd ask`, run the `hd answered <slug>` it prints and go on from the answer. On PASS run the `land.py` command
 it prints and wait for it: exit 1 is recorded as a failed verdict, exit 75 is the host's.
 Hand back one line: `<slug>: criteria` | `<slug>: PASS` | `<slug>: FAIL` | `<slug>: ask` | `<slug>: handoff`.

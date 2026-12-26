@@ -18,6 +18,9 @@ STACK = re.compile(r"\bstack/(?:server|desktop|mobile|replay)\.py\s+(?:image|up|
 QUOTED = re.compile(r"""(?<!c )(?<!eval )("[^"]*"|'[^']*')""")   # a quoted argument is text; after -c or eval it runs
 HEREDOC = re.compile(r"""^(?P<line>[^\n]*<<-?\s*(?P<q>['"]?)(?P<tag>\w+)(?P=q)[^\n]*)\n(?P<body>.*?)(?:^\s*(?P=tag)\s*$|\Z)""", re.M | re.S)
 SHELL = re.compile(r"(?:^|[\s|;&(])(?:\S*/)?(?:ba|z|da)?sh(?:\s|$)")
+SERIAL = re.compile(r"\bemulator-\d+\b")
+MOVES = re.compile(r"\bgit\b(?![^;|&\n]*\s-C\s)[^;|&\n]*\s(?:commit|checkout|switch|reset|merge|rebase|stash|restore|clean|pull|cherry-pick|revert|am|apply)\b")
+STACKS = os.environ.get("HD_STACK") or os.path.join(store.ROOT, "state", "stack")
 LINE = re.compile(r"^(?P<slug>[\w.-]+): (?P<what>ready [0-9a-f]{7,40}|PASS|FAIL|criteria|filed [\w.-]+|ask|handoff)$")
 
 
@@ -65,6 +68,17 @@ def live_push(cmd: str) -> bool:
     pushes = PUSH.findall(cmd)
     names = "|".join(re.escape(n) for n in {"main", "master", *(r.live for r in facts.config().repos.values())}) if pushes else ""
     return any(re.search(rf"[\s:/+](?:{names})(?=\s|$)|--mirror|--all", p) for p in pushes)
+
+
+def anothers_mobile(text: str, slug: str) -> str:
+    """The mobile a call names when it is another change's: each mobile's directory, mobile-<who>, holds its serial."""
+    for serial in set(SERIAL.findall(text)):
+        for server in os.listdir(STACKS) if os.path.isdir(STACKS) else ():
+            for d in os.listdir(os.path.join(STACKS, server)):
+                f = os.path.join(STACKS, server, d, "serial")
+                if d.startswith("mobile-") and os.path.exists(f) and open(f).read().strip() == serial and d[7:] not in (slug, f"check-{slug}", f"land-{slug}"):
+                    return f"{serial} is the mobile of {d[7:]}, not this run's: start your own (stack/mobile.py start <server> as {slug})"
+    return ""
 
 
 def deny(why: str) -> dict:
@@ -126,6 +140,10 @@ def pre_tool_use(e: dict) -> dict:
                 return deny(f"{m[1]} already has a live {live['role']} run. Stop now, with nothing else.")
             store.start_run(db, m[1], ROLE[m[2]], m[2], claude()[0], agent, transcript(e))
         return {}
+    if why := anothers_mobile(json.dumps(given), r["change"]):
+        return deny(why)
+    if MOVES.search(cmd) and os.path.realpath(e.get("cwd") or store.ROOT) == os.path.realpath(store.ROOT) and not re.search(r"(?:^|[;&|]\s*)cd\s", cmd):
+        return deny("git here would move the harness's own checkout: work in the change's worktree (cd there, or git -C it); the harness commits its folders itself")
     if r["mode"] == "criteria" and STACK.search(cmd):
         return deny("criteria come from the sources alone: the dev plays the steps on the first server that can. stack/verify.py --read checks their form")
     if tool == "SubagentHandback":

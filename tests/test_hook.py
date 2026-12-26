@@ -77,6 +77,23 @@ class Hook(Sandbox):
             self.assertEqual(self.bash(c), "", c)
         self.assertEqual(self.bash("python3 harness/hd.py approve feat/x abc", agent=""), "")   # the driver, on the user's word
 
+    def test_another_runs_mobile_and_git_in_the_harness_checkout_are_refused(self):
+        self.change("x")
+        self.change("y")
+        self.bash("python3 harness/hd.py show x code")
+        for who, serial in (("x", "emulator-5554"), ("check-x", "emulator-5556"), ("y", "emulator-5558")):
+            d = self.d / "stack/try" / f"mobile-{who}"
+            d.mkdir(parents=True)
+            (d / "serial").write_text(serial + "\n")
+        self.assertEqual(self.bash("adb -s emulator-5554 shell ls; adb -s emulator-5556 logcat -d"), "")
+        self.assertIn("emulator-5558 is the mobile of y", self.bash("adb -s emulator-5558 shell ls"))
+        out = self.hook("PreToolUse", tool_name="mcp__osrs-devtools-mobile__observe", tool_input={"serial": "emulator-5558"})
+        self.assertIn("not this run's", out["hookSpecificOutput"]["permissionDecisionReason"])
+        from tests.sandbox import ROOT as R
+        cwd = lambda c, at: self.hook("PreToolUse", tool_name="Bash", tool_input={"command": c}, cwd=str(at)).get("hookSpecificOutput", {}).get("permissionDecisionReason", "")
+        self.assertIn("would move the harness's own checkout", cwd("git checkout main", R))
+        self.assertEqual([cwd("git status; git log -1", R), cwd("git -C /x/server/.worktrees/x commit -m m", R), cwd("cd /x/w && git commit -m m", R), cwd("git commit -m m", self.d / "server")], ["", "", "", ""])
+
     def test_an_idle_agent_is_asked_once_then_lost(self):
         self.change("x")
         self.bash("hd show x code")

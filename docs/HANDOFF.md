@@ -50,9 +50,7 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 3. Libraries: landing a Central or FileStore change through `stack.lock`; `land.py` refuses them.
 4. The client's criteria are mostly judged where the server's are replayed: what a client change claims of its build and its docs
    has no program. The API probe as a check; `tracks/central` and `tracks/filestore` rules in v10's commands.
-5. Two refusals v9's hook makes and v10's does not: a call that names another run's mobile or port, and git run outside the
-   run's own worktree reaching the harness checkout. Each run's mobile is its own by name (`as <slug>`), nothing refuses another's.
-6. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
+5. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
 6. The move of v9's open changes into `changes/`.
 7. docs/PROBLEM.md, docs/ACCEPTANCE.json and three skills (dupes, pr-text, probe) still speak of v9.
 

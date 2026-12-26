@@ -51,7 +51,7 @@ class Sandbox(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         d = self.d = Path(self.tmp.name)
-        self.env = {**os.environ, "HD_CONFIG": str(d / "hd.yaml"), "HD_STATE": str(d / "state"), "HD_SLOTS": str(d / "slots"), "SANDBOX": str(d), "HD_EVIDENCE": str(d / "evidence"),
+        self.env = {**os.environ, "HD_CONFIG": str(d / "hd.yaml"), "HD_STATE": str(d / "state"), "HD_SLOTS": str(d / "slots"), "SANDBOX": str(d), "HD_STACK": str(d / "stack"), "HD_EVIDENCE": str(d / "evidence"),
                     "GIT_CONFIG_GLOBAL": str(d / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "PYTHONDONTWRITEBYTECODE": "1"}
         (d / "gitconfig").write_text("[user]\nname=dev\nemail=dev@example.invalid\n[init]\ndefaultBranch=main\n[advice]\ndetachedHead=false\n")
         (d / "dialogue").write_text("Dooooom!")

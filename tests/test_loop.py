@@ -221,6 +221,14 @@ class Loop(Sandbox):
         self.assertIn("hd show old judge", lines[0])
         self.assertIn("hd show new criteria", lines[1])
 
+    def test_a_new_thing_the_base_already_has_is_not_filed_and_a_brief_ends_with_its_tracks_rules(self):
+        self.commit("seed", fortunato_kt="fun fortunato() {}\n")
+        self.git("server", "push", "-q", "origin", "dev/seed:main")
+        self.git("server", "fetch", "-q", "origin")
+        self.assertIn("already has /[Ff]ortunato/ (1 lines)", self.hd("new", "talk", "--track", "server", "--title", "feat: Fortunato's Talk-to", "--absent", "[Ff]ortunato", ok=1))
+        self.hd("new", "talk", "--track", "server", "--title", "feat: Valaine's Talk-to", "--absent", "[Vv]alaine")
+        self.assertIn("## the track's rules (tracks/fork/track.md)", self.hd("show", "talk", "criteria"))
+
     def test_a_blocker_filed_on_another_track_is_waited_for(self):
         self.change("app", track="client")
         self.hd("new", "srv", "--track", "server", "--title", "fix: what app needs", "--blocks", "app")

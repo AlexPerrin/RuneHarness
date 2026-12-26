@@ -169,11 +169,16 @@ busy client again (a read, a walk's click), as while it loads a map region. A cl
 
 ## Runs and sessions
 
+The list offers a judge before code and code before new criteria, and one `land` line for all the passed changes of a repo:
+they land on one check and one replay, each its own commit, and alone when that is refused. `hd show` ends a brief with its
+track's rules. `hd new --absent <regex>` refuses a new thing its track's base already holds.
+
 `hd --follow` prints the list, then each new line, each list from a new `hd` so that a landed harness change decides at once; it fetches the driven repos and asks GitHub, by ETag, once a minute.
 The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state. A run begins at its agent's first
 `hd show <slug> <mode>`, which the hook records; one live run per change is a unique index. It ends on one line backed by
 its record (`<slug>: ready <sha> | PASS | FAIL | criteria | filed <slug> | ask | handoff`), by `hd stop`, or as lost when
-its session's process is gone. The hook denies agents `hd approve`, `hd close`, GitHub writes and pushes to a live branch.
+its session's process is gone. The hook denies agents `hd approve`, `hd close`, GitHub writes and pushes to a live branch; a call that names the mobile of
+another change (its serial, in any tool's arguments); and git that would move the harness's own checkout.
 
 ## Publish
 

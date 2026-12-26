@@ -18,6 +18,7 @@ harness/kpi.py      each run's minutes, tokens and validation calls; each change
 stack/verify.py     replays scenarios on running clients
 stack/server.py     a test server of one checked tree
 stack/desktop.py    its desktops: RuneLite through RSProx on Windows
+stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario for each way through, each line an expect
 stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
 stack/client_replay.py  a client tree's APK on a mobile of its own, on the test server that runs
 check               this repo's own checks
@@ -51,7 +52,9 @@ commits stay local.
 
 A mark is an annotated tag object under `refs/hd/`, its message JSON; a plain, `--all` or `--tags` push does not send it.
 A ready mark names the one it replaces, so marking the same commit again is a new mark. A verdict names the ready mark and
-the digest of `criteria.json` it judged and counts only while both are current.
+the digest of `criteria.json` it judged and counts only while both are current. A change with no judged criterion (each has
+`steps` or `paths`) needs none: its ready mark lands on its check and its scenarios, and its dev may add to a scenario only
+steps that get there (`walk_to`, `wait_for`, `find_path`, `set_camera`).
 
 ```mermaid
 flowchart TD
@@ -59,7 +62,8 @@ flowchart TD
   A -->|no| W{held, a dep not live, an open ask?} -->|yes| X([wait])
   W -->|no| C{criteria?} -->|no| Q1[qa criteria]
   C -->|yes| R{ready mark at the tip?} -->|no| V1[dev]
-  R -->|yes| J{a current verdict?} -->|no| Q2[qa judge]
+  R -->|yes| N{a judged criterion?} -->|no| L0[land.py]
+  N -->|yes| J{a current verdict?} -->|no| Q2[qa judge]
   J -->|FAIL| V1
   J -->|PASS| L{a package?} -->|no| LAND[land.py]
   L -->|yes| CARD[card]

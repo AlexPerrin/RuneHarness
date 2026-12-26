@@ -181,6 +181,24 @@ class Loop(Sandbox):
         (self.d / "rows.json").write_text(json.dumps([{"id": "judged", "ok": True}]))
         self.assertIn("PASS", self.hd("verdict", "x", self.d / "rows.json"))
 
+    def test_a_change_with_nothing_judged_lands_on_its_check_and_scenarios_with_no_judge(self):
+        self.write_config(replay="true")
+        self.change("x", criteria=False)
+        f = self.d / "changes/x/criteria.json"
+        steps = [{"tool": "get_dialogue", "expect": {"text": "Hello"}}]
+        f.write_text(json.dumps([{"id": "scope", "text": "a.txt alone", "source": "the definition", "paths": ["a.txt"]}, {"id": "says", "text": "he greets", "source": "wiki", "on": ["admin"], "steps": steps}]))
+        sh(self.d, "git", "add", "changes/x", env=self.env)
+        sh(self.d, "git", "commit", "-qm", "x: criteria", env=self.env)
+        self.commit("x", a_txt="1\n")
+        f.write_text(json.dumps([json.loads(f.read_text())[0], {"id": "says", "text": "he greets", "source": "wiki", "on": ["admin"], "steps": [{"tool": "type_chat", "arguments": {"text": "::say Hello"}}, *steps]}]))
+        self.assertIn("a dev adds only steps that get there", self.hd("ready", "x", ok=1))
+        f.write_text(json.dumps([json.loads(f.read_text())[0], {"id": "says", "text": "he greets", "source": "wiki", "on": ["admin"], "steps": [{"tool": "walk_to", "arguments": {"x": 1, "y": 1}}, *steps]}]))
+        self.hd("ready", "x")
+        self.assertIn("nothing to judge", self.next("x"))
+        self.assertNotIn("Agent(qa", self.next("x"))
+        self.land("x")
+        self.assertEqual(self.next("x"), "")
+
     def test_a_blocker_filed_on_another_track_is_waited_for(self):
         self.change("app", track="client")
         self.hd("new", "srv", "--track", "server", "--title", "fix: what app needs", "--blocks", "app")

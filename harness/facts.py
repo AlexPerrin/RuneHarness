@@ -179,6 +179,13 @@ def save(folder: str, message: str) -> None:
             git(root, "commit", "-q", "--no-verify", "-m", message, "--", folder)
 
 
+def agreed(c) -> list:
+    """The criteria as a qa run or an answer last wrote them."""
+    root = os.path.dirname(c.dir)
+    at = git(root, "log", "-1", "--format=%H", "-E", f"--grep=^{re.escape(c.slug)}: (criteria|PASS|FAIL|answered .*)$", "--", c.dir, ok=(0, 128))
+    return json.loads(at and git(root, "show", f"{at}:./{c.slug}/criteria.json", ok=(0, 128)) or "[]")
+
+
 def moved_goal(c) -> str:
     """'' while the criteria still ask what a qa run or the user last wrote there, else the first that does not. How a scenario
     gets there (its other steps) is the dev's to correct on the first server that can play it."""
@@ -332,6 +339,11 @@ def unmet(cfg: Config, all: dict, c: Change) -> str:
     return ""
 
 
+def judged(c) -> list:
+    """The criteria no program decides: those with neither steps to replay nor paths the landing holds the change to."""
+    return [x["id"] for x in c.criteria if not x.get("steps") and not x.get("paths")]
+
+
 def next_step(cfg: Config, all: dict, c: Change) -> Step:
     if c.closed or (not c.members and landing(cfg, c)):
         return Step("done", c.closed)
@@ -345,6 +357,8 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
     if not at or not r or r.commit != at:
         return Step("run", f"{c.branch} is not marked ready" if at else "no code", "dev", "code")
     v = current_verdict(c)
+    if not v and not c.members and not judged(c):
+        return Step("land", f"ready at {at[:7]}, nothing to judge: its check and its scenarios decide")
     if not v:
         return Step("run", f"ready at {at[:7]}, no verdict", "qa", "judge")
     if not v.data["ok"]:

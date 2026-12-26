@@ -39,6 +39,8 @@ breaks left out.
 - A login refusal, ban or lock page: never its top button, which opens runescape.com.
 
 ## Standing criteria
+A dialogue alone (an npc's lines and options, as a wiki transcript has them): `stack/dialogue.py`'s scenarios and scope, nothing
+judged; what a way ends in (a shop opens) is a reading step added to its scenario. Every other change:
 - scope: `paths`, the modules and data files the definition names; never judged.
 - accuracy: each rule matches its source in game.
 - no-raw-data, playable, style: the `qa-server` skill's.

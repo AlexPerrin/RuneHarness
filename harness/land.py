@@ -203,8 +203,8 @@ def land_change(cfg, c, check_only=False) -> str:
     if not at:
         raise SystemExit(f"{c.slug}: no branch {c.branch}")
     if not check_only:
-        v = facts.current_verdict(c)
-        if not v or not v.data["ok"] or v.commit != at:
+        v, r = facts.current_verdict(c), facts.ready(c)
+        if not (v and v.data["ok"] and v.commit == at) and not (not v and r and r.commit == at and not facts.judged(c)):
             raise SystemExit(f"{c.slug}: no passing verdict at {at[:7]}")
 
     def build(w):

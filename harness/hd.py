@@ -204,6 +204,10 @@ def ready(a) -> None:
     if not c.criteria:
         raise SystemExit(f"hd ready: {c.slug} has no criteria yet")
     goal_stands(c)
+    for x in c.criteria:   # with no judge to read a scenario's route, a dev's step may not say what the scenario must show
+        was = {y["id"]: y for y in facts.agreed(c)}.get(x["id"], {})
+        if not facts.judged(c) and x.get("steps") and [s for s in x["steps"] if s not in was.get("steps", []) and s["tool"] not in ROUTE]:
+            raise SystemExit(f"hd ready: {x['id']}: with nothing judged, a dev adds only steps that get there ({', '.join(sorted(ROUTE))}); another is hd ask with --propose")
     print(f"{c.slug}: ready {facts.set_ready(c).commit}")
 
 
@@ -213,7 +217,7 @@ def verdict(a) -> None:
     rows, r = json.load(open(a.rows)), facts.ready(c)
     if not r or r.commit != facts.tip(c):
         raise SystemExit(f"hd verdict: {c.branch} has no ready mark at its tip")
-    want, got = {x["id"] for x in c.criteria if not x.get("steps") and not x.get("paths")}, {x["id"] for x in rows}
+    want, got = set(facts.judged(c)), {x["id"] for x in rows}
     if missing := want - got:
         raise SystemExit(f"hd verdict: not judged: {', '.join(sorted(missing))}")
     if stray := got - {x["id"] for x in c.criteria}:
@@ -225,6 +229,7 @@ def verdict(a) -> None:
     print(f"{c.slug}: {'PASS' if ok else 'FAIL'}" + (f"\nthen: {LAND} {c.slug}" if ok and not c.members else ""))
 
 
+ROUTE = {"walk_to", "wait_for", "find_path", "set_camera"}
 EFFECTS = ("dep", "waive", "add", "close", "accept-difference", "correct")
 
 

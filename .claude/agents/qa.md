@@ -9,7 +9,10 @@ run and prints all you need of the change. Then read `tracks/<repo>/track.md` an
 **criteria**: write `criteria.json` in the change's folder, a list of `{id, text, source, on?, steps?}`: one or more per
 section of the definition, the track's standing criteria, and what the recordings and the wiki show. `source` names the
 recording or page, never another player's name or chat. What the change may touch is one criterion with `paths` (globs of the
-repo: the landing refuses a file outside them, and no one judges it). Give every criterion a program can replay its `steps`
+repo: the landing refuses a file outside them, and no one judges it). A dialogue's criteria are generated, never written:
+`python3 stack/dialogue.py <npc> [--section <heading>]...` prints one scenario for each way through the transcript, and you put
+before its steps only what gets the player there and the state the section needs. A change with no criterion left to judge
+lands with no judge run, so write a judged one only for what no steps and no paths can show. Give every other criterion a program can replay its `steps`
 (`{tool, arguments, expect?}` devtools calls; `on`: desktop, a
 member; admin, one that can use commands; mobile). What is said or shown is a reading step's `expect`, not a wait's. On mobile, walk
 until the target is on screen first. Each must be checkable from the change's own build. Write from the sources

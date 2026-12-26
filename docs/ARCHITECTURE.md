@@ -784,7 +784,8 @@ run's scope) and `ANDROID_SERIAL` its change's mobile (`none` without one; `WSLE
 scratchpad is every run's, so no run writes there. **Devices**: the ups' records (`state/<slug>/serial`, `up.json`'s desktops) say whose
 each mobile and desktop is. The hook refuses an agent's Bash or `osrs-devtools` call that names one of another change's:
 its serial, or its port beside a word of adb, devtools or a host; in the command, or in any helper script the
-command runs or that script runs or imports, variables filled in (hook.names). Not read as naming: a git, hd or grep
+command runs or that script runs or imports, variables filled in (hook.names); a path is looked for once, and
+not in the directories earlier scripts named (a bare name is), so a long chain of scripts stays within the hook's timeout. Not read as naming: a git, hd or grep
 command's own arguments, and committed code (a suite's fixtures). A name a script computes some other way is not seen. An agent of
 no run has no device. Every Bash command of any agent, a run's reader included, runs with `HD_AGENT=<agent id>` exported: its shell
 descends from the session's claude, so `hd` would find that session. Under it `hd` refuses the bare view, `hd restart` and

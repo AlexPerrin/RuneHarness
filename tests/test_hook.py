@@ -1,4 +1,5 @@
 """The hook's JSON in and out: bind, the denials, the scope line, the hand-back."""
+import os
 import sys
 import tempfile
 import unittest
@@ -113,6 +114,23 @@ class Hook(unittest.TestCase):
                 for agent in refused:
                     self.assertTrue(self.call(agent, tool, **arg)[0], (agent, tool))
                 self.assertFalse(self.call(own, tool, **arg)[0])
+
+    def test_a_long_chain_of_scripts_is_read_within_the_hooks_timeout(self):   # past it the hook answers nothing: no refusal, no scope
+        from unittest import mock
+        root = self.runs()
+
+        def lookups(n):
+            """The paths looked up for a chain of n scripts, each naming directories of its own; the last one drives x-b's mobile."""
+            for i in range(n):
+                d = root / f"chain{n}/{i}"; (d / "lib").mkdir(parents=True); (d / "data").mkdir()
+                (d / f"s{i}.py").write_text(f'import sys\nsys.path.insert(0, "{d}/lib")\nP = "{d}/data"\n' + "".join(f'"a{i}/b{j}"\n' for j in range(50))
+                                            + (f'run("{root}/chain{n}/{i + 1}/s{i + 1}.py")\n' if i < n - 1 else "import far\n"))
+            (root / f"chain{n}/0/lib/far.py").write_text('S = "emulator-5998"\n')   # imported by the last, in a directory only the first names
+            with mock.patch("os.path.isfile", side_effect=os.path.isfile) as f, mock.patch("os.path.isdir", side_effect=os.path.isdir) as d:
+                no, why = self.call("x-a", command=f"python3 {root}/chain{n}/0/s0.py")
+            self.assertTrue(no); self.assertIn("far.py", why)
+            return f.call_count + d.call_count
+        self.assertLess(lookups(40), 5 * lookups(10))   # four times the scripts, about four times the lookups
 
     def test_a_device_only_mentioned_is_not_driven(self):
         self.runs()

@@ -1,6 +1,7 @@
 """Claude Code hooks (docs/ARCHITECTURE.md §12, §13): bind the orchestrator session and each run, end a run on its
 one-line hand-back, deny the user's two commands to agents, refuse an agent another change's mobile or desktop, put
 each run's shell in its scope with its own directory and device, tell a run or the session when its context passes the limit. stdin: the hook's JSON; stdout: the answer. Wired in .claude/settings.json."""
+import functools
 import glob
 import json
 import os
@@ -64,41 +65,55 @@ IMPORT = re.compile(r"(?:\bimport|\bfrom|\s-m)\s+(\w[\w., ]*)")
 TALKS = re.compile(r"adb|devtools|mcp|localhost|127\.0\.0\.1|desktop|port\b", re.I)   # beside one of these a number is a port
 
 
+@functools.cache
+def tracked(d) -> set:
+    """The names git tracks in a directory, itself and not below: one git call however many scripts of it are read."""
+    return set(subprocess.run(["git", "-C", d, "ls-files", "-z", "--", ":(glob)*"], capture_output=True, text=True).stdout.split("\0"))
+
+
 def committed(path) -> bool:
     """Code of a checkout (a track script, a suite with its fixtures), not a run's helper: a device's name in it is a default or data."""
-    if os.path.relpath(path, ROOT).split(os.sep)[0] in ("harness", "tracks", "tests", "mcp"):
-        return True
-    return subprocess.run(["git", "-C", os.path.dirname(path), "ls-files", "--error-unmatch", os.path.basename(path)], capture_output=True).returncode == 0
+    return os.path.relpath(path, ROOT).split(os.sep)[0] in ("harness", "tracks", "tests", "mcp") or os.path.basename(path) in tracked(os.path.dirname(path))
 
 
-def names(text, others, dirs, env, seen):
+def names(text, others, cwds, env, seen, path=(), script=None):
     """The other change's device a text names, with the file that names it: the text itself, then every helper script it
-    runs or imports, each read the same way (committed code is not). Variables the text assigns are filled in; a directory it names is one its
-    scripts are looked for in."""
+    runs or imports, each read the same way (committed code is not). Variables the text assigns are filled in. A path is
+    looked for from the directories the chain of scripts is in (cwds: the call's and each cd), beside the script that
+    says it and in the directories that script names; a bare name, a module's too, also in those the scripts before it
+    name (path, as sys.path). Only the few bare names meet that growing list, and no path is looked up twice (seen): the hook answers within its timeout."""
     env = {**env, **{k: v.strip("\"'") for k, v in re.findall(r"""\b(\w+)=("[^"\n]*"|'[^'\n]*'|[^\s;&|]+)""", text)}}
     text = re.sub(r"\$\{?(\w+)\}?", lambda m: env.get(m[1], m[0]), text)
     for n, serial in others.items():
         if (serial and re.search(rf"\b{serial}\b", text)) or (re.search(rf"(?<![\w.]){n}(?![\w.])", text) and TALKS.search(text)):
             return serial or f"desktop port {n}", None
     words = {os.path.expanduser(w) for w in re.split(r"""[\s"'`;&|<>()=,\[\]{}]+""", text) if w}
-    into = re.findall(r"\bcd\s+[\"']?([^\s;&|\"']+)", text)
-    dirs = list(dict.fromkeys(dirs + [p for w in [*into, *(w for w in words if "/" in w)] for d in dirs
-                                      if os.path.isdir(p := os.path.normpath(os.path.join(d, os.path.expanduser(w))))]))
+    into = {os.path.expanduser(w) for w in re.findall(r"\bcd\s+[\"']?([^\s;&|\"']+)", text)}
     modules = {m.split()[0].replace(".", "/") + ".py" for g in IMPORT.findall(text) for m in re.split(r",|\bimport\b", g) if m.split()}
-    for w in {w for w in words if w.endswith((".py", ".sh")) or "/" in w} | modules:
-        for d in dirs:
-            p = os.path.realpath(os.path.join(d, w))
-            if p in seen or not os.path.isfile(p):
+    paths = lambda ws, dirs: dict.fromkeys(os.path.normpath(os.path.join(d, w)) for w in ws for d in dirs)   # an absolute word is one path
+    isdirs = lambda ws: filter(os.path.isdir, paths(ws, near))
+    near = [os.path.dirname(script), *cwds] if script else cwds
+    cwds = list(dict.fromkeys([*cwds, *isdirs(into)]))
+    slashed = {w for w in words if "/" in w}
+    near = list(dict.fromkeys([*near, *cwds, *isdirs(slashed)]))
+    path = list(dict.fromkeys([*near, *path]))
+    bare = {w for w in words - slashed if w.endswith((".py", ".sh"))} | modules
+    for p in paths(slashed, near) | paths(bare, path):
+        if p in seen:
+            continue
+        seen.add(p)
+        if not os.path.isfile(p) or ((q := os.path.realpath(p)) != p and q in seen):
+            continue
+        p = q
+        seen.add(p)
+        with open(p, "rb") as f:
+            if not p.endswith((".py", ".sh")) and f.read(2) != b"#!":
                 continue
-            seen.add(p)
-            with open(p, "rb") as f:
-                if not p.endswith((".py", ".sh")) and f.read(2) != b"#!":
-                    continue
-                f.seek(0)
-                body = f.read().decode(errors="replace")
-            hit = None if committed(p) else names(body, others, [os.path.dirname(p), *dirs], env, seen)
-            if hit:
-                return hit[0], hit[1] or p
+            f.seek(0)
+            body = f.read().decode(errors="replace")
+        hit = None if committed(p) else names(body, others, cwds, env, seen, path, p)
+        if hit:
+            return hit[0], hit[1] or p
     return None
 
 

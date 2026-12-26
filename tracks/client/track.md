@@ -46,4 +46,6 @@ folder write `release-tag.txt` (`<OSRS build>-v<our version>`, `docs/releasing.m
 `release-notes.md` (what it needs to run, what changed since the last release: each member, in a line). Build the files to attach
 with `./check --release` in a worktree at that commit, through `harness/land.py`'s build slot, and copy the APK, named as the
 release, and its notices into `evidence/<package>/assets/`. The card names each file by its sha256; the user approves it and
-`hd publish` tags and uploads. Never a tag, a draft or an upload by hand.
+`hd publish` tags and uploads. Never a tag, a draft or an upload by hand. A release's criteria are of its files, its notes and
+its device run: none asks anything of the repo's documents, which a release cannot edit; what a run finds wrong in one is `hd new`,
+not a member.

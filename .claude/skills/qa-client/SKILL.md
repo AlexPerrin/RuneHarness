@@ -10,7 +10,6 @@ Facts: `tracks/client/track.sh up <slug>` (emulator, install after the repack-lo
 ## A client change (dev, before hand-over)
 - The changed plugin or host path shown working on the device: a data-tool dump or a logcat extract, never a
   screenshot unless the claim is about drawing.
-- **state-doc**: `docs/client-state.md` rewritten from the probe report, not by hand.
 - **A/B** when the change claims parity with desktop: both clients in the same state by the same commands, stepped in
   lockstep; per step the plugin's widgets, varps and highlight targets; a screenshot only for a drawing difference.
 

@@ -201,13 +201,14 @@ def edit(c, **fields) -> None:
 
 def define(a) -> None:
     """Revise a product's definition of done. With no --unit, from what its sources show now (the repo's `define` command);
-    with one, a unit an analysis found. A unit is added or revised, never dropped: what was true of the game stays wanted."""
+    with one, a unit an analysis found. The sources' units are what the sources show now; one an analysis added, or a change
+    names, is never dropped: what was true of the game stays wanted."""
     cfg = facts.config()
     repo = cfg.repos[a.track]
     if a.unit:
         if not (a.kind and a.source):
             raise SystemExit("hd define: a unit has a --kind and a --source: where the official game shows it")
-        rows = [{"id": a.unit, "kind": a.kind, "source": a.source, "symbols": a.symbol, **({"of": a.of} if a.of else {})}]
+        rows = [{"id": a.unit, "kind": a.kind, "source": a.source, "symbols": a.symbol, "by": "analysis", **({"of": a.of} if a.of else {})}]
     else:
         if not repo.define:
             raise SystemExit(f"hd define: hd.yaml gives {repo.key} no `define`")
@@ -219,13 +220,17 @@ def define(a) -> None:
     if stray := [u["of"] for u in rows if u.get("of") and u["of"] not in units and u["of"] not in {x["id"] for x in rows}]:
         raise SystemExit(f"hd define: no unit {stray[0]} to be a part of")
     new, revised = [u for u in rows if u["id"] not in units], [u for u in rows if u["id"] in units and units[u["id"]] != u]
+    named = {u for c in facts.changes(cfg).values() for u in c.units}
+    gone = [] if a.unit else [k for k, u in units.items() if k not in {x["id"] for x in rows} and u.get("by") != "analysis" and k not in named and k not in {x.get("of") for x in units.values()}]
+    for k in gone:
+        del units[k]
     units.update({u["id"]: u for u in rows})
     folder = os.path.join(cfg.changes, "definition")
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, repo.key + ".json"), "w") as f:
         f.write("[\n" + ",\n".join(json.dumps(units[k], ensure_ascii=False, sort_keys=True) for k in sorted(units)) + "\n]\n")
-    facts.save(folder, f"definition: {repo.key} +{len(new)} ~{len(revised)}")
-    print(f"{repo.key}: {len(units)} units, {len(new)} new, {len(revised)} revised")
+    facts.save(folder, f"definition: {repo.key} +{len(new)} ~{len(revised)} -{len(gone)}")
+    print(f"{repo.key}: {len(units)} units, {len(new)} new, {len(revised)} revised" + (f", {len(gone)} no longer shown by the sources" if gone else ""))
 
 
 def progress(a) -> None:
@@ -299,12 +304,15 @@ def generated(units: list, a) -> list:
         name = u["id"].split(":", 1)[1]
         if u["kind"] == "dialogue":
             text, day = (open(a.wikitext).read(), "file") if a.wikitext else dialogue.fetch(name)
-            out += dialogue.criteria(name, text, day, only=a.section or ())
+            rows = dialogue.criteria(name, text, day, only=a.section or ())
         elif u["kind"] == "shop":
-            if not a.npc:
-                raise SystemExit("hd criteria: a shop needs --npc, who is traded with")
+            if not (a.npc or u.get("npc")):
+                raise SystemExit(f"hd criteria: the wiki names no owner of {name}: --npc, who is traded with")
             text, day = (open(a.wikitext).read(), "file") if a.wikitext else shop.fetch(name)
-            out += shop.criteria(name, a.npc, text, day)
+            rows = shop.criteria(name, a.npc or u["npc"], text, day)
+        else:
+            continue
+        out += [{**c, **({"recorded": u["recorded"]} if u.get("recorded") else {})} for c in rows]   # what the official game is recorded doing here
     if a.at:
         x, y, plane = (int(n) for n in a.at.split(","))
         there = [{"tool": "type_chat", "arguments": {"text": f"::tele {x} {y} {plane}"}}, {"tool": "wait_for", "arguments": {"condition": "at_tile", "x": x, "y": y, "range": 1, "timeoutMs": 20000}},

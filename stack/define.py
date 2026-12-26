@@ -5,10 +5,12 @@ JSON object a line: {id, kind, source, symbols[, of]}. Run by `hd define fork` i
   stack/define.py [<folder of RSProx recordings decoded to text>]
 
   dialogue:<npc>   every NPC transcript of the wiki (Category:NPC dialogue); stack/dialogue.py writes its scenarios
-  shop:<page>      every shop page of the wiki (Category:Shops); stack/shop.py writes its scenarios
+  shop:<page>      every shop page of the wiki (Category:Shops), `npc` its owner; stack/shop.py writes its scenarios
   quest: boss: skill: minigame:   the cache's own tables of them: coarse, until an analysis defines their parts
   npc.<symbol>:op<n>  loc.<symbol>:op<n>   every option a player of the official game is recorded using on an NPC or a
-                   scenery object (RSProx): a recording added to the folder adds its units at the next `hd define`
+                   scenery object (RSProx): a recording added to the folder adds its units at the next `hd define`.
+                   Talk-to on a dialogue's NPC and Trade on a shop's owner are no units of their own: they are that unit's
+                   `recorded`, {option: recordings}
 A unit's symbols are the cache's NPCs of its name (osrs-dumps/dump.npc at HD_LIVE): what the code names it by.
 """
 import json
@@ -33,17 +35,45 @@ def members(category: str) -> list:
         more = "&cmcontinue=" + page["continue"]["cmcontinue"]
 
 
-def npcs() -> dict:
-    """An NPC's name in the game -> the symbols the cache gives it."""
+def texts(titles: list) -> dict:
+    """Each page's wikitext, fifty pages a request."""
+    out = {}
+    for i in range(0, len(titles), 50):
+        r = subprocess.run(["curl", "-sfG", "-A", "openrune-research", "https://oldschool.runescape.wiki/api.php", "-d", "action=query", "-d", "prop=revisions", "-d", "rvprop=content",
+                            "-d", "rvslots=main", "-d", "format=json", "--data-urlencode", "titles=" + "|".join(titles[i:i + 50])], capture_output=True, text=True)
+        if r.returncode:
+            raise SystemExit("define: the wiki did not answer for the shops' pages")
+        for p in json.loads(r.stdout)["query"]["pages"].values():
+            if "revisions" in p:
+                out[p["title"]] = p["revisions"][0]["slots"]["main"]["*"]
+    return out
+
+
+def npcs() -> tuple:
+    """An NPC's name in the game -> the symbols the cache gives it; and each symbol's options, {name: n}."""
     dump = subprocess.run(["git", "show", os.environ["HD_LIVE"] + ":osrs-dumps/dump.npc"], capture_output=True, text=True).stdout
-    out, symbol = {}, ""
+    named, options, symbol = {}, {}, ""
     for line in dump.splitlines():
         if m := re.fullmatch(r"\[([a-z0-9_]+)\]", line):
-            symbol = m[1]
+            symbol = "npc." + m[1]
         elif symbol and line.startswith("name="):
-            out.setdefault(line[5:].strip().lower(), []).append("npc." + symbol)
-            symbol = ""
-    return out
+            named.setdefault(line[5:].strip().lower(), []).append(symbol)
+        elif symbol and (m := re.fullmatch(r"op(\d)=(.+)", line)):
+            options.setdefault(symbol, {})[m[2].strip()] = m[1]
+    return named, options
+
+
+def unit(id: str, kind: str, source: str, symbols: list, option: str, options: dict, seen: dict, claimed: set, **more) -> dict:
+    """A unit, with the recordings of the option that opens it: what the official game is seen to do when it is used."""
+    recorded = {}
+    for s in symbols:
+        op = f"{s}:op{options.get(s, {}).get(option, '')}"
+        if op in seen:
+            recorded[op] = sorted(seen[op], key=lambda x: (len(x), x))
+            claimed.add(op)
+    if recorded:
+        source += "; rsprox " + ", ".join(sorted({i for ids in recorded.values() for i in ids}, key=lambda x: (len(x), x))[:5])
+    return {"id": id, "kind": kind, "source": source, "symbols": symbols, **({"recorded": recorded} if recorded else {}), **more}
 
 
 def ops(folder: str) -> dict:
@@ -57,18 +87,25 @@ def ops(folder: str) -> dict:
 
 
 def main() -> int:
-    named = npcs()
-    for unit, seen in sorted(ops(sys.argv[1]).items()) if len(sys.argv) > 1 else ():
-        ids = sorted(seen, key=lambda s: (len(s), s))
-        print(json.dumps({"id": unit, "kind": "op", "source": "rsprox " + ", ".join(ids[:5]) + (f" and {len(ids) - 5} more" if len(ids) > 5 else ""), "symbols": [unit.split(":")[0]]}))
+    (named, options), claimed = npcs(), set()
+    seen = ops(sys.argv[1]) if len(sys.argv) > 1 else {}
+    out = []
     for title in members("NPC_dialogue"):
         npc = title.removeprefix("Transcript:")
-        print(json.dumps({"id": "dialogue:" + npc, "kind": "dialogue", "source": "wiki " + title, "symbols": named.get(npc.lower(), [])}, ensure_ascii=False))
-    for page in members("Shops"):
-        print(json.dumps({"id": "shop:" + page, "kind": "shop", "source": "wiki " + page, "symbols": []}, ensure_ascii=False))
+        out.append(unit("dialogue:" + npc, "dialogue", "wiki " + title, named.get(npc.lower(), []), "Talk-to", options, seen, claimed))
+    shops = members("Shops")
+    pages = texts(shops)
+    for page in shops:
+        owners = re.findall(r"\[\[([^\]|#]+)", (re.search(r"\|\s*owner\s*=\s*(.*)", pages.get(page, "")) or ["", ""])[1])
+        symbols = [s for o in owners for s in named.get(o.strip().lower(), [])]
+        out.append(unit("shop:" + page, "shop", "wiki " + page, symbols, "Trade", options, seen, claimed, **({"npc": owners[0].strip()} if owners else {})))
+    for op, ids in sorted(seen.items()):   # an option no dialogue or shop accounts for: a unit of its own
+        if op not in claimed:
+            ids = sorted(ids, key=lambda s: (len(s), s))
+            out.append({"id": op, "kind": "op", "source": "rsprox " + ", ".join(ids[:5]) + (f" and {len(ids) - 5} more" if len(ids) > 5 else ""), "symbols": [op.split(":")[0]]})
     with open(os.path.join(os.environ["HD_ROOT"], "harness/goals/server-content.json")) as f:   # the cache's tables, as osrs-mcp listed them
-        for u in json.load(f):
-            print(json.dumps({"id": u["unit"], "kind": u["unit"].split(":")[0], "source": "cache " + u["source"], "symbols": []}))
+        out += [{"id": u["unit"], "kind": u["unit"].split(":")[0], "source": "cache " + u["source"], "symbols": []} for u in json.load(f)]
+    print("\n".join(json.dumps(u, ensure_ascii=False) for u in out))
     return 0
 
 

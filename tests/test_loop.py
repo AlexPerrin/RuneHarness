@@ -307,6 +307,8 @@ class Loop(Sandbox):
         self.land("absent")
         self.assertEqual(self.hd("progress"), "server  2/5  40.00%   dialogue 0/2  step 0/1  talk 2/2\n")
         self.assertEqual(self.hd("progress", "server", "--todo").splitlines()[-1], "quest:x/start  recording 12")
+        (self.d / "sources").write_text("\n".join(l for l in (self.d / "sources").read_text().splitlines() if "Absent" not in l and "talk:four" not in l))
+        self.assertIn("server: 5 units, 0 new, 0 revised, 1 no longer shown by the sources", self.hd("define", "server"))   # a change names talk:four, an analysis added the step: kept
         self.assertIn("definition has no unit talk:won", self.hd("unit", "absent", "talk:won", ok=1))
         self.change("before", criteria=[{"id": "scope", "text": "t", "source": "s", "paths": ["b.txt"]}])   # filed with no unit, then live
         self.commit("before", b_txt="1\n")
@@ -320,7 +322,7 @@ class Loop(Sandbox):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))
         import define
         self.assertEqual(define.ops(str(self.d / "rec")), {"npc.banker1_west:op3": {"12", "40"}, "loc.door_a:op1": {"12"}})
-        self.assertIn("server  3/5  60.00%   dialogue 1/2", self.hd("progress"))
+        self.assertIn("server  3/4  75.00%   dialogue 1/1", self.hd("progress"))
 
     def test_unbuilt_changes_are_played_on_live_together_and_a_generated_one_that_passes_is_closed(self):
         said = TALK[0]["steps"][-1]["expect"]["text"]

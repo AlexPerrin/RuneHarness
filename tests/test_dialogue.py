@@ -81,8 +81,12 @@ class Generated(unittest.TestCase):
         self.assertIn("then: Clue scroll (easy) is in the inventory", gift["text"])
         self.assertEqual([s["expect"] for s in rows["again-bye"]["steps"][-2:]], [{"type": "npc", "speaker": "Bob", "text": "Bye."}, {"type": "none"}])   # same as above
         self.assertFalse([r["id"] for r in rows.values() if r.get("then") and r["id"] != "again-wares"])
-        self.assertEqual(dialogue.stops(text), (7, {"opens": 1}))
-        self.assertEqual(dialogue.stops(text, {"Bob's Wares"}), (7, {}))   # a shop of the definition is read with the shop's steps
+        self.assertEqual(dialogue.stops(text), (7, {"state": 7}))   # two sections, neither the Standard dialogue: each starts from what its heading names
+        one = text.replace("==Talk==", "==Standard dialogue==")
+        self.assertEqual(dialogue.stops(one), (7, {"state": 2}))
+        self.assertEqual(dialogue.stops(one.split("==Again==")[0]), (5, {}))
+        self.assertEqual(dialogue.stops("==Again==" + text.split("==Again==")[1]), (2, {"returns": 1, "opens": 1}))   # alone, its 'above' has nothing above
+        self.assertEqual(dialogue.stops("==Again==" + text.split("==Again==")[1], {"Bob's Wares"}), (2, {"returns": 1}))   # a shop of the definition is read with the shop's steps
 
     def test_a_section_the_transcript_lacks_is_refused_with_those_it_has(self):
         with self.assertRaises(SystemExit) as e:

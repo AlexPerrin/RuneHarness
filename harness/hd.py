@@ -5,9 +5,11 @@ nothing. The other commands write one record each, for the actor named.
   hd [--follow]                         the list; --follow prints it, then each line that is new
   hd show <slug> [code|judge|plan]      a run's brief; the first call with a mode starts the run (the hook)
   hd new <slug> --track --title [--priority --deps --feature --goal --body --blocks <the change that waits for it>]
-         [the generators of hd criteria: with them it is filed with its criteria, and no run writes any]
-  hd criteria <slug> [--dialogue <npc> [--section <heading>]...] [--shop <page> --npc <npc>] [--at x,y,plane] [--paths <glob>...]
-                                        dev, before any code: freeze criteria.json, with what the generators add
+         [--unit <id>]... [the flags of hd criteria]   a unit whose scenarios a program writes files it with its criteria
+  hd criteria <slug> [--unit <id>]... [--section <heading>]... [--npc <npc>] [--at x,y,plane] [--paths <glob>...]
+                                        dev, before any code: freeze criteria.json, with the scenarios its units produce
+  hd define <track> [--unit <id> --kind --source [--symbol]... [--of <unit>]]   revise the definition of done: from the sources, or one unit
+  hd unit <slug> <unit>...              name the units a filed change makes true      hd progress [track] [--todo]
   hd ready <slug>                       dev: the branch's tip is done
   hd verdict <slug> <rows.json>         qa: [{id, ok, note}] for every judged criterion
   hd ask <slug> <text> --option id:text[:effect] ... [--recommend id]      hd answer <slug> <option> [words]
@@ -270,24 +272,39 @@ def new(a) -> None:
         edit(all[a.blocks], deps=[*all[a.blocks].deps, a.slug])
         facts.save(all[a.blocks].dir, f"{a.blocks}: waits for {a.slug}")
     print(f"filed {a.slug}" + (f": {a.blocks} waits for it, hand back `{a.blocks}: filed {a.slug}`" if a.blocks else ": nothing waits for it, go on with your own change"))
-    if getattr(a, "dialogue", None) or getattr(a, "shop", None):
+    if repo and any(facts.definition(cfg, repo)[u]["kind"] in WRITTEN for u in a.unit):   # a program writes what done means from the unit's source
         criteria(a)
 
 
-def generated(a) -> list:
-    """What a generator writes from the wiki: a dialogue's scenarios, a shop's stock. --at: each starts beside its target."""
+WRITTEN = {"dialogue", "shop"}   # the kinds of unit whose scenarios a program writes from the source
+
+
+def unit(a) -> None:
+    """Name the units of the definition a change makes true: for one filed before its units were defined."""
+    cfg, _, c = get(a.slug)
+    if stray := [u for u in a.unit if u not in facts.definition(cfg, c.repo)]:
+        raise SystemExit(f"hd unit: {c.repo.key}'s definition has no unit {stray[0]}")
+    edit(c, units=sorted({*c.units, *a.unit}))
+    facts.save(c.dir, f"{c.slug}: makes {', '.join(a.unit)}")
+
+
+def generated(units: list, a) -> list:
+    """What a program writes from a unit's source: a dialogue's scenarios from its transcript, a shop's stock from its page.
+    --at: each starts beside its target."""
     sys.path.insert(0, os.path.join(store.ROOT, "stack"))
     import dialogue
     import shop
     out = []
-    for npc in a.dialogue or ():
-        text, day = (open(a.wikitext).read(), "file") if a.wikitext else dialogue.fetch(npc)
-        out += dialogue.criteria(npc, text, day, only=a.section or ())
-    if a.shop:
-        if not a.npc:
-            raise SystemExit("hd criteria: --shop needs --npc, who is traded with")
-        text, day = (open(a.wikitext).read(), "file") if a.wikitext else shop.fetch(a.shop)
-        out += shop.criteria(a.shop, a.npc, text, day)
+    for u in units:
+        name = u["id"].split(":", 1)[1]
+        if u["kind"] == "dialogue":
+            text, day = (open(a.wikitext).read(), "file") if a.wikitext else dialogue.fetch(name)
+            out += dialogue.criteria(name, text, day, only=a.section or ())
+        elif u["kind"] == "shop":
+            if not a.npc:
+                raise SystemExit("hd criteria: a shop needs --npc, who is traded with")
+            text, day = (open(a.wikitext).read(), "file") if a.wikitext else shop.fetch(name)
+            out += shop.criteria(name, a.npc, text, day)
     if a.at:
         x, y, plane = (int(n) for n in a.at.split(","))
         there = [{"tool": "type_chat", "arguments": {"text": f"::tele {x} {y} {plane}"}}, {"tool": "wait_for", "arguments": {"condition": "at_tile", "x": x, "y": y, "range": 1, "timeoutMs": 20000}},
@@ -299,15 +316,19 @@ def generated(a) -> list:
 def criteria(a) -> None:
     """Freeze what done means, before any code: criteria.json as its author wrote it, with what the generators add. From here
     a criterion changes only by an answered question."""
-    _, _, c = get(a.slug)
+    cfg, _, c = get(a.slug)
     if c.members:
         raise SystemExit(f"hd criteria: {c.slug} is a package: its criteria are standing")
+    units = facts.definition(cfg, c.repo)
+    if stray := [u for u in a.unit if u not in units]:
+        raise SystemExit(f"hd criteria: {c.repo.key}'s definition has no unit {stray[0]}: `hd progress {c.repo.key} --todo` lists them, `hd define` adds what an analysis found")
     if facts.agreed(c):
         raise SystemExit(f"hd criteria: {c.slug}'s are agreed: one changes only by an answer (hd ask with an option whose effect is add <id>, waive <id> or correct)")
     if facts.has_code(c):
         raise SystemExit(f"hd criteria: {c.branch} already holds code: what done means is written from the sources before it")
     rows = c.criteria
-    rows += [x for x in generated(a) if x["id"] not in {y["id"] for y in rows}]
+    made = sorted({*c.units, *a.unit})
+    rows += [x for x in generated([units[u] for u in made if u in units], a) if x["id"] not in {y["id"] for y in rows}]
     if a.paths and not any(x.get("paths") for x in rows):
         rows.append({"id": "scope", "text": "the change touches these paths alone", "source": "the definition", "paths": a.paths})
     ids = [x.get("id") for x in rows]
@@ -317,13 +338,16 @@ def criteria(a) -> None:
         raise SystemExit(f"hd criteria: {', '.join(bare)}: a criterion carries `steps` a client replays or `paths` the landing holds; one that only a reader can judge "
                          "says why no program can show it, in `judged`, and costs the change a second run")
     write(os.path.join(c.dir, "criteria.json"), json.dumps(rows, indent=1) + "\n")
+    if made != sorted(c.units):
+        edit(c, units=made)
     r = subprocess.run([sys.executable, os.path.join(store.ROOT, "stack", "verify.py"), "--read", c.slug], capture_output=True, text=True)
     if r.returncode:
         raise SystemExit(f"hd criteria: not frozen, the steps' form is refused:\n{r.stdout.strip()}")
     facts.save(c.dir, f"{c.slug}: criteria")
     n = lambda k: sum(1 for x in rows if x.get(k))
     print(f"{c.slug}: criteria ({n('steps')} replayed, {n('paths')} of paths, {n('judged')} judged)")
-    if facts.added(facts.config(), c):
+    c = get(a.slug)[2]
+    if facts.added(cfg, c):
         print(f"then: {LAND} {c.slug} --premise   (live already holds {', '.join(c.units)}: if the scenarios pass there, there is nothing to build)")
 
 
@@ -531,11 +555,12 @@ def main() -> None:
             s.add_argument(*names.split(), **kw)
         s.set_defaults(fn=fn)
     one, why = ("slug", {}), ("why", {"nargs": "?", "default": ""})
-    gen = (("--dialogue", {"action": "append"}), ("--section", {"action": "append"}), ("--shop", {}), ("--npc", {}), ("--at", {}), ("--paths", {"nargs": "*", "default": []}), ("--wikitext", {}))
+    gen = (("--unit", {"action": "append", "default": []}), ("--section", {"action": "append"}), ("--npc", {}), ("--at", {}), ("--paths", {"nargs": "*", "default": []}), ("--wikitext", {}))
     cmd("show", show, one, ("mode", {"nargs": "?", "choices": ["code", "judge", "plan"]}))
     cmd("new", new, one, ("--track", {"required": True}), ("--title", {"required": True}), ("--priority", {"default": "P2"}), ("--deps", {"nargs": "*", "default": []}),
-        ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}), ("--unit", {"action": "append", "default": []}), *gen)
+        ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}), *gen)
     cmd("criteria", criteria, one, *gen)
+    cmd("unit", unit, one, ("unit", {"nargs": "+"}))
     cmd("ready", ready, one)
     cmd("verdict", verdict, one, ("rows", {}))
     cmd("ask", ask, one, ("text", {}), ("--option", {"action": "append", "required": True}), ("--recommend", {}), ("--propose", {"default": ""}))

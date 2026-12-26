@@ -2,8 +2,9 @@
 
 1. **What done means, first.** If the brief above says none are agreed, write them before any code, from the sources (the
    wiki, recordings, the definition), with nothing running:
-   - A dialogue or a shop's stock is generated, never written: `hd criteria <slug> --dialogue <npc> [--section <heading>]...
-     --at <x,y,plane> --paths <glob>...` (or `--shop <page> --npc <npc>`). `--at` is a tile beside the npc
+   - A dialogue or a shop's stock is generated, never written: name its unit, `hd criteria <slug> --unit dialogue:<npc>
+     [--section <heading>]... --at <x,y,plane> --paths <glob>...` (or `--unit "shop:<page>" --npc <npc>`; `hd progress
+     <track> --todo` lists the units). `--at` is a tile beside the npc
      (`wiki_npc_spawns`); `--paths` is all the change may touch.
    - Anything else: `criteria.json` in the change's folder, a list of `{id, text, source, on, steps}`. `steps` are devtools
      calls (`{tool, arguments, expect?}`) a client replays; what is said, held or shown is the `expect` of a reading step.

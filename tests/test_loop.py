@@ -63,9 +63,9 @@ class Loop(Sandbox):
         (self.d / "wiki").write_text(f"==Standard dialogue==\n* {b}Doomsayer:{b} Dooooom!\n* {b}Player:{b} Where?\n* {{{{tact|end}}}}\n")
         self.hd("define", "server")
         self.assertIn("definition has no unit talk:won", self.hd("new", "typo", "--track", "server", "--title", "t", "--unit", "talk:won", ok=1))
-        self.hd("new", "absent", "--track", "server", "--title", "feat: four", "--unit", "talk:four", "--dialogue", "Doomsayer", "--wikitext", self.d / "wiki", "--at", "1,1,0")
+        self.hd("new", "absent", "--track", "server", "--title", "feat: four", "--unit", "dialogue:Absent", "--wikitext", self.d / "wiki", "--at", "1,1,0")
         self.assertIn('Agent(dev, "hd show absent code")', self.next("absent"))   # the code does not hold it: built with no replay first
-        self.hd("new", "doom", "--track", "server", "--title", "feat: the Doomsayer talks", "--unit", "talk:one", "--dialogue", "Doomsayer", "--wikitext", self.d / "wiki", "--at", "3232,3232,0", "--paths", "doom*.txt")
+        self.hd("new", "doom", "--track", "server", "--title", "feat: the Doomsayer talks", "--unit", "dialogue:Doomsayer", "--wikitext", self.d / "wiki", "--at", "3232,3232,0", "--paths", "doom*.txt")
         rows = json.loads((self.d / "changes/doom/criteria.json").read_text())
         self.assertEqual([x["id"] for x in rows], ["standard-dialogue", "scope"])
         self.assertEqual([s["tool"] for s in rows[0]["steps"]], ["type_chat", "wait_for", "wait_for", "interact_npc", "wait_for", "get_dialogue", "continue_dialogue", "continue_dialogue"])
@@ -287,12 +287,12 @@ class Loop(Sandbox):
 
     def test_the_definition_of_done_is_the_harnesss_own_and_progress_is_how_much_of_it_runs(self):
         self.assertIn("definition has no unit talk:one", self.hd("new", "early", "--track", "server", "--title", "t", "--unit", "talk:one", ok=1))
-        self.assertIn("server: 3 units, 3 new, 0 revised", self.hd("define", "server"))
-        self.assertIn("server: 3 units, 0 new, 0 revised", self.hd("define", "server"))   # the same sources: nothing moves
-        self.assertEqual(self.hd("progress"), "server  0/3  0.00%   quest 0/1  talk 0/2\n")
+        self.assertIn("server: 5 units, 5 new, 0 revised", self.hd("define", "server"))
+        self.assertIn("server: 5 units, 0 new, 0 revised", self.hd("define", "server"))   # the same sources: nothing moves
+        self.assertEqual(self.hd("progress"), "server  0/5  0.00%   dialogue 0/2  quest 0/1  talk 0/2\n")
         self.assertIn("no unit quest:y to be a part of", self.hd("define", "server", "--unit", "quest:y/kill", "--kind", "step", "--source", "recording 12", "--of", "quest:y", ok=1))
         self.hd("define", "server", "--unit", "quest:x/start", "--kind", "step", "--source", "recording 12", "--symbol", "one", "--of", "quest:x")
-        self.assertEqual(self.hd("progress"), "server  0/3  0.00%   step 0/1  talk 0/2\n")   # a finer unit stands for the coarse one it is part of
+        self.assertEqual(self.hd("progress"), "server  0/5  0.00%   dialogue 0/2  step 0/1  talk 0/2\n")   # a finer unit stands for the coarse one it is part of
         said = TALK[0]["steps"][-1]["expect"]["text"]
         for slug, unit in (("there", "talk:one"), ("absent", "talk:four")):
             self.hd("new", slug, "--track", "server", "--title", "feat: " + slug, "--unit", unit)
@@ -301,12 +301,26 @@ class Loop(Sandbox):
         self.assertIn('Agent(dev, "hd show absent code")', self.next("absent"))   # it does not: built, with no replay first
         (self.d / "dialogue").write_text(said)
         self.land("there", "--premise")
-        self.assertEqual(self.hd("progress"), "server  1/3  33.33%   step 0/1  talk 1/2\n")   # live already did it: done with no run
+        self.assertEqual(self.hd("progress"), "server  1/5  20.00%   dialogue 0/2  step 0/1  talk 1/2\n")   # live already did it: done with no run
         self.commit("absent", a_txt="1\n")
         self.hd("ready", "absent")
         self.land("absent")
-        self.assertEqual(self.hd("progress"), "server  2/3  66.67%   step 0/1  talk 2/2\n")
-        self.assertEqual(self.hd("progress", "server", "--todo"), "quest:x/start  recording 12\n")
+        self.assertEqual(self.hd("progress"), "server  2/5  40.00%   dialogue 0/2  step 0/1  talk 2/2\n")
+        self.assertEqual(self.hd("progress", "server", "--todo").splitlines()[-1], "quest:x/start  recording 12")
+        self.assertIn("definition has no unit talk:won", self.hd("unit", "absent", "talk:won", ok=1))
+        self.change("before", criteria=[{"id": "scope", "text": "t", "source": "s", "paths": ["b.txt"]}])   # filed with no unit, then live
+        self.commit("before", b_txt="1\n")
+        self.hd("ready", "before")
+        self.land("before")
+        self.hd("unit", "before", "dialogue:Doomsayer")
+        (self.d / "rec").mkdir()   # a recording of the official game: each option a player used is a unit
+        (self.d / "rec/12.txt").write_text("[5]\n    [opnpc3_v1] npc=(index=2549, id=banker1_west (1633), coord=(3163, 3489, 0))\n    [oploc1_v2] id=door_a (27), coord=(1, 2, 0)\n")
+        (self.d / "rec/40.txt").write_text("    [opnpc3_v2] npc=(index=9, id=banker1_west (1633), coord=(1, 1, 0))\n")
+        import os, sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))
+        import define
+        self.assertEqual(define.ops(str(self.d / "rec")), {"npc.banker1_west:op3": {"12", "40"}, "loc.door_a:op1": {"12"}})
+        self.assertIn("server  3/5  60.00%   dialogue 1/2", self.hd("progress"))
 
     def test_unbuilt_changes_are_played_on_live_together_and_a_generated_one_that_passes_is_closed(self):
         said = TALK[0]["steps"][-1]["expect"]["text"]

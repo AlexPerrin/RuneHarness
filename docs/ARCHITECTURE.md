@@ -170,8 +170,7 @@ busy client again (a read, a walk's click), as while it loads a map region. A cl
 
 ## Runs and sessions
 
-`hd criteria <slug>` freezes what done means: `criteria.json` as the dev wrote it, with what the generators add (`--dialogue`,
-`--shop`, each scenario starting at `--at`'s tile, and `--paths` as its scope); `hd new` takes the same flags, and a change
+`hd criteria <slug>` freezes what done means: `criteria.json` as the dev wrote it, with the scenarios its units produce (each starting at `--at`'s tile, `--paths` as its scope); `hd new` takes the same flags, and a change
 filed with them needs no run to have criteria. It refuses criteria agreed already, a branch that holds a commit its base does
 not, a step `stack/verify.py --read` refuses, and a criterion with neither `steps` nor `paths` and no `judged` reason. Until
 then the hook lets the run start no stack. `hd show <slug> judge` prints the last tree `land.py --check` made of the change
@@ -183,10 +182,13 @@ the wait for the repo's lock and inside it, so a landing asked twice is done onc
 moved does nothing (exit 1). `stack/dialogue.py` and `stack/shop.py` write scenarios from the wiki's transcript and stock table. `hd show` ends a brief with its
 track's rules. **The definition.** `changes/definition/<repo>.json` is a product's definition of done: units `{id, kind, source, symbols, of}`.
 `hd define <track>` revises it from the repo's `define` command (the server's `stack/define.py`: the wiki's NPC transcripts
-and shop pages, the cache's tables of quests, bosses, skills and minigames, each unit's symbols the cache's NPCs of its name);
+and shop pages, the cache's tables of quests, bosses, skills and minigames, and every option a player is recorded using on an
+NPC or scenery object in the folder of RSProx recordings hd.yaml gives it, so a recording dropped there adds its units at the
+next run; a unit's symbols are the cache's names for it);
 `hd define <track> --unit <id> --kind --source [--symbol]... [--of <coarser unit>]` adds what an analysis found. A unit is
-upserted, never dropped; one that others are `of` is counted by them. A change names its `units` (`hd new --unit`, refused
-when the definition has none such). `hd progress [track] [--todo]` counts a unit done when a change naming it is live, or was
+upserted, never dropped; one that others are `of` is counted by them. A change names its `units` (`hd new --unit`, `hd criteria --unit`, or `hd unit <slug> <unit>...` for one already filed;
+refused when the definition has none such), and a unit of a kind a program can write (`dialogue`, `shop`) produces the
+change's scenarios from its source at that moment. `hd progress [track] [--todo]` counts a unit done when a change naming it is live, or was
 closed because live already passed its scenarios. A repo's `added` command says whether the code at a commit references a
 symbol, with nothing built or run. Only a change with nothing judged, no code yet and a unit whose symbol live's code already references has the step `premise`: `land.py <slug>...
 --premise` plays the scenarios of all such changes of a repo on one server of live, each change up to its first refused

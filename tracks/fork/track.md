@@ -41,7 +41,7 @@ breaks left out.
 ## Criteria
 Written first, by you, from the sources (`accuracy` skill), and frozen by `hd criteria` before any code.
 - A dialogue alone (an npc's lines and options, as a wiki transcript has them) and a shop's stock are generated: `hd criteria
-  <slug> --dialogue <npc> --at <x,y,plane> --paths <the area's npc scripts>`, or `--shop <page> --npc <npc>`. To add what a
+  <slug> --unit dialogue:<npc> --at <x,y,plane> --paths <the area's npc scripts>`, or `--unit "shop:<page>" --npc <npc>`. To add what a
   way ends in (a shop opens) as a reading step, print the scenarios with `python3 stack/dialogue.py <npc>` into `criteria.json`,
   add the step, then `hd criteria <slug>`.
 - Every rule of the source is the `expect` of a scenario's reading step: what is said, held, shown, a varbit's value.

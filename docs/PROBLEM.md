@@ -132,8 +132,8 @@ its source.
 ### A server change (track `fork`)
 
 1. **Filed**: `hd new <slug> --track fork`, by the user, a planning run, a run that met a limit, or `hd triage`.
-2. **Criteria**: for a dialogue or a shop, the generators write the scenarios from the wiki, at the filing (`hd new
-   --dialogue`) or as the dev run's first act (`hd criteria --dialogue`). For anything else the dev run writes them first, from
+2. **Criteria**: a change names the units of the definition it makes true; a dialogue or shop unit writes its scenarios from the
+   wiki, at the filing (`hd new --unit dialogue:<npc>`) or as the dev run's first act (`hd criteria --unit`). For anything else the dev run writes them first, from
    RSProx recordings and the wiki: scenarios where a client can read the result, paths for scope. `hd criteria` checks their
    form and freezes them; it refuses a branch that already holds code, and a criterion with neither steps nor paths that does
    not say why no program can show it.

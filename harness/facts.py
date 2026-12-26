@@ -306,9 +306,9 @@ def place(repo: Repo, commit: str, unit: dict) -> list:
     return [int(n) for n in there[0].split(",")] if there else []
 
 
-GAPS = (("measure", "live's code handles or names it and its scenarios are whole: one replay on live settles it, with no run"),
+GAPS = (("measure", "live's code handles its option and its scenarios are whole: one replay on live settles it, with no run"),
         ("upstream", "upstream main's code names it and live's does not: it lands with upstream main"),
-        ("build", "no code names it; its scenarios are whole and start at a recorded tile: filed, it needs only its code"),
+        ("build", "no code handles its option; its scenarios are whole and start at a known tile: filed, it needs only its code"),
         ("place", "its scenarios are whole and nothing says where it stands: a tile (`--at`), then as above"),
         ("steps", "a run completes its scenarios: a state, another start, or an end no program reads"),
         ("source", "no generator writes its scenarios, or the cache names nothing for it"))
@@ -318,16 +318,17 @@ def gap(repo: Repo, unit: dict, live: str) -> str:
     """Which of GAPS an undone unit is in, from the definition and two reads of code."""
     ours, theirs = held(repo, live), held(repo, repo.base) if repo.base != repo.live_ref else set()
     names = [*unit.get("symbols", ()), *unit.get("recorded", {})]
+    ops = list(unit.get("recorded", {})) or [f"{s}:op{n}" for s in unit.get("symbols", ()) for n in ((1,) if unit["kind"] == "dialogue" else range(1, 6))]
     whole = unit["kind"] == "shop" and bool(unit.get("npc")) or bool(unit.get("ways")) and not unit.get("open")
     if unit["kind"] not in ("dialogue", "shop") or not unit.get("symbols"):
         return "source"
     if not whole:
         return "steps"
-    if any(n in ours for n in names):
-        return "measure" if place(repo, live, unit) else "place"
-    if any(n in theirs for n in names):
-        return "upstream"
-    return "build" if unit.get("at") else "place"
+    if not place(repo, live, unit):
+        return "place"
+    if any(o in ours for o in ops):   # a symbol only mentioned (a spawn, a drop table) says nothing of what its option does
+        return "measure"
+    return "upstream" if any(n in theirs and n not in ours for n in names) else "build"
 
 
 def holds(repo: Repo, commit: str, symbol: str) -> bool:

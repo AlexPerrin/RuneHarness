@@ -170,7 +170,7 @@ class Loop(Sandbox):
         self.judge("doom")
         before = self.live()
         self.land("doom")
-        self.assertEqual((self.d / "merged").read_text().split(), ["a.txt", "built.out", "check", "code.txt", "spawns", "stack.lock", "symbols.txt", before, "doom"])
+        self.assertEqual((self.d / "merged").read_text().split(), ["a.txt", "built.out", "check", "code.txt", "handlers.txt", "spawns", "stack.lock", "symbols.txt", before, "doom"])
 
     def test_a_dependency_must_land_and_for_a_client_must_run(self):
         self.passed("srv", a_txt="1\n")
@@ -314,7 +314,7 @@ class Loop(Sandbox):
         self.assertTrue(todo.startswith("dialogue:Absent  wiki Transcript:Absent  1 scenarios, whole\n"))   # those a run adds no step to come first
         self.assertIn("talk:one  wiki One  4 scenarios, receives 1 for a run\n", todo)
         gaps = self.hd("progress", "server", "--gaps")   # what stands between each undone unit and done, from the definition and the code
-        self.assertIn("measure", gaps)   # dialogue:Doomsayer: live's code names `one`, its scenarios are whole and a recording places it
+        self.assertIn("measure", gaps)   # dialogue:Doomsayer: live's code handles `one:op1`, its scenarios are whole and a recording places it
         self.assertIn("place", gaps)     # dialogue:Absent: whole, in no code, and nothing says where it stands
         self.assertIn("source", gaps)    # the units no generator writes
         self.assertEqual(self.hd("progress", "server", "--todo", "measure").split()[0], "dialogue:Doomsayer")

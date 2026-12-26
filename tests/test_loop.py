@@ -273,8 +273,10 @@ class Loop(Sandbox):
         self.assertIn("nothing to build", self.land("talk", "--premise"))
         self.assertIn("pass on live", self.next("talk"))
         (self.d / "dialogue").write_text("Hello.")
-        (self.d / "changes/talk/criteria.json").write_text(json.dumps([{**TALK[0], "text": "again"}]))
+        (self.d / "changes/talk/criteria.json").write_text(json.dumps([{**TALK[0], "text": "again"}, {**TALK[0], "id": "second"}]))
+        (self.d / "played").unlink()
         self.assertIn("something to build", self.land("talk", "--premise"))
+        self.assertEqual(len((self.d / "played").read_text().splitlines()), 3)   # the first refused scenario's steps: the second is not played
         self.assertIn("Agent(dev", self.next("talk"))
 
     def test_a_blocker_filed_on_another_track_is_waited_for(self):

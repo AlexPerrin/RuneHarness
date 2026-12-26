@@ -234,7 +234,7 @@ Each line: what is done more than once, or by an agent where a program could; th
 | 18 | The check repeats what the replay proves, and found none of 18 failures | `boot` in `./check`, then every replay boots the same tree; check 103–280 s a tree | **open**: `./check` skips `boot` when a replay follows (the server's `local/checks`) |
 | 19 | The orchestrator spends a turn re-arming its watch | the Monitor ends after 30 minutes; an idle trial logged a turn each time | **open**: a watch that lasts the session |
 | 20 | A dev run reads other changes for an example before its first criterion | Gaius: 3 minutes and 20 calls over four earlier changes' criteria, their worktrees and `stack/dialogue.py`'s source | **open**: the brief shows one worked scenario |
-| 21 | A premise that is refused waits out every scenario's timeout, twice | Gaius: 369 s to learn there is something to build | **open**: a premise stops at its first refused scenario and is not played again on a new server |
+| 21 | A premise that is refused waits out every scenario's timeout, twice | Gaius: 369 s to learn there is something to build | closed in the sandbox: a premise stops at its first refused scenario and is not played again on a new server; not yet timed on a live trial |
 | 22 | The form check passed a step its tool would refuse | Gaius: `get_inventory` with no `inventoryId`: a question and a 152 s replay | closed: `verify.py --read` refuses a step that omits a required argument |
 
 ## 5. Where the cost is

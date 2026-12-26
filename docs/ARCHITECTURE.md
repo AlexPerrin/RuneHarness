@@ -183,7 +183,8 @@ the wait for the repo's lock and inside it, so a landing asked twice is done onc
 moved does nothing (exit 1). `stack/dialogue.py` and `stack/shop.py` write scenarios from the wiki's transcript and stock table. `hd show` ends a brief with its
 track's rules. A change with nothing judged and no code yet has the step
 `premise`: `land.py <slug> --premise` plays its scenarios on live as it is and records the mark `refs/hd/<slug>/premise` (the
-criteria's digest, whether they were refused). Passed, the change waits: there is nothing to build.
+criteria's digest, whether they were refused). Passed, the change waits: there is nothing to build. It stops at the first
+scenario refused and plays none again: a refusal only starts the dev run, whose own check replays them all.
 
 `hd --follow` prints the list, then each new line, each list from a new `hd` so that a landed harness change decides at once; it fetches the driven repos and asks GitHub, by ETag, once a minute.
 The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state. A run begins at its agent's first

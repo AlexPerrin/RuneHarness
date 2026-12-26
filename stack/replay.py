@@ -3,7 +3,8 @@
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
 
   stack/replay.py <change>...
-A scenario that fails is played once more; one that then passes is unsteady.
+A scenario that fails is played once more; one that then passes is unsteady. A premise (HD_PREMISE) stops at its first
+refused scenario and plays nothing again.
 exit 0 all passed · 1 FAIL lines, twice · 75 no server, no client, or unsteady
 """
 import json
@@ -54,7 +55,7 @@ def main(slugs: list) -> int:
         if not on:
             return 0
         first = played()
-        if first.returncode != 1:
+        if first.returncode != 1 or os.environ.get("HD_PREMISE"):   # a premise's refusal starts a dev run, whose check plays it again
             print(first.stdout, end="")
             return first.returncode
         again = played()   # a refusal is one that repeats

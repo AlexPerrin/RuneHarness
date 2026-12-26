@@ -142,12 +142,12 @@ def check(cfg, repo, w: str, live: str) -> None:
     once(repo, w, "", f"{repo.check} --base {live}" if repo.check.endswith("./check") else repo.check, slot(cfg.builds), HD_LIVE=live)
 
 
-def verify(cfg, w: str, repo, live: str, slugs: list) -> None:
+def verify(cfg, w: str, repo, live: str, slugs: list, **env) -> None:
     """The scenarios of these changes, replayed; an edited scenario is another one."""
     plays = {s: [x for x in facts.Change(s, repo, os.path.join(cfg.changes, s), s).criteria if x.get("steps")] for s in slugs}
     plays = {s: p for s, p in plays.items() if p}
     if plays or repo.replay != facts.Repo.replay:   # a command of the repo's own also makes what a run plays on by hand
-        once(repo, w, "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12], f"{repo.replay} {' '.join(plays)}", HD_LIVE=live, HD_CONFIG=facts.CONFIG)
+        once(repo, w, "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12], f"{repo.replay} {' '.join(plays)}", HD_LIVE=live, HD_CONFIG=facts.CONFIG, **env)
 
 
 def push(repo, w: str, live: str) -> bool:
@@ -280,7 +280,7 @@ def premise(cfg, c) -> bool:
         w = worktree(c.repo, f"premise-{c.slug}", live)
         check(cfg, c.repo, w, live)
         try:
-            verify(cfg, w, c.repo, live, [c.slug])
+            verify(cfg, w, c.repo, live, [c.slug], HD_PREMISE="1")   # one refused scenario answers it: the rest are not played
             holds = False
         except Refused:
             holds = True

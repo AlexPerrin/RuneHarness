@@ -49,7 +49,7 @@ def only_one(name: str):
 
 def worktree(repo, name: str, at: str) -> str:
     """A detached worktree at a commit, made afresh. What a dev resolved in the last one is in git's rerere record."""
-    w = os.path.join(repo.path, ".worktrees", f"land-{name}")
+    w = os.path.join(repo.path, ".worktrees", name)
     drop(repo, w)
     git(repo.path, "worktree", "add", "-q", "--detach", w, at)
     return w
@@ -87,6 +87,7 @@ def once(repo, w: str, what: str, cmd: str, **env) -> None:
     passed = os.path.join(STATE, "ok", repo.key, tree + what)
     if os.path.exists(passed):
         return
+    print(f"tree {tree}: {cmd.split()[0]} runs in {w}", file=sys.stderr, flush=True)
     run(cmd, w, HD_TREE=tree, **env)
     os.makedirs(os.path.dirname(passed), exist_ok=True)
     open(passed, "w").close()
@@ -100,7 +101,8 @@ def check(repo, w: str, live: str) -> None:
 def verify(cfg, w: str, repo, live: str, slugs: list) -> None:
     """The scenarios of these changes, replayed; an edited scenario is another one."""
     plays = {s: [x for x in facts.Change(s, repo, os.path.join(cfg.changes, s), s).criteria if x.get("steps")] for s in slugs}
-    if plays := {s: p for s, p in plays.items() if p}:
+    plays = {s: p for s, p in plays.items() if p}
+    if plays or repo.replay != facts.Repo.replay:   # a command of the repo's own also makes what a run plays on by hand
         once(repo, w, "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12], f"{repo.replay} {' '.join(plays)}", HD_LIVE=live, HD_CONFIG=facts.CONFIG)
 
 
@@ -121,7 +123,8 @@ def land(cfg, repo, name: str, build, slugs, check_only=False) -> str:
         raise CouldNotRun(f"{repo.key} lands through {repo.locked_in}'s stack.lock, which is not built yet")
     if not check_only and not repo.drives:
         raise CouldNotRun(f"hd.yaml does not let this harness drive {repo.key}: another one does")
-    with only_one(f"land.{repo.key}"):
+    name = f"{'check' if check_only else 'land'}-{name}"
+    with only_one(f"{name}.{repo.key}" if check_only else f"land.{repo.key}"):   # checks push nothing: one at a time only for one change
         while True:
             facts.fetch(repo)
             live = facts.live_commit(repo)
@@ -227,7 +230,8 @@ def main() -> int:
     except (CouldNotRun, facts.GitError) as e:
         print(f"could not run: {e}")
         return 75
-    print(f"{'checked' if a.check else 'landed'} {head}")
+    tree = git(cfg.repos[a.repo].path if a.ref else c.repo.path, "rev-parse", f"{head}^{{tree}}")
+    print(f"{'checked' if a.check else 'landed'} {head} tree {tree}")
     return 0
 
 

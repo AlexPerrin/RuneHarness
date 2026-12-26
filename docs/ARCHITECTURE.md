@@ -94,7 +94,7 @@ flowchart LR
   P -->|accepted: it is live| D[deploy]
 ```
 
-- One landing per repo at a time (flock, freed with the process). The push is the commit point: git refuses it when live
+- One landing per repo at a time, one `--check` per change (flock, freed with the process). The push is the commit point: git refuses it when live
   moved, and the landing goes round again.
 - A refusal is a failed verdict carrying its lines. A host's fault records nothing.
 - Killed before the push: run it again. After it: `hd` lists `deploy` until what runs is live.
@@ -131,7 +131,7 @@ of its revision. `stop` ends the emulator while it still holds its port, and its
 
 `stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
 tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`), all at once, runs
-`stack/verify.py` on them, and leaves nothing up.
+`stack/verify.py` on them, and leaves nothing up but the tree's image: `stack/server.py up <slug> <tree>` plays it by hand.
 
 `stack/server.py deploy` runs a commit's server on fixed ports, with `<name>`'s own keys and database. It first stops what
 runs, copies the database and renames the old container; a server that does not get ready, or a deploy cut short, is answered

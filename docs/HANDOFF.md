@@ -35,15 +35,14 @@ The server's `./check` ran on real trees: it refuses ffa30243b (symbols) and 443
 
 1. `local/checks` (pushed to the server fork, not in staging): its merge into staging with a `stack.lock`, and the filling of
    `~/.cache/openrune-check` (RSProt by version, FileStore and Central by commit), without which `./check` answers 75.
-2. `stack/`: a server for a run to play on by hand. The live client's build in `state/client/` (client.apk, devtools.jar,
-   devtools-desktop.jar) and the live key pair in `state/key` are copies made by hand from v9: the client's check is to leave the
-   first there. `tracks/*` still
-   holds v9's scripts, which call commands v10 does not have (`hd job`, `own`, `step`, `candidate`, `stack`).
+2. The live client's build in `state/client/` (client.apk, devtools.jar, devtools-desktop.jar) and the live key pair in `state/key`
+   are copies made by hand from v9: the client's check is to leave the first there. `tracks/client`, `central` and `filestore`,
+   `tracks/fork/track.sh` and what it runs are v9's. The steps of a revision bump are in v9's `tracks/fork/track.md`.
 3. Libraries: landing a Central or FileStore change through `stack.lock`; `land.py` refuses them.
 4. The client's `./check` and bring-up in its own repo. `tracks/*/track.md` as v10's standing criteria.
 5. Clean-up of what no open change, live tree or live run names; goals; client releases as cards; the KPI script.
 6. The move of v9's open changes into `changes/`.
-7. docs/PROBLEM.md, docs/ACCEPTANCE.json and five skills (accuracy, dupes, pr-text, probe, qa-server) still speak of v9.
+7. docs/PROBLEM.md, docs/ACCEPTANCE.json and three skills (dupes, pr-text, probe) still speak of v9.
 
 Run on the lab with real sessions: dependent changes from definition to `staging-v10`, upstream main landed with no run, the
 orchestrator killed under a dev run and replaced, a package approved and published as AlexPerrin/pr-lab#5, a wrong commit

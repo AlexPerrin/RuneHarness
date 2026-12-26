@@ -101,7 +101,7 @@ class Land(Sandbox):
         head = self.commit("y", code_txt="one\nY\nthree\n")
         out = self.land("y", "--check", ok=1)
         self.assertIn("FAIL land/conflict code.txt", out)
-        w = self.d / "server/.worktrees/land-y"
+        w = self.d / "server/.worktrees/check-y"
         (w / "code.txt").write_text("one\nX and Y\nthree\n")
         sh(w, "git", "add", ".", env=self.env)
         sh(w, "git", "commit", "-qm", "resolved", env=self.env)

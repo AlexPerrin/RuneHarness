@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Replay changes' scenarios on the merged tree (docs/ARCHITECTURE.md "Stack"): its server, the clients the scenarios name, then
-nothing left. Run by land.py in the merged worktree, which ./check has built.
+nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
 
   stack/replay.py <change>...
 exit 0 all passed · 1 FAIL lines · 75 no server, no client
@@ -39,7 +39,10 @@ def main(slugs: list) -> int:
     try:
         if missing := [c for c in on if c not in START]:
             raise server.Failed(f"no bring-up for the client {', '.join(missing)}")
-        server.up(name, server.built(checkout, os.environ["HD_LIVE"]))
+        tree = server.built(checkout, os.environ["HD_LIVE"])
+        if not on:
+            return 0
+        server.up(name, tree)
         env = clients(name, on)
         return subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, **env}).returncode
     except server.Failed as e:

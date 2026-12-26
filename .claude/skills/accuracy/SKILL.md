@@ -1,6 +1,6 @@
 ---
 name: accuracy
-description: "Judge a server feature against the official game: write its criteria from RSProx recordings and the wiki before any code, and check behaviour against them (dev before `hd ready`, qa in its verdict)."
+description: "A server feature against the official game: its criteria written from RSProx recordings and the wiki before any code, and behaviour checked against them (the dev before `hd ready`; a judge for a judged row)."
 ---
 # Accuracy (judgment; the facts come from scripts and tools)
 
@@ -12,12 +12,12 @@ Facts: `grep -liE <packet|text> ~/osrs-plugins-reverse/re/ref/rsprox/txt/*.txt`,
 `wiki_search`, `cache_search`, `gameval_search`). Recordings hold other players' names and chat: cite ids and packets
 only, never commit or quote them.
 
-## The criteria (the criteria run, before any code)
+## The criteria (the dev, before any code)
 - One criterion per mechanic the wiki page or the recordings show: what the player does, what happens (anims, spot anims, sounds,
   messages, dialogue order, varps per stage, interfaces, tick timings), its `source`. A guess or a reconstruction says so.
 - What a client can see is `steps`, so that every later landing replays it.
 
-## The check (dev before submission; qa once, every row)
+## The check (the dev before `hd ready`; a judge once, each judged row)
 1. Re-read each source; never trust the criteria's quotes.
 2. What a scenario replays is compared with the source by its steps. Timings and effects a recording shows and no step reads: compare
    tick by tick, on a server of the checked tree (`tracks/fork/track.md`).

@@ -35,10 +35,16 @@ what is on screen. `wait_for` the state, then a reading step (`get_var`, `get_wi
 - Privacy: a new outbound host is a stop, reported at once. Never the official app's emulator (Medium_Phone), another run's
   mobile, a push of any ref but your branch, a tag or a release.
 
-## Standing criteria
-- scope: `paths`, the directories the definition names; never judged. `docs/client-state.md` is in them only when the change
-  alters what that document already says: every change writing to it makes each conflict with the next.
-- native, where `native/` or `protmap/` changes: each new address is read back in Ghidra at the build the store pins.
+## Criteria
+Written first, by you, and frozen by `hd criteria` before any code.
+- What the change makes the app do is a scenario `on: ["mobile"]` whose reading step's `expect` holds it. What `./check` or the
+  replay already refuses (a crash, a plugin's exception, a host that is not allowed, an offset outside its function, a secret in
+  the APK) is no criterion.
+- scope: one criterion with `paths`, the directories the definition names. `docs/client-state.md` is in them only when the
+  change alters what that document already says: every change writing to it makes each conflict with the next.
+- A change to `./check` itself: a scenario cannot show it, so its criteria are `paths` and one `judged` row per broken input
+  the check must refuse, each with the tree or file that shows it.
+- Nothing else is judged by default; a `judged` criterion names why no program can show it.
 
 ## Releases
 A release is named by the OSRS build it repacks and a count: `243.3-v1`, then `243.3-v2` when we patch it, and `243.4-v1` for the
@@ -50,6 +56,6 @@ with `./check --release` in a worktree at that commit, through `harness/land.py`
 install, a start after a force-stop, an install over itself, its network, its log), and copy the APK, named as the
 release, and its notices into `evidence/<package>/assets/`: `hd card` refuses an APK that replay has not passed. Write no
 criterion for what the check or that replay holds. The card names each file by its sha256; the user approves it and
-`hd publish` tags and uploads. Never a tag, a draft or an upload by hand. A release's criteria are of its files, its notes and
-its device run: none asks anything of the repo's documents, which a release cannot edit; what a run finds wrong in one is `hd new`,
-not a member.
+`hd publish` tags and uploads. Never a tag, a draft or an upload by hand. A release's criteria are standing and of its notes
+alone (`pr-text` skill): none asks anything of the repo's documents, which a release cannot edit; what a run finds wrong in one
+is `hd new`, not a member.

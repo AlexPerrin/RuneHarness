@@ -26,7 +26,8 @@ for line in sys.stdin:
     m = json.loads(line)
     if "id" not in m: continue
     r = {"tools": [{"name": n, "inputSchema": {"properties": dict.fromkeys(a)}} for n, a in
-         {"interact_npc": ["npcName", "option"], "wait_for": ["condition", "timeoutMs", "textContains"], "get_dialogue": []}.items()]}
+         {"interact_npc": ["npcName", "option"], "wait_for": ["condition", "timeoutMs", "textContains", "x", "y", "range", "value"], "get_dialogue": [],
+          "continue_dialogue": [], "select_option": ["option"], "type_chat": ["text"], "walk_to": ["x", "y"]}.items()]}
     if m["method"] == "tools/call":
         a = m["params"]["arguments"]
         with open(os.environ["SANDBOX"] + "/played", "a") as f: f.write(json.dumps(m["params"]) + "\\n")
@@ -37,6 +38,9 @@ for line in sys.stdin:
         r = {"content": [{"type": "text", "text": json.dumps(r)}]}
     print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
 """
+
+
+JUDGED = {"id": "judged", "text": "it reads well", "source": "the user", "judged": "taste"}
 
 
 def sh(cwd, *args, **kw) -> str:
@@ -86,7 +90,7 @@ class Sandbox(unittest.TestCase):
     def write_config(self, **server):
         self.cfg = {
             "drives": ["server", "client"], "agents": 3, "builds": 2, "hold": "P2", "context_limit": 1000,
-            "clients": {"desktop": [sys.executable, str(self.d / "devtools.py")]},
+            "clients": {"desktop": [sys.executable, str(self.d / "devtools.py")], "admin": [sys.executable, str(self.d / "devtools.py")]},
             "repos": {
                 "server": {"path": "server", "remote": "fork", "live": "staging", "base": "refs/remotes/origin/main", "upstream": "Up/server", "server": True,
                            "deploy": f'echo "$HD_LIVE" > {self.d}/running', "running": f"cat {self.d}/running", **server},
@@ -112,7 +116,13 @@ class Sandbox(unittest.TestCase):
         flags = [x for k, v in kw.items() for x in (f"--{k}", *(v if isinstance(v, list) else [v]))]
         self.hd("new", slug, "--track", track, "--title", f"feat: {slug}", *flags)
         if criteria is not False:
-            (self.d / "changes" / slug / "criteria.json").write_text(json.dumps(criteria or [{"id": "judged", "text": "it reads well", "source": "the user"}]))
+            self.agree(slug, criteria or [JUDGED])
+
+    def agree(self, slug, criteria):
+        """The criteria as `hd criteria` leaves them: written and committed as agreed."""
+        (self.d / "changes" / slug / "criteria.json").write_text(json.dumps(criteria))
+        sh(self.d, "git", "add", f"changes/{slug}", env=self.env)
+        sh(self.d, "git", "commit", "-qm", f"{slug}: criteria", env=self.env)
 
     def commit(self, slug, repo="server", branch="", **files) -> str:
         """A dev commit on the change's branch, made in its own worktree as a dev does. files: name (_ for .) = text."""

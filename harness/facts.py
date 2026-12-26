@@ -109,7 +109,9 @@ class Change:
 
     @property
     def criteria(self) -> list:
-        return json.loads(self.read("criteria.json") or "[]")
+        """What done means. A package's are standing: its texts against its head, which only a reader can judge."""
+        own = json.loads(self.read("criteria.json") or "[]")
+        return own or [dict(x) for x in STANDING["release" if self.repo.releases else "pr"]] if self.members else own
 
     @property
     def criteria_digest(self) -> str:
@@ -120,6 +122,14 @@ class Change:
         return yaml.safe_load(self.read("ask.yaml") or "[]") or []
 
 
+TEXT = "a text's claims are read against the commit: no program holds what a sentence means"
+STANDING = {   # a package's criteria (the pr-text skill): none is written, none is replayed
+    "pr": [{"id": "claims", "text": "every claim of the title, body and comment is true of the head", "source": "upstream's template and rules", "judged": TEXT},
+           {"id": "one-change", "text": "one feature, nothing unrelated, no commit of another PR, a pin or a fork-only change", "source": "upstream's rules", "judged": TEXT},
+           {"id": "no-deferral", "text": "nothing a reviewer reported or the feature needs is left for later", "source": "upstream's rules", "judged": TEXT},
+           {"id": "net-change", "text": "the comment covers the net change since the last published head", "source": "the last card", "judged": TEXT}],
+    "release": [{"id": "notes-needs", "text": "the notes say what the release needs to run", "source": "the release's files", "judged": TEXT},
+                {"id": "notes-changes", "text": "the notes name each member's change, and nothing that is not in the commit", "source": "the members", "judged": TEXT}]}
 FIELDS = {"track", "priority", "deps", "feature", "goal", "hold", "closed"}
 
 
@@ -180,15 +190,15 @@ def save(folder: str, message: str) -> None:
 
 
 def agreed(c) -> list:
-    """The criteria as a qa run or an answer last wrote them."""
+    """The criteria as `hd criteria` froze them before the code, or an answer last wrote them: [] until then."""
     root = os.path.dirname(c.dir)
     at = git(root, "log", "-1", "--format=%H", "-E", f"--grep=^{re.escape(c.slug)}: (criteria|PASS|FAIL|answered .*)$", "--", c.dir, ok=(0, 128))
     return json.loads(at and git(root, "show", f"{at}:./{c.slug}/criteria.json", ok=(0, 128)) or "[]")
 
 
 def moved_goal(c) -> str:
-    """'' while the criteria still ask what a qa run or the user last wrote there, else the first that does not. How a scenario
-    gets there (its other steps) is the dev's to correct on the first server that can play it."""
+    """'' while the criteria still ask what was frozen before the code or the user last wrote there, else the first that does
+    not. How a scenario gets there (its other steps) is the dev's to correct on the first server that can play it."""
     asks = lambda text: {x["id"]: ({k: v for k, v in x.items() if k != "steps"}, bool(x.get("steps")), [s for s in x.get("steps", []) if "expect" in s])
                          for x in json.loads(text or "[]")}
     root, path = os.path.dirname(c.dir), f"./{c.slug}/criteria.json"
@@ -268,6 +278,12 @@ def current_verdict(c: Change):
 
 def tip(c: Change) -> str:
     return git(c.repo.path, "rev-parse", "-q", "--verify", f"refs/heads/{c.branch}^{{commit}}", ok=(0, 1))
+
+
+def has_code(c: Change) -> bool:
+    """The branch holds a commit its base does not."""
+    at = tip(c)
+    return bool(at) and git(c.repo.path, "rev-list", "--count", f"{c.repo.base}..{at}") != "0"
 
 
 def is_ancestor(repo: Repo, a: str, b: str) -> bool:
@@ -361,8 +377,8 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
         return Step("wait", f"members not landed: {', '.join(left)}")
     if why := c.hold and f"held: {c.hold}" or unmet(cfg, all, c) or next((f"ask: {a['text']}" for a in c.asks if not a.get("answer")), ""):
         return Step("wait", why)
-    if not c.criteria:
-        return Step("run", "no criteria", "qa", "criteria")
+    if not c.members and not agreed(c):   # written first, from the sources, by the run that then builds to them
+        return Step("run", "no criteria: they come first", "dev", "code")
     at, r = tip(c), ready(c)
     if not at and not c.members and not judged(c) and any(x.get("steps") for x in c.criteria):   # all it must do is replayed: is it done already?
         p = premise(c)

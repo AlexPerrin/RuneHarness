@@ -9,27 +9,63 @@ TALK = [{"id": "talk", "text": "it says so", "source": "Transcript:Doomsayer", "
          "steps": [{"tool": "interact_npc", "arguments": {"npcName": "Doomsayer", "option": "Talk-to"}},
                    {"tool": "wait_for", "arguments": {"condition": "dialogue"}},
                    {"tool": "get_dialogue", "arguments": {}, "expect": {"open": True, "text": "Dooooom!"}}]},
-        {"id": "judged", "text": "it reads well", "source": "Doomsayer"}]
+        {"id": "judged", "text": "it reads well", "source": "Doomsayer", "judged": "taste"}]
 
 
 class Loop(Sandbox):
     def test_from_definition_to_the_test_server(self):
         self.change("doom", criteria=False)
-        self.assertIn('Agent(qa, "hd show doom criteria")', self.next("doom"))
+        self.assertIn('Agent(dev, "hd show doom code") doom server P2 runs 0 no criteria: they come first', self.next("doom"))
+        self.assertIn("none agreed yet", self.hd("show", "doom", "code"))
         (self.d / "changes/doom/criteria.json").write_text(json.dumps(TALK))
-        self.assertIn('Agent(dev, "hd show doom code")', self.next("doom"))
+        self.assertIn("no agreed criteria", self.hd("ready", "doom", ok=1))
+        self.assertEqual(self.hd("criteria", "doom").strip(), "doom: criteria (1 replayed, 0 of paths, 1 judged)")
+        self.assertIn('Agent(dev, "hd show doom code") doom server P2 runs 0 no code', self.next("doom"))
         head = self.commit("doom", doom_txt="Dooooom!\n")
         self.assertIn("is not marked ready", self.next("doom"))
         self.assertIn("checked", self.land("doom", "--check"))
         self.assertEqual(self.hd("ready", "doom").strip(), f"doom: ready {head}")
         self.assertIn('Agent(qa, "hd show doom judge")', self.next("doom"))
-        self.assertIn("PASS", self.judge("doom"))
+        brief = self.hd("show", "doom", "judge")
+        self.assertRegex(brief, r"## checked\ntree [0-9a-f]{40}: check passed, replay passed")   # the judge runs neither
+        self.assertIn("## your run (harness/brief/judge.md)", brief)
+        self.assertEqual(self.judge("doom").strip(), "doom: PASS")
         self.assertIn("land.py doom", self.next("doom"))
         self.land("doom")
         self.assertEqual(self.next("doom"), "")   # done
         self.assertEqual(self.at_live("doom.txt"), "Dooooom!")
         self.assertEqual((self.d / "running").read_text().strip(), self.live())
         self.assertEqual(self.git("server", "ls-remote", "fork", "refs/hd/*"), "")   # the marks never left
+
+    def test_what_done_means_is_frozen_before_the_code_in_a_form_a_program_decides(self):
+        self.change("x", criteria=False)
+        f = self.d / "changes/x/criteria.json"
+        self.assertIn("not empty", self.hd("criteria", "x", ok=1))
+        f.write_text(json.dumps([{"id": "nice", "text": "it reads well", "source": "the user"}]))
+        self.assertIn("nice: a criterion carries `steps` a client replays or `paths` the landing holds", self.hd("criteria", "x", ok=1))
+        f.write_text(json.dumps([{**TALK[0], "steps": [{"tool": "wait_for", "arguments": {"condition": "dialogue", "textContains": "never said"}}]}]))
+        self.assertIn("step 1: wait_for dialogue does not read textContains", self.hd("criteria", "x", ok=1))
+        self.assertIn("no criteria: they come first", self.next("x"))   # refused, nothing is agreed
+        f.write_text(json.dumps(TALK[:1]))
+        self.assertIn("then: ", self.hd("criteria", "x", "--paths", "a*.txt"))
+        self.assertIn("land.py x --premise", self.next("x"))
+        self.assertEqual([x["id"] for x in json.loads(f.read_text())], ["talk", "scope"])
+        self.assertIn("one changes only by an answer", self.hd("criteria", "x", ok=1))
+        self.change("late", criteria=False)
+        self.commit("late", a_txt="1\n")
+        (self.d / "changes/late/criteria.json").write_text(json.dumps(TALK[:1]))
+        self.assertIn("already holds code", self.hd("criteria", "late", ok=1))
+
+    def test_a_dialogue_is_filed_with_its_criteria_and_no_run_writes_any(self):
+        b = "'" * 3
+        (self.d / "wiki").write_text(f"==Standard dialogue==\n* {b}Doomsayer:{b} Dooooom!\n* {b}Player:{b} Where?\n* {{{{tact|end}}}}\n")
+        self.hd("new", "doom", "--track", "server", "--title", "feat: the Doomsayer talks", "--dialogue", "Doomsayer", "--wikitext", self.d / "wiki", "--at", "3232,3232,0", "--paths", "doom*.txt")
+        rows = json.loads((self.d / "changes/doom/criteria.json").read_text())
+        self.assertEqual([x["id"] for x in rows], ["standard-dialogue", "scope"])
+        self.assertEqual([s["tool"] for s in rows[0]["steps"]], ["type_chat", "wait_for", "wait_for", "interact_npc", "wait_for", "get_dialogue", "continue_dialogue", "continue_dialogue"])
+        self.assertEqual(rows[0]["steps"][0]["arguments"], {"text": "::tele 3232 3232 0"})
+        self.assertIn("premise", self.next("doom"))   # no run yet: is it there already?
+        self.assertNotIn("Agent(", self.hd())
 
     def test_a_dev_corrects_how_a_scenario_gets_there_and_not_what_it_expects(self):
         self.change("doom", criteria=False)
@@ -126,7 +162,7 @@ class Loop(Sandbox):
         self.hd("ask", "x", "is it in scope?", "--option", "w:drop it:waive judged", "--option", "k:keep it", "--recommend", "w")
         self.assertIn("ask: is it in scope?", self.next("x"))
         self.hd("answer", "x", "w", "fine")
-        self.assertIn("Agent(qa", self.next("x"))   # its one criterion is waived: none are left
+        self.assertIn("no criteria: they come first", self.next("x"))   # its one criterion is waived: none are left
         self.hd("ask", "x", "again?", "--option", "a:b:launch", ok=1)
 
     def test_a_judge_cannot_move_the_goal_and_a_missing_criterion_is_an_answered_question(self):
@@ -192,7 +228,9 @@ class Loop(Sandbox):
         sh(self.d, "git", "commit", "-qm", "x: criteria", env=self.env)
         self.commit("x", a_txt="1\n")
         f.write_text(json.dumps([json.loads(f.read_text())[0], {"id": "says", "text": "he greets", "source": "wiki", "on": ["admin"], "steps": [{"tool": "type_chat", "arguments": {"text": "::say Hello"}}, *steps]}]))
-        self.assertIn("a dev adds only steps that get there", self.hd("ready", "x", ok=1))
+        self.assertIn("only gets there", self.hd("ready", "x", ok=1))
+        f.write_text(json.dumps([json.loads(f.read_text())[0], {"id": "says", "text": "he greets", "source": "wiki", "on": ["admin"], "steps": [{"tool": "type_chat", "arguments": {"text": "::tele 1 1 0"}}, *steps]}]))
+        self.hd("ready", "x")
         f.write_text(json.dumps([json.loads(f.read_text())[0], {"id": "says", "text": "he greets", "source": "wiki", "on": ["admin"], "steps": [{"tool": "walk_to", "arguments": {"x": 1, "y": 1}}, *steps]}]))
         self.hd("ready", "x")
         self.assertIn("nothing to judge", self.next("x"))
@@ -205,8 +243,6 @@ class Loop(Sandbox):
         paths = lambda g: [{"id": "scope", "text": "its file", "source": "the definition", "paths": [g]}]
         for s in ("a", "b"):
             self.change(s, criteria=paths(f"{s}.txt"))
-            sh(self.d, "git", "add", "changes", env=self.env)
-            sh(self.d, "git", "commit", "-qm", f"{s}: criteria", env=self.env)
             self.commit(s, **{f"{s}_txt": "1\n"})
             self.hd("ready", s)
         self.assertIn("land.py a b   ready at", self.hd())
@@ -223,11 +259,12 @@ class Loop(Sandbox):
         self.hd("ready", "old")
         lines = [l for l in self.hd().splitlines() if l.startswith("run")]
         self.assertIn("hd show old judge", lines[0])
-        self.assertIn("hd show new criteria", lines[1])
+        self.assertIn("hd show new code", lines[1])
 
     def test_scenarios_that_pass_on_live_with_no_code_leave_nothing_to_build_and_a_brief_ends_with_its_tracks_rules(self):
         self.change("talk", criteria=TALK[:1])
-        self.assertIn("## the track's rules (tracks/fork/track.md)", self.hd("show", "talk", "code"))
+        brief = self.hd("show", "talk", "code")
+        self.assertLess(brief.index("## the rules of the track (tracks/fork/track.md)"), brief.index("## your run (harness/brief/code.md)"))
         self.assertIn("premise ", self.next("talk"))
         self.assertIn("land.py talk --premise", self.next("talk"))
         (self.d / "dialogue").write_text(TALK[0]["steps"][-1]["expect"]["text"])   # live says it already

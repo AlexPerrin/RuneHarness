@@ -38,14 +38,15 @@ breaks left out.
 - Theirs wins: before writing, `gh pr list -R OpenRune/OpenRune-Server --state all --search <x>`. Never write on GitHub.
 - A login refusal, ban or lock page: never its top button, which opens runescape.com.
 
-## Standing criteria
-A dialogue alone (an npc's lines and options, as a wiki transcript has them): `stack/dialogue.py`'s scenarios and scope, nothing
-judged; what a way ends in (a shop opens) is a reading step added to its scenario. A shop's stock: `stack/shop.py`'s
-scenario. Every other change:
-- scope: `paths`, the modules and data files the definition names; never judged. No test directory is in them unless a
-  criterion asks for that test (a dupe test, a rule with several input cases, a reviewer's request): with the lint's refusal of
-  an added comment, that is all of style, which is no criterion.
-- accuracy: each rule matches its source in game, and only what no scenario's `expect` can hold is judged.
-- no-raw-data, playable: the `qa-server` skill's.
-- dupes, where items move: the `dupes` skill's.
-- A package: one feature on upstream `main`, nothing unrelated, every claim of its texts true of its head (`pr-text` skill).
+## Criteria
+Written first, by you, from the sources (`accuracy` skill), and frozen by `hd criteria` before any code.
+- A dialogue alone (an npc's lines and options, as a wiki transcript has them) and a shop's stock are generated: `hd criteria
+  <slug> --dialogue <npc> --at <x,y,plane> --paths <the area's npc scripts>`, or `--shop <page> --npc <npc>`. To add what a
+  way ends in (a shop opens) as a reading step, print the scenarios with `python3 stack/dialogue.py <npc>` into `criteria.json`,
+  add the step, then `hd criteria <slug>`.
+- Every rule of the source is the `expect` of a scenario's reading step: what is said, held, shown, a varbit's value.
+- scope: one criterion with `paths`, the modules and data files the definition names. A test directory is in them only for the
+  dupe tests of an item-moving flow (`dupes` skill), a rule with several input cases, or a reviewer's request.
+- Where the change is something a player does, one scenario does it `on: ["desktop"]`, as an ordinary player with no command.
+- Nothing is judged by default. A `judged` criterion is for what no client can read and no path can hold (how something is
+  drawn, a rule over the whole diff); it names why, and a judge run reads it.

@@ -5,7 +5,7 @@ change here is a test of the harness, named `lab-*`; its definition says exactly
 branch is the one hd.yaml names; the check fails when a file named `FAIL` is at the root. No build, no server, no game, no
 skills.
 
-## Standing criteria
-- A change: the diff of its branch against its base is what the definition says, and nothing else.
+## Criteria
+- A change: one criterion with `paths`, the files its definition names. Nothing is judged.
 - A package: its branch holds its members' commits on upstream main and nothing else, and every claim in `pr-title.txt`,
   `pr-body.md` and `pr-comment.md` is true of that head. Plain text, a line each is enough; no template.

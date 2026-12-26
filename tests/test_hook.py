@@ -39,22 +39,36 @@ class Hook(Sandbox):
 
     def test_a_changes_folder_is_committed_and_nothing_else_is(self):
         self.change("x", criteria=False)
-        self.bash("hd show x criteria")
-        (self.d / "changes/x/criteria.json").write_text('[{"id": "a", "text": "t", "source": "s"}]')
+        self.bash("hd show x code")
+        (self.d / "changes/x/criteria.json").write_text('[{"id": "a", "text": "t", "source": "s", "paths": ["a.txt"]}]')
         (self.d / "stray").write_text("someone else's work")
         sh(self.d, "git", "add", "stray", env=self.env)
-        self.assertEqual(self.back("x: criteria"), "")
+        self.hd("criteria", "x")
+        (self.d / "changes/x/handoff.md").write_text("the criteria are frozen; the code is left")
+        self.assertEqual(self.back("x: handoff"), "")
         self.hd("hold", "x", "later")
-        self.assertEqual(sh(self.d, "git", "log", "--format=%s", env=self.env).splitlines(), ["x: hold", "x: criteria", "x: filed"])
-        self.assertEqual(sh(self.d, "git", "ls-files", "changes", env=self.env).split(), ["changes/x/change.md", "changes/x/criteria.json"])
+        self.assertEqual(sh(self.d, "git", "log", "--format=%s", env=self.env).splitlines(), ["x: hold", "x: handoff", "x: criteria", "x: filed"])
+        self.assertEqual(sh(self.d, "git", "ls-files", "changes", env=self.env).split(), ["changes/x/change.md", "changes/x/criteria.json", "changes/x/handoff.md"])
         self.assertEqual(sh(self.d, "git", "status", "--porcelain", "changes", "stray", env=self.env), "A  stray\n?? changes/.lock")
 
-    def test_a_criteria_run_starts_nothing(self):
+    def test_a_run_binds_only_a_change_that_exists_and_starts_no_stack_before_its_criteria(self):
         self.change("x", criteria=False)
-        self.bash("hd show x criteria")
-        self.assertIn("from the sources alone", self.bash("python3 stack/server.py up x abc"))
-        self.assertIn("from the sources alone", self.bash("cd /r && python3 stack/mobile.py start x"))
+        self.assertIn("no change xx", self.bash("hd show xx code"))
+        self.assertIn("Agent(dev", self.next("x"))   # the typo bound nothing
+        self.bash("hd show x code")
+        self.assertIn("with nothing running", self.bash("python3 stack/server.py up x abc"))
+        self.assertIn("with nothing running", self.bash("cd /r && python3 stack/mobile.py start x"))
         self.assertEqual(self.bash("python3 stack/verify.py --read x; sed -n 1,9p stack/server.py"), "")
+        self.agree("x", [{"id": "a", "text": "t", "source": "s", "paths": ["a.txt"]}])
+        self.assertEqual(self.bash("python3 stack/server.py up x abc"), "")
+
+    def test_a_filed_change_ends_the_run_only_when_its_own_waits_for_it(self):
+        self.change("x")
+        self.bash("hd show x code")
+        self.assertIn("nothing waits for it, go on", self.hd("new", "later", "--track", "server", "--title", "t", "--priority", "P3"))
+        self.assertIn("x does not wait for later", self.back("x: filed later"))
+        self.assertIn("hand back `x: filed first`", self.hd("new", "first", "--track", "server", "--title", "t", "--blocks", "x"))
+        self.assertEqual(self.back("x: filed first"), "")
 
     def test_a_pass_needs_its_verdict(self):
         self.change("x")

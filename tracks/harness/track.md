@@ -8,6 +8,7 @@ Then `hd ready`.
 Update docs/PRD.md and docs/ARCHITECTURE.md with what the change makes true, each fact once, in the document that owns it.
 A rule goes in code or a check before it goes in an agent's definition or a track's rules.
 
-## Standing criteria
+## Criteria
 - scope: `paths`, the modules, tests and documents the definition names.
-- Judged only: that the change removes its cause, where the definition names one, with no special case left beside it.
+- What the change makes true is a test: name it in a criterion with `paths` holding its file. The check runs it.
+- `judged` only: that the change removes its cause, where the definition names one, with no special case left beside it.

@@ -9,8 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import facts  # noqa: E402
 import store  # noqa: E402
 
-ROLE = {"code": "dev", "plan": "dev", "criteria": "qa", "judge": "qa"}
-BIND = re.compile(r"\bhd(?:\.py)?\s+show\s+([\w.-]+)\s+(code|criteria|judge|plan)\b")
+ROLE = {"code": "dev", "plan": "dev", "judge": "qa"}
+BIND = re.compile(r"\bhd(?:\.py)?\s+show\s+([\w.-]+)\s+(code|judge|plan)\b")
 USERS_OWN = re.compile(r"\bhd(?:\.py)?\s+(?:approve|close)\b")
 PUBLIC = re.compile(r"\bgh\s+(?:pr|issue|release)\s+(?:create|comment|edit|ready|merge|close|reopen|review|upload|delete)\b|\bgh\s+api\b.*(?:-X\s*(?!GET)[A-Z]|--method\s+(?!GET)[A-Z]|\s-[fF]\s|--input)")
 PUSH = re.compile(r"\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*")
@@ -21,7 +21,7 @@ SHELL = re.compile(r"(?:^|[\s|;&(])(?:\S*/)?(?:ba|z|da)?sh(?:\s|$)")
 SERIAL = re.compile(r"\bemulator-\d+\b")
 MOVES = re.compile(r"\bgit\b(?![^;|&\n]*\s-C\s)[^;|&\n]*\s(?:commit|checkout|switch|reset|merge|rebase|stash|restore|clean|pull|cherry-pick|revert|am|apply)\b")
 STACKS = os.environ.get("HD_STACK") or os.path.join(store.ROOT, "state", "stack")
-LINE = re.compile(r"^(?P<slug>[\w.-]+): (?P<what>ready [0-9a-f]{7,40}|PASS|FAIL|criteria|filed [\w.-]+|ask|handoff)$")
+LINE = re.compile(r"^(?P<slug>[\w.-]+): (?P<what>ready [0-9a-f]{7,40}|PASS|FAIL|filed [\w.-]+|ask|handoff)$")
 
 
 def commands(text: str) -> str:
@@ -93,7 +93,7 @@ def unrecorded(r, line: str) -> str:
     """'' when the hand-back line is backed by what it claims, else what is missing."""
     m = LINE.match(line)
     if not m or m["slug"] != r["change"]:
-        return f"hand back exactly one line, {r['change']}: ready <sha> | PASS | FAIL | criteria | filed <slug> | ask | handoff"
+        return f"hand back exactly one line, {r['change']}: ready <sha> | PASS | FAIL | filed <slug> | ask | handoff"
     cfg = facts.config()
     all = facts.changes(cfg)
     c, what = {**all, **facts.packages(cfg, all)}.get(r["change"]), m["what"].split()
@@ -106,11 +106,9 @@ def unrecorded(r, line: str) -> str:
         v = facts.current_verdict(c)
         landed = facts.landing(cfg, c) if not c.members else ""
         return "" if (what[0] == "PASS" and landed) or (v and v.data["ok"] == (what[0] == "PASS")) else f"no such verdict on the current mark: hd verdict {c.slug} <rows.json>"
-    if what[0] == "criteria":
-        return "" if c.criteria else f"{c.dir}/criteria.json is missing"
     if what[0] == "ask":
         return "" if any(not a.get("answer") for a in c.asks) else f"no open question: hd ask {c.slug}"
-    return "" if what[1] in all else f"no change {what[1]}"
+    return "" if what[1] in c.deps else f"{c.slug} does not wait for {what[1]} (hd new --blocks {c.slug} makes it): a change filed beside yours does not end your run, go on"
 
 
 def end(db, r, line: str) -> None:
@@ -135,6 +133,10 @@ def pre_tool_use(e: dict) -> dict:
         return deny(f"this run has ended ({r['end_kind']}). Stop now, with nothing else.")
     if not r:
         if m := BIND.search(cmd):
+            cfg = facts.config()
+            all = facts.changes(cfg)
+            if m[1] not in all and m[1] not in facts.packages(cfg, all):
+                return deny(f"no change {m[1]}: run the `hd show` you were given, as it was written")
             live = next((x for x in store.live_runs(db) if x["change"] == m[1]), None)
             if live:
                 return deny(f"{m[1]} already has a live {live['role']} run. Stop now, with nothing else.")
@@ -144,8 +146,8 @@ def pre_tool_use(e: dict) -> dict:
         return deny(why)
     if MOVES.search(cmd) and os.path.realpath(e.get("cwd") or store.ROOT) == os.path.realpath(store.ROOT) and not re.search(r"(?:^|[;&|]\s*)cd\s", cmd):
         return deny("git here would move the harness's own checkout: work in the change's worktree (cd there, or git -C it); the harness commits its folders itself")
-    if r["mode"] == "criteria" and STACK.search(cmd):
-        return deny("criteria come from the sources alone: the dev plays the steps on the first server that can. stack/verify.py --read checks their form")
+    if STACK.search(cmd) and (c := facts.changes(facts.config()).get(r["change"])) and not facts.agreed(c):
+        return deny(f"what done means comes from the sources, with nothing running: write criteria.json, then hd criteria {r['change']}; after it the stack is yours")
     if tool == "SubagentHandback":
         line = (given.get("message", "").strip().splitlines() or [""])[-1].strip()
         if why := unrecorded(r, line):

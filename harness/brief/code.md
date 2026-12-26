@@ -1,0 +1,38 @@
+`hd` is `python3 harness/hd.py`, from the harness's root. One run takes the change from its definition to a commit marked ready.
+
+1. **What done means, first.** If the brief above says none are agreed, write them before any code, from the sources (the
+   wiki, recordings, the definition), with nothing running:
+   - A dialogue or a shop's stock is generated, never written: `hd criteria <slug> --dialogue <npc> [--section <heading>]...
+     --at <x,y,plane> --paths <glob>...` (or `--shop <page> --npc <npc>`). `--at` is a tile beside the npc
+     (`wiki_npc_spawns`); `--paths` is all the change may touch.
+   - Anything else: `criteria.json` in the change's folder, a list of `{id, text, source, on, steps}`. `steps` are devtools
+     calls (`{tool, arguments, expect?}`) a client replays; what is said, held or shown is the `expect` of a reading step.
+     One criterion carries `paths` (globs: the landing refuses a file outside them). `source` names the page or recording,
+     never another player's name or chat.
+   - A criterion no steps and no paths can hold says why in `judged`. It costs a second run, by a judge: write one only for
+     what no program can show, and never for what the check, the replay's own refusals or the track's rules already hold.
+   Then `hd criteria <slug>`: it checks the steps' form and freezes them. Run the premise command when it prints one: if the
+   scenarios pass on live there is nothing to build, and you hand back `ask` after `hd ask <slug> "live already does this"
+   --option close:"close it":close --option more:"criteria that show what is missing"`.
+2. **Code**, in a worktree of the change's branch, `<repo>/.worktrees/<slug>`, from the base the brief names. Commit there.
+3. `harness/land.py <slug> --check` merges your branch with live, runs the repo's check and replays the scenarios. Run it until
+   it exits 0. A conflict: resolve it in the worktree it names, git add and commit there, run it again; never merge live into
+   your branch. Exit 75 is the host's, not yours to work around in the code.
+4. A frozen scenario's route is yours to correct (a tile, a door, a wait, a `::tele`); what it expects is not, and `hd ready`
+   refuses that. A wrong expectation: the corrected criteria (whole entries, by id) in a file, each with the source that
+   shows it, then `hd ask ... --option fix:<what>:correct --option keep:<what> --recommend fix --propose <file>`.
+5. `hd ready <slug>`. The same commit is marked again only when what failed was in the environment and is fixed.
+
+- After any `hd ask`, run the `hd answered <slug>` it prints and go on from the answer in this run; hand back `ask` only when
+  it says the question is the user's.
+- A failure you fix leaves a check or a scenario that refuses it, or code in which it cannot be written; say which in the
+  commit. A limit in your scope is fixed now. One outside it is `hd new --priority P3`, and you go on; only when yours cannot
+  be shown without it is it `hd new --blocks <yours>`, and you hand back `filed`.
+- A package (`members:` in the brief) never lands and its criteria are standing. An upstream PR: make its branch from the
+  base the brief names, pick the members' commits onto it in order, and write `pr-title.txt`, `pr-body.md` and
+  `pr-comment.md` in its folder, each claim true of that head; `hd publish` pushes it once the user approved its card. A
+  release: as the client track's rules say.
+- A step runs in the foreground; past 180 s it goes to the background and its notification resumes you. Wait for a game event
+  with `wait_for`, never a sleep. A bulky lookup goes to a `reader`, at most 3 per run.
+
+Hand back one line: `<slug>: ready <sha>` | `<slug>: filed <slug>` | `<slug>: ask` | `<slug>: handoff`.

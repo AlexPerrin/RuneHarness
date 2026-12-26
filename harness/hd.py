@@ -3,8 +3,11 @@
 nothing. The other commands write one record each, for the actor named.
 
   hd [--follow]                         the list; --follow prints it, then each line that is new
-  hd show <slug> [code|criteria|judge|plan]   a run's brief; the first call with a mode starts the run (the hook)
+  hd show <slug> [code|judge|plan]      a run's brief; the first call with a mode starts the run (the hook)
   hd new <slug> --track --title [--priority --deps --feature --goal --body --blocks <the change that waits for it>]
+         [the generators of hd criteria: with them it is filed with its criteria, and no run writes any]
+  hd criteria <slug> [--dialogue <npc> [--section <heading>]...] [--shop <page> --npc <npc>] [--at x,y,plane] [--paths <glob>...]
+                                        dev, before any code: freeze criteria.json, with what the generators add
   hd ready <slug>                       dev: the branch's tip is done
   hd verdict <slug> <rows.json>         qa: [{id, ok, note}] for every judged criterion
   hd ask <slug> <text> --option id:text[:effect] ... [--recommend id]      hd answer <slug> <option> [words]
@@ -84,14 +87,14 @@ def lines(cfg=None) -> list:
         if c.slug in live or s.kind in ("done", "card") or tier > cfg.hold or not c.repo.drives:
             continue
         if s.kind == "run":
-            due.append((("judge", "code", "criteria").index(s.mode) if s.mode in ("judge", "code", "criteria") else 3, len(due), f'run      Agent({s.role}, "hd show {c.slug} {s.mode}")   {at}  {s.why}'))
+            due.append((("judge", "code").index(s.mode) if s.mode in ("judge", "code") else 2, len(due), f'run      Agent({s.role}, "hd show {c.slug} {s.mode}")   {at}  {s.why}'))
         elif s.kind == "premise":
             rest.append(f"premise  {LAND} {c.slug} --premise   {s.why}")
         elif s.kind == "land":
             together.setdefault(c.repo.key, []).append((c.slug, at, s.why))
         else:
             rest.append(f"wait     {at}  {s.why}")
-    runs += [line for _, _, line in sorted(due)[:max(slots, 0)]]   # what is nearest to landing first: a judge, then code, then criteria
+    runs += [line for _, _, line in sorted(due)[:max(slots, 0)]]   # what is nearest to landing first: a judge, then code
     for ls in together.values():   # the passed changes of one repo land on one check and one replay
         rest.append(f"land     {LAND} {' '.join(s for s, _, _ in ls)}   " + ("" if len(ls) > 1 else f"{ls[0][1]}  ") + ls[0][2])
     for repo in cfg.repos.values():
@@ -148,7 +151,8 @@ def show(a) -> None:
     s = facts.next_step(cfg, all, c)
     print(f"next: {s.kind} {s.role} {s.mode} {s.why}\n")
     print(c.read("change.md"))
-    print("## criteria\n" + "\n".join(f"- {x['id']} ({'replayed' if x.get('steps') else 'judged'}): {x['text']}   [{x['source']}]" for x in c.criteria))
+    kind = lambda x: "replayed" if x.get("steps") else "paths: " + " ".join(x["paths"]) if x.get("paths") else f"judged, since {x.get('judged', 'no reason was given')}"
+    print("## criteria" + ("" if c.members or facts.agreed(c) else " (none agreed yet: yours to write first)") + "\n" + "\n".join(f"- {x['id']} ({kind(x)}): {x['text']}   [{x['source']}]" for x in c.criteria))
     if v := (facts.verdicts(c) or [None])[-1]:
         print(f"\n## last verdict, at {v.commit[:7]}: {'PASS' if v.data['ok'] else 'FAIL'}\n" + "\n".join(f"- {x['id']}: {x['note']}" for x in v.data["rows"] if not x["ok"]))
     for x in c.asks:
@@ -156,9 +160,24 @@ def show(a) -> None:
     past = store.connect().execute("SELECT * FROM run WHERE change=? AND ended_at IS NOT NULL ORDER BY id", (c.slug,)).fetchall()
     if past:
         print("\n## earlier runs\n" + "\n".join(f"- {r['role']} {r['mode']}: {r['record'] or r['end_kind']}   {r['transcript']}" for r in past))
-    rules = os.path.join(store.ROOT, "tracks", {"server": "fork"}.get(c.repo.key, c.repo.key), "track.md")
-    if os.path.exists(rules):   # what every run of the track reads, given with its brief
-        print(f"\n## the track's rules ({os.path.relpath(rules, store.ROOT)})\n" + open(rules).read())
+    if a.mode == "judge" and (tree := checked(c)):   # what the programs already decided, so the judge runs none of them
+        print(f"\n## checked\ntree {tree['tree']}: " + ", ".join(f"{k} {v}" for k, v in tree["steps"].items()) + f"; its logs are in {c.repo.path}/.worktrees/check-{c.slug}/build/check/. "
+              "Run no check and no replay: the landing does both again on the tree it lands.")
+    for f in (os.path.join("tracks", {"server": "fork"}.get(c.repo.key, c.repo.key), "track.md"), *([os.path.join("harness", "brief", a.mode + ".md")] if a.mode else ())):
+        if os.path.exists(os.path.join(store.ROOT, f)):   # the track's rules, then the run's own procedure: read once, here
+            print(f"\n## {'your run' if 'brief' in f else 'the rules of the track'} ({f})\n" + open(os.path.join(store.ROOT, f)).read())
+
+
+def checked(c) -> dict:
+    """The last tree `land.py --check` made of the change, with how its check and its replay ended: read from the steps' log."""
+    out = {}
+    try:
+        for s in map(json.loads, open(os.path.join(store.STATE, "steps.jsonl"))):
+            if s["name"] == f"check-{c.slug}" and s["repo"] == c.repo.key:
+                out = {"tree": s["tree"], "steps": {**(out["steps"] if out.get("tree") == s["tree"] else {}), s["step"]: "passed" if s["result"] == "cached" else s["result"]}}
+    except OSError:
+        pass
+    return out
 
 
 def write(path: str, text: str) -> None:
@@ -195,7 +214,62 @@ def new(a) -> None:
     if a.blocks:   # the change that met the blocker waits for it
         edit(all[a.blocks], deps=[*all[a.blocks].deps, a.slug])
         facts.save(all[a.blocks].dir, f"{a.blocks}: waits for {a.slug}")
-    print(f"filed {a.slug}")
+    print(f"filed {a.slug}" + (f": {a.blocks} waits for it, hand back `{a.blocks}: filed {a.slug}`" if a.blocks else ": nothing waits for it, go on with your own change"))
+    if getattr(a, "dialogue", None) or getattr(a, "shop", None):
+        criteria(a)
+
+
+def generated(a) -> list:
+    """What a generator writes from the wiki: a dialogue's scenarios, a shop's stock. --at: each starts beside its target."""
+    sys.path.insert(0, os.path.join(store.ROOT, "stack"))
+    import dialogue
+    import shop
+    out = []
+    for npc in a.dialogue or ():
+        text, day = (open(a.wikitext).read(), "file") if a.wikitext else dialogue.fetch(npc)
+        out += dialogue.criteria(npc, text, day, only=a.section or ())
+    if a.shop:
+        if not a.npc:
+            raise SystemExit("hd criteria: --shop needs --npc, who is traded with")
+        text, day = (open(a.wikitext).read(), "file") if a.wikitext else shop.fetch(a.shop)
+        out += shop.criteria(a.shop, a.npc, text, day)
+    if a.at:
+        x, y, plane = (int(n) for n in a.at.split(","))
+        there = [{"tool": "type_chat", "arguments": {"text": f"::tele {x} {y} {plane}"}}, {"tool": "wait_for", "arguments": {"condition": "at_tile", "x": x, "y": y, "range": 1, "timeoutMs": 20000}},
+                 {"tool": "wait_for", "arguments": {"condition": "ticks", "value": 3}}]
+        out = [{**c, "steps": there + c["steps"]} for c in out]
+    return out
+
+
+def criteria(a) -> None:
+    """Freeze what done means, before any code: criteria.json as its author wrote it, with what the generators add. From here
+    a criterion changes only by an answered question."""
+    _, _, c = get(a.slug)
+    if c.members:
+        raise SystemExit(f"hd criteria: {c.slug} is a package: its criteria are standing")
+    if facts.agreed(c):
+        raise SystemExit(f"hd criteria: {c.slug}'s are agreed: one changes only by an answer (hd ask with an option whose effect is add <id>, waive <id> or correct)")
+    if facts.has_code(c):
+        raise SystemExit(f"hd criteria: {c.branch} already holds code: what done means is written from the sources before it")
+    rows = c.criteria
+    rows += [x for x in generated(a) if x["id"] not in {y["id"] for y in rows}]
+    if a.paths and not any(x.get("paths") for x in rows):
+        rows.append({"id": "scope", "text": "the change touches these paths alone", "source": "the definition", "paths": a.paths})
+    ids = [x.get("id") for x in rows]
+    if not rows or len(set(ids)) != len(ids) or any(not x.get(k) for x in rows for k in ("id", "text", "source")):
+        raise SystemExit("hd criteria: criteria.json is a list of {id, text, source, on?, steps? | paths? | judged?}, each id once, and not empty")
+    if bare := [x["id"] for x in rows if not x.get("steps") and not x.get("paths") and not x.get("judged")]:
+        raise SystemExit(f"hd criteria: {', '.join(bare)}: a criterion carries `steps` a client replays or `paths` the landing holds; one that only a reader can judge "
+                         "says why no program can show it, in `judged`, and costs the change a second run")
+    write(os.path.join(c.dir, "criteria.json"), json.dumps(rows, indent=1) + "\n")
+    r = subprocess.run([sys.executable, os.path.join(store.ROOT, "stack", "verify.py"), "--read", c.slug], capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"hd criteria: not frozen, the steps' form is refused:\n{r.stdout.strip()}")
+    facts.save(c.dir, f"{c.slug}: criteria")
+    n = lambda k: sum(1 for x in rows if x.get(k))
+    print(f"{c.slug}: criteria ({n('steps')} replayed, {n('paths')} of paths, {n('judged')} judged)")
+    if not facts.judged(c) and n("steps") and not facts.tip(c):
+        print(f"then: {LAND} {c.slug} --premise   (do the scenarios pass on live already? Then there is nothing to build)")
 
 
 def goal_stands(c) -> None:
@@ -206,15 +280,15 @@ def goal_stands(c) -> None:
 
 def ready(a) -> None:
     _, _, c = get(a.slug)
+    if not c.members and not facts.agreed(c):
+        raise SystemExit(f"hd ready: {c.slug} has no agreed criteria: hd criteria {c.slug} comes before the code")
     if not facts.tip(c):
         raise SystemExit(f"hd ready: no branch {c.branch}")
-    if not c.criteria:
-        raise SystemExit(f"hd ready: {c.slug} has no criteria yet")
     goal_stands(c)
     for x in c.criteria:   # with no judge to read a scenario's route, a dev's step may not say what the scenario must show
         was = {y["id"]: y for y in facts.agreed(c)}.get(x["id"], {})
-        if not facts.judged(c) and x.get("steps") and [s for s in x["steps"] if s not in was.get("steps", []) and s["tool"] not in ROUTE]:
-            raise SystemExit(f"hd ready: {x['id']}: with nothing judged, a dev adds only steps that get there ({', '.join(sorted(ROUTE))}); another is hd ask with --propose")
+        if not facts.judged(c) and x.get("steps") and [s for s in x["steps"] if s not in was.get("steps", []) and not route(s)]:
+            raise SystemExit(f"hd ready: {x['id']}: with nothing judged, a step added after the criteria were frozen only gets there ({', '.join(sorted(ROUTE))}, ::tele); another is hd ask with --propose")
     print(f"{c.slug}: ready {facts.set_ready(c).commit}")
 
 
@@ -233,10 +307,15 @@ def verdict(a) -> None:
         raise SystemExit(f"hd verdict: a failure needs its note: {', '.join(silent)}")
     ok = all(x["ok"] is True for x in rows)
     facts.add_verdict(c, ok, [{"id": x["id"], "ok": x["ok"] is True, "note": x.get("note", "")} for x in rows], "qa")
-    print(f"{c.slug}: {'PASS' if ok else 'FAIL'}" + (f"\nthen: {LAND} {c.slug}" if ok and not c.members else ""))
+    print(f"{c.slug}: {'PASS' if ok else 'FAIL'}")
 
 
 ROUTE = {"walk_to", "wait_for", "find_path", "set_camera"}
+
+
+def route(step: dict) -> bool:
+    """A step that only gets the player there: it cannot say what the scenario must show."""
+    return step["tool"] in ROUTE or (step["tool"] == "type_chat" and step.get("arguments", {}).get("text", "").startswith("::tele ") and "expect" not in step)
 EFFECTS = ("dep", "waive", "add", "close", "accept-difference", "correct")
 
 
@@ -287,7 +366,7 @@ def answer(a) -> None:
     elif kind == "waive":
         write(os.path.join(c.dir, "criteria.json"), json.dumps([x for x in c.criteria if x["id"] != what], indent=1) + "\n")
     elif kind == "add" and what not in {x["id"] for x in c.criteria}:
-        write(os.path.join(c.dir, "criteria.json"), json.dumps([*c.criteria, {"id": what, "text": a.words or o["text"], "source": "the answer on the change"}], indent=1) + "\n")
+        write(os.path.join(c.dir, "criteria.json"), json.dumps([*c.criteria, {"id": what, "text": a.words or o["text"], "source": "the answer on the change", "judged": "added by an answer, with no steps"}], indent=1) + "\n")
     elif kind == "accept-difference":
         write(os.path.join(c.dir, "criteria.json"), json.dumps([{**x, "text": a.words, "source": "user"} if x["id"] == what else x for x in c.criteria], indent=1) + "\n")
     elif kind == "correct":   # the asker's corrected criteria, agreed by this answer
@@ -397,9 +476,11 @@ def main() -> None:
             s.add_argument(*names.split(), **kw)
         s.set_defaults(fn=fn)
     one, why = ("slug", {}), ("why", {"nargs": "?", "default": ""})
-    cmd("show", show, one, ("mode", {"nargs": "?", "choices": ["code", "criteria", "judge", "plan"]}))
+    gen = (("--dialogue", {"action": "append"}), ("--section", {"action": "append"}), ("--shop", {}), ("--npc", {}), ("--at", {}), ("--paths", {"nargs": "*", "default": []}), ("--wikitext", {}))
+    cmd("show", show, one, ("mode", {"nargs": "?", "choices": ["code", "judge", "plan"]}))
     cmd("new", new, one, ("--track", {"required": True}), ("--title", {"required": True}), ("--priority", {"default": "P2"}), ("--deps", {"nargs": "*", "default": []}),
-        ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}))
+        ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}), *gen)
+    cmd("criteria", criteria, one, *gen)
     cmd("ready", ready, one)
     cmd("verdict", verdict, one, ("rows", {}))
     cmd("ask", ask, one, ("text", {}), ("--option", {"action": "append", "required": True}), ("--recommend", {}), ("--propose", {"default": ""}))

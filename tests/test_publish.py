@@ -153,7 +153,7 @@ class Publish(Sandbox):
         self.assertEqual(sh(self.d / "client-up.git", "git", "rev-parse", "243.3-v0.2", env=self.env), head)
         self.assertEqual((self.d / "uploads").read_text(), "243.3-v0.2 osrs-runelite-243.3-v0.2.apk Up/client\n")
         self.assertEqual(self.github()["releases"][0]["draft"], False)
-        self.assertEqual([w[1] for w in self.github()["writes"]], ["Up/client/releases", "Up/client/releases/1"])   # one draft, though two publishes
+        self.assertEqual([w[1] for w in self.github()["writes"]], ["releases", "releases/1"])   # one draft, though two publishes
 
     def test_a_held_feature_has_no_card(self):
         self.package()

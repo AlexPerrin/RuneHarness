@@ -48,8 +48,10 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
    there. `tracks/client/track.md` is v10's; the scripts beside it, `tracks/central`, `filestore` and `tracks/fork/track.sh` are v9's.
    The steps of a revision bump are in v9's `tracks/fork/track.md`.
 3. Libraries: landing a Central or FileStore change through `stack.lock`; `land.py` refuses them.
-4. The network sample of a client replay (the app's sockets while the scenarios play, against the three allowed hosts) and the
-   API probe as checks; `tracks/central` and `tracks/filestore` rules in v10's commands.
+4. The client's criteria are judged where the server's are replayed (of 61 written in the trials, 2 carry steps): what a client
+   change claims of its build, its logcat and its docs has no program yet. A replay's logcat with no uncaught exception, and the
+   network sample of a client replay (the app's sockets while the scenarios play, against the three allowed hosts), then the
+   API probe, as checks; `tracks/central` and `tracks/filestore` rules in v10's commands.
 5. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
 6. The move of v9's open changes into `changes/`.
 7. docs/PROBLEM.md, docs/ACCEPTANCE.json and three skills (dupes, pr-text, probe) still speak of v9.

@@ -82,7 +82,9 @@ class Loop(Sandbox):
         self.assertEqual(row["steps"][-1]["expect"], {"items": [{"name": "Bronze dagger", "stockQuantity": 10}, {"name": "Cabbage", "stockQuantity": 3}]})
         self.assertIn("then: Doom Wares opens with 2 items", row["text"])
         self.assertIn("- shop:Doom Wares", (self.d / "changes/wares/change.md").read_text())   # and the shop is made true with the dialogue
-        self.hd("new", "nowhere", "--track", "server", "--title", "feat: four", "--unit", "dialogue:Absent", "--wikitext", self.d / "wiki", "--paths", "four*.txt")
+        self.assertIn("no recording shows where Absent stands: --at", self.hd("new", "lost", "--track", "server", "--title", "feat: four", "--unit", "dialogue:Absent", "--wikitext", self.d / "wiki", ok=1))
+        self.assertFalse((self.d / "changes/lost").exists())
+        self.hd("new", "nowhere", "--track", "server", "--title", "feat: four", "--unit", "dialogue:Absent", "--wikitext", self.d / "wiki", "--paths", "four*.txt", "--at", "5,6,0")
         scope = json.loads((self.d / "changes/nowhere/criteria.json").read_text())[-1]
         self.assertEqual(scope["paths"], ["four*.txt", "spawns/*"])   # live places it nowhere: the change may
         self.assertIn("live places none of four", scope["text"])

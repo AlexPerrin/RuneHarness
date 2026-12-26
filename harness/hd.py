@@ -274,6 +274,8 @@ def new(a) -> None:
         if u not in facts.definition(cfg, repo):
             raise SystemExit(f"hd new: {repo.key}'s definition has no unit {u}: `hd progress {repo.key} --todo` lists them, `hd define` adds what an analysis found")
     written = bool(repo) and any(facts.definition(cfg, repo)[u]["kind"] in WRITTEN for u in a.unit)   # a program writes what done means from the unit's source
+    if lost := [u for u in a.unit if written and facts.definition(cfg, repo)[u]["kind"] in WRITTEN and not (a.at or facts.definition(cfg, repo)[u].get("at"))]:
+        raise SystemExit(f"hd new: no recording shows where {lost[0].split(':', 1)[1]} stands: --at x,y,plane")   # before anything is filed
     if written:
         f["hold"] = "being filed: its unit's criteria are not written yet"   # the list offers no run on a change half filed
     d = os.path.join(cfg.changes, a.slug)
@@ -310,7 +312,7 @@ def unit(a) -> None:
 
 def generated(units: list, a, all: dict, also: list) -> list:
     """What a program writes from a unit's source: a dialogue's scenarios from its transcript, a shop's stock from its page.
-    --at: each starts beside its target."""
+    Each starts at --at, or on the tile a recording shows its target standing on."""
     sys.path.insert(0, os.path.join(store.ROOT, "stack"))
     import dialogue
     import shop
@@ -332,12 +334,12 @@ def generated(units: list, a, all: dict, also: list) -> list:
             rows = shop.criteria(name, a.npc or u["npc"], text, day)
         else:
             continue
-        out += [{**c, **({"recorded": u["recorded"]} if u.get("recorded") else {})} for c in rows]   # what the official game is recorded doing here
-    if a.at:
-        x, y, plane = (int(n) for n in a.at.split(","))
+        if not (a.at or u.get("at")):   # a scenario that starts nowhere is refused for where it stands, which says nothing of what is built
+            raise SystemExit(f"hd criteria: no recording shows where {name} stands: --at x,y,plane")
+        x, y, plane = (int(n) for n in a.at.split(",")) if a.at else u["at"]
         there = [{"tool": "type_chat", "arguments": {"text": f"::tele {x} {y} {plane}"}}, {"tool": "wait_for", "arguments": {"condition": "at_tile", "x": x, "y": y, "range": 1, "timeoutMs": 20000}},
                  {"tool": "wait_for", "arguments": {"condition": "ticks", "value": 3}}]
-        out = [{**c, "steps": there + c["steps"]} for c in out]
+        out += [{**c, "steps": there + c["steps"], **({"recorded": u["recorded"]} if u.get("recorded") else {})} for c in rows]   # what the official game is recorded doing here
     return [{**c, "generated": True} for c in out]   # a program wrote what it expects: a pass on live needs no one's word
 
 

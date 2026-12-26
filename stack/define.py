@@ -76,19 +76,26 @@ def unit(id: str, kind: str, source: str, symbols: list, option: str, options: d
             claimed.add(op)
     if recorded:
         source += "; rsprox " + ", ".join(sorted({i for ids in recorded.values() for i in ids}, key=lambda x: (len(x), x))[:5])
-    return {"id": id, "kind": kind, "source": source, "symbols": symbols, **({"recorded": recorded} if recorded else {}), **more}
+    at = next((AT[op] for op in recorded if op in AT), None)
+    return {"id": id, "kind": kind, "source": source, "symbols": symbols, **({"recorded": recorded} if recorded else {}), **({"at": at} if at else {}), **more}
 
 
 def ops(folder: str) -> dict:
     """What the recordings show a player do: unit id -> the recordings it is in."""
-    r = subprocess.run("grep -oHE '\\[op(npc|loc)[0-9]_v[0-9]+\\] [^)]*id=[a-z0-9_]+' -- *.txt", shell=True, cwd=folder, capture_output=True, text=True)
+    r = subprocess.run("grep -oHE '\\[op(npc|loc)[0-9]_v[0-9]+\\] [^)]*id=[a-z0-9_]+( \\([0-9]+\\), coord=\\([0-9]+, [0-9]+, [0-9]+\\))?' -- *.txt", shell=True, cwd=folder, capture_output=True, text=True)
     out = {}
     for line in r.stdout.splitlines():
-        m = re.fullmatch(r"(\d+)\.txt:\[op(npc|loc)(\d)_v\d+\] .*id=([a-z0-9_]+)", line)   # <id>.txt: another decoding of one (1098.fc-filters) is not a second recording
+        m = re.fullmatch(r"(\d+)\.txt:\[op(npc|loc)(\d)_v\d+\] .*id=([a-z0-9_]+)(?: \(\d+\), coord=\((\d+), (\d+), (\d+)\))?", line)   # <id>.txt: another decoding of one (1098.fc-filters) is not a second recording
         if not m:
             continue
-        out.setdefault(f"{m[2]}.{m[4]}:op{m[3]}", set()).add(m[1])
+        op = f"{m[2]}.{m[4]}:op{m[3]}"
+        out.setdefault(op, set()).add(m[1])
+        if m[5]:
+            AT.setdefault(op, [int(m[5]), int(m[6]), int(m[7])])   # where it stood when the option was used
     return out
+
+
+AT = {}   # option -> the tile its target stood on in a recording
 
 
 def main() -> int:

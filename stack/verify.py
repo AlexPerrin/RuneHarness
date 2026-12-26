@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Replay the scenarios of one or more changes on running clients (docs/ARCHITECTURE.md "Verify").
 
-  stack/verify.py <change>...
+  stack/verify.py [--read] <change>...
 A criterion with `steps` runs on each client it names, one devtools call after another over that client's MCP server
 (hd.yaml `clients`). A step fails on what it observed: a tool error, a wait_for that was not met, or a value that is not
 the one `expect` names. A step with an argument its tool does not read fails unplayed: the tool would ignore it, and the
-scenario pass on less than it says. exit 0 all passed · 1 FAIL lines · 75 a client never answered
+scenario pass on less than it says; --read is that check alone, with no client running. exit 0 all passed · 1 FAIL lines · 75 a client never answered
 """
 import json
 import os
@@ -110,8 +110,10 @@ def replay(client: Client, where: dict, steps: list) -> str:
     for n, s in enumerate(steps, 1):
         ok, got = client.call(s["tool"], {**where, **s.get("arguments", {})})
         if s["tool"] == "walk_to":   # judged by where the player comes to stand: a mobile's answers as it sets off, a desktop's fails a tile short
-            ok, got = client.call("wait_for", {**where, "condition": "at_tile", "x": s["arguments"]["x"], "y": s["arguments"]["y"], "range": 1,
+            said, (ok, got) = str(got)[:200], client.call("wait_for", {**where, "condition": "at_tile", "x": s["arguments"]["x"], "y": s["arguments"]["y"], "range": 1,
                                                "timeoutMs": 60000 if ok else 1000})
+            if isinstance(got, dict) and got.get("met") is False:
+                ok, got = False, said   # the walk's own words name where it stopped
         if not ok:
             why = str(got)[:200]
         elif isinstance(got, dict) and got.get("met") is False:
@@ -124,6 +126,7 @@ def replay(client: Client, where: dict, steps: list) -> str:
 
 
 def main(slugs: list) -> int:
+    read, slugs = "--read" in slugs, [s for s in slugs if s != "--read"]
     cfg, all, clients, failed = facts.config(), None, {}, 0
     all = facts.changes(cfg)
     try:
@@ -134,7 +137,7 @@ def main(slugs: list) -> int:
                         if on not in cfg.clients:
                             raise NoClient(f"hd.yaml names no client {on}")
                         clients[on] = Client(on, cfg.clients[on])
-                    why = clients[on].unread(x["steps"]) or replay(clients[on], json.loads(os.environ.get(f"HD_{on.upper()}", "{}")), x["steps"])
+                    why = clients[on].unread(x["steps"]) or not read and replay(clients[on], json.loads(os.environ.get(f"HD_{on.upper()}", "{}")), x["steps"])
                     print(f"FAIL verify/{x['id']}@{on} {slug}: {why} -> {x['source']}" if why else f"ok {slug} {x['id']}@{on}")
                     failed += bool(why)
     except NoClient as e:

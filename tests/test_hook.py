@@ -49,6 +49,13 @@ class Hook(Sandbox):
         self.assertEqual(sh(self.d, "git", "ls-files", "changes", env=self.env).split(), ["changes/x/change.md", "changes/x/criteria.json"])
         self.assertEqual(sh(self.d, "git", "status", "--porcelain", "changes", "stray", env=self.env), "A  stray\n?? changes/.lock")
 
+    def test_a_criteria_run_starts_nothing(self):
+        self.change("x", criteria=False)
+        self.bash("hd show x criteria")
+        self.assertIn("from the sources alone", self.bash("python3 stack/server.py up x abc"))
+        self.assertIn("from the sources alone", self.bash("cd /r && python3 stack/mobile.py start x"))
+        self.assertEqual(self.bash("python3 stack/verify.py --read x; sed -n 1,9p stack/server.py"), "")
+
     def test_a_pass_needs_its_verdict(self):
         self.change("x")
         self.commit("x", a_txt="1\n")

@@ -72,7 +72,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
 - **G1** Criteria are written before the code, on every track, by a qa run: one or more per section of the definition,
   the track's standing criteria, the accuracy sources (recordings, the wiki), the live upstream rules with their blob
   shas, the user's decisions, maintainers' findings. Each names its source and is checkable from the change's own
-  build. One that a program can replay carries its steps (a scenario); the rest are judged. A criterion added, waived
+  build. One that a program can replay carries its steps (a scenario); the rest are judged. They come from the
+  sources, with nothing running; the dev may correct how a scenario gets there, never what it expects. A criterion added, waived
   or edited before the landing voids the verdict. A landed change never reopens: new scope is a new change.
 - **G2** Cheapest first: the checks run on the merge with the live branch before a commit is marked ready, scenarios
   before judgment, and qa judges only what neither can express, never passing a criterion it did not check. The run

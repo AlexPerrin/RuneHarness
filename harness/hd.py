@@ -184,12 +184,19 @@ def new(a) -> None:
     print(f"filed {a.slug}")
 
 
+def goal_stands(c) -> None:
+    if moved := facts.moved_goal(c):
+        raise SystemExit(f"hd: criterion {moved} no longer asks what qa wrote: a dev corrects only the steps without `expect`. "
+                         f"Put it back (git log -- {c.dir}/criteria.json); a wrong one is hd ask")
+
+
 def ready(a) -> None:
     _, _, c = get(a.slug)
     if not facts.tip(c):
         raise SystemExit(f"hd ready: no branch {c.branch}")
     if not c.criteria:
         raise SystemExit(f"hd ready: {c.slug} has no criteria yet")
+    goal_stands(c)
     print(f"{c.slug}: ready {facts.set_ready(c).commit}")
 
 
@@ -215,6 +222,7 @@ EFFECTS = ("dep", "waive", "close", "accept-difference")
 
 def ask(a) -> None:
     _, _, c = get(a.slug)
+    goal_stands(c)   # the user's answer is committed with the folder as it is
     options = [dict(zip(("id", "text", "effect"), o.split(":", 2))) for o in a.option]
     if bad := [o["effect"] for o in options if o.get("effect") and o["effect"].split()[0] not in EFFECTS]:
         raise SystemExit(f"hd ask: no such effect: {', '.join(bad)}")

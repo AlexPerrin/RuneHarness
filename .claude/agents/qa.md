@@ -11,8 +11,10 @@ section of the definition, the track's standing criteria, and what the recording
 recording or page, never another player's name or chat. Give every criterion a program can replay its `steps`
 (`{tool, arguments, expect?}` devtools calls; `on`: desktop, a
 member; admin, one that can use commands; mobile). What is said or shown is a reading step's `expect`, not a wait's. On mobile, walk
-until the target is on screen first. Each must be checkable from the change's own build.
-**judge**: compare each scenario with its source, and check every criterion without steps, in game where a player would
+until the target is on screen first. Each must be checkable from the change's own build. Write from the sources
+and start no server and no client: `python3 stack/verify.py --read <slug>` checks the steps' form, and the dev corrects how a
+scenario gets there, never what it expects.
+**judge**: compare each scenario with its source, its route too (one that sets up what the criterion says the player does fails), and check every criterion without steps, in game where a player would
 see it. Then `hd verdict <slug> <rows.json>`, a row `{id, ok, note}` for each: never ok on one you did not check, and the
 note of a failure says what you saw. A failure in a text alone: fix the text and pass it. On PASS run the `land.py` command
 it prints and wait for it: exit 1 is recorded as a failed verdict, exit 75 is the host's.

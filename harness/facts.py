@@ -177,6 +177,19 @@ def save(folder: str, message: str) -> None:
             git(root, "commit", "-q", "--no-verify", "-m", message, "--", folder)
 
 
+def moved_goal(c) -> str:
+    """'' while the criteria still ask what a qa run or the user last wrote there, else the first that does not. How a scenario
+    gets there (its other steps) is the dev's to correct on the first server that can play it."""
+    asks = lambda text: {x["id"]: ({k: v for k, v in x.items() if k != "steps"}, bool(x.get("steps")), [s for s in x.get("steps", []) if "expect" in s])
+                         for x in json.loads(text or "[]")}
+    root, path = os.path.dirname(c.dir), f"./{c.slug}/criteria.json"
+    at = git(root, "log", "-1", "--format=%H", "-E", f"--grep=^{re.escape(c.slug)}: (criteria|PASS|FAIL|answered .*)$", "--", c.dir, ok=(0, 128))
+    if not at:
+        return ""
+    was, now = asks(git(root, "show", f"{at}:{path}", ok=(0, 128))), asks(c.read("criteria.json"))
+    return next((i for i in [*was, *now] if was.get(i) != now.get(i)), "") if was else ""
+
+
 # ---- marks: annotated tags under refs/hd/, which no plain push sends ----
 
 @dataclasses.dataclass(frozen=True)

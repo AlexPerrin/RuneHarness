@@ -14,6 +14,7 @@ BIND = re.compile(r"\bhd(?:\.py)?\s+show\s+([\w.-]+)\s+(code|criteria|judge|plan
 USERS_OWN = re.compile(r"\bhd(?:\.py)?\s+(?:approve|close)\b")
 PUBLIC = re.compile(r"\bgh\s+(?:pr|issue|release)\s+(?:create|comment|edit|ready|merge|close|reopen|review|upload|delete)\b|\bgh\s+api\b.*(?:-X\s*(?!GET)[A-Z]|--method\s+(?!GET)[A-Z]|\s-[fF]\s|--input)")
 PUSH = re.compile(r"\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*")
+STACK = re.compile(r"\bstack/(?:server|desktop|mobile|replay)\.py\s+(?:image|up|resume|start)\b")
 QUOTED = re.compile(r"""(?<!c )(?<!eval )("[^"]*"|'[^']*')""")   # a quoted argument is text; after -c or eval it runs
 HEREDOC = re.compile(r"""^(?P<line>[^\n]*<<-?\s*(?P<q>['"]?)(?P<tag>\w+)(?P=q)[^\n]*)\n(?P<body>.*?)(?:^\s*(?P=tag)\s*$|\Z)""", re.M | re.S)
 SHELL = re.compile(r"(?:^|[\s|;&(])(?:\S*/)?(?:ba|z|da)?sh(?:\s|$)")
@@ -125,6 +126,8 @@ def pre_tool_use(e: dict) -> dict:
                 return deny(f"{m[1]} already has a live {live['role']} run. Stop now, with nothing else.")
             store.start_run(db, m[1], ROLE[m[2]], m[2], claude()[0], agent, transcript(e))
         return {}
+    if r["mode"] == "criteria" and STACK.search(cmd):
+        return deny("criteria come from the sources alone: the dev plays the steps on the first server that can. stack/verify.py --read checks their form")
     if tool == "SubagentHandback":
         line = (given.get("message", "").strip().splitlines() or [""])[-1].strip()
         if why := unrecorded(r, line):

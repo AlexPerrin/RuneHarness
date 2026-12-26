@@ -1,14 +1,20 @@
 """The server's bring-up, where it needs no docker (PRD H5, H8)."""
+import contextlib
+import io
+import subprocess
 import os
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))
 import desktop  # noqa: E402
 import javcheck  # noqa: E402
 import mobile  # noqa: E402
+import replay  # noqa: E402
 import verify  # noqa: E402
 import server  # noqa: E402
 
@@ -50,6 +56,19 @@ class Stack(unittest.TestCase):
         self.assertEqual("8.8.8.8", phone(opens="8.8.8.8"))
         self.assertEqual("static.runelite.net does not answer", phone(silent="static.runelite.net"))
         self.assertIn("were not tried", mobile.reachable(lambda *a: ""))   # adb that answers nothing proves nothing
+
+    def test_a_scenario_refuses_only_when_it_fails_twice(self):
+        change = SimpleNamespace(criteria=[{"id": "a", "steps": [{}]}])
+        for codes, want in (([0], 0), ([1, 1], 1), ([1, 0], 75), ([75], 75)):
+            left = [subprocess.CompletedProcess([], c, "FAIL verify/a said x -> s\n" if c == 1 else "ok a\n") for c in codes]
+            with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, down=mock.DEFAULT) as on, \
+                    mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), mock.patch.object(replay, "clients", return_value={}), \
+                    mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value={"x": change}), \
+                    mock.patch.object(replay.subprocess, "run", side_effect=left), mock.patch.dict(os.environ, HD_LIVE="l"), \
+                    contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertEqual(want, replay.main(["x"]))
+            self.assertEqual((len(codes), len(codes)), (on["up"].call_count, on["down"].call_count))
+            self.assertEqual(want == 1, "FAIL" in said.getvalue())   # land.py reads FAIL lines as the change's
 
     def test_what_is_said_is_compared_as_a_reader_sees_it(self):
         said = {"text": "for I am<br>the <col=ff0000>Doomsayer</col>! I roam", "options": [{"text": "Yes."}, {"text": "No."}]}

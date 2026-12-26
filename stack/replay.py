@@ -3,7 +3,8 @@
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
 
   stack/replay.py <change>...
-exit 0 all passed · 1 FAIL lines · 75 no server, no client
+A scenario that fails is played once more; one that then passes is unsteady.
+exit 0 all passed · 1 FAIL lines, twice · 75 no server, no client, or unsteady
 """
 import json
 import os
@@ -36,22 +37,35 @@ def main(slugs: list) -> int:
     checkout = os.getcwd()
     name, changes = os.path.basename(checkout), facts.changes(facts.config())
     on = sorted({c for s in slugs for x in changes[s].criteria if x.get("steps") for c in x.get("on", ["desktop"])})
+    def played() -> subprocess.CompletedProcess:
+        """The scenarios on a server and clients of their own, so each account is at its first login."""
+        try:
+            server.up(name, tree)
+            return subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, **clients(name, on)}, stdout=subprocess.PIPE, text=True)
+        finally:
+            desktop.stop(name)
+            mobile.stop(name)
+            server.down(name)
+
     try:
         if missing := [c for c in on if c not in START]:
             raise server.Failed(f"no bring-up for the client {', '.join(missing)}")
         tree = server.built(checkout, os.environ["HD_LIVE"])
         if not on:
             return 0
-        server.up(name, tree)
-        env = clients(name, on)
-        return subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, **env}).returncode
+        first = played()
+        if first.returncode != 1:
+            print(first.stdout, end="")
+            return first.returncode
+        again = played()   # a refusal is one that repeats
+        if again.returncode:
+            print(again.stdout, end="")
+            return again.returncode
+        print("unsteady, neither passed nor refused: failed once, then passed on fresh accounts\n" + first.stdout.replace("FAIL ", "first: "), end="")
+        return 75
     except server.Failed as e:
         print(e)
         return 75
-    finally:
-        desktop.stop(name)
-        mobile.stop(name)
-        server.down(name)
 
 
 if __name__ == "__main__":

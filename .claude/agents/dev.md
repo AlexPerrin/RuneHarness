@@ -10,6 +10,8 @@ run and prints all you need of the change. Then read `tracks/<repo>/track.md` an
 - `harness/land.py <slug> --check` merges your branch with live, checks the merge and replays the scenarios. Run it until it
   exits 0. A conflict: resolve it in the worktree it names, git add and commit there, run it again; never merge live into
   your branch. Exit 75 is the host's, not yours to work around in the code.
+- A scenario was written before any server could play it. A step that does not get there (a tile, a door, a wait) is yours to
+  correct in `criteria.json`; what it expects is not: `hd ready` refuses that, and a wrong expectation is `hd ask`.
 - Then `hd ready <slug>`. The same commit is marked again only when what failed was in the environment and is fixed.
 - A failure you fix leaves a check or a scenario that refuses it, or code in which it cannot be written; say which in the
   commit. A limit in your scope is fixed now; one outside it is `hd new`.

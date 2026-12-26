@@ -2,7 +2,7 @@
 import json
 import unittest
 
-from tests.sandbox import Sandbox
+from tests.sandbox import Sandbox, sh
 
 TALK = [{"id": "talk", "text": "it says so", "source": "Transcript:Doomsayer", "on": ["desktop"],
          "steps": [{"tool": "interact_npc", "arguments": {"npcName": "Doomsayer", "option": "Talk-to"}},
@@ -29,6 +29,24 @@ class Loop(Sandbox):
         self.assertEqual(self.at_live("doom.txt"), "Dooooom!")
         self.assertEqual((self.d / "running").read_text().strip(), self.live())
         self.assertEqual(self.git("server", "ls-remote", "fork", "refs/hd/*"), "")   # the marks never left
+
+    def test_a_dev_corrects_how_a_scenario_gets_there_and_not_what_it_expects(self):
+        self.change("doom", criteria=False)
+        f = self.d / "changes/doom/criteria.json"
+        f.write_text(json.dumps(TALK))
+        sh(self.d, "git", "add", "changes/doom", env=self.env)
+        sh(self.d, "git", "commit", "-qm", "doom: criteria", env=self.env)
+        self.commit("doom", doom_txt="Dooooom!\n")
+        easier = json.loads(f.read_text())
+        easier[0]["steps"][2]["expect"] = {"open": True}
+        for bad in (easier, TALK[1:], [{k: v for k, v in TALK[0].items() if k != "steps"}, TALK[1]]):
+            f.write_text(json.dumps(bad))
+            with self.assertRaisesRegex(Exception, "criterion talk no longer asks"):
+                self.hd("ready", "doom")
+        routed = json.loads(json.dumps(TALK))
+        routed[0]["steps"].insert(0, {"tool": "walk_to", "arguments": {"x": 1, "y": 2}})
+        f.write_text(json.dumps(routed))
+        self.assertIn("doom: ready", self.hd("ready", "doom"))
 
     def test_a_failing_verdict_lists_the_dev_and_a_new_mark_voids_it(self):
         self.change("x")

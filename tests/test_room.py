@@ -76,7 +76,7 @@ class Room(unittest.TestCase):
     def test_a_build_past_its_memory_is_killed_whole_and_says_nothing_of_the_change(self):
         self.gb = 8
         with room.build(CFG) as scope:
-            self.assertIn(f"MemoryMax={8 * 2**30}", scope)
+            self.assertIn(f"MemoryMax={room.BUILD * 2**30}", scope)
         greedy = "%s -c 'b = [bytearray(2**20) for i in range(300)]'; echo FAIL test/x it was killed; exit 1" % sys.executable
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(land.CouldNotRun):
             land.run(greedy, "/tmp", room.capped(0.1, f"hd-test-{os.getpid()}-a"))

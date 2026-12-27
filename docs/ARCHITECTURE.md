@@ -105,7 +105,7 @@ flowchart LR
 ```
 
 - One landing per repo at a time, one `--check` per change (flock, freed with the process); a check holds one of the machine's
-  `builds` slots, taken once `memory` GB are available, and runs in a systemd scope killed at that size, or stalled there, with no swap (`harness/room.py`). The orchestrator's session, with all its runs start outside a build, has a scope of 3 GB (`harness/orchestrator.sh`). The push is the commit point: git refuses it when live
+  `builds` slots, taken once `memory` GB are available, and runs in a systemd scope killed at 12 GB, or stalled there, with no swap (`harness/room.py`). The push is the commit point: git refuses it when live
   moved, and the landing goes round again.
 - A command is not run again on a tree it passed (`state/ok/<repo>/<tree>`). The files a repo's `built` names, which its
   check leaves in the worktree (the client's APK), are kept by tree in `state/built/<repo>/<tree>/` for the replay and the deploy; a

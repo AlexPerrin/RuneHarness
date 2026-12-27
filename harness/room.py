@@ -1,5 +1,5 @@
 """Room on this machine for what is heavy (docs/ARCHITECTURE.md "Land", "Stack"): a build and a test server start only while the
-memory they need is available, else they wait for it, and neither may grow past it: the kernel ends it instead. Past it the machine swaps until nothing on it answers, SSH included."""
+memory they need is available, else they wait for it, and each is killed at a set size (BUILD, SERVER). With no memory left the machine swaps until nothing on it answers, SSH included."""
 import contextlib
 import fcntl
 import glob
@@ -9,6 +9,7 @@ import threading
 import time
 
 SERVER = 4   # GB a test server may take: its container's limit
+BUILD = 12   # GB at which a build is killed: past what it needs (Gradle and two Kotlin compilers 6, four test processes 1 each), below the machine's 19
 
 
 def available() -> float:
@@ -81,7 +82,7 @@ def ends_stalled(scope: str, over: threading.Event) -> None:
 @contextlib.contextmanager
 def build(cfg):
     """One of the machine's `builds` slots, the files v9's builds lock too, taken only with `memory` GB available. Yields what its
-    command starts with: a scope of its own, all of it killed at `memory` GB, or stalled there, with no swap."""
+    command starts with: a scope of its own, all of it killed at BUILD GB, or stalled there, with no swap."""
     with contextlib.ExitStack() as files:
         fs = [files.enter_context(open(place(f"build.{i}.lock"), "a")) for i in range(1, cfg.builds + 1)]
         with admitted("a build", lambda: cfg.memory, lambda: not fs or any(taken(f) for f in fs)):
@@ -92,7 +93,7 @@ def build(cfg):
         me, unit, over = os.getuid(), f"hd-build-{os.getpid()}-{time.monotonic_ns()}", threading.Event()
         threading.Thread(target=ends_stalled, args=(f"/sys/fs/cgroup/user.slice/user-{me}.slice/user@{me}.service/app.slice/{unit}.scope", over), daemon=True).start()
         try:
-            yield capped(cfg.memory, unit)
+            yield capped(BUILD, unit)
         finally:
             over.set()
 

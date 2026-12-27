@@ -1,0 +1,20 @@
+[
+ {
+  "id": "self-setup",
+  "text": "Title and Done when, 'builds that state itself before the rows run, with no human step': on the head's own up, the slug's own account with no scythe and an empty friends list, the measure's call (ANDROID_SERIAL and SLUG set, tools/api-probe.sh <evidence dir> from the build copy, or track.sh measure whole) runs to exit 0 and its 'pass N / M' line with nothing done by hand on the mobile or the second client. Seen on the way through devtools or the log: the item given by ::item, the second client's friend listed on the mobile and its presence changing while the probe waits, the fight on the dummy with the scythe's spotanim, a song playing, the world map open, the skills tab opened, a modal open for closeInterface. The report the qa run writes reads pass on the rows of target-rows. The script's header and docs/client-state.md ask for no manual set-up",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "cleanup",
+  "text": "Done when, 'then cleans up what it spawned' and the tester account's rules: after the run the account (signed in again) has no scythe worn or held, the attack, strength and hitpoints xp and auto retaliate it had before, no friend left by the run, and the second client is stopped; the dummy is removed or ends by the duration it was spawned with; the probe jar and report are gone from the device. An item the account held before the run is still held after it; only what the run spawned is dropped, and tools/api-probe.sh never sends ::empty. A second run right after also exits 0 with the same rows pass",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "stop-now",
+  "text": "Section Client.stopNow: in the qa run's logcat the probe's report is written ('api-probe: done') before Client.stopNow is called, and stopNow is the probe's last call; the app process seen before is gone after it, with no crash in logcat; api-probe.sh writes the row's result from that observation (its code writes mismatch when the call returns with the process alive), the report's counts and result lines agree with its rows; the app is started again and the track's down ends 'restored'",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ }
+]

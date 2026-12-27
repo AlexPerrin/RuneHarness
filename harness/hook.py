@@ -265,8 +265,15 @@ def end(db, r, line, m, tpath=""):
     act.tick_later()
 
 
+def session_role():
+    """The role of the top-level session this hook runs in: orchestrator, driver, or None where none is bound."""
+    r = store.connect().execute("SELECT role FROM session WHERE pid=? AND ended_at IS NULL", (claude_pid() or 0,)).fetchone()
+    return r and r["role"]
+
+
 def pre_tool_use(e):
-    """`hd approve` / `hd close` are the user's own → deny. Every agent's Bash command runs with
+    """`hd approve` is the user's own → deny; `hd close` is too, except in the driver's session, which runs it on the
+    user's word in its chat. Every agent's Bash command runs with
     HD_AGENT exported: its shell descends from the session's claude, and hd refuses the session's own commands there; and
     with state/ as git's ceiling: git in a run's directory, where no repo is, finds none instead of this checkout. A
     call that names another change's mobile or desktop, itself or in a script it runs, is refused. In
@@ -274,13 +281,13 @@ def pre_tool_use(e):
     the run's scope, with HD_DIR the run's own directory (act.run_dir) and ANDROID_SERIAL its change's mobile (`none`
     without one: adb would take the only one connected)."""
     ti, name, text = e.get("tool_input", {}), e.get("tool_name"), tool_text(e)
-    if name == "Bash" and DENY.search(commands(text)):
+    if name == "Bash" and any(m[2] == "approve" or e.get("agent_id") or session_role() != "driver" for m in DENY.finditer(commands(text))):
         db = store.connect()
         r = run_of(db, e.get("agent_id")) if e.get("agent_id") else None
         event(db, "denied", r["change"] if r else None, r["id"] if r else None, text[:200])
         store.alert(db, "denied", f"{r['id'] if r else 'orchestrator'}:approve-close", text[:200])
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                       "permissionDecisionReason": "hd approve and hd close are the user's own commands (typed with !)"}}
+                                       "permissionDecisionReason": "hd approve is the user's own command (typed with !), and hd close is theirs or the driver's on their word"}}
     agent = e.get("agent_id")
     if not agent:
         return {}

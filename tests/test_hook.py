@@ -31,6 +31,17 @@ class Hook(unittest.TestCase):
         self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertEqual(hook.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": "hd show x"}}), {})
 
+    def test_the_driver_closes_on_the_users_word_and_nobody_else_does(self):
+        close = {"tool_name": "Bash", "tool_input": {"command": "python3 harness/hd.py close x why"}}
+        from unittest import mock
+        for role, agent, denied in (("driver", None, False), ("orchestrator", None, True), ("driver", "a1", True), (None, None, True)):
+            with mock.patch.object(hook, "session_role", return_value=role):
+                out = hook.pre_tool_use({**close, **({"agent_id": agent} if agent else {})})
+                self.assertEqual(bool(out) and out["hookSpecificOutput"].get("permissionDecision") == "deny", denied, (role, agent))
+        with mock.patch.object(hook, "session_role", return_value="driver"):
+            out = hook.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": "hd.py approve x abc"}})
+            self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+
     def test_approve_or_close_in_a_quoted_argument_is_text_unless_it_runs(self):   # alerts 84, 85
         for cmd in ['grep -n "hd approve <slug>\\|PR rounds" docs/*.md', "hd.py new x --title 'hd close denies text'"]:
             self.assertEqual(hook.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": cmd}}), {})

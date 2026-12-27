@@ -2,6 +2,10 @@
   "osrs-mcp": [
     "osrs-mcp.sh"
   ],
+  "osrs-mcp source": [
+    "osrs-mcp.sh",
+    "source"
+  ],
   "osrs-devtools-mobile": [
     "devtools_bridge.py",
     "mobile",

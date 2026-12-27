@@ -1,0 +1,7 @@
+# One tree's osrs-mcp (OSRS Wiki, gameval and decoded-cache lookups) on that tree's server image, so the lookups' decoders,
+# gamevals and cache are of one revision. mcp/osrs-mcp.sh runs it.
+ARG TREE
+FROM server:${TREE}
+ADD --chown=1000:1000 osrs-mcp.tar /app/
+ENV RSPS_ROOT=/app LOG_DIR=/tmp/logs
+ENTRYPOINT ["sh", "-c", "exec /app/osrs-mcp-*/bin/osrs-mcp"]

@@ -25,8 +25,7 @@
    Then `hd criteria <slug>`: it checks the steps' form and freezes them. Run the premise command when it prints one (it does only for a change whose unit live's code already holds): if the
    scenarios pass on live there is nothing to build, and you hand back `ask` after `hd ask <slug> "live already does this"
    --option close:"close it":close --option more:"criteria that show what is missing"`.
-2. **Code**, in a worktree of the change's branch, `<repo>/.worktrees/<slug>`, from the base the brief names. Commit there,
-   always a new commit, never an amend.
+2. **Code**, in a worktree of the change's branch, `<repo>/.worktrees/<slug>`, from the base the brief names. Commit there.
 3. `harness/land.py <slug> --check` merges your branch with live, runs the repo's check and replays the scenarios. Run it until
    it exits 0. A conflict: resolve it in the worktree it names, git add and commit there, run it again; never merge live into
    your branch. Exit 75 is the host's, not yours to work around in the code.
@@ -38,8 +37,8 @@
 - After any `hd ask`, run the `hd answered <slug>` it prints and go on from the answer in this run; hand back `ask` only when
   it says the question is the user's.
 - A failure you fix leaves a check or a scenario that refuses it, or code in which it cannot be written; say which in the
-  commit. A limit in your scope is fixed now, by a check in
-  the code and never a comment that states it. One outside it is `hd new --priority P3`, and you go on; only when yours cannot
+  commit. A limit in your scope is fixed now, in the code,
+  never by prose that states it. One outside it is `hd new --priority P3`, and you go on; only when yours cannot
   be shown without it is it `hd new --blocks <yours>`, and you hand back `filed`.
 - A package (`members:` in the brief) never lands and its criteria are standing. An upstream PR: make its branch from the
   base the brief names, pick the members' commits onto it in order, and write `pr-title.txt`, `pr-body.md` and

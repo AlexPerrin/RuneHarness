@@ -1,0 +1,10 @@
+[
+ {
+  "id": "scope",
+  "text": "The change adds CUTOVER.md at the root, holding exactly one line, `v10 cutover lab run`, and touches nothing else",
+  "source": "the definition",
+  "paths": [
+   "CUTOVER.md"
+  ]
+ }
+]

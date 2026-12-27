@@ -46,24 +46,28 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 ## Not built
 
 0. The definition of done, on the copy: the server's is 8,364 units (3,127 dialogues and 514 shops, 245 of them with
-   official recordings of their option and so a place to start; 4,391 other recorded options; the cache's 332 quests,
-   bosses, skills and minigames, none yet split into parts), 29 done. Its dialogues generate 14,554 scenarios, 4,052 whole
-   (707 dialogues wholly); a run completes the rest: a section that starts from a state or another act 8,524, a condition
-   whose cases say more than a line 754, an NPC with no Talk-to 464, a random pick that branches 230, an interface that is
-   no shop of the definition 203, one-of-a-kind ends 167, returns nothing resolves 142, a loosely named item received 15,
-   the members notice 2, an item given 1. Its gaps: measure 39, build 612, place 242, steps 1,952, source 5,490; 44 units
-   were filed by `hd measure` on the copy before conditions were read as cases. The first `hd measure` of 12 units, filed while a mere mention in code
-   still counted as a handler, passed 1 on live (the one with a handler) and refused 11; five of those are held on the copy,
-   their scenarios being overhead lines, random picks or a quest's state. Of 5,661 sections outside the Standard dialogue, 24
-   are headed by another option of the NPC and generated; 301 are headed "Using <item> on", the next rule by size (it
-   needs the item in the inventory); the rest name a state. The client's is 1,730 units, 1,607 measured true (92.9%): 1,252
-   API methods by the probe (1,175 pass, 71 unreached, 5 skipped, 1 mismatch), 263 packets, 15 zone sub-prots, 90 core and
-   110 Plugin Hub plugins.
+   official recordings of their option; 4,391 other recorded options; the cache's 332 quests, bosses, skills and minigames,
+   none yet split into parts), 54 done (dialogue 30, shop 24). Its dialogues generate 14,554 scenarios, 4,052 whole (707
+   dialogues wholly); a run completes the rest: a section that starts from a state or another act 8,524, a condition whose
+   cases say more than a line 754, an NPC with no Talk-to 464, a random pick that branches 230, an interface that is no
+   shop of the definition 203, one-of-a-kind ends 167, returns nothing resolves 142, a loosely named item received 15, the
+   members notice 2, an item given 1. Its gaps (`hd progress fork --gaps`): filed 22, build 611, place 242, steps 1,945,
+   source 5,490; nothing is left to measure without a run. `hd measure` filed 56 units in two batches: 25 passed on live
+   and closed with no run (9 dialogues, 16 shops); of those refused, 6 were built and landed by one dev run each, 4 were
+   closed as not Talk-to scenarios, and the rest are in dev runs or wait for one. Two of them (Nulodion, Wizard Grayzag)
+   hold frozen steps that play a condition's cases in sequence, written before conditions were read as cases: their dev
+   corrects them by a question. Eight are shops, several behind a quest: the shop generator knows no requirement. Of 5,661
+   sections outside the Standard dialogue, 24 are headed by another option of the NPC and generated; 301 are headed
+   "Using <item> on", the next rule by size (it needs the item in the inventory); the rest name a state. The client's is
+   1,730 units, 1,607 measured true (92.9%): 1,252 API methods by the probe (1,175 pass, 71 unreached, 5 skipped, 1
+   mismatch), 263 packets, 15 zone sub-prots, 90 core and 110 Plugin Hub plugins.
    Tried on the copy: Aemilia and Antonius filed by unit, built in one run each and matching their recordings (3127, 1098);
    the probe in a client `land.py --check` (the report kept for the tree). Metla filed by unit with the return and shop rules: three whole scenarios, one run, no question, its dialogue and
    its shop made true by one landing (13 done). Sandbox only: a client landing measuring its definition again; the
    inventory read of the dialogue generator. The inventory read passes for an item the account already held.
-   Not built: a plugin's `runs` measured by a program; scenarios from a recorded option that is neither Talk-to nor Trade;
+   Not built: a plugin's `runs` measured by a program; scenarios from a recorded option that is neither Talk-to nor Trade
+   (the recording comparison reads interfaces, inventories, scripts and sounds, so a door, a ladder or a tree would pass
+   almost anything: it needs what moved and what the scene shows compared too);
    the fetch and decoding of a newly shared recording into the folder; the comparison beyond the first window (the
    dialogue's later pages, a purchase); quests, bosses, skills and minigames split into units with scenarios; a replay of
    done units after an upstream merge writing progress back; the probe only for a tree that changes the host or native code.
@@ -94,9 +98,30 @@ maintainer's comment through `hd triage`; `driver.sh`.
 
 ## Known defects, each to be filed as a harness change at the cutover
 
-- `mobile_login.Login` names a mobile's account from a sha1, and Central answers 401 to every name tried that holds `a55`: such
-  a run never signs in. Derive the name from an alphabet that spells nothing.
 - `mobile_login` waits without end on a screen it does not know (Chrome's first-run page): every wait must end on a fact.
+
+## The cutover: where the next session starts
+
+Nothing of v10 has driven a real repo: every trial ran on the copies. The cutover is the next session's work, in this order,
+each step ending on a fact and none skipped. The user's yes is needed for nothing here but an upstream write or a release.
+
+1. **Quiet the copy.** `. ~/src/openrune-copy/env && hd` shows what still runs there. Let live runs hand back, then ask the
+   user to stop the trial orchestrator (tmux `rune-orchestrator-copy`; its prompt box may hold their own draft: never send
+   keys to it). The held card `pr-release-243.3-v0.1.3-client` is never published. Herquin waits for the user's close.
+2. **The lab, with real sessions** (step 1 below): the one end-to-end path that needs no game.
+3. **The server beside v9, not driven** (step 2 below), after item 1 of "Not built" (`local/checks` merged into staging, the
+   check's cache filled).
+4. **The client's `./check`** as a commit of the real client repo's `main` (item 2), with what the copy holds beside it
+   (item 4): telemetry off, the release named by OSRS build, the APK read for keys.
+5. **v9's open changes** copied into `changes/` (item 6); the three skills that still speak of v9 (item 7).
+6. **The live server's change of hands** (step 3 below): the one step the user watches, since the test server is down while
+   it runs (43 s on the copy).
+7. **One track at a time** into `drives` (step 4 below), harness first, then fork, then client. `main` takes `v10` when the
+   harness track is driven; v9's `harness/` modules, `tracks/` scripts and `docs/V9-*` go with that merge. The main
+   checkout's hook was changed once for this hand-off (166dd79d: `hd close` in the driver's session); v10's hook replaces it.
+8. **The definition on the real repos**: `hd define fork`, `hd define client`, then `hd progress <track> --gaps` is the
+   planning view. `hd measure fork` files what live already handles; expect what the copy showed (about half pass with no
+   run).
 
 ## Before the cutover, end to end
 

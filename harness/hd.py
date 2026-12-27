@@ -9,7 +9,7 @@ nothing. The other commands write one record each, for the actor named.
   hd criteria <slug> [--unit <id>]... [--section <heading>]... [--npc <npc>] [--at x,y,plane] [--paths <glob>...]
                                         dev, before any code: freeze criteria.json, with the scenarios its units produce
   hd define <track> [--unit <id> --kind --source [--symbol]... [--of <unit>]]   revise the definition of done: from the sources, or one unit
-  hd measure <track> [--limit n]        file every unit live's code names and a program writes whole: the premise measures them
+  hd measure <track> [--limit n]        file every unit live's code handles and a program writes whole: the premise measures them
   hd unit <slug> <unit>...              name the units a filed change makes true      hd progress [track] [--gaps | --todo [gap]]
   hd ready <slug>                       dev: the branch's tip is done
   hd verdict <slug> <rows.json>         qa: [{id, ok, note}] for every judged criterion

@@ -18,6 +18,8 @@ the register when a row shows a redundancy.
 |---|---|---|---|---|
 | C3a | A filed scope gains the spawn folder when live places none of the unit's NPCs | `hd` | `hd.py criteria`: the repo's `spawns`, a read of live's tree | code |
 | P0 | The definition of done is revised from the sources; an analysis adds a unit or splits one | `hd define`, a run | `hd.py define`; the repo's `define` (`stack/define.py`: wiki, cache, the folder of RSProx recordings); `changes/definition/<repo>.json`; `hd progress` counts it | code |
+| P0a | What stands between each undone unit and done, with nothing run: filed, measure, upstream, build, place, steps, source | `hd progress --gaps`, `--todo <gap>` | `facts.gap`: the definition, the open changes' units, `facts.held` of live and of upstream main | code |
+| P0b | Every unit live's code handles and a program writes whole is filed at once, for C5 to play | `hd measure <track>` | `hd.py measure` | code |
 | P1 | A goal is planned into changes | dev run, mode `plan` | `hd show <slug> plan`; `.claude/agents/dev.md`; each change by `hd new` | prose |
 | P2 | A change is filed: track, priority, definition, what it waits for; with a generator's flags, its criteria too (C1, C3) | user, a run, `hd triage` | `hd.py new` writes `changes/<slug>/change.md`; `--blocks` adds the dependency | code |
 | P3 | Order and slots: which changes get a run | `hd` | `facts.order`, `hd.py` list: harness, packages, then priority; a judge before code; `agents` in hd.yaml | code |
@@ -206,6 +208,7 @@ Two changes adding a custom id to one file: one check (210 s), one replay (14 s)
 | Gaius (the dev generated and froze the criteria, then built) | code | 19.3 | 562k | hd 6, check 4, replay 4, source 15 | 1 run. Machine: premise refused in 369 s, check 140 s, replay 152 s refused then 71 s passed; landing cached |
 | Aemilia (filed by unit, recording 3127) | code | 7.9 | 331k | 21 turns | 1 run. Check 129 s, replay 81 s, landing cached; one question (the spawn file, outside the filed scope); 1 scenario matches the recording |
 | Antonius (filed by unit, recording 1098) | code | 17.1 | 668k | hd 8, check 2, replay 4, source 6; 26 turns | 1 run. Check 253 s, replay 191 s refused then 104 s, landing cached; the spawn in scope at the filing, no question on it; one question to complete 2 of 3 scenarios (a shop opening, the options again); 3 scenarios match the recording |
+| `hd measure`, 56 units in two batches (no run to file, one premise a batch) | none | 0 | 0 | premise: 557 s for 10 changes, 601 s for 43 | 25 units passed on live and closed (9 dialogues, 16 shops); the refused go to one dev run each: Aeonisig Raispher, Aleck, Amoxliatl, Artimeus, Blacksmith, Black Knight Captain and Anwen built so, none with a recording |
 
 Gaius beside the dialogues of routine A: 562k in one run against 259k (Iffie, 2 runs), 411k (Valaine, 3) and 679k (Fortunato, 3);
 his transcript holds a clue-scroll branch the others lack, and its scenario cost one `correct` question (a reading step the dev
@@ -261,8 +264,10 @@ Each line: what is done more than once, or by an agent where a program could; th
 | 27 | A generated scenario started nowhere | Boot, Allanna, Garden supplier: three premises refused with "NPC not found" (59–71 s each), a dev run each to add a `::tele` | closed: a unit's `at` from its recording (all 245 recorded units); none, no filing without `--at` |
 | 28 | The comparison charged to an option what the player's walk away caused | Dominicus and Allanna refused for a change of music area and the stat HUD's timers; a hold and a second run for Dominicus | closed: a walk ends the window, a click walked away from is no sighting |
 | 29 | The wiki's own notes and titles in expected text | Garden supplier: `{{sic|…}}` in an option, 'Thorny hedge (bagged)' in the stock: two questions | closed: the note stripped; an item named by its page's infobox |
-| 30 | A section that no Talk-to starts was generated as one | Fairy chef: two of three scenarios, one question | **open**: counted (`state`, 11,316 of 19,898 scenarios); the generator writes no other start |
-| 31 | `use_item` finds no 'Use' among an item's options on this client | Fairy chef: a question, a menu workaround, an unsteady replay (226 s) | **open**: filed on the copy as `client-devtools-use-item` |
+| 30 | A section that no Talk-to starts, a random pick, a condition's cases and a monster's lines were generated as Talk-to ways | Fairy chef: two of three scenarios, one question; the first `hd measure`: 11 of 12 refused, 4 closed as no scenario at all | closed for the count and for what a program can write: `state`, `random`, `cases`, `untalked` counted; a random pick and one-line cases are one step expecting any of them; a heading that is another option opens its section. **open**: 'Using <item> on' (301 sections) |
+| 31 | `use_item` finds no 'Use' among an item's options on this client | Fairy chef: a question, a menu workaround, an unsteady replay (226 s) | closed on the copy: `client-devtools-use-item` landed after one run and three replays; the real client repo takes it at the cutover |
+| 32 | A symbol merely mentioned in live's code was taken for a handler of its option | the first `hd measure`: 11 of 12 premises refused | closed: `stack/code.py` prints `<symbol>:op<n>` for a registered handler; only that is `measure` |
+| 33 | A test account's name was a hash's letters, and Central refuses a name that spells a listed word | Anwen: a run ended on a 401 at every sign-in | closed: the name is digits |
 
 ## 5. Where the cost is
 

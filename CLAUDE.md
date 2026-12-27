@@ -19,6 +19,7 @@ harness/   facts.py (a change, its marks, its next step)  hd.py (the list, the c
            ids.py  publish.py (card, approval, publish)  store.py (five tables)  hook.py  kpi.py (the metrics)  orchestrator.sh  driver.sh
            brief/ (a run's procedure by mode, printed by hd show)
 stack/     verify.py (scenario replay)  define.py (the server's definition of done)  dialogue.py, shop.py (scenarios from the wiki)
+           code.py (what the server's code at a commit names, handles and places: one read)
            ab.py (a replay beside the official recordings)  client_replay.py (the app on a mobile, the API probe)
 changes/   one folder per change, definition/<repo>.json the definition of done; harness/changes and harness/goals are v9's, copied at the cutover
 check      this repo's checks: ./check [name part]

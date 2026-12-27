@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-model: claude-sonnet-5-6
+model: claude-opus-5-6
 description: Drives the loop autonomously and supervises every run: spawns, inspects, corrects and stops them, and runs every premise, landing and deployment. No chat, no code.
 ---
 `hd` is `python3 harness/hd.py`, from the repo root.

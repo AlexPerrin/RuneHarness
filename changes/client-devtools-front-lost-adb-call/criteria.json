@@ -1,0 +1,44 @@
+[
+ {
+  "id": "cause",
+  "text": "Title, 'Known' and 'Not established' of the definition: evidence/client-devtools-front-lost-adb-call/cause.md names, from observations each quoted with its source, which adb the front ran and the hop where the call was lost (front to Linux adb, Linux adb to the Windows adb server on 5037, server to the mobile's adbd, adbd to nc), and the change's recovery covers a loss at that hop. The fault's 'adb.exe lost through WSL interop' is not taken as given: with ADB, ANDROID_SDK and ANDROID_HOME unset the front picks ~/Android/Sdk/platform-tools/adb before adb.exe, and run 822's adbd log shows the front's requests with TERM=tmux-256color, which adb.exe calls lack. A hop the observations cannot settle is said to be unproven, with the hops still possible, and the recovery then covers each of them",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "lost-call",
+  "text": "Done when, 'ends a lost adb call ... and runs it again ... or fails naming it': with an adb call of the front lost as cause.md describes (the call started, the mobile's adbd got no request, adb neither fails nor exits), --call tools/call get_client_state ends by itself: it answers after running the call again, or returns a JSON-RPC error naming the lost adb call. This holds for each adb call the front makes (the nc request, and _from_logcat's logcat -d, unbounded at the base), in --call and in the stdio server, which answers its next request; no adb process of the front's own is left behind. Checked with the head's tools/devtools_mcp.py run as mcp/landed.py runs it (python3 -I on the head's file, ADB, ANDROID_SDK and ANDROID_HOME unset), since landed.py itself reads only the landed main",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "no-double-act",
+  "text": "Done when, 'runs it again, only if it is observed not to have reached the mobile', and 'In the code' on post(): a request is sent again only when it is observed not to have reached the mobile (a 401, which the server refused unexecuted, may be sent again with the new token); on any other missing reply, status 0 included, the front fails naming it, so an acting tool (click, item_action) never acts twice. Checked by counting the requests received on the far side for a call lost before the mobile and for one whose reply is lost after the mobile received it",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "observed-fact",
+  "text": "Done when, 'on an observed fact (not a timer on the whole call)': the decision that a call is lost rests on a named observation of that call, not on its elapsed time, and _raw's timeout=180 on the whole call is gone, with no other whole-call timer in its place; a call that did reach the mobile and is slow (a wait_for held 60 s or more on the change's own mobile) is not ended or run again and returns its own answer",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "own-test",
+  "text": "Done when, 'with a test': tools/test_devtools_mcp.py (the file front-test runs) loses a call as cause.md describes and asserts the front's answer or named error, asserts that a call whose request arrived but whose reply is lost is received once, and that a slow call is left alone; it needs no mobile, and it fails with the base's tools/devtools_mcp.py (checked by running it so)",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "front-works",
+  "text": "Title, the front still works: on the change's own mobile the head's tools/devtools_mcp.py answers tools/list, get_client_state and an acting tool (seen once in the client's state) with the Linux adb it picks by default and with ADB set to the Windows adb.exe; after the game restarts (a new token, the cached one stale) the next call answers with the new token",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "request-lost",
+  "text": "Done when, 'the front ends a lost adb call on an observed fact ... and runs it again, only if it is observed not to have reached the mobile, or fails naming it' (added at the judge of ce1aba1, whose front waits for the mobile's pid line before it sends): an adb call lost between the mobile's pid line and the request's arrival (the remote shell still waits at its read, adb neither fails nor exits) ends by itself: it is run again once the waiting shell is seen not to have received the request and can no longer receive it, or the front fails naming it. The look at the mobile's process tells that waiting shell from the command itself, and a slow command is still left alone. Asserted in tools/test_devtools_mcp.py; evidence/client-devtools-front-lost-adb-call/qa-request-lost.py (its plan word noin) reproduces it on the mobile",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ }
+]

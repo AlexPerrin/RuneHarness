@@ -227,7 +227,8 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   shows its target on when the option is used.
 - **The client's** (`tracks/client/progress.py --units`): every method of every RuneLite API interface as the probe's report
   has it (`measured` is its `pass`), every opcode of the Android client's size tables and every zone sub-prot (`measured`: a
-  codec is written), every core and Plugin Hub plugin (`runs` in docs/plugin-host.md).
+  codec is written), every core and Plugin Hub plugin (`runs` in docs/plugin-host.md). The documents are read from the
+  client's live commit and the protocol from the version the fork's live commit pins, both through git: no checkout's files.
 - **The probe's report.** The client's replay (`stack/client_replay.py`) runs the product's `tools/api-probe.sh` in the app
   it brought up, after the scenarios, and keeps `state/probe/<tree>.tsv`: each method's last conclusive result (pass or
   mismatch), over the report of live's tree, or over the prepared session's (`evidence/client-api/api-probe.tsv`, `$API_PROBE`)

@@ -73,16 +73,14 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
    done units after an upstream merge writing progress back; the probe only for a tree that changes the host or native code.
 
 1. `~/.cache/openrune-check` (RSProt by version, FileStore and Central by commit) is filled by hand: a new one of either answers 75.
-2. The client's `./check` is in the copy alone: at the cutover it is a commit of the client repo's `main`. The live client's build
+2. The live client's build
    in `state/client/` and the live key pair in `state/key` are copies made by hand from v9, until the client's first deploy. `tracks/client/track.md` is v10's; the scripts beside it, `tracks/central`, `filestore` and `tracks/fork/track.sh` are v9's.
    The steps of a revision bump are in v9's `tracks/fork/track.md`.
 3. Libraries: landing a Central or FileStore change through `stack.lock`; `land.py` refuses them.
 4. The client's criteria are mostly judged where the server's are replayed. A release's device run is `client_replay.py
    --release`; a client change still has no generator and few scenarios: what a plugin shows on the device is the next to script.
-   At the cutover the real client repo takes what the copy holds: telemetry off, the release named by OSRS build, the APK read for
-   keys, and `./check` itself. `tracks/central` and `tracks/filestore` rules in v10's commands.
+   `tracks/central` and `tracks/filestore` rules in v10's commands.
 5. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
-6. The move of v9's open changes into `changes/`.
 7. `hd show <slug> plan` has no brief of
    its own (`harness/brief/plan.md`): planning a goal has never run on v10.
 8. A session started before a change to `.claude/agents/` keeps the old definitions: the definitions hold only what an agent
@@ -104,8 +102,7 @@ The one page for a reader outside the repo is the artifact "RuneHarness v10" (ht
 the problem, the pyramid, the architecture, the procedure trees and the comparison with v9. It replaces the artifacts "v10
 Proposal" and "v10 Architecture"; these docs stay the source of truth, and the page is revised from them.
 
-Nothing of v10 has driven a real repo: every trial ran on the copies. The cutover is the next session's work, in this order,
-each step ending on a fact and none skipped. The user's yes is needed for nothing here but an upstream write or a release.
+The cutover's steps, in order, each ending on a fact and none skipped. The user's yes is needed for nothing here but an upstream write or a release.
 
 1. **Quiet the copy.** Done: `. ~/src/openrune-copy/env && hd` lists only the held card `pr-release-243.3-v0.1.3-client`, which is
    never published; its server runs its staging, 48ba68c0b; its orchestrator is stopped.
@@ -115,9 +112,13 @@ each step ending on a fact and none skipped. The user's yes is needed for nothin
    libraries' live commits, and passed `./check` before the push. On the copy `land.py --check` passed v9's
    fork-varp6240-npc-op-varbits and refused fork-lumbridge-guide-monster-advice-crash: a conflict, then six comments of its
    own, which are its dev's to take out once it is moved here.
-4. **The client's `./check`** as a commit of the real client repo's `main` (item 2), with what the copy holds beside it
-   (item 4): telemetry off, the release named by OSRS build, the APK read for keys.
-5. **v9's open changes** copied into `changes/` (item 6). The skills speak of v10 alone (`tests/test_prose.py`).
+4. **The client's `./check`.** Done: the client's `main` is 5a875fd, the copy's 25 commits as a fast-forward (`./check`, telemetry off,
+   releases named by OSRS build, the APK read for keys); it passed `./check` with the live key pair before the push, and its
+   build is kept for the client's first deploy.
+5. **v9's open changes.** Done: 37 are in `changes/`. Where a branch already holds code (8), v9's criteria are frozen as judged
+   ones; where it holds none, they are notes in the definition for the dev to write scenarios from. Hunter (#408, the one open upstream PR)
+   is held with its feature. v9's holds on what is live already (the Central auth PRs, reconnect, the world switcher, presence)
+   ask nothing here: a change goes upstream only once the user gives it a `feature:`.
 6. **The live server's change of hands** (step 3 below): the one step the user watches, since the test server is down while
    it runs (43 s on the copy).
 7. **One track at a time** into `drives` (step 4 below), harness first, then fork, then client. `main` takes `v10` when the

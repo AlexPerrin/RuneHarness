@@ -1,0 +1,68 @@
+[
+ {
+  "id": "title",
+  "text": "The official Android client sets its hotkeys in the hotkey settings panel on the live test server: the live server's tree (state/live/tree.json) holds fork-hotkey-settings-ops, every hotkey change of the play was made by the panel's (891) or the master toggle's own ops, the log of calls holds no set_var or set_widget, and after every step osm_hotkey_0..4 (11534-11538), osm_hotkey_loadout1..3_0..4 and osm_hotkey_accordion_locked are equal on client and server. Seen on the repacked official Android client (own up, live test server) by osrs-devtools-mobile data, with no set_var or set_widget; client = get_var value, server = serverValue (::getvarbit may confirm it). A difference passes only when it is filed as a change on the track that owns it, named in evidence/client-hotkey-settings-ops-live/.",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "customise",
+  "text": "The Customise op of the hotkeys' master toggle (892:16, widget 58458128) opens hotkey_settings_new: 891 is not among the visible interfaces before the op and is after it, with osm_hotkey_settings_loadout_viewed 0 on client and server. Seen on the repacked official Android client (own up, live test server) by osrs-devtools-mobile data, with no set_var or set_widget; client = get_var value, server = serverValue (::getvarbit may confirm it). A difference passes only when it is filed as a change on the track that owns it, named in evidence/client-hotkey-settings-ops-live/.",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "clear-slot",
+  "text": "With Active viewed, Clear slot on a filled slot sets that slot's osm_hotkey_* varbit to 0 on client and server (non-zero before), the panel draws the slot '---', and the other four slots stay. Seen on the repacked official Android client (own up, live test server) by osrs-devtools-mobile data, with no set_var or set_widget; client = get_var value, server = serverValue (::getvarbit may confirm it). A difference passes only when it is filed as a change on the track that owns it, named in evidence/client-hotkey-settings-ops-live/.",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "inventory-hotkey",
+  "text": "The Inventory Tab row of the action list (891:29), dragged onto that cleared slot, sets the slot's osm_hotkey_* varbit to 6, value and serverValue; with the panel closed and the inventory (149) not visible, a tap of that hotkey on the bar (892:17 to 892:21) makes 149 visible. Seen on the repacked official Android client (own up, live test server) by osrs-devtools-mobile data, with no set_var or set_widget; client = get_var value, server = serverValue (::getvarbit may confirm it). A difference passes only when it is filed as a change on the track that owns it, named in evidence/client-hotkey-settings-ops-live/.",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "loadout-dropdown",
+  "text": "Selecting loadouts 1, 2, 3 and then Active in the panel's loadout dropdown sets osm_hotkey_settings_loadout_viewed to 1, 2, 3 and 0, alike on client and server, and the panel draws the selected loadout's slots; no slot varbit changes. Seen on the repacked official Android client (own up, live test server) by osrs-devtools-mobile data, with no set_var or set_widget; client = get_var value, server = serverValue (::getvarbit may confirm it). A difference passes only when it is filed as a change on the track that owns it, named in evidence/client-hotkey-settings-ops-live/.",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "make-active",
+  "text": "With a loadout 1..3 viewed whose actions differ from Active's before the op, Make active sets osm_hotkey_0..4 to that loadout's five actions on client and server; that loadout, the other two and the viewed loadout stay. Seen on the repacked official Android client (own up, live test server) by osrs-devtools-mobile data, with no set_var or set_widget; client = get_var value, server = serverValue (::getvarbit may confirm it). A difference passes only when it is filed as a change on the track that owns it, named in evidence/client-hotkey-settings-ops-live/.",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "clear-loadout",
+  "text": "With a loadout 1..3 viewed that is not empty, Clear loadout sets its five osm_hotkey_loadoutN_* varbits to 0 on client and server and the panel draws its slots '---'; the other two loadouts and osm_hotkey_0..4 stay. Seen on the repacked official Android client (own up, live test server) by osrs-devtools-mobile data, with no set_var or set_widget; client = get_var value, server = serverValue (::getvarbit may confirm it). A difference passes only when it is filed as a change on the track that owns it, named in evidence/client-hotkey-settings-ops-live/.",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "swap-to",
+  "text": "Each of the master toggle's Swap-to Loadout 1, 2 and 3 ops (58458128, ops 3 to 5), run with osm_hotkey_0..4 different from that loadout before it, sets osm_hotkey_0..4 to that loadout's actions, alike on client and server; the loadouts stay. Seen on the repacked official Android client (own up, live test server) by osrs-devtools-mobile data, with no set_var or set_widget; client = get_var value, server = serverValue (::getvarbit may confirm it). A difference passes only when it is filed as a change on the track that owns it, named in evidence/client-hotkey-settings-ops-live/.",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "lock",
+  "text": "The master toggle's Lock op (58458128, op 6) sets osm_hotkey_accordion_locked from 0 to 1 and its Unlock op back to 0, alike on client and server after each; loadout 3, in the same varp, stays. Seen on the repacked official Android client (own up, live test server) by osrs-devtools-mobile data, with no set_var or set_widget; client = get_var value, server = serverValue (::getvarbit may confirm it). A difference passes only when it is filed as a change on the track that owns it, named in evidence/client-hotkey-settings-ops-live/.",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "kept-relogin",
+  "text": "After a real logout and login of the same account, osm_hotkey_0..4, osm_hotkey_loadout1..3_0..4 and osm_hotkey_accordion_locked are, on client and server, what they were before the logout. Before it they differ from a new account's defaults (spec, Sources) by the play: an Active slot holding 6 put there in the panel, a cleared slot or loadout, and accordion_locked 1. After the login the Inventory Tab hotkey still opens 149. Seen on the repacked official Android client (own up, live test server) by osrs-devtools-mobile data, with no set_var or set_widget; client = get_var value, server = serverValue (::getvarbit may confirm it). A difference passes only when it is filed as a change on the track that owns it, named in evidence/client-hotkey-settings-ops-live/.",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "done-when",
+  "text": "Done when: evidence/client-hotkey-settings-ops-live/ holds, for each of customise, clear-slot, inventory-hotkey, loadout-dropdown, make-active, clear-loadout, swap-to, lock and kept-relogin, the play's record (the op, then the varbits on client and server or the visible interfaces, before and after) from the official Android client on the live test server, naming the live server's commit; or, for one that failed, the filed change's slug, its track being the one that owns the failure.",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ }
+]

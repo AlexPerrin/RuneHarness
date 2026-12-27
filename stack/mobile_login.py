@@ -1,16 +1,23 @@
 """Signs the app on a mobile in to its server and taps Play Now (stack/mobile.py). Seeded: before the app's first start its saved
 sign-in (AppAuth's SharedPreferences AuthState) is written by run-as with Central's own tokens and game session. Browser: the start
 signs in at Central's form. Each step acts once on the screen it reads (the host's GameStateChanged and LoginIndex lines, the focused
-window, the view labels), then waits for the next; a screen it does not know, a refused login, a lost session or the app's death fails.
+window, the view labels), then waits for the next. A wait is a named state something else ends: the app, Chrome or the server. A refused
+login, a lost session or the app's death fails; a screen it cannot name is Unknown, with the activity in front.
 """
-import base64, datetime, hashlib, http.client, json, os, re, subprocess, sys, time, urllib.parse
+import base64, collections, datetime, hashlib, http.client, json, os, re, subprocess, sys, time, urllib.parse
 from xml.sax.saxutils import escape
+
+from server import Failed
 
 ADB = os.environ.get("ANDROID_SDK", "/mnt/c/Users/Alex/AppData/Local/Android/Sdk") + "/platform-tools/adb.exe"
 PKG = "com.jagex.oldscape.android"
 CANVAS = {0: ("Existing User", 1370, 625), 12: ("Accept", 1027, 668), 10: ("Play Now", 1197, 540)}   # LoginIndex: the button that leaves it, on the AVD's 2400x1080 landscape canvas
 HOME = "com.android.settings"   # FallbackHome: the prepared AVD has no launcher (track.sh avd)
 WAIT = {-1, 30, 37}   # no screen yet, the browser's sign-in, the connection to the world: the next screen comes from the app, the browser or the server
+STATES = {("", None), ("UNKNOWN", 1), ("UNKNOWN", 2), ("UNKNOWN", 5), ("LOGGING_IN", 20), ("LOADING", 25), ("CONNECTION_LOST", 40)}   # the app starts, logs in or reconnects: it logs the next
+ACTIVITIES = (PKG + "/com.jagex.android.MainActivity", PKG + "/net.openid.appauth.")   # the game; AppAuth's, which open the browser and take its redirect
+TAB = "com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabActivity"   # where AppAuth's browser sign-in is drawn
+MARK = "hd-login"   # the log's first line of a start: while the log holds it, it holds every line of the app since
 REFUSED = 9           # "Unexpected server response", Try again: a login response without a page of its own, or a failed reconnect after a lost connection
 START_ERROR = 1000   # the app's start page "Error connecting to server": the host logs it as UNKNOWN (raw 1000), and nothing after it
 FORM = ("Username", "Password", "Sign in")   # Central's sign-in form (no dev account): each mobile its slug's own account, never one shared (a second login of one account is refused Duplicate)
@@ -53,6 +60,16 @@ class Refused(Exception):
     pass
 
 
+class Unknown(Failed):
+    """A screen the sign-in cannot name: nothing about the app or the change, so exit 75 wherever it is met."""
+
+
+# state, raw, index: the app's last GameStateChanged and LoginIndex. window, front: the focused window and the focused app's activity.
+# shown: the labels of a window not the app's {text: centre}, without Chrome's toolbar; fields: its text fields. asked_out: Chrome's message
+# removed by its timer. whole: the log still holds the start's first line.
+Screen = collections.namedtuple("Screen", "state raw index window front shown fields asked_out whole", defaults=("", None, -1, "", "", {}, {}, False, True))
+
+
 def device(serial):
     """adb on that mobile: a call's output, asked again while WSL interop drops its stdio."""
     def adb(*a):
@@ -65,26 +82,31 @@ def device(serial):
 
 
 def views(xml):
-    """The window's labels {text: centre} and its text fields {hint: (text, focused, x, y)}."""
+    """The window's labels {text: centre}, without Chrome's address bar and the page's title, and its text fields {hint: (text, focused, x, y)}."""
     nodes = [dict(re.findall(r'([\w-]+)="([^"]*)"', n)) for n in re.findall(r"<node ([^>]*)>", xml)]
     centre = lambda n: tuple((a + b) // 2 for a, b in zip(*[map(int, p) for p in re.findall(r"(\d+),(\d+)", n["bounds"])]))
-    return ({n["text"].strip(): centre(n) for n in nodes if n.get("text", "").strip() and "bounds" in n},
+    label = lambda n: (n.get("text", "").strip() and "bounds" in n and n.get("class") not in ("android.widget.EditText", "android.webkit.WebView")
+                       and n.get("resource-id") != "com.android.chrome:id/url_bar")
+    return ({n["text"].strip(): centre(n) for n in nodes if label(n)},
             {n["hint"]: (n.get("text", ""), n.get("focused") == "true", *centre(n)) for n in nodes if n.get("class") == "android.widget.EditText" and n.get("hint")})
 
 
 def labels(adb):
-    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    adb("shell", "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")   # a dump that fails leaves none, not the last screen's
     return views(adb("exec-out", "cat", "/sdcard/ui.xml"))
 
 
-def screen(adb):
-    """(game state, LoginIndex, focused package, the labels of a window not the app's, the game's raw state, that window's text fields, Chrome's message removed by its timer)."""
-    log = adb("logcat", "-d", "-s", "osrsrl-host:I", "cr_MessageQueueManager:W")
-    st = re.findall(r"GameStateChanged (\w+)(?: \(raw (-?\d+))?", log); ix = re.findall(r"LoginIndex (\d+)", log)
-    focus = re.search(r"mCurrentFocus=Window\{\S+ \S+ ([^/}\s]+)", adb("shell", "dumpsys", "window"))
-    pkg = focus.group(1) if focus else ""
-    lab, fields = ({}, {}) if pkg in (PKG, "") else labels(adb)
-    return st[-1][0] if st else "", int(ix[-1]) if ix else -1, pkg, lab, int(st[-1][1]) if st and st[-1][1] else None, fields, bool(re.search(ASKED_OUT, log))
+def screen(adb, pids):
+    """What the mobile shows, the app's lines those of its running process."""
+    log = adb("logcat", "-d", "-v", "threadtime", "-s", "osrsrl-host:I", "cr_MessageQueueManager:W", MARK + ":I")
+    said = "\n".join(l for l in log.splitlines() if l.split()[2:3] and l.split()[2] in pids)
+    st = re.findall(r"GameStateChanged (\w+)(?: \(raw (-?\d+))?", said); ix = re.findall(r"LoginIndex (\d+)", said)
+    windows = adb("shell", "dumpsys", "window")
+    window = re.search(r"mCurrentFocus=Window\{\S+ \S+ ([^}]*)\}", windows); front = re.search(r"mFocusedApp=ActivityRecord\{\S+ \S+ (\S+)", windows)
+    window, front = window[1] if window else "", front[1] if front else ""
+    pkg, _, name = front.partition("/")
+    return Screen(st[-1][0] if st else "", int(st[-1][1]) if st and st[-1][1] else None, int(ix[-1]) if ix else -1, window, f"{pkg}/{pkg}{name}" if name.startswith(".") else front,
+                  *(({}, {}) if window.startswith(PKG + "/") or not window else labels(adb)), bool(re.search(ASKED_OUT, log)), MARK in log)
 
 
 def form(lab, fields, name, posted, asked_out=False):
@@ -115,36 +137,45 @@ def form(lab, fields, name, posted, asked_out=False):
     return ("tap", FORM[2], *lab[FORM[2]])
 
 
-def step(st, ix, pkg, lab, raw=None, name="", fields=None, posted=False, asked_out=False, lost=False, browser=True):
-    """The action on one screen: ('done',), ('wait',), ('tap', name, x, y), ('type', field) or ('fail', why).
+def step(s, name="", posted=False, lost=False, browser=True):
+    """The action on one screen: ('done',), ('wait',), ('tap', name, x, y), ('type', field), ('fail', why) or ('unknown', why).
     lost: the game server logged this start's session lost (the app may sit in LOADING after it with no end).
     browser False: the start is seeded signed in (seed), Play Now its one tap; a sign-in screen or the browser is FAILED."""
-    if st == "LOGGED_IN":
+    if s.state == "LOGGED_IN":
         return ("done",)
     if lost:
-        return ("fail", f"the game server lost {name}'s session while the app was {st}")
-    if raw == START_ERROR:
+        return ("fail", f"the game server lost {name}'s session while the app was {s.state}")
+    if s.raw == START_ERROR:
         return ("fail", "the app's start error page 'Error connecting to server' (gameState 1000)")
-    if not browser and (pkg == "com.android.chrome" or (st == "LOGIN_SCREEN" and ix in (0, 12))):
-        return ("fail", f"the app asks to sign in ({pkg} LoginIndex {ix}): it did not take its seeded sign-in")
-    if pkg == "com.android.chrome":
-        err = next((t for t in lab if re.search(r"ERR_[A-Z_]+", t)), None)
-        if err:
-            return ("fail", f"the browser's sign-in: {err}")
-        if all(l in lab for l in FORM):
-            return form(lab, fields or {}, name, posted, asked_out)
-        return ("wait",)   # the issuer's page redirects back to the app by itself (the prepared AVD's Chrome shows no first run or prompt)
-    if pkg == "" or (pkg == HOME and st in ("", "UNKNOWN")) or (pkg == "com.android.systemui" and not lab):   # the system's own window with nothing on it: between two windows
-        return ("wait",)   # no focused window, or the process runs before its window takes focus from the home: main() fails a death
-    if pkg != PKG:
-        return ("fail", f"an unknown window {pkg}: {', '.join(lab) or 'no labels'}")
-    if st != "LOGIN_SCREEN":
-        return ("wait",)   # starting, LOGGING_IN, LOADING: the next state comes from the app or the server
-    if ix == REFUSED:
+    if not s.whole:
+        return ("unknown", "the device's log no longer holds the start's first lines, so the app's state cannot be read")
+    if not browser and (s.window.startswith("com.android.chrome/") or (s.state == "LOGIN_SCREEN" and s.index in (0, 12))):
+        return ("fail", f"the app asks to sign in ({s.window} LoginIndex {s.index}): it did not take its seeded sign-in")
+    if s.window == TAB:
+        return chrome(s, name, posted)
+    pkg = s.window.partition("/")[0]
+    if pkg in ("", HOME) or (pkg == "com.android.systemui" or s.window == "NotificationShade") and not s.shown:
+        # between two windows: the system gives the focus to the activity it already made the focused app, the app's or Chrome's
+        return ("wait",) if not s.front or s.front == TAB or s.front.startswith(ACTIVITIES) else ("unknown", "neither the app nor its sign-in is in front")
+    if not s.window.startswith(ACTIVITIES):
+        return ("unknown", "a window that is no part of the sign-in")
+    if s.state != "LOGIN_SCREEN":
+        return ("wait",) if (s.state, s.raw) in STATES else ("unknown", "a game state that is no part of the sign-in")
+    if s.index == REFUSED:
         return ("fail", "the server answered the login or its reconnect unexpectedly (LoginIndex 9)")
-    if ix in CANVAS:
-        return ("tap", *CANVAS[ix])
-    return ("wait",) if ix in WAIT else ("fail", f"an unknown login screen (LoginIndex {ix})")
+    if s.index in CANVAS:
+        return ("tap", *CANVAS[s.index])
+    return ("wait",) if s.index in WAIT else ("unknown", "a login screen that is no part of the sign-in")
+
+
+def chrome(s, name, posted):
+    """Chrome's tab: Central's form, or a page still empty, which Chrome ends with the form or its own ERR_ page."""
+    if err := next((t for t in s.shown if re.search(r"ERR_[A-Z_]+", t)), None):
+        return ("fail", f"the browser's sign-in: {err}")
+    tip = any(t.startswith("Please ") for t in s.shown)
+    if all(l in s.shown for l in FORM) and (posted or tip or set(s.shown) == set(FORM)):
+        return form(s.shown, s.fields, name, posted, s.asked_out)
+    return ("unknown", "a page or a prompt that is not Central's form alone") if s.shown else ("wait",)
 
 
 class Login:
@@ -174,33 +205,51 @@ class Login:
             raise Refused("neither run-as nor root wrote the app's saved sign-in")
 
     def run(self, browser=False):
-        """LOGGED_IN, or FAILED: why."""
+        """LOGGED_IN, or FAILED: why; Unknown on a screen it cannot name."""
+        adb, now = self.adb, lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+        # the log is emptied and marked before the app is stopped: whatever starts the app again, its process is younger than the mark
+        adb("logcat", "-G", "16M")
+        adb("logcat", "-c")
+        adb("shell", "log", "-t", MARK, "start")
+        adb("shell", "am", "force-stop", PKG)
         try:
-            if not browser:
+            if browser:   # Chrome reads its command line from here as the debug app alone: a new profile opens on Central's form, not its first run
+                adb("shell", "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome")
+            else:
                 self.seed()
         except (Refused, OSError) as e:
             return f"FAILED: {e}"
-        adb, now = self.adb, lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
-        adb("logcat", "-c")
         r = adb("shell", "am", "start", "-W", "-n", PKG + "/com.jagex.android.MainActivity")   # by component: the launcher filter has no DEFAULT category
         if "Status: ok" not in r and "Status: timeout" not in r:   # timeout: started, its first frame slower than -W waits
             return "FAILED: the app did not start: " + r.strip()
-        acted, posted, since = None, False, None
+        acted, posted, since, ran = None, False, None, False
         while True:
-            st, ix, pkg, lab, raw, fields, asked_out = screen(adb)
-            if adb("shell", f"pidof {PKG} || echo none").strip() == "none":
-                return "FAILED: the app died"
-            since = since or (st == "LOGGING_IN" and now())   # this start's login
-            lost = bool(since) and st in ("LOGGING_IN", "LOADING") and self.lost(since)
-            act = step(st, ix, pkg, lab, raw, self.name, fields, posted, asked_out, lost, browser)
+            pids = adb("shell", f"pidof {PKG} || echo none").split()
+            if pids == ["none"]:
+                # none yet: right after an update the system holds the app's activity in front and starts its process later; without that activity it is gone
+                if ran or not screen(adb, pids).front.startswith(ACTIVITIES):
+                    return "FAILED: the app died"
+                time.sleep(1)
+                continue
+            if not pids or not all(p.isdigit() for p in pids):
+                return "FAILED: the mobile does not answer: " + " ".join(pids)
+            ran, s = True, screen(adb, pids)
+            lost = bool(since) and s.state in ("LOGGING_IN", "LOADING") and self.lost(since)
+            act = step(s, self.name, posted, lost, browser)
             if act[0] == "done":
                 return "LOGGED_IN"
             if act[0] == "fail":
                 return "FAILED: " + act[1]
-            here = (st, ix, pkg, act[:2])
+            if act[0] == "unknown":
+                raise Unknown(f"the sign-in met a screen it does not know: {s.window or s.front or 'no window'} in front (activity {s.front or 'none'}), the app {s.state or 'silent'}"
+                              f"{'' if s.raw is None else f' (raw {s.raw})'} LoginIndex {s.index}: {act[1]}{': ' * bool(s.shown)}{', '.join(s.shown)}")
+            here = (s.state, s.index, s.window, act[:2])
             # one act a screen: a second tap toggles panels, a second typing doubles the name; a field alone is tapped until focused
+            # input returns once the window handled the event, so the next screen is its answer; a window that does not handle it gets the system's own dialog, Unknown
             if act[0] in ("tap", "type") and (here != acted or act[1].endswith(" field")):
-                print(f"{st} LoginIndex {ix} {pkg}: {act[1]}", file=sys.stderr, flush=True)
+                print(f"{s.state} LoginIndex {s.index} {s.window}: {act[1]}", file=sys.stderr, flush=True)
+                if act[1] == "Play Now":
+                    since = now()   # this start's login: what the server says of the session from here on is of this one
                 adb("shell", "input", *(("text", self.name) if act[0] == "type" else ("tap", str(act[2]), str(act[3])))); acted = here
                 posted |= act[1:2] == (FORM[2],)
             time.sleep(1)

@@ -150,9 +150,13 @@ def start(name: str, browser: bool = False, who: str = "", sample: bool = False)
             network.capture(adb, lambda script: subprocess.Popen([ADB, "-s", read(d, "serial"), "shell", f"nohup sh -c '{script}' >/dev/null 2>&1 &"], start_new_session=True))
         install(adb, apk, on)
         login = mobile_login.Login(adb, name + who, on["hd.http"], server.container(name))
-        got = login.run(browser)
+        got = ""
+        try:
+            got = login.run(browser)
+        finally:
+            if got != "LOGGED_IN":
+                open(f"{d}/failed.logcat", "w").write(adb("logcat", "-d", "-v", "threadtime"))
         if got != "LOGGED_IN":
-            open(f"{d}/failed.logcat", "w").write(adb("logcat", "-d", "-v", "threadtime"))
             raise Failed(f"mobile: {got}")
     except BaseException:
         stop(name, keep=True, who=who)

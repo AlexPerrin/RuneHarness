@@ -17,8 +17,10 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -140,9 +142,27 @@ def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), aga
             f.write(json.dumps({**step, "seconds": round(time.time() - step["at"], 1)}) + "\n")
 
 
-def check(cfg, repo, w: str, live: str, again=False) -> None:
-    """The repo's own checks, in a build slot."""
-    once(repo, w, "", f"{repo.check} --base {live}" if repo.check.endswith("./check") else repo.check, slot(cfg.builds), again, HD_LIVE=live)
+def kept(repo, tree: str) -> str:
+    return os.path.join(STATE, "built", repo.key, tree)
+
+
+def check(cfg, repo, w: str, live: str) -> None:
+    """The repo's own checks, in a build slot. What a passed tree's check built is kept by tree and is in the worktree after
+    this, whichever worktree built it; built again only where it is gone."""
+    cmd, keep = f"{repo.check} --base {live}" if repo.check.endswith("./check") else repo.check, kept(repo, git(w, "rev-parse", "HEAD^{tree}"))
+    once(repo, w, "", cmd, slot(cfg.builds), bool(repo.built) and not os.path.exists(keep), HD_LIVE=live)
+    if repo.built and not os.path.exists(keep):
+        os.makedirs(os.path.dirname(keep), exist_ok=True)
+        new = tempfile.mkdtemp(dir=os.path.dirname(keep))
+        for f in repo.built:
+            shutil.copy2(os.path.join(w, f), new)
+        try:
+            os.rename(new, keep)
+        except OSError:   # another worktree of the same tree kept its own meanwhile
+            shutil.rmtree(new)
+    for f in repo.built:
+        os.makedirs(os.path.dirname(os.path.join(w, f)), exist_ok=True)
+        shutil.copy2(os.path.join(keep, os.path.basename(f)), os.path.join(w, f))
 
 
 def verify(cfg, w: str, repo, live: str, slugs: list, **env) -> None:
@@ -151,9 +171,7 @@ def verify(cfg, w: str, repo, live: str, slugs: list, **env) -> None:
     plays = {s: p for s, p in plays.items() if p}
     if plays or repo.replay != facts.Repo.replay:   # a command of the repo's own also makes what a run plays on by hand
         what = "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12]
-        if repo.built and not os.path.exists(os.path.join(w, repo.built)) and not os.path.exists(os.path.join(STATE, "ok", repo.key, git(w, "rev-parse", "HEAD^{tree}") + what)):
-            check(cfg, repo, w, live, again=True)   # the tree's check passed in a worktree that is gone: the replay due here needs what it builds
-        once(repo, w, "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12], f"{repo.replay} {' '.join(plays)}", HD_LIVE=live, HD_CONFIG=facts.CONFIG, HD_RECORDINGS=cfg.recordings, **env)
+        once(repo, w, what, f"{repo.replay} {' '.join(plays)}", HD_LIVE=live, HD_CONFIG=facts.CONFIG, HD_RECORDINGS=cfg.recordings, **env)
 
 
 def push(repo, w: str, live: str) -> bool:
@@ -208,19 +226,25 @@ def land(cfg, repo, name: str, build, slugs, check_only=False, of=()) -> str:
     drop(repo, w)
     if not check_only:
         facts.fetch(repo)
-        deploy(repo)
+        deploy(cfg, repo)
         if repo.define:   # what is live moved: the definition's units are measured on it again. A source that does not answer revises nothing
             subprocess.run([sys.executable, os.path.join(ROOT, "harness", "hd.py"), "define", repo.key])
     return head
 
 
-def deploy(repo) -> None:
-    """Make what runs equal live. Safe to repeat; hd lists it while the two differ."""
+def deploy(cfg, repo) -> None:
+    """Make what runs equal live. Safe to repeat; hd lists it while the two differ. $HD_BUILT holds what live's check built."""
     if not repo.drives:
         raise CouldNotRun(f"hd.yaml does not let this harness drive {repo.key}: another one does")
     if repo.deploy:
         with only_one(f"deploy.{repo.key}"):
-            run(repo.deploy, ROOT, HD_LIVE=facts.live_commit(repo))
+            live = facts.live_commit(repo)
+            keep = kept(repo, git(repo.path, "rev-parse", f"{live}^{{tree}}"))
+            if repo.built and not os.path.exists(keep):
+                w = worktree(repo, "deploy", live)
+                check(cfg, repo, w, live)
+                drop(repo, w)
+            run(repo.deploy, ROOT, HD_LIVE=live, HD_BUILT=keep)
 
 
 def scoped(w: str, c) -> None:
@@ -349,7 +373,7 @@ def main() -> int:
     cfg = facts.config()
     try:
         if a.deploy:
-            deploy(cfg.repos[a.deploy])
+            deploy(cfg, cfg.repos[a.deploy])
             return 0
         if a.ref:
             head = land_ref(cfg, cfg.repos[a.repo], a.ref)

@@ -49,7 +49,7 @@ class Repo:
     deploy: str = ""     # makes what runs equal live
     running: str = ""    # prints the commit that runs
     define: str = ""     # prints the units the sources show, a JSON object a line: {id, kind, source, symbols, of}
-    built: str = ""      # what the check leaves in its worktree that the replay plays: a replay due where it is missing runs the check again
+    built: tuple = ()    # the files the check leaves in its worktree that the replay plays and the deploy installs: kept by tree (land.py)
     spawns: str = ""     # the folder of the tree that places NPCs in the world: a unit none of whose symbols it names is not there to act on
     added: str = ""      # exit 0 when the code at $HD_LIVE references the symbol "$1": read from the tree, nothing run
     server: bool = False   # its changes are live once the test server runs them
@@ -80,7 +80,7 @@ def config(path: str = "") -> Config:
     path = path or CONFIG
     raw, here = yaml.safe_load(open(path)), os.path.dirname(os.path.abspath(path))
     place = lambda p: os.path.normpath(os.path.join(here, os.path.expanduser(p)))
-    repos = {k: Repo(key=k, drives=k in raw["drives"], **{**v, "path": place(v["path"]), "pins": tuple(v.get("pins", ()))}) for k, v in raw["repos"].items()}
+    repos = {k: Repo(key=k, drives=k in raw["drives"], **{**v, "path": place(v["path"]), "pins": tuple(v.get("pins", ())), "built": tuple(v.get("built", ()))}) for k, v in raw["repos"].items()}
     if stray := set(raw["drives"]) - set(repos):
         raise SystemExit(f"hd.yaml: drives names no repo: {', '.join(sorted(stray))}")
     return Config(repos, raw["agents"], raw.get("builds", 0), raw["hold"], raw.get("free", 0), raw["context_limit"], raw.get("clients", {}),

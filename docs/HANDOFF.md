@@ -72,11 +72,9 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
    dialogue's later pages, a purchase); quests, bosses, skills and minigames split into units with scenarios; a replay of
    done units after an upstream merge writing progress back; the probe only for a tree that changes the host or native code.
 
-1. `local/checks` (pushed to the server fork, not in staging): its merge into staging with a `stack.lock`, and the filling of
-   `~/.cache/openrune-check` (RSProt by version, FileStore and Central by commit), without which `./check` answers 75.
+1. `~/.cache/openrune-check` (RSProt by version, FileStore and Central by commit) is filled by hand: a new one of either answers 75.
 2. The client's `./check` is in the copy alone: at the cutover it is a commit of the client repo's `main`. The live client's build
-   in `state/client/` and the live key pair in `state/key` are copies made by hand from v9; a client landing is to leave its build
-   there. `tracks/client/track.md` is v10's; the scripts beside it, `tracks/central`, `filestore` and `tracks/fork/track.sh` are v9's.
+   in `state/client/` and the live key pair in `state/key` are copies made by hand from v9, until the client's first deploy. `tracks/client/track.md` is v10's; the scripts beside it, `tracks/central`, `filestore` and `tracks/fork/track.sh` are v9's.
    The steps of a revision bump are in v9's `tracks/fork/track.md`.
 3. Libraries: landing a Central or FileStore change through `stack.lock`; `land.py` refuses them.
 4. The client's criteria are mostly judged where the server's are replayed. A release's device run is `client_replay.py
@@ -113,8 +111,10 @@ each step ending on a fact and none skipped. The user's yes is needed for nothin
    never published; its server runs its staging, 48ba68c0b; its orchestrator is stopped.
 2. **The lab, with real sessions.** Done: `lab-v10-cutover` went from `hd new` to AlexPerrin/pr-lab#6, ready with green CI, the
    orchestrator (tmux `rune-orchestrator-v10`, which stays up) killed before the landing and again under the package's dev run.
-3. **The server beside v9, not driven** (step 2 below), after item 1 of "Not built" (`local/checks` merged into staging, the
-   check's cache filled).
+3. **The server beside v9, not driven.** Done: the fork's staging, f81c7b1f7, holds `local/checks` and a `stack.lock` naming the
+   libraries' live commits, and passed `./check` before the push. On the copy `land.py --check` passed v9's
+   fork-varp6240-npc-op-varbits and refused fork-lumbridge-guide-monster-advice-crash: a conflict, then six comments of its
+   own, which are its dev's to take out once it is moved here.
 4. **The client's `./check`** as a commit of the real client repo's `main` (item 2), with what the copy holds beside it
    (item 4): telemetry off, the release named by OSRS build, the APK read for keys.
 5. **v9's open changes** copied into `changes/` (item 6). The skills speak of v10 alone (`tests/test_prose.py`).

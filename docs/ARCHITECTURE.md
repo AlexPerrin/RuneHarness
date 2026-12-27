@@ -26,7 +26,7 @@ stack/client_replay.py  a client tree's APK on a mobile of its own, on the test 
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
 hd.yaml             the repos, `drives`, the clients, agents, hold, free, context_limit
-state/              hd.db  ok/<repo>/<tree>  steps.jsonl  gh/  *.lock   (git-ignored; all but hd.db can be deleted)
+state/              hd.db  ok/<repo>/<tree>  built/<repo>/<tree>/  steps.jsonl  gh/  *.lock   (git-ignored; all but hd.db can be deleted)
 ```
 
 In a product repo: `./check` (the client's stages: lint, build, privacy, apk); on the server's staging alone, the pin `local/checks` (`./check`, `api/checks`) and
@@ -106,8 +106,10 @@ flowchart LR
 - One landing per repo at a time, one `--check` per change (flock, freed with the process); a check holds one of the machine's
   `builds` slots. The push is the commit point: git refuses it when live
   moved, and the landing goes round again.
-- A command is not run again on a tree it passed (`state/ok/<repo>/<tree>`). A repo's `built` names what its check leaves in the
-  worktree for the replay (the client's APK): a replay due where it is missing runs the check again.
+- A command is not run again on a tree it passed (`state/ok/<repo>/<tree>`). The files a repo's `built` names, which its
+  check leaves in the worktree (the client's APK), are kept by tree in `state/built/<repo>/<tree>/` for the replay and the deploy; a
+  tree whose build is gone is checked again when either needs it. A client's deploy puts them in `state/client/`, which every
+  server's mobiles and desktops start from.
 - A refusal is a failed verdict carrying its lines. A host's fault records nothing.
 - Killed before the push: run it again. After it: `hd` lists `deploy` until what runs is live.
 - A conflict is resolved in the worktree of `land.py --check`, never by merging live into the branch; git's rerere

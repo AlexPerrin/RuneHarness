@@ -6,7 +6,19 @@ drives: [lab]
 recordings: ~/osrs-plugins-reverse/re/ref/rsprox/txt   # RSProx recordings of the official game, decoded to text: a recording added here adds its units (hd define) and is what a replay is compared with
 repos:
   client:
-    {path: ~/osrs-plugins-reverse, remote: origin, live: main, base: refs/remotes/origin/main, prefix: client, built: build/check/client.apk, define: 'python3 "$HD_ROOT/tracks/client/progress.py" . --units'}
+    path: ~/osrs-plugins-reverse
+    remote: origin
+    live: main
+    base: refs/remotes/origin/main
+    prefix: client
+    upstream: AlexPerrin/RuneLight
+    releases: true
+    check: KEY_PAIR="$HD_ROOT/state/key" ./check   # the live server's key pair, which the APK carries
+    built: [build/check/client.apk, build/check/devtools.jar, build/check/devtools-desktop.jar]
+    replay: python3 "$HD_ROOT/stack/client_replay.py" live   # on the test server that runs, with a mobile of its own
+    deploy: for f in "$HD_BUILT"/*; do cp "$f" state/client/new && mv state/client/new "state/client/${f##*/}" || exit 1; done; echo "$HD_LIVE" > state/client/commit   # what the mobiles and desktops of every server start
+    running: cat state/client/commit
+    define: python3 "$HD_ROOT/tracks/client/progress.py" . --units
   fork:
     path: ~/src/OpenRune-Server
     remote: fork

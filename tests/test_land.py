@@ -87,9 +87,10 @@ class Land(Sandbox):
                          ["get_dialogue", "press_key", "wait_for", "get_dialogue"])
         self.assertFalse((self.d / "menu").exists())
 
-    def test_a_replay_due_where_the_checks_build_is_gone_runs_the_check_again(self):
+    def test_what_a_check_built_is_kept_for_the_replay_and_the_deploy_and_built_again_only_where_it_is_gone(self):
         import json, shutil
-        self.cfg["repos"]["server"]["built"] = "built.out"
+        self.cfg["repos"]["server"].update(deploy=f'test -e "$HD_BUILT/built.out" && echo "$HD_LIVE" > {self.d}/running')
+        self.cfg["repos"]["server"]["built"] = ["built.out"]
         (self.d / "hd.yaml").write_text(json.dumps(self.cfg))
         self.change("x", criteria=[{"id": "talk", "text": "t", "source": "s", "steps": [{"tool": "get_dialogue", "arguments": {}}]}])
         self.commit("x", a_txt="1\n")
@@ -101,6 +102,11 @@ class Land(Sandbox):
             if "-" in f.name:
                 f.unlink()   # the replay is due again, in a worktree the check never built in
         self.land("x", "--check")
+        self.assertEqual(len((self.d / "checked").read_text().split()), 1)   # kept by tree
+        self.land("x")
+        self.assertEqual(len((self.d / "checked").read_text().split()), 1)
+        shutil.rmtree(self.d / "state/built")
+        self.land("--deploy", "server")   # its deploy needs what is gone
         self.assertEqual(len((self.d / "checked").read_text().split()), 2)
 
     def test_a_tree_that_passed_is_not_checked_twice(self):

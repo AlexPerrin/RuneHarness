@@ -233,7 +233,8 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   text for the run to complete. The unit carries `ways`, how many scenarios, and `open`, how many a run completes, by
   kind: those ends; `state`, a scenario of a subsection, of overhead lines or of a section that is neither the transcript's
   only one nor its Standard dialogue, which starts from a state or an act its heading names; `random`, a pick of the game
-  that branches or says more than a line; `untalked`, every scenario where none of the cache's NPCs of the name has
+  that branches or says more than a line; `cases`, a condition of the transcript whose cases say more than a line (cases
+  of one line each are one step expecting any of them, and the way goes on); `untalked`, every scenario where none of the cache's NPCs of the name has
   Talk-to. Where the game picks among lines, the scenario is one, expecting any of them (`expect: {any: [...]}`). A section
   whose heading is another option of the NPC (the unit's `starts`) is opened by that option. A unit's symbols are those of
   its name that have Talk-to. `hd define` prints the sum: its largest kind is the next rule of the generator.

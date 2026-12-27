@@ -47,11 +47,12 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 
 0. The definition of done, on the copy: the server's is 8,364 units (3,127 dialogues and 514 shops, 245 of them with
    official recordings of their option and so a place to start; 4,391 other recorded options; the cache's 332 quests,
-   bosses, skills and minigames, none yet split into parts), 27 done. Its dialogues generate 15,210 scenarios, 4,909 whole
-   (850 dialogues wholly); a run completes the rest: a section that starts from a state or another act 8,930, an NPC with
-   no Talk-to 460, a random pick that branches 233, one-of-a-kind ends 231, an interface that is no shop of the definition
-   215, returns nothing resolves 169, a loosely named item received 45, the members notice 10, an item given 8. Its gaps:
-   measure 44 (all filed on the copy), build 685, place 272, steps 1,846, source 5,490. The first `hd measure` of 12 units, filed while a mere mention in code
+   bosses, skills and minigames, none yet split into parts), 29 done. Its dialogues generate 14,554 scenarios, 4,052 whole
+   (707 dialogues wholly); a run completes the rest: a section that starts from a state or another act 8,524, a condition
+   whose cases say more than a line 754, an NPC with no Talk-to 464, a random pick that branches 230, an interface that is
+   no shop of the definition 203, one-of-a-kind ends 167, returns nothing resolves 142, a loosely named item received 15,
+   the members notice 2, an item given 1. Its gaps: measure 39, build 612, place 242, steps 1,952, source 5,490; 44 units
+   were filed by `hd measure` on the copy before conditions were read as cases. The first `hd measure` of 12 units, filed while a mere mention in code
    still counted as a handler, passed 1 on live (the one with a handler) and refused 11; five of those are held on the copy,
    their scenarios being overhead lines, random picks or a quest's state. Of 5,661 sections outside the Standard dialogue, 24
    are headed by another option of the NPC and generated; 301 are headed "Using <item> on", the next rule by size (it

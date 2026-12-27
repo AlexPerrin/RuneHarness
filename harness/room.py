@@ -1,5 +1,5 @@
 """Room on this machine for what is heavy (docs/ARCHITECTURE.md "Land", "Stack"): a build and a test server start only while the
-memory they need is available, else they wait for it. Past it the machine swaps until nothing on it answers, SSH included."""
+memory they need is available, else they wait for it, and neither may grow past it: the kernel ends it instead. Past it the machine swaps until nothing on it answers, SSH included."""
 import contextlib
 import fcntl
 import glob
@@ -56,14 +56,20 @@ def admitted(what: str, need, enter):
         time.sleep(1)
 
 
+def capped(gb: float) -> tuple:
+    return ("env", f"XDG_RUNTIME_DIR=/run/user/{os.getuid()}", "systemd-run", "--user", "--scope", "-q", "-p", f"MemoryMax={int(gb * 2**30)}",
+            "-p", "MemorySwapMax=0", "-p", "OOMPolicy=kill")
+
+
 @contextlib.contextmanager
 def build(cfg):
-    """One of the machine's `builds` slots, the files v9's builds lock too, taken only with `memory` GB available."""
+    """One of the machine's `builds` slots, the files v9's builds lock too, taken only with `memory` GB available. Yields what its
+    command starts with: a scope of its own, all of it killed at `memory` GB, with no swap."""
     with contextlib.ExitStack() as files:
         fs = [files.enter_context(open(place(f"build.{i}.lock"), "a")) for i in range(1, cfg.builds + 1)]
         with admitted("a build", lambda: cfg.memory, lambda: not fs or any(taken(f) for f in fs)):
             pass
-        yield
+        yield capped(cfg.memory) if cfg.memory else ()
 
 
 @contextlib.contextmanager

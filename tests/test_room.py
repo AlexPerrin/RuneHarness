@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "harness"))
+import land  # noqa: E402
 import room  # noqa: E402
 
 AVAILABLE = room.available   # the cases below stand in for it
@@ -71,6 +72,15 @@ class Room(unittest.TestCase):
             end.set()
             self.gb = 8
             self.assertTrue(waiting.wait(5))
+
+    def test_a_build_past_its_memory_is_killed_whole_and_says_nothing_of_the_change(self):
+        self.gb = 8
+        with room.build(CFG) as scope:
+            self.assertIn(f"MemoryMax={8 * 2**30}", scope)
+        greedy = "%s -c 'b = [bytearray(2**20) for i in range(300)]'; echo FAIL test/x it was killed; exit 1" % sys.executable
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(land.CouldNotRun):
+            land.run(greedy, "/tmp", room.capped(0.1))
+        self.assertEqual("ok\n", land.run("echo ok", "/tmp", room.capped(0.1)))
 
     def test_the_machine_says_what_is_available(self):
         with open("/proc/meminfo") as f:

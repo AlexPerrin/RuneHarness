@@ -83,9 +83,9 @@ def merge(w: str, commit: str, gamevals=False) -> None:
         raise Refused([("land/conflict", f"{f} conflicts with live -> resolve it in {w}, git add and commit there, then land --check again") for f in files.splitlines()])
 
 
-def run(cmd: str, w: str, **env) -> str:
+def run(cmd: str, w: str, within=(), **env) -> str:
     """A check or replay command under the one contract: 0 passed, 1 FAIL lines, anything else could not run."""
-    r = subprocess.run(cmd, shell=True, cwd=w, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, "HD_ROOT": ROOT, **env})
+    r = subprocess.run([*within, "/bin/sh", "-c", cmd], cwd=w, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, "HD_ROOT": ROOT, **env})
     sys.stderr.write(r.stdout)
     if r.returncode == 0:
         return r.stdout
@@ -106,10 +106,10 @@ def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), aga
             return
         print(f"tree {tree}: {cmd.split()[0]} runs in {w}", file=sys.stderr, flush=True)
         step["result"] = "could not run"
-        with within:
+        with within as scope:
             step["at"] = time.time()   # the wait for a build slot and its memory is not the step's
             try:
-                if n := run(cmd, w, HD_TREE=tree, **env).count("@recording after "):
+                if n := run(cmd, w, scope or (), HD_TREE=tree, **env).count("@recording after "):
                     step["compared"] = n   # scenarios whose packets matched the official recordings
             except Refused as e:
                 step.update(result="refused", rules=[r for r, _ in e.rows])

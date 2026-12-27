@@ -86,8 +86,8 @@ def built(checkout: str, base: str) -> str:
     """The tree's images, its server built here when no check of this checkout has."""
     tree = sh("git", "-C", checkout, "rev-parse", "HEAD^{tree}")
     if not imaged(tree) and not os.path.exists(os.path.join(checkout, "server/app/build/libs/server.jar")):
-        with room.build(facts.config()):
-            r = subprocess.run(["./check", "--base", base, "cache", "build"], cwd=checkout, capture_output=True, text=True)
+        with room.build(facts.config()) as scope:
+            r = subprocess.run([*scope, "./check", "--base", base, "cache", "build"], cwd=checkout, capture_output=True, text=True)
         if r.returncode:
             raise Failed(f"{checkout} does not build: {r.stdout.strip()[-300:]}")
     return image(checkout)
@@ -211,7 +211,7 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
     open(f"{d}/jav_config.ws", "w").write(jav)
     mark = {"hd.stack": name, "hd.tree": tree, "hd.quests": quests, "hd.revision": rev, "hd.game": game, "hd.https": https, "hd.http": http, "hd.commit": commit}
     # Its files are copied in, its database a volume: Docker Desktop's bind mounts do not outlive a WSL restart or a replaced file.
-    sh("docker", "create", "--name", container(name), *(["--restart", "unless-stopped"] if commit else ["--cpus=4", f"--memory={room.SERVER}g"]),
+    sh("docker", "create", "--name", container(name), *(["--restart", "unless-stopped"] if commit else ["--cpus=4", f"--memory={room.SERVER}g", f"--memory-swap={room.SERVER}g"]),
        *(x for k, v in mark.items() for x in ("--label", f"{k}={v}")),
        "-p", f"{at}{game}:43594", "-p", f"{at}{https}:8443", "-p", f"{at}{http}:9090", "-v", f"{volume}:/app/.data/postgres",
        "-e", f"OPENRUNE_SIGN_IN_TOKEN_SECRET={open(f'{d}/token/secret').read()}", "-e", "OPENRUNE_HTTP_TLS_PORT=8443",

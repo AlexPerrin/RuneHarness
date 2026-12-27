@@ -120,10 +120,15 @@ The cutover's steps, in order, each ending on a fact and none skipped. The user'
    and its 83 accounts; 19 s down; a desktop and a mobile logged in. v9's container `osrs-openrune` and its volume
    `osrs-openrune_openrune-pgdata` are kept, stopped, as the way back: never started while `server-of-live` runs.
 7. **One track at a time** into `drives`, each on the user's yes. The harness's: done, `main` is v10 and its orchestrator (tmux
-   `rune-orchestrator-RuneHarness`) runs from the main checkout. Next the fork's, then the client's.
-8. **The definition on the real repos**: `hd define fork`, `hd define client`, then `hd progress <track> --gaps` is the
-   planning view. `hd measure fork` files what live already handles; expect what the copy showed (about half pass with no
-   run).
+   `rune-orchestrator-RuneHarness`) runs from the main checkout. The fork's: in `drives`; it is done when the 41 changes that had
+   landed only on the copy, brought here with their criteria and marks, are on staging and `server-of-live` runs it. The client's:
+   ready (`state/key` is the live server's pair, `main`'s build is kept, so the first deploy only copies files) and waits for the
+   user's yes; its mobiles take Windows' memory, which WSL and the server's own replays leave little of.
+8. **The definition on the real repos**: the client's is written (1,730 units, 1,607 measured true). The server's is written by the
+   fork's landing. Then `hd progress <track> --gaps` is the planning view, and `hd measure fork` files what live already handles;
+   expect what the copy showed (about half pass with no run).
+
+Clans and friends chat go on, on the fork alone: neither has a `feature:`, so neither has a card, until the user's word.
 
 The probe's prepared report is `evidence/client-api/api-probe.tsv` of the main checkout: the first client landing inherits its
 passes, and `hd define client` reads it until then.

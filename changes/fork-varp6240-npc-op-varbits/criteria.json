@@ -1,0 +1,38 @@
+[
+ {
+  "id": "acc-1",
+  "text": "Hans' Age op is hidden while varbit hans_age_checked is 0; choosing 'Can you tell me how long I've been here?' in his dialogue sets it to 1 (wiki Hans Changes 3 Nov 2026), after which Age shows; set by varbit, persists across logout",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-2",
+  "text": "Hans' Age op gives the same playtime line as the dialogue's age answer (Transcript:Hans)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-3",
+  "text": "Doomsayer's Toggle-warnings op is hidden while varbit doomsayer_intro is 0; finishing the first-time standard dialogue sets it to 1, after which Toggle-warnings shows and Talk-to gives the 'Subsequent times' dialogue; set by varbit, persists across logout",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-4",
+  "text": "Doomsayer's first-time and subsequent dialogue match Transcript:Doomsayer's current Standard dialogue (3 Nov 2026 update), replacing the Historical 'Danger Tutor' lines",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-5",
+  "text": "Toggle-warnings and the option 'I'd like to get rid of some of your warning signs.' ('Oh... Very well.') open the Reset Warning Messages interface cws_doomsayer",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-6",
+  "text": "Setting hans_age_checked and doomsayer_intro leaves Mudfoot's Big Adventure state in varp mba_primary unchanged, and that quest does not clear them",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ }
+]

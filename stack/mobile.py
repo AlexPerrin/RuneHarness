@@ -24,9 +24,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mobile_login  # noqa: E402
 import server  # noqa: E402
-from desktop import SYS, listening, win, windows  # noqa: E402
 from server import Failed, sh  # noqa: E402
 
+SYS = os.environ.get("WINDOWS_SYSTEM32", "/mnt/c/Windows/System32")
 SDK = os.environ.get("ANDROID_SDK", "/mnt/c/Users/Alex/AppData/Local/Android/Sdk")
 ADB, PS = f"{SDK}/platform-tools/adb.exe", f"{SYS}/WindowsPowerShell/v1.0/powershell.exe"
 ROOT = os.path.dirname(HERE)
@@ -39,6 +39,26 @@ ALLOWED = ("api.runelite.net", "static.runelite.net")   # stack/allow.py's
 BLOCKED = ("legal.jagex.com auth.jagex.com oldschool.runescape.com www.runescape.com sdk.iad-01.braze.com cdn.cookielaw.org app-measurement.com "
            "firebaseinstallations.googleapis.com sdk-api-v1.singular.net google.com connectivitycheck.gstatic.com").split()
 ADDRESSES = "8.8.8.8 1.1.1.1 142.250.80.46 104.26.8.233".split()   # Google DNS, Cloudflare DNS, google.com, runelite.net
+
+
+def win(path: str) -> str:
+    return sh("wslpath", "-w", path)
+
+
+def windows(*a, ok=lambda rc: rc == 0) -> str:
+    """A Windows program's output. A loaded host's interop can end a launch before Windows runs it (UtilAcceptVsock): asked again."""
+    while True:
+        r = subprocess.run(a, capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
+        if "UtilAcceptVsock" not in r.stderr:
+            break
+        time.sleep(1)
+    if not ok(r.returncode):
+        raise Failed(f"{os.path.basename(a[0])}: {(r.stderr.strip() or r.stdout.strip())[-300:]}")
+    return r.stdout.replace("\r", "")
+
+
+def listening() -> set:
+    return {int(m) for m in re.findall(r":(\d+)\s+\S+\s+LISTENING", windows(f"{SYS}/netstat.exe", "-ano", "-p", "TCP"))}
 
 
 def directory(name: str, who: str = "") -> str:

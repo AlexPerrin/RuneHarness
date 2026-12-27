@@ -18,7 +18,7 @@ harness/brief/      a run's procedure by mode (code, judge), printed by `hd show
 harness/kpi.py      each run's minutes, tokens and validation calls; each change's failures by the layer that found them
 stack/verify.py     replays scenarios on running clients
 stack/server.py     a test server of one checked tree
-stack/desktop.py    its desktops: RuneLite through RSProx on Windows
+stack/desktop.py    its desktops: RuneLite through RSProx, each in a container
 stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario for each way through, each line an expect
 stack/network.py    what the app asked the network for during a client replay
 stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
@@ -139,10 +139,10 @@ another port than upstream's own test server), no idle logout (a run's client id
 `respect-progress` (the example skips every quest check), the sign-in's secret. The realm runs at live's rates, with world
 256 beside 255, every new character a member.
 
-`stack/desktop.py start <name>` adds a desktop: signed in through that server's Central as an account of its own, logged in with
+`stack/desktop.py start <name>` adds a desktop, a container with a virtual screen on the host's network: signed in through that server's Central as an account of its own, logged in with
 Play alone, its devtools port printed. A desktop is one directory, `DESKTOP_DIR/run/<N>`, claimed by its mkdir and holding all
-that is known of it: `owner`, `guard` (the token its devtools endpoint requires), `launch.log`, its home. `stop` ends the JVMs
-carrying that desktop's marker and no other, then removes the directory. It opens no URL (stack/DevtoolsOwner.java), its
+that is known of it: `owner`, `guard` (the token its devtools endpoint requires), `launch.log`, its home. `stop` removes that desktop's
+container and no other, then removes the directory. It opens no URL (stack/DevtoolsOwner.java), its
 launcher takes a local target only, and one found connected to an address of a Jagex host is stopped.
 
 `stack/mobile.py start <name>` boots the server's one mobile from the prepared Agent_Lite, read-only, so nothing of a run stays on

@@ -7,7 +7,7 @@ ban or lock page's top button opens runescape.com. It acts only on the instance 
 (DESKTOP_DIR/run/<port - 7779>: `owner`, its server's name and claim; `guard`, the token the endpoint requires).
 """
 import http.client, json, os, sys, threading, time, urllib.error, urllib.request
-RUN = f"{os.environ.get('DESKTOP_DIR', '/mnt/c/osrs-test')}/run"
+RUN = f"{os.environ.get('DESKTOP_DIR') or os.path.expanduser('~/osrs-test')}/run"
 
 LOGOUT_BUTTON = 11927560  # component.logout:logout
 INVENTORY_ITEMS = 9764864  # component.inventory:items, one dynamic child per slot of container 93

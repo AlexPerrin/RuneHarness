@@ -65,9 +65,9 @@ public final class OsrsTestLauncher
 	{
 		String home = System.getProperty("user.home");
 		log("user.home=" + home);
-		if (!home.replace('\\', '/').toLowerCase().matches("c:/osrs-test[0-9]*/.*"))
+		if (!home.replace('\\', '/').toLowerCase().matches("/.*/osrs-test[0-9]*/.*"))
 		{
-			die("user.home is not under C:\\osrs-test or C:\\osrs-test<N> (isolation not active)");
+			die("user.home is not under an osrs-test or osrs-test<N> directory (isolation not active)");
 		}
 		if (System.getenv("RSPS_JAVCONFIG_URL") != null || System.getenv("RSPS_RSA") != null)
 		{
@@ -174,7 +174,10 @@ public final class OsrsTestLauncher
 		while (true)
 		{
 			TimeUnit.SECONDS.sleep(5);
-			boolean alive = ProcessHandle.current().descendants().anyMatch(ProcessHandle::isAlive);
+			// every process here is this desktop's own (its container), and on Linux the client outlives the launcher that started
+			// it, so it is no descendant of ours
+			long self = ProcessHandle.current().pid();
+			boolean alive = ProcessHandle.allProcesses().anyMatch(p -> p.pid() != self && p.info().command().map(c -> c.endsWith("/java")).orElse(false));
 			if (alive)
 			{
 				idleSince = -1;

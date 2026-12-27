@@ -1,5 +1,5 @@
 // Gradle init script (desktop_template.sh): exports RSProx's root runtime classpath (proxy, GUI and their dependencies)
-// into build/osrs-test-runtime, the classpath of the headless launcher (OsrsTestLauncher.java) on Windows.
+// into build/osrs-test-runtime, the classpath of the headless launcher (OsrsTestLauncher.java).
 allprojects {
     if (this == rootProject) {
         afterEvaluate {

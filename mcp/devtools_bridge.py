@@ -29,7 +29,6 @@ import threading
 import urllib.error
 import urllib.request
 
-NETSTAT = os.environ.get("WINDOWS_SYSTEM32", "/mnt/c/Windows/System32") + "/netstat.exe"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SNAPSHOT = json.load(open(os.path.join(HERE, "devtools-snapshot.json")))
 OUT = threading.Lock()
@@ -40,32 +39,13 @@ def reply(msg_id, **body):
         print(json.dumps({"jsonrpc": "2.0", "id": msg_id, **body}, separators=(",", ":")), flush=True)
 
 
-NETSTAT_WAIT = 20   # seconds netstat has to answer before the call connects without its word
 ANSWER_WAIT = 30   # seconds past a call's own timeoutMs a desktop has to answer it: the plugin bounds its client-thread and frame waits at 5 s each
-
-
-def listening(port):
-    """netstat's word on whether a Windows process listens on the port: True, False, or None when it says nothing (it
-    failed, or hung: a loaded host's WSL interop can block netstat.exe's start, the exec from /mnt/c, before any
-    subprocess timeout applies, so the probe runs in its own thread and the call waits NETSTAT_WAIT at most)."""
-    out = []
-    def probe():
-        try:
-            ns = subprocess.run([NETSTAT, "-anp", "TCP"], capture_output=True, text=True, timeout=NETSTAT_WAIT)
-        except (OSError, subprocess.TimeoutExpired):
-            return
-        if ns.returncode == 0:
-            out.append(bool(re.search(rf":{port}\s+\S+\s+LISTENING", ns.stdout)))
-    t = threading.Thread(target=probe, daemon=True)
-    t.start()
-    t.join(NETSTAT_WAIT)
-    return out[0] if out else None
 
 
 def token(port):
     """The devtools token of the desktop instance on that port, its guard file: its endpoint answers no other caller."""
     try:
-        with open(f"{os.environ.get('DESKTOP_DIR', '/mnt/c/osrs-test')}/run/{int(port) - 7779}/guard") as f:
+        with open(f"{os.environ.get('DESKTOP_DIR') or os.path.expanduser('~/osrs-test')}/run/{int(port) - 7779}/guard") as f:
             return f.read().strip()
     except (OSError, ValueError):
         return ""
@@ -76,11 +56,8 @@ def post(url, method, params):
     port = (params.get("arguments") or {}).pop("port", None)
     if port:
         url = re.sub(r":\d+/", f":{int(port)}/", url, count=1)
-    # mirrored WSL drops a connect to a closed Windows port instead of refusing it: ask netstat, as the bring-up does
-    port = re.search(r":(\d+)/", url).group(1)
-    if listening(port) is False:
-        return {"error": {"code": -32000, "message": f"no desktop client listens on {url} (stack/desktop.py start <name> starts one)"}}
-    # the whole call is bounded, its token read on /mnt/c included, not each socket read (a body read is many): a hung
+    port = re.search(r":(\d+)/", url).group(1)   # the one the call goes to, named by it or not
+    # the whole call is bounded, its token read included, not each socket read (a body read is many): a hung
     # client or a hung file read answers no call past it
     limit = ANSWER_WAIT + ((params.get("arguments") or {}).get("timeoutMs") or 0) / 1000
     out = []

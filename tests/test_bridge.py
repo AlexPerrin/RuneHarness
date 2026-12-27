@@ -12,6 +12,14 @@ BUSY = {"result": {"content": [{"type": "text", "text": f"Error: {bridge.BUSY}; 
 
 
 class Bridge(unittest.TestCase):
+    def test_a_call_naming_no_port_goes_to_the_urls_own_with_its_token(self):
+        asked = []
+        with mock.patch.object(bridge, "token", side_effect=lambda port: asked.append(port) or ""), \
+                mock.patch.object(bridge.urllib.request, "urlopen", side_effect=OSError("nothing there")):
+            r = bridge.post("http://127.0.0.1:7780/mcp", "tools/list", {})
+        self.assertEqual(["7780"], asked)
+        self.assertIn("no desktop client answers", r["error"]["message"])
+
     def test_a_walk_goes_on_through_a_client_that_stalls(self):
         at, asked = [0, 0], []
 

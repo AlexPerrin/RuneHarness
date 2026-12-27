@@ -1,0 +1,3 @@
+# A test desktop's runtime: a JDK 11 (RSProx's RuneLite launcher needs jdk.jartool) and a virtual screen with what AWT draws with.
+FROM eclipse-temurin:11-jdk
+RUN apt-get update && apt-get install -y --no-install-recommends xvfb xauth libgl1 libgl1-mesa-dri libx11-6 libxext6 libxrender1 libxtst6 libxi6 libxxf86vm1 fontconfig fonts-dejavu-core && rm -rf /var/lib/apt/lists/*

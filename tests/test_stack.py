@@ -67,12 +67,15 @@ class Stack(unittest.TestCase):
                 self.assertRaisesRegex(server.Failed, "no osrs-mcp in", server.image, d)
 
     def test_a_desktops_connection_to_a_jagex_address_is_seen_and_no_other(self):
-        netstat = ("  TCP    10.0.0.2:1  203.0.113.7:443  ESTABLISHED  11\n"    # its own, to Jagex
-                   "  TCP    10.0.0.2:2  203.0.113.7:443  ESTABLISHED  99\n"    # another program's
-                   "  TCP    10.0.0.2:3  198.51.100.1:443  ESTABLISHED  11\n")
-        with mock.patch.object(desktop, "marked", return_value=["11"]), mock.patch.object(desktop, "windows", return_value=netstat), \
+        rows = [("203.0.113.7", 443, "1"),    # its own, to Jagex
+                ("203.0.113.7", 443, "2"),    # another program's
+                ("198.51.100.1", 443, "3")]
+        with mock.patch.object(desktop, "pids", return_value=["11"]), mock.patch.object(desktop, "sockets", return_value={"1", "3"}), \
+                mock.patch.object(desktop, "connections", return_value=rows), \
                 mock.patch.object(desktop.socket, "getaddrinfo", return_value=[(0, 0, 0, "", ("203.0.113.7", 443))]):
             self.assertEqual(["203.0.113.7:443"], desktop.foreign("1"))
+        self.assertEqual(("127.0.0.1", 443), desktop.address("0100007F:01BB"))
+        self.assertEqual(("127.0.0.1", 443), desktop.address("0000000000000000FFFF00000100007F:01BB"))
 
     def test_a_mobile_with_any_way_out_but_the_allowed_one_is_refused(self):
         def phone(resolves="", opens="", silent=""):

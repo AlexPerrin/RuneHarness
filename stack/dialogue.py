@@ -95,6 +95,8 @@ def sections(text: str) -> dict:
                 if "{{overhead" in o[2]:
                     continue
                 row = (depth, "line", plain(o[1]), plain(o[2]))
+            elif body.startswith("{{tcond"):
+                row = (depth, "case", "", "")   # what is below is said only in that case: which one holds is the account's state
             elif body.startswith("{{trandom"):
                 row = (depth, "random", "", "")   # the options that follow are not a menu: the game picks one
             else:
@@ -126,6 +128,16 @@ def ways(rows: list, i: int = 0, depth: int = 1, menus: tuple = ()) -> list:
             return [way + [("options", "", menus[-SHOWN[text]][0] if SHOWN[text] else menus[0][0], 0)]]
         if kind == "act" and text == "other" and menus:
             return [way + [("others", "", [t for n, t in enumerate(menus[-1][0], 1) if n != menus[-1][1]], 0)]]
+        if kind == "case":   # the cases side by side: one line each, any of them is said and the way goes on; more, a run writes it
+            cases, j = [], i
+            while j < len(rows) and (rows[j][0] > d or rows[j][0] == d and rows[j][1] == "case"):
+                cases.append([]) if rows[j][0] == d else cases[-1].append(rows[j])
+                j += 1
+            if len(cases) > 1 and all(len(c) == 1 and c[0][1] in ("line", "box") for c in cases):
+                way.append(("any", "", [c[0][1:] for c in cases], 0))
+                i = j
+                continue
+            return [way + [("act", "", "cases", 0)]]
         if kind == "random":   # one way, whichever the game picks: its first line is any of theirs
             picks, j = [], i + 1
             while j < len(rows) and rows[j][0] >= d and (rows[j][0] > d or rows[j][1] == "option"):
@@ -224,7 +236,8 @@ def stops(text: str, shops=(), starts=None) -> tuple:
     """How many ways a transcript has, and what of them a run completes: kind -> how many. `state`: a section under a
     heading of its own (a subsection, overhead lines, or one that is neither the transcript's only section nor its Standard
     dialogue) starts from a state or an act its heading names, not from Talk-to; `random`: the game picks the way, no
-    option does, and its picks branch or say more than a line; the others are what a way ends in that no generated step
+    option does, and its picks branch or say more than a line; `cases`: what is said depends on a condition, and a case
+    says more than one line; the others are what a way ends in that no generated step
     reads. A section whose heading is another option of the NPC (`starts`) is opened by it, and is no state."""
     rows, out, only = criteria("", text, "", starts=starts), {}, len(sections(text)) == 1
     for r in rows:
@@ -233,8 +246,8 @@ def stops(text: str, shops=(), starts=None) -> tuple:
         if not named and ("/" in where or where.startswith("Overhead") or not only and where != "Standard dialogue"):   # the author's
             out["state"] = out.get("state", 0) + 1
             continue
-        if then == "random":
-            out["random"] = out.get("random", 0) + 1
+        if then in ("random", "cases"):
+            out[then] = out.get(then, 0) + 1
             continue
         m = re.match(r"(opens2?|receives|gives)=(.*)", then)
         kind = ("" if not then or m and m[1] == "opens" and m[2].strip() in shops else "opens" if m and m[1].startswith("opens") else m[1] if m

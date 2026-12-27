@@ -76,16 +76,16 @@ class Generated(unittest.TestCase):
         self.assertEqual(rows["talk-tell-me-more-how-old"]["steps"][-1], {"tool": "continue_dialogue", "expect": first})   # the initial options, read and not picked
         self.assertEqual(rows["talk-tell-me-more-never-mind"]["steps"][-1]["expect"]["options"], [{"option": 1, "text": "How old?"}, {"option": 2, "text": "Never mind"}])
         self.assertEqual(rows["talk-anything-else"]["steps"][-1]["expect"], {"type": "options", "options": [{"text": "Tell me more"}, {"text": "A gift?"}, {"text": "Bye"}]})
-        self.assertEqual(rows["talk-a-gift"]["steps"][-1]["expect"]["text"], "You have enough.")   # continues below: the other case is not this way's
+        self.assertEqual(rows["talk-a-gift"]["then"], "cases")   # which case holds is the account's state: a run writes it
         gift = dialogue.criteria("Bob", "==Gift==\n* '''Bob:''' Take this.\n* {{tact|receives=a [[Clue scroll (easy)|clue]]}}\n* {{tact|receives=some stuff}}\n", "d")[0]
         self.assertEqual(gift["steps"][-1], {"tool": "get_inventory", "arguments": {"inventoryId": 93}, "expect": {"items": [{"name": "Clue scroll (easy)"}]}})
         self.assertIn("then: Clue scroll (easy) is in the inventory", gift["text"])
         self.assertEqual([s["expect"] for s in rows["again-bye"]["steps"][-2:]], [{"type": "npc", "speaker": "Bob", "text": "Bye."}, {"type": "none"}])   # same as above
-        self.assertFalse([r["id"] for r in rows.values() if r.get("then") and r["id"] != "again-wares"])
+        self.assertFalse([r["id"] for r in rows.values() if r.get("then") and r["id"] not in ("again-wares", "talk-a-gift")])
         self.assertEqual(dialogue.stops(text), (7, {"state": 7}))   # two sections, neither the Standard dialogue: each starts from what its heading names
         one = text.replace("==Talk==", "==Standard dialogue==")
-        self.assertEqual(dialogue.stops(one), (7, {"state": 2}))
-        self.assertEqual(dialogue.stops(one.split("==Again==")[0]), (5, {}))
+        self.assertEqual(dialogue.stops(one), (7, {"cases": 1, "state": 2}))
+        self.assertEqual(dialogue.stops(one.split("==Again==")[0]), (5, {"cases": 1}))
         self.assertEqual(dialogue.stops("==Again==" + text.split("==Again==")[1]), (2, {"returns": 1, "opens": 1}))   # alone, its 'above' has nothing above
         self.assertEqual(dialogue.stops("==Again==" + text.split("==Again==")[1], {"Bob's Wares"}), (2, {"returns": 1}))   # a shop of the definition is read with the shop's steps
 
@@ -118,6 +118,16 @@ class Generated(unittest.TestCase):
             self.assertEqual(facts.place(None, "x", {**unit, "at": [1, 2, 0]}), [1, 2, 0])   # a recording says where
         with mock.patch.object(facts, "held", return_value={"npc.a@3200,3200,0", "npc.b@2000,3205,0"}):
             self.assertEqual(facts.place(None, "x", unit), [])   # two NPCs of one name: nothing says which the transcript is of
+
+    def test_cases_of_one_line_are_any_of_them_and_longer_ones_are_left_to_a_run(self):
+        text = ("==Standard dialogue==\n* '''Player:''' Hello.\n* {{tcond|If not in uniform:}}\n** '''Captain:''' Get in uniform!\n"
+                "* {{tcond|If in uniform:}}\n** '''Captain:''' Go guard something!\n* '''Player:''' Ok.\n* {{tact|end}}\n")
+        self.assertEqual(dialogue.stops(text), (1, {}))
+        read = [s.get("expect") for s in dialogue.criteria("Captain", text, "day")[0]["steps"][2:]]
+        self.assertEqual(read[1], {"any": [{"type": "npc", "speaker": "Captain", "text": "Get in uniform!"}, {"type": "npc", "speaker": "Captain", "text": "Go guard something!"}]})
+        self.assertEqual(read[2], {"type": "player", "text": "Ok."})
+        longer = text.replace("** '''Captain:''' Go guard something!", "** '''Captain:''' Go guard something!\n** '''Player:''' Yes sir.")
+        self.assertEqual(dialogue.stops(longer), (1, {"cases": 1}))
 
     def test_two_ways_of_one_name_have_each_their_own_id(self):
         long = "x" * 70

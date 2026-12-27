@@ -9,7 +9,7 @@ Addresses: docs/offsets.md uses ELF addresses; Ghidra is ELF + 0x100000. Protoco
 
 ## A protmap row is wrong or left open: explain it first
 Before any Ghidra script, search or edit, and instead of a throwaway `python -c` probe of cparse, run in an
-osrs-plugins-reverse checkout of origin/main (extract and match run for the build):
+RuneLight checkout of origin/main (extract and match run for the build):
 ```
 python3 tools/protmap/protmap.py explain <build> <s2c|c2s> <opcode>
 ```

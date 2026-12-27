@@ -1,5 +1,5 @@
 """tracks/client/official.py BUILD: archive the official OSRS Android build BUILD from Google Play into
-~/osrs-plugins-reverse/<BUILD>/ (base.apk and its configuration splits split_config.<name>.apk), never replacing or
+~/RuneLight/<BUILD>/ (base.apk and its configuration splits split_config.<name>.apk), never replacing or
 pruning a file there. The pass runs it as the client-official goal's measure job (key <BUILD>:archive, through
 track.sh measure) once observe.official has seen BUILD on the Play page; its last act is `hd job measure <key> ok|fail`.
 
@@ -142,7 +142,7 @@ def archive(build: str, repo: Path) -> tuple:
 
 def main():
     build = sys.argv[1]
-    ok, detail = archive(build, Path(os.environ.get("HD_REPO", Path.home() / "osrs-plugins-reverse")))
+    ok, detail = archive(build, Path(os.environ.get("HD_REPO", Path.home() / "RuneLight")))
     print(detail)
     if os.environ.get("HD_KEY"):
         root = os.environ.get("HD_ROOT", Path(__file__).resolve().parents[2])

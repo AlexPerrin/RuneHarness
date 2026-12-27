@@ -2,7 +2,7 @@
 
 The repo `hd show` names is the client: RuneLite plugins in the official OSRS Android app (`native/`, `host/`, the APK repack).
 A change's branch starts from `origin/main`. Run commands from the harness's root. What git does not hold (the official APK pair,
-RuneLite's jars, the Ghidra project) is the store, `~/osrs-plugins-reverse/re`: read it, never write it.
+RuneLite's jars, the Ghidra project) is the store, `~/RuneLight/re`: read it, never write it.
 
 ## Work
 - `harness/land.py <slug> --check` merges your branch with live and runs the client's `./check` there: lint, build (the devtools

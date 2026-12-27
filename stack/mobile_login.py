@@ -246,6 +246,7 @@ class Login:
             here = (s.state, s.index, s.window, act[:2])
             # one act a screen: a second tap toggles panels, a second typing doubles the name; a field alone is tapped until focused
             # input returns once the window handled the event, so the next screen is its answer; a window that does not handle it gets the system's own dialog, Unknown
+            # not shown by a test or on a mobile: a tap the window handled and the game ignored, or text that landed cut short, leaves the same named screen, waited on here
             if act[0] in ("tap", "type") and (here != acted or act[1].endswith(" field")):
                 print(f"{s.state} LoginIndex {s.index} {s.window}: {act[1]}", file=sys.stderr, flush=True)
                 if act[1] == "Play Now":

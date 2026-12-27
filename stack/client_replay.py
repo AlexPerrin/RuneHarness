@@ -58,10 +58,12 @@ def as_released(adb, login, apk: str) -> list:
     login.seed = lambda: None
     login.run = lambda: (starts.append(adb("logcat", "-d", "-v", "threadtime")), run())[1]
 
-    def ended(act):   # the server keeps a killed app's player until it logs it out, and refuses the account's next login until then
+    got = "LOGGED_IN"   # the first start's
+
+    def ended(act):   # a player that logged in: the server keeps a killed app's player until it logs it out, and refuses the account's next login until then
         since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
         out = act()
-        while not login.left(since):
+        while got == "LOGGED_IN" and not login.left(since):
             time.sleep(1)
         return out
     ended(lambda: adb("shell", "am", "force-stop", mobile.PKG))
@@ -69,7 +71,7 @@ def as_released(adb, login, apk: str) -> list:
         said.append(f"FAIL client/restart after a force-stop: {got} -> the app must start and sign in again")
     if "Success" not in (out := ended(lambda: adb("install", "-r", mobile.win(apk)))):
         said.append(f"FAIL client/upgrade the APK does not install over itself: {out.strip()[-200:]} -> same signature, same or higher versionCode")
-    elif (adb("shell", "am", "force-stop", mobile.PKG), got := login.run())[1] != "LOGGED_IN":   # Android starts the updated app again by itself: a start of ours is read from its first line
+    elif (got := login.run()) != "LOGGED_IN":
         said.append(f"FAIL client/upgrade after an install over itself: {got} -> the app must keep its data and sign in")
     return said + thrown("\n".join(starts))
 

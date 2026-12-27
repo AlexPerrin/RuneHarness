@@ -27,9 +27,15 @@ class Released(unittest.TestCase):
         sys.modules["mobile"].win = lambda p: p
 
         class Login:
-            def __init__(self, got): self.got = iter(got)
-            def run(self, browser=False): return next(self.got)
-            def left(self, since): return True
+            def __init__(self, got): self.got, self.at = iter(got), "LOGGED_IN"
+
+            def run(self, browser=False):
+                self.at = next(self.got)
+                return self.at
+
+            def left(self, since):
+                assert self.at == "LOGGED_IN", "a player that never logged in is never logged out"
+                return True
         adb = lambda log, install="Success": lambda *a: log if a[0] == "logcat" else install if a[0] == "install" else ""
         self.assertEqual(client_replay.as_released(adb(""), Login(["LOGGED_IN", "LOGGED_IN"]), "a.apk"), [])
         said = client_replay.as_released(adb(LOG, "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]"), Login(["FAILED: the app died"]), "a.apk")

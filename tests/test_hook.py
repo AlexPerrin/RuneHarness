@@ -11,7 +11,10 @@ from tests.sandbox import ROOT, Sandbox, sh
 class Hook(Sandbox):
     def hook(self, event, agent="a1", **kw):
         e = {"hook_event_name": event, "session_id": "s", "transcript_path": str(self.d / "t.jsonl"), **({"agent_id": agent} if agent else {}), **kw}
-        r = subprocess.run([sys.executable, str(ROOT / "harness/hook.py")], input=json.dumps(e), capture_output=True, text=True, env=self.env)
+        cmd = [sys.executable, str(ROOT / "harness/hook.py")]
+        if not agent:   # a session's own call: its claude is the nearest, whatever session runs these tests
+            cmd = ["claude", "-c", "import subprocess, sys; sys.exit(subprocess.run(sys.argv[1:]).returncode)", *cmd]
+        r = subprocess.run(cmd, executable=sys.executable, input=json.dumps(e), capture_output=True, text=True, env=self.env)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 

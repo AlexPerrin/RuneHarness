@@ -139,6 +139,7 @@ def follow() -> None:
             if line not in seen:
                 print(line, flush=True)
         seen = set(now)
+        subprocess.run([sys.executable, os.path.join(store.ROOT, "stack", "sweep.py")])   # its lines are news too
         time.sleep(60)
 
 

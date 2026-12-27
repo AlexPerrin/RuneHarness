@@ -1,113 +1,110 @@
-"""A build or a test server starts only while the memory it needs is available (REQUIREMENTS H7)."""
+"""Builds never overlap past their slots, leave nothing running, and end when the machine stalls (REQUIREMENTS H7)."""
 import contextlib
 import io
 import os
+import signal
+import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "harness"))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.join(ROOT, "harness"), os.path.join(ROOT, "stack")]
 import land  # noqa: E402
 import room  # noqa: E402
+import store  # noqa: E402
+import sweep  # noqa: E402
 
-AVAILABLE = room.available   # the cases below stand in for it
-CFG = SimpleNamespace(builds=1, memory=8)
+CFG = SimpleNamespace(builds=1)
+CALM, STALL, OVER = ((f"some avg10=99.00 avg60=99.00 avg300=9.00 total=1\nfull avg10={a} avg60={b} avg300=9.00 total=1\n") for a, b in (("12.00", "3.00"), ("97.10", "95.33"), ("0.00", "80.00")))
 
 
 class Room(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        self.gb = 0
-        for p in (mock.patch.dict(os.environ, HD_SLOTS=d.name), mock.patch.object(room, "available", lambda: self.gb)):
+        self.pressure = os.path.join(d.name, "pressure")
+        self.says(CALM)
+        for p in (mock.patch.dict(os.environ, HD_SLOTS=d.name), mock.patch.object(room, "PRESSURE", self.pressure), mock.patch.object(room, "UNIT", f"hd-test{os.getpid()}")):
             p.start()
             self.addCleanup(p.stop)
 
-    def start(self, kind):
-        """A start in a thread: (it is in, let it end)."""
-        inside, end = threading.Event(), threading.Event()
+    def says(self, text):
+        with open(self.pressure, "w") as f:
+            f.write(text)
 
-        def run():
-            with kind(CFG):
+    def until(self, true):
+        end = time.time() + 15
+        while not true():
+            self.assertLess(time.time(), end)
+            time.sleep(0.1)
+
+    def test_a_second_build_waits_for_the_first(self):
+        inside = threading.Event()
+
+        def second():
+            with room.build(CFG):
                 inside.set()
-                end.wait()
-        t = threading.Thread(target=run, daemon=True)
-        t.start()
-        self.addCleanup(t.join)
-        self.addCleanup(end.set)
-        return inside, end
-
-    def test_each_waits_for_its_own_need(self):
-        for kind, need in ((room.build, 8), (room.server, 4)):
-            with self.subTest(kind.__name__), contextlib.redirect_stderr(io.StringIO()) as said:
-                self.gb = need - 0.1
-                inside, end = self.start(kind)
-                self.assertFalse(inside.wait(1.3))
-                self.assertIn(f"waits for {need} GB", said.getvalue())
-                self.gb = need
-                self.assertTrue(inside.wait(5))
-                end.set()
-
-    def test_a_server_leaves_a_running_build_its_memory(self):
-        self.gb = 11
-        building, built = self.start(room.build)
-        self.assertTrue(building.wait(5))
-        with contextlib.redirect_stderr(io.StringIO()):
-            inside, _ = self.start(room.server)
+        with room.build(CFG):
+            t = threading.Thread(target=second)
+            t.start()
             self.assertFalse(inside.wait(1.3))
-            built.set()
-            self.assertTrue(inside.wait(5))
+        t.join(10)
+        self.assertTrue(inside.is_set())
 
-    def test_a_build_short_of_memory_holds_no_slot(self):
-        self.gb = 5
-        with contextlib.redirect_stderr(io.StringIO()):
-            waiting, _ = self.start(room.build)
-            self.assertFalse(waiting.wait(1.3))
-            self.assertEqual(0, room.building())
-            inside, end = self.start(room.server)   # what fits goes on
-            self.assertTrue(inside.wait(5))
-            end.set()
-            self.gb = 8
-            self.assertTrue(waiting.wait(5))
-
-    def test_a_build_past_its_memory_is_killed_whole_and_says_nothing_of_the_change(self):
-        self.gb = 8
+    def test_a_build_takes_its_daemons_with_it_and_has_no_limit(self):
         with room.build(CFG) as scope:
-            self.assertIn(f"MemoryMax={room.BUILD * 2**30}", scope)
-        greedy = "%s -c 'b = [bytearray(2**20) for i in range(300)]'; echo FAIL test/x it was killed; exit 1" % sys.executable
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(land.CouldNotRun):
-            land.run(greedy, "/tmp", room.capped(0.1, f"hd-test-{os.getpid()}-a"))
-        self.assertEqual("ok\n", land.run("echo ok", "/tmp", room.capped(0.1, f"hd-test-{os.getpid()}-b")))
+            pid = int(land.run("setsid sleep 300 >/dev/null 2>&1 & echo $!; cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max >&2", "/tmp", scope).split()[0])
+            self.assertEqual(1, len(room.scopes()))
+        self.until(lambda: not room.scopes())
+        self.assertFalse(any(x == str(pid) for x in subprocess.run(["pgrep", "-x", "sleep"], capture_output=True, text=True).stdout.split()))
 
-    def test_a_build_stalled_at_its_limit_is_killed_and_one_that_gets_on_is_not(self):
-        for full, killed in (("12.00", ""), ("95.33", "1")):
-            with self.subTest(full), tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()):
-                for name, text in (("memory.pressure", f"some avg10=99.00 avg60=99.00 avg300=9.00 total=1\nfull avg10=99.00 avg60={full} avg300=9.00 total=1\n"), ("cgroup.kill", "")):
-                    with open(os.path.join(d, name), "w") as f:
-                        f.write(text)
-                over = threading.Event()
-                t = threading.Thread(target=room.ends_stalled, args=(d, over))
-                t.start()
-                t.join(3)
-                over.set()
-                t.join()
-                with open(os.path.join(d, "cgroup.kill")) as f:
-                    self.assertEqual(killed, f.read())
+    def test_the_build_of_a_killed_process_ends_before_the_next_starts(self):
+        script = (f"import sys, subprocess; sys.path.insert(0, {os.path.join(ROOT, 'harness')!r}); import room; from types import SimpleNamespace as N; room.UNIT = {room.UNIT!r}\n"
+                  "with room.build(N(builds=1)) as s: subprocess.run([*s, 'sleep', '300'])")
+        owner = subprocess.Popen([sys.executable, "-c", script])
+        self.until(room.scopes)
+        self.assertEqual([], room.sweep())   # its owner lives
+        owner.send_signal(signal.SIGKILL)
+        owner.wait()
+        self.assertEqual(1, len(room.scopes()))   # it runs on, and its slot is free
+        with room.build(CFG):
+            self.until(lambda: not room.scopes())
 
-    def test_the_build_is_in_the_scope_that_is_watched(self):
-        self.gb = 8
-        with room.build(CFG) as scope:
-            unit = next(x.split("=")[1] for x in scope if x.startswith("--unit="))
-            at = land.run("cat /proc/self/cgroup", "/tmp", scope).strip()
-        self.assertTrue(at.endswith(f"/user@{os.getuid()}.service/app.slice/{unit}.scope"), at)
+    def test_a_build_ends_when_the_machine_stalls_and_says_nothing_of_the_change(self):
+        for text, stalled in ((CALM, False), (OVER, False), (STALL, True)):   # OVER: the last minute was, this moment is not
+            self.says(text)
+            self.assertEqual(stalled, room.stalled())
+        with contextlib.redirect_stderr(io.StringIO()) as said, self.assertRaises(land.CouldNotRun), room.build(CFG) as scope:
+            land.run("sleep 300", "/tmp", scope)
+        self.assertIn("the machine stalled", said.getvalue())
 
-    def test_the_machine_says_what_is_available(self):
-        with open("/proc/meminfo") as f:
-            total = int(f.readline().split()[1]) / 2**20
-        self.assertTrue(0 < AVAILABLE() <= total)
+    def test_the_kernel_says_whether_the_machine_stalls(self):
+        with mock.patch.object(room, "PRESSURE", "/proc/pressure/memory"):
+            self.assertIn(room.stalled(), (True, False))
+
+
+class Orphan(unittest.TestCase):
+    def test_a_server_goes_with_its_process_or_its_run(self):
+        me = (os.getpid(), store.pid_start(os.getpid()))
+        run = lambda change, ended, who=me: {"change": change, "ended_at": ended, "session_pid": who[0], "session_start": who[1]}
+        mine = "%d %d" % me
+        for name, owner, runs, goes in (
+                ("a", "", [run("a", "then")], False),                      # a person's
+                ("a", f"{me[0]} 1", [], True),                             # another process has its pid now
+                ("a", mine, [], False),                                    # no run's: its session lives
+                ("a", mine, [run("a", None)], False),
+                ("a", mine, [run("a", "then")], True),
+                ("a-two", mine, [run("a", "then")], True),
+                ("a", mine, [run("a", "then"), run("a", None)], False),    # its change runs again
+                ("ab", mine, [run("a", "then")], False),                   # another change's
+                ("a", mine, [run("a", "then", (1, 1))], False)):           # the run was another session's
+            with self.subTest(name=name, owner=owner, runs=runs):
+                self.assertEqual(goes, bool(sweep.orphan(name, owner, runs)))
 
 
 if __name__ == "__main__":

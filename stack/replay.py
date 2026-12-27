@@ -43,7 +43,7 @@ def main(slugs: list) -> int:
     def played() -> subprocess.CompletedProcess:
         """The scenarios on a server and clients of their own, so each account is at its first login."""
         try:
-            server.up(name, tree)
+            server.up(name, tree, owner=os.getpid())
             r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, **clients(name, on)}, stdout=subprocess.PIPE, text=True)
             return r if r.returncode else beside(r)
         finally:

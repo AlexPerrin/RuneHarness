@@ -15,6 +15,7 @@ USERS_OWN = re.compile(r"\bhd(?:\.py)?\s+(?:approve|close)\b")
 PUBLIC = re.compile(r"\bgh\s+(?:pr|issue|release)\s+(?:create|comment|edit|ready|merge|close|reopen|review|upload|delete)\b|\bgh\s+api\b.*(?:-X\s*(?!GET)[A-Z]|--method\s+(?!GET)[A-Z]|\s-[fF]\s|--input)")
 PUSH = re.compile(r"\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*")
 STACK = re.compile(r"\bstack/(?:server|desktop|mobile|replay)\.py\s+(?:image|up|resume|start)\b")
+UP = re.compile(r"\bstack/server\.py\s+up\b\s*(\S*)")
 QUOTED = re.compile(r"""(?<!c )(?<!eval )("[^"]*"|'[^']*')""")   # a quoted argument is text; after -c or eval it runs
 HEREDOC = re.compile(r"""^(?P<line>[^\n]*<<-?\s*(?P<q>['"]?)(?P<tag>\w+)(?P=q)[^\n]*)\n(?P<body>.*?)(?:^\s*(?P=tag)\s*$|\Z)""", re.M | re.S)
 SHELL = re.compile(r"(?:^|[\s|;&(])(?:\S*/)?(?:ba|z|da)?sh(?:\s|$)")
@@ -148,6 +149,8 @@ def pre_tool_use(e: dict) -> dict:
         return deny("git here would move the harness's own checkout: work in the change's worktree (cd there, or git -C it); the harness commits its folders itself")
     if STACK.search(cmd) and (c := facts.changes(facts.config()).get(r["change"])) and not facts.agreed(c):
         return deny(f"what done means comes from the sources, with nothing running: write criteria.json, then hd criteria {r['change']}; after it the stack is yours")
+    if any(n != r["change"] and not n.startswith(r["change"] + "-") for n in UP.findall(cmd)):
+        return deny(f"a server is named after its change, written out, so that it goes when the run ends: stack/server.py up {r['change']} <tree>, or {r['change']}-<more>")
     if tool == "SubagentHandback":
         line = (given.get("message", "").strip().splitlines() or [""])[-1].strip()
         if why := unrecorded(r, line):

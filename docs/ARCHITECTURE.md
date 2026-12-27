@@ -10,7 +10,7 @@ out a card the user approved. docs/HANDOFF.md says what of this is built.
 harness/facts.py    a change's folder, the marks, what is live, next_step(); hd.yaml
 harness/hd.py       the list and the commands that write one record each
 harness/land.py     the only way onto a live branch
-harness/room.py     the build slots, and the memory a build or a test server waits for
+harness/room.py     the build slots, the end of what a build leaves, the recovery from a stall
 harness/ids.py      custom ids on a server merge
 harness/publish.py  the card, the approval, the publish; reads of GitHub
 harness/store.py    the five tables, live runs
@@ -19,6 +19,7 @@ harness/brief/      a run's procedure by mode (code, judge), printed by `hd show
 harness/kpi.py      each run's minutes, tokens and validation calls; each change's failures by the layer that found them
 stack/verify.py     replays scenarios on running clients
 stack/server.py     a test server of one checked tree
+stack/sweep.py     removes what outlived its process, session or run
 stack/desktop.py    its desktops: RuneLite through RSProx on Windows
 stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario for each way through, each line an expect
 stack/network.py    what the app asked the network for during a client replay
@@ -26,7 +27,7 @@ stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
 stack/client_replay.py  a client tree's APK on a mobile of its own, on the test server that runs
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
-hd.yaml             the repos, `drives`, the clients, agents, hold, free, builds, memory, context_limit
+hd.yaml             the repos, `drives`, the clients, agents, hold, free, builds, context_limit
 state/              hd.db  ok/<repo>/<tree>  built/<repo>/<tree>/  steps.jsonl  gh/  *.lock   (git-ignored; all but hd.db can be deleted)
 ```
 
@@ -105,7 +106,7 @@ flowchart LR
 ```
 
 - One landing per repo at a time, one `--check` per change (flock, freed with the process); a check holds one of the machine's
-  `builds` slots, taken once `memory` GB are available, and runs in a systemd scope killed at 12 GB, or stalled there, with no swap (`harness/room.py`). The push is the commit point: git refuses it when live
+  `builds` slots, and runs in a systemd scope named after its process, killed whole when it ends. A build whose process is gone is killed before the next takes its slot, so two never overlap; one that runs while the whole machine stalls for memory (`/proc/pressure/memory`) is killed and exits 75 (`harness/room.py`). The push is the commit point: git refuses it when live
   moved, and the landing goes round again.
 - A command is not run again on a tree it passed (`state/ok/<repo>/<tree>`). The files a repo's `built` names, which its
   check leaves in the worktree (the client's APK), are kept by tree in `state/built/<repo>/<tree>/` for the replay and the deploy; a
@@ -127,9 +128,14 @@ flowchart LR
 `stack/server.py image` packs `server:<tree>` from the checkout `./check` built, as upstream's release bundle; nothing is
 built twice. Beside it, `osrs-mcp:<tree>` is that image with the tree's own osrs-mcp, which the check's build also made
 (`stack/Dockerfile.osrs-mcp`). `up <name> <tree>` runs it as `server-of-<name>` on free ports of 127.0.0.1, with its own key pair, database
-and sign-in, once its 4 GB are available, and a build's `memory` for each that runs; the container's labels are the only record. It refuses a client config that names another host. `down` stops
+and sign-in; the container's labels are the only record. It refuses a client config that names another host. `down` stops
 it and removes its database; `resume` starts the same tree on the same database. Its files are copied into the container and
 its database is a docker volume: Docker Desktop's bind mounts do not outlive a WSL restart.
+
+A test server's `hd.owner` label is the process it is for: the replay, or the session that ran `up`. `stack/sweep.py`, every
+minute from `hd --follow`, removes a server whose owner is gone or whose change's run has ended (the hook
+holds a run to servers named after its change), with its clients and database, and ends the builds and lookups whose process is gone. Should
+the machine stall with no build to end, the newest test server goes.
 
 The lookups (`gameval_search`, `cache_search`) answer from what the live server runs: `mcp/osrs-mcp.sh` starts `osrs-mcp:<tree>`
 of the tree on that server's container, so jars, gamevals and cache are of its revision. `mcp/serve.py` asks for that tree

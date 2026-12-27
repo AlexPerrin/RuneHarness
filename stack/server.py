@@ -12,7 +12,6 @@
   stack/server.py running <name>              the commit a deploy left running
 The container's labels are the only record of what runs. exit 0 done · 75 the host's fault or the server's: the last line says
 """
-import contextlib
 import glob
 import json
 import os
@@ -26,9 +25,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(os.path.dirname(HERE), "state", "stack")
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
 import facts  # noqa: E402
+import hook  # noqa: E402
 import issuer  # noqa: E402
 import javcheck  # noqa: E402
 import room  # noqa: E402
+import store  # noqa: E402
 
 # Central seeds a dev realm (every login an administrator, xp at 150x): the realm as live, and world 256 beside 255 to switch to.
 REALM = "update realms set dev_mode = 0, player_xp_rate_in_hundreds = 100, global_xp_rate_in_hundreds = 100"
@@ -183,8 +184,8 @@ def keys(d: str) -> None:
         open(f"{d}/client.key", "w").write(f"Exponent: 10001\nModulus: {n}")
 
 
-def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = False, commit: str = "", ports: list = ()) -> dict:
-    """ports: a deploy's, open to the network as the phone needs; a test's are free ones of this host alone."""
+def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = False, commit: str = "", ports: list = (), owner: int = 0) -> dict:
+    """owner: the process it is for, gone with it (stack/sweep.py); 0: a person's. ports: a deploy's, open to the network as the phone needs; a test's are free ones of this host alone."""
     if quests not in ("respect-progress", "assume-completed") and not commit:
         raise Failed(f'quests "{quests}": respect-progress or assume-completed')
     if not sh("docker", "images", "-q", f"server:{tree}"):
@@ -209,9 +210,9 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
     if foreign:
         raise Failed(f"jav_config names {', '.join(foreign)}: no client is pointed at a foreign host")
     open(f"{d}/jav_config.ws", "w").write(jav)
-    mark = {"hd.stack": name, "hd.tree": tree, "hd.quests": quests, "hd.revision": rev, "hd.game": game, "hd.https": https, "hd.http": http, "hd.commit": commit}
+    mark = {"hd.stack": name, "hd.tree": tree, "hd.quests": quests, "hd.revision": rev, "hd.game": game, "hd.https": https, "hd.http": http, "hd.commit": commit, "hd.owner": f"{owner} {store.pid_start(owner)}" if owner else ""}
     # Its files are copied in, its database a volume: Docker Desktop's bind mounts do not outlive a WSL restart or a replaced file.
-    sh("docker", "create", "--name", container(name), *(["--restart", "unless-stopped"] if commit else ["--cpus=4", f"--memory={room.SERVER}g", f"--memory-swap={room.SERVER}g"]),
+    sh("docker", "create", "--name", container(name), *(["--restart", "unless-stopped"] if commit else ["--cpus=4"]),
        *(x for k, v in mark.items() for x in ("--label", f"{k}={v}")),
        "-p", f"{at}{game}:43594", "-p", f"{at}{https}:8443", "-p", f"{at}{http}:9090", "-v", f"{volume}:/app/.data/postgres",
        "-e", f"OPENRUNE_SIGN_IN_TOKEN_SECRET={open(f'{d}/token/secret').read()}", "-e", "OPENRUNE_HTTP_TLS_PORT=8443",
@@ -220,9 +221,8 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
     for f, to in {"game.key": ".data/game.key", "client.key": ".data/client.key", "game.yml": "game.yml", "jav_config.ws": "jav_config.ws",
                   "token/tls.p12": ".data/central-tls.p12"}.items():
         sh("docker", "cp", "-a", f"{d}/{f}", f"{container(name)}:/app/{to}")
-    with contextlib.nullcontext() if commit else room.server(facts.config()):   # a deploy takes the room of the server it stopped
-        sh("docker", "start", container(name))
-        ready(name)
+    sh("docker", "start", container(name))
+    ready(name)
     if not keep:   # both are read at boot
         columns = sql(name, "select string_agg(column_name, ', ') from information_schema.columns where table_name = 'worlds' "
                             "and is_identity = 'NO' and column_name not in ('id', 'world_id', 'sort_order', 'population')")
@@ -306,9 +306,9 @@ def main(a: list) -> int:
                 was = labels(a[1])
                 if not was:
                     raise Failed(f"no server of {a[1]} runs")
-                got = up(a[1], was["hd.tree"], was["hd.quests"], keep=True)
+                got = up(a[1], was["hd.tree"], was["hd.quests"], keep=True, owner=hook.claude()[0])
             else:
-                got = up(*a[1:])
+                got = up(*a[1:], owner=hook.claude()[0])
             print(f"up {a[1]}: game {got['hd.game']} https {got['hd.https']} http {got['hd.http']} revision {got['hd.revision']} tree {got['hd.tree'][:12]}")
         elif a[:1] == ["down"] and len(a) == 2:
             down(a[1])

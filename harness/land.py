@@ -107,7 +107,7 @@ def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), aga
         print(f"tree {tree}: {cmd.split()[0]} runs in {w}", file=sys.stderr, flush=True)
         step["result"] = "could not run"
         with within as scope:
-            step["at"] = time.time()   # the wait for a build slot and its memory is not the step's
+            step["at"] = time.time()   # the wait for a build slot is not the step's
             try:
                 if n := run(cmd, w, scope or (), HD_TREE=tree, **env).count("@recording after "):
                     step["compared"] = n   # scenarios whose packets matched the official recordings

@@ -170,9 +170,6 @@ def until(d: str, adb, what: str, done) -> None:
 def boot(d: str) -> None:
     with open(ONE_BOOT, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        need = int(re.search(r"(?m)^hw.ramSize=(\d+)", open(f"{HERE}/Agent_Lite.ini").read())[1]) * 1024
-        while int(windows(PS, "-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory").strip() or 0) < need:
-            time.sleep(5)   # an emulator booted into too little memory pages out the servers in WSL
         dns, busy = resolver(d), listening()
         port = next((p for p in range(5560, 5600, 2) if p not in busy and p + 1 not in busy), 0)
         if not port:

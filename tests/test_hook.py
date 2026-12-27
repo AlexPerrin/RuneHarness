@@ -111,6 +111,13 @@ class Hook(Sandbox):
         self.assertIn("would move the harness's own checkout", cwd("git checkout main", R))
         self.assertEqual([cwd("git status; git log -1", R), cwd("git -C /x/server/.worktrees/x commit -m m", R), cwd("cd /x/w && git commit -m m", R), cwd("git commit -m m", self.d / "server")], ["", "", "", ""])
 
+    def test_a_runs_server_is_named_after_its_change(self):
+        self.change("x")
+        self.bash("python3 harness/hd.py show x code")
+        for name, refused in (("x", False), ("x-second", False), ("mlogin", True), ("xy", True), ("$n", True)):
+            with self.subTest(name):
+                self.assertEqual(refused, "named after its change" in self.bash(f"python3 stack/server.py up {name} 0123abcd"))
+
     def test_an_idle_agent_is_asked_once_then_lost(self):
         self.change("x")
         self.bash("hd show x code")

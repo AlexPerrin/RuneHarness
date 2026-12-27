@@ -1,0 +1,134 @@
+[
+ {
+  "id": "acc-1",
+  "text": "Join by owner name: 'Attempting to join chat-channel...' on the join tick, then 'Now talking in chat-channel <name>' and 'To talk, start each line of chat with the / symbol.' (friendschatnotification) and FULL_V2 with owner, name, kick rank, members' world, rank, world name (wiki; RSProx 1098, 4182, 763)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-2",
+  "text": "A member joining sends the others SINGLEUSER add (name, world, rank, world name); leaving sends SINGLEUSER del (RSProx 1098)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-3",
+  "text": "Ranks: -1 not on the owner's friends list, 0 friend, 1-6 Recruit..General, 7 owner, 127 Jagex moderator with owner powers who always joins (wiki; enum 1541; RSProx 1098)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-4",
+  "text": "'/' chat goes to every member as MESSAGE_FRIENDCHANNEL (sender, channel name, world, crown) with the '/' removed and the first letter capitalised (wiki; RSProx 1098)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-5",
+  "text": "Leave: 'You have left the channel.' and an empty FULL_V2 the same tick (RSProx 763 t212)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-6",
+  "text": "Logout in a channel: varbit chatchannel_on_logout 1, 'You have left the channel.', empty FULL_V2 (RSProx 4182, 763)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-7",
+  "text": "Every login sends an empty FULL_V2; a player in a channel at logout gets clientscript chatchannel_login with the owner's name and rejoins (wiki 30 Jan 2014; RSProx 4182)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-8",
+  "text": "Setup opens chatchannel_setup as the main modal: varbit busy 1, texts enter, talk, kick, prefix in that order, then the modal; busy 0 on close (RSProx 1098 t1899/t5520)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-9",
+  "text": "Setup texts are the cache op names (Anyone, Any friends, Recruit+..General+, Only me); prefix shows the channel name (RSProx 1098; interface 94)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-10",
+  "text": "Channel name at most 12 characters via Set prefix; Disable turns the channel off (wiki)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-11",
+  "text": "Enter/talk/kick: setup op n is rank n-2 (Anyone -1 .. Only me 7), kick from Corporal+; stored as varbits of a permanent varp, read from the save for an offline owner (interface 94 ops; wiki)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-12",
+  "text": "FRIENDCHAT_SETRANK sets a friend's rank; the friends list and setup list show it (RSProx 1098 t1930)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-12a",
+  "text": "First change sends 'Changes will take effect on your friends channel in the next 60 seconds.' and the channel applies all changes 101 ticks later; changes inside the window send no second notice; a re-ranked member gets a SINGLEUSER add with the new rank (RSProx 1098 t1930->t2031, t2695->t2796, t5531->t5632)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-13",
+  "text": "The owner's ignore list blocks joining (wiki)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-14",
+  "text": "Kick: kicker's rank >= kick rank and above the target; the client's '/-Attempting to kick player from chat-channel...' is relayed as a channel message, then the target gets 'You have been kicked from the channel.' and an empty FULL_V2 in that order; rejoin within 60 minutes gets 'You are temporarily banned from this chat-channel.'; bans end when the channel empties (wiki; RSProx 763 t44, t56-57, t204)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-15",
+  "text": "Capacity 500; a joiner bumps a lower-ranked member with 'You have been removed from this channel.', else the channel is full (wiki)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-16",
+  "text": "The owner need not be online: settings, ranks, friends and ignores come from the owner's save; on the owner's login the live channel reloads them at once (wiki)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-17",
+  "text": "Entries carry a world name the same as the friends list's for that world (RSProx shows the official server's own world name)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-18",
+  "text": "Side tab: side_channels tabs 0-3 set varbit side_channels_tab_selected and open chatchannel_current, clans_sidepanel, clans_guest_sidepanel, grouping; the saved tab opens with the panel (RSProx 1098 t1730, 1102, 1108, 3285)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-19",
+  "text": "Non-members below total level 150: varbit chatchannel_blocked 1 at login and rechecked on every level-up; the server ignores their joins (wiki 14 May 2018; clientscript chatchannel_current_build); the 25 March 2026 relaxation has no published terms and is named unsourced in the PR notes",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-20",
+  "text": "The channel follows the owner's live friends and ignores when changes apply: a newly ignored member is removed; ranks hold only for friends, deleting a friend clears their rank (wiki)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-21",
+  "text": "At most 400 ranked players (200 non-member owner) and 400 bans (100 non-member owner) (wiki Restrictions)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ }
+]

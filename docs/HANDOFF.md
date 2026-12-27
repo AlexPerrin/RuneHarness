@@ -117,12 +117,14 @@ The cutover's steps, in order, each ending on a fact and none skipped. The user'
    and its 83 accounts; 19 s down; a desktop and a mobile logged in. v9's container `osrs-openrune` and its volume
    `osrs-openrune_openrune-pgdata` are kept, stopped, as the way back: never started while `server-of-live` runs.
 7. **One track at a time** into `drives`, each on the user's yes. The harness's: done, `main` is v10 and its orchestrator (tmux
-   `rune-orchestrator-RuneHarness`) runs from the main checkout. The fork's: in `drives`; `server-of-live` runs its staging, 685beea01,
-   33 changes landed by v10; it is done when the rest of those brought from the copy are landed or with a dev. Central and FileStore: in
+   `rune-orchestrator-RuneHarness`) runs from the main checkout. The fork's: in `drives`; `server-of-live` runs its staging, 7cdffea4b,
+   35 changes landed by v10. Six wait to land one at a time (a batch shares accounts: `h-replay-shares-accounts`), Gaius's shop and the
+   Lumbridge Guide's crash are with a dev for their conflicts; it is done when the six are landed or with a dev. Upstream main is refused by
+   three of its tests on the merge: `fork-staging-merges-main-643`. Central and FileStore: in
    `drives`; no change of theirs has landed yet, `central-sign-in-survives-restart` (P1: a restart of live voids every saved sign-in) is the first. The client's:
    done, `state/client/commit` names its `main` and a mobile with that build signed in on `server-of-live`.
 8. **The definition on the real repos**: the client's is written (1,730 units, 1,607 measured true). The server's is
-   written too (8,373 units, 38 true). Next: `hd progress <track> --gaps` is the planning view, and `hd measure fork` files what live already handles;
+   written too (8,373 units, 39 true). Next: `hd progress <track> --gaps` is the planning view, and `hd measure fork` files what live already handles;
    expect what the copy showed (about half pass with no run).
 
 Clans and friends chat go on, on the fork alone: neither has a `feature:`, so neither has a card, until the user's word.

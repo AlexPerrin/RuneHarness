@@ -46,6 +46,10 @@ def main(slugs: list) -> int:
             server.up(name, tree, owner=os.getpid())
             r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, **clients(name, on)}, stdout=subprocess.PIPE, text=True)
             return r if r.returncode else beside(r)
+        except server.Failed:   # a client that could not sign in says only that: the server's log, gone with it, has the reason
+            with open(os.path.join(server.STATE, name, "failed-server.log"), "w") as f:
+                f.write(server.logs(name))
+            raise
         finally:
             desktop.stop(name)
             mobile.stop(name)

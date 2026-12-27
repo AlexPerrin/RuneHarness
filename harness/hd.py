@@ -120,25 +120,36 @@ def lines(cfg=None) -> list:
     return runs + rest + feature_lines(cfg, db, steps)
 
 
+def fetched() -> list:
+    """The driven repos asked, then the list."""
+    cfg, faults = facts.config(), []
+    for repo in cfg.repos.values():
+        if repo.drives:
+            try:
+                facts.fetch(repo)
+                if repo.base != repo.live_ref:
+                    facts.git(repo.path, "fetch", "-q", repo.base.split("/")[2])
+            except facts.GitError as e:
+                faults.append(f"fault    {e}")
+    return faults + lines()
+
+
+def followed(seen: set) -> set:
+    """One pass: the lines that are new, printed. All of it is asked of a new `hd`: the harness's code and hd.yaml as they are
+    now decide, and a pass that meets them half changed by a deploy is a fault line, not the end."""
+    r = subprocess.run([sys.executable, os.path.abspath(__file__), "--fetch"], capture_output=True, text=True)
+    now = r.stdout.splitlines() if not r.returncode else [*seen, f"fault    hd: {(r.stderr.strip().splitlines() or ['no answer'])[-1]}"]
+    for line in now:
+        if line not in seen:
+            print(line, flush=True)
+    return set(now)
+
+
 def follow() -> None:
-    """The list, then every line that is new. What cannot call us is asked once a minute. Each list is a new `hd`: the
-    harness's code as it is now decides, not as it was when the session started."""
+    """The list, then every line that is new. What cannot call us is asked once a minute."""
     seen = set()
     while True:
-        cfg = facts.config()
-        for repo in cfg.repos.values():
-            if repo.drives:
-                try:
-                    facts.fetch(repo)
-                    if repo.base != repo.live_ref:
-                        facts.git(repo.path, "fetch", "-q", repo.base.split("/")[2])
-                except facts.GitError as e:
-                    print(f"fault    {e}", flush=True)
-        now = subprocess.run([sys.executable, os.path.abspath(__file__)], capture_output=True, text=True).stdout.splitlines()
-        for line in now:
-            if line not in seen:
-                print(line, flush=True)
-        seen = set(now)
+        seen = followed(seen)
         subprocess.run([sys.executable, os.path.join(store.ROOT, "stack", "sweep.py")])   # its lines are news too
         time.sleep(60)
 
@@ -618,6 +629,7 @@ def restart(a) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(prog="hd", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--follow", action="store_true")
+    p.add_argument("--fetch", action="store_true", help=argparse.SUPPRESS)   # one pass of --follow
     sub = p.add_subparsers(dest="cmd")
 
     def cmd(name, fn, *args):
@@ -654,7 +666,7 @@ def main() -> None:
     elif a.follow:
         follow()
     else:
-        print("\n".join(lines()))
+        print("\n".join(fetched() if a.fetch else lines()))
 
 
 if __name__ == "__main__":

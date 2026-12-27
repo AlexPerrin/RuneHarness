@@ -1,7 +1,11 @@
 """One change through the whole loop by the real commands, and what each fact makes the next step."""
+import contextlib
+import io
 import json
+import os
 import re
 import unittest
+from unittest import mock
 
 from tests.sandbox import Sandbox, sh
 
@@ -287,6 +291,21 @@ class Loop(Sandbox):
         lines = [l for l in self.hd().splitlines() if l.startswith("run")]
         self.assertIn("hd show old judge", lines[0])
         self.assertIn("hd show new code", lines[1])
+
+    def test_the_follower_outlives_a_deploy_of_the_harness_that_changes_its_config(self):
+        import hd
+        self.change("x")
+        with mock.patch.dict(os.environ, self.env), contextlib.redirect_stdout(io.StringIO()) as said:
+            seen = hd.followed(set())
+            self.assertEqual(seen, hd.followed(seen))
+            good = (self.d / "hd.yaml").read_text()
+            (self.d / "hd.yaml").write_text(good.replace('"drives"', '"unheard_of": 1, "drives"', 1).replace('"path": "server"', '"path": "server", "unheard_of": 1', 1))
+            broken = hd.followed(seen)
+            (self.d / "hd.yaml").write_text(good)
+            self.assertEqual(seen, hd.followed(broken))
+        out = said.getvalue().splitlines()
+        self.assertEqual(len(out), len(set(out)))   # nothing is said twice
+        self.assertEqual(1, sum(x.startswith("fault    hd: ") for x in out))
 
     def test_a_refused_batch_splits_off_the_change_it_names_and_the_rest_still_land_on_one_check(self):
         self.write_config(replay="true")

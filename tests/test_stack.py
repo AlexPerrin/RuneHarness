@@ -13,6 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))
 import desktop  # noqa: E402
 import javcheck  # noqa: E402
+import library  # noqa: E402
 import mobile  # noqa: E402
 import replay  # noqa: E402
 import verify  # noqa: E402
@@ -65,6 +66,13 @@ class Stack(unittest.TestCase):
                 os.remove(f"{d}/tools/osrs-mcp/build/distributions/osrs-mcp-0.0.1.tar")
                 tree = "none"
                 self.assertRaisesRegex(server.Failed, "no osrs-mcp in", server.image, d)
+
+    def test_a_librarys_failed_build_names_what_fails_and_a_hosts_fault_names_nothing(self):
+        for out, want in (("e: file:///w/A.kt:3:1 Unresolved reference\n> Task :a:compileKotlin FAILED\n", ["FAIL build/compile /w/A.kt:3:1 Unresolved reference"]),
+                          ("SignInTest > a forged id is refused() FAILED\n> Task :a:test FAILED\n", ["FAIL test/SignInTest SignInTest > a forged id is refused() fails"]),
+                          ("> Task :a:jar FAILED\n", ["FAIL build/a/jar the task fails"]),
+                          ("Could not GET 'https://x'. 429\n> Task :a:jar FAILED\n", []), ("killed", [])):
+            self.assertEqual(want, library.fails(out))
 
     def test_the_jars_a_desktops_start_patches_are_not_kept_for_the_next(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(desktop, "DESK", f"{d}/desk"), mock.patch.object(desktop, "copy") as copy:

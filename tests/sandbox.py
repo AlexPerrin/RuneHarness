@@ -17,6 +17,7 @@ CHECK = """#!/bin/sh
 echo "$HD_TREE" >> "$SANDBOX/checked"
 : > built.out   # what a check builds stays in its worktree
 [ -e down ] && { echo "docker is down"; exit 75; }
+[ -e stack.lock ] && grep -qx "$(cat "$SANDBOX/refuses" 2>/dev/null || echo -)" stack.lock && { echo "FAIL build/library the server does not build with it"; exit 1; }
 [ -e BAD ] && { echo "FAIL lint/bad BAD exists -> delete it"; exit 1; }
 exit 0
 """
@@ -106,7 +107,8 @@ class Sandbox(unittest.TestCase):
                 "server": {"path": "server", "remote": "fork", "live": "staging", "base": "refs/remotes/origin/main", "upstream": "Up/server", "server": True,
                            "deploy": f'echo "$HD_LIVE" > {self.d}/running', "running": f"cat {self.d}/running", "define": f"cat {self.d}/sources", "spawns": "spawns", "added": 'git grep -o -h -E "[a-z]+(:op[0-9])?" "$HD_LIVE" -- code.txt handlers.txt | sort -u', **server},
                 "client": {"path": "client", "remote": "origin", "live": "main", "base": "refs/remotes/origin/main", "prefix": "client", "upstream": "Up/client", "releases": True},
-                "library": {"path": "library", "remote": "fork", "live": "main", "base": "refs/remotes/origin/main", "server": True, "locked_in": "server"}}}
+                "library": {"path": "library", "remote": "fork", "live": "main", "base": "refs/remotes/origin/main", "server": True, "locked_in": "server",
+                            "publish": f'echo "$HD_LIVE" >> {self.d}/published; test ! -e BADSERVER || echo "library: $HD_LIVE" > {self.d}/refuses'}}}
         (self.d / "hd.yaml").write_text(json.dumps(self.cfg))
 
     def git(self, repo, *args):
@@ -152,9 +154,9 @@ class Sandbox(unittest.TestCase):
         f.write_text(json.dumps(rows or [{"id": "judged", "ok": ok, "note": "" if ok else "it does not"}]))
         return self.hd("verdict", slug, f)
 
-    def passed(self, slug, **files):
-        self.change(slug)
-        self.commit(slug, **files)
+    def passed(self, slug, track="server", **files):
+        self.change(slug, track)
+        self.commit(slug, track, **files)
         self.hd("ready", slug)
         self.judge(slug)
 

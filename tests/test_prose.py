@@ -5,7 +5,7 @@ import re
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-READ = [".claude/skills/*/SKILL.md", ".claude/agents/*.md", "harness/brief/*.md", "tracks/fork/track.md", "tracks/client/track.md", "tracks/lab/track.md"]
+READ = [".claude/skills/*/SKILL.md", ".claude/agents/*.md", "harness/brief/*.md", "tracks/fork/track.md", "tracks/client/track.md", "tracks/lab/track.md", "tracks/central/track.md", "tracks/filestore/track.md"]
 V9 = r"track\.sh|tracks/\w+/(?:server|gate)/|--track server|hd submit"
 
 

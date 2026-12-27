@@ -49,6 +49,10 @@ class CouldNotRun(Exception):
     pass
 
 
+class Moved(Exception):
+    """The library's live branch moved before the server that is built with it could be pushed: go round again."""
+
+
 @contextlib.contextmanager
 def only_one(name: str):
     os.makedirs(STATE, exist_ok=True)
@@ -70,6 +74,15 @@ def drop(repo, w: str) -> None:
         subprocess.run(["git", "-C", w, *RERERE, "rerere"], capture_output=True)
         git(repo.path, "worktree", "remove", "--force", w)
     git(repo.path, "worktree", "prune")
+
+
+def commit(repo, w: str, message: str) -> None:
+    """A library's landing commit is dated as the live it stands on: the server's tree names it, so the same merge is the same
+    commit, and what the server's check and replay passed at --check stands at the landing."""
+    git(w, "add", "-u")
+    at = git(w, "log", "-1", "--format=%cI")
+    with_date = {"GIT_AUTHOR_DATE": at, "GIT_COMMITTER_DATE": at} if repo.locked_in else {}
+    git(w, "commit", "-q", "--allow-empty", "--no-verify", "-m", message, **with_date)
 
 
 def merge(w: str, commit: str, gamevals=False) -> None:
@@ -175,10 +188,34 @@ def due(cfg, cs: list) -> str:
     return "; ".join(f"{s}: {x.kind} {x.why}".strip() for s, x in steps.items() if x.kind != "land")
 
 
-def land(cfg, repo, name: str, build, slugs, check_only=False, of=()) -> str:
-    """build(worktree) makes the merge and returns its message; slugs(live): the changes whose scenarios replay."""
-    if repo.locked_in:
-        raise CouldNotRun(f"{repo.key} lands through {repo.locked_in}'s stack.lock, which is not built yet")
+def locked(cfg, repo, w: str, name: str, live: str, slugs: list, check_only: bool) -> None:
+    """A library lands with the server built with it: the server's stack.lock names its commit, the server's check and the
+    scenarios run on that, and the library is pushed just before the server. Killed between the two, the change is not live
+    yet, as no lock names it, and is landed again."""
+    server, head = cfg.repos[repo.locked_in], git(w, "rev-parse", "HEAD")
+    with room.build(cfg) as scope:
+        run(repo.publish, w, scope or (), HD_LIVE=head)
+
+    def lock(sw):
+        path = os.path.join(sw, "stack.lock")
+        with open(path) as f:
+            text, n = re.subn(rf"(?m)^{repo.key}: .*$", f"{repo.key}: {head}", f.read())
+        if n != 1:
+            raise CouldNotRun(f"{server.key}'s stack.lock has no line of {repo.key}")
+        with open(path, "w") as f:
+            f.write(text)
+        return f"Build with {repo.key} {head[:9]}\n\n{git(w, 'log', '-1', '--format=%s')}"
+
+    def first():
+        if not push(repo, w, live):
+            raise Moved
+    land(cfg, server, f"{repo.key}-{name}"[:80], lock, lambda _: slugs, check_only, first=first)
+
+
+def land(cfg, repo, name: str, build, slugs, check_only=False, of=(), first=lambda: None) -> str:
+    """build(worktree) makes the merge and returns its message; slugs(live): the changes whose scenarios replay; first: what is
+    done once all passed, before the push."""
+    given = name
     if not check_only and not repo.drives:
         raise CouldNotRun(f"hd.yaml does not let this harness drive {repo.key}: another one does")
     name = f"{'check' if check_only else 'land'}-{name}"
@@ -192,16 +229,24 @@ def land(cfg, repo, name: str, build, slugs, check_only=False, of=()) -> str:
             message = build(w)
             if repo.gamevals:
                 ids.renumber(repo, w, live, CouldNotRun)
-            git(w, "add", "-u")
-            git(w, "commit", "-q", "--allow-empty", "--no-verify", "-m", message)
+            commit(repo, w, message)
             check(cfg, repo, w, live)
-            verify(cfg, w, repo, live, slugs(live))
+            if repo.locked_in:
+                try:
+                    locked(cfg, repo, w, given, live, slugs(live), check_only)
+                except Moved:
+                    continue
+            else:
+                verify(cfg, w, repo, live, slugs(live))
             head = git(w, "rev-parse", "HEAD")
             every = facts.changes(cfg)
             for s in slugs(live):   # what was replayed here is what progress counts
-                if s in every and any(x.get("steps") for x in every[s].criteria):
+                if s in every and every[s].repo.key == repo.key and any(x.get("steps") for x in every[s].criteria):
                     facts.set_result(every[s], git(w, "rev-parse", "HEAD^{tree}"), head, True)
-            if check_only or push(repo, w, live):
+            if check_only or repo.locked_in:   # a library was pushed with its server
+                break
+            first()
+            if push(repo, w, live):
                 break
     drop(repo, w)
     if not check_only:
@@ -275,8 +320,7 @@ def land_together(cfg, cs: list) -> str:
             merge(w, facts.tip(merging), repo.gamevals)
             scoped(w, merging)
             if n < len(cs) - 1:
-                git(w, "add", "-u")
-                git(w, "commit", "-q", "--allow-empty", "--no-verify", "-m", f"{merging.title}\n\nChange: {merging.slug}")
+                commit(repo, w, f"{merging.title}\n\nChange: {merging.slug}")
         merging = None
         return f"{cs[-1].title}\n\nChange: {cs[-1].slug}"
     try:
@@ -333,7 +377,8 @@ def land_ref(cfg, repo, ref: str) -> str:
     def build(w):
         merge(w, at, repo.gamevals)
         return f"Merge {ref} {at[:9]}"
-    return land(cfg, repo, "ref-" + re.sub(r"\W+", "-", ref), build, lambda live: sorted(facts.landings(repo, live)))
+    server = cfg.repos.get(repo.locked_in)   # under a library, every landed change of the server too
+    return land(cfg, repo, "ref-" + re.sub(r"\W+", "-", ref), build, lambda live: sorted({*facts.landings(repo, live), *(facts.landings(server, facts.live_commit(server)) if server else ())}))
 
 
 def revert(cfg, c, why: str) -> str:

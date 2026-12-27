@@ -24,6 +24,7 @@ stack/desktop.py    its desktops: RuneLite through RSProx on Windows
 stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario for each way through, each line an expect
 stack/network.py    what the app asked the network for during a client replay
 stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
+stack/library.py    Central's and FileStore's own build: check, publish
 stack/client_replay.py  a client tree's APK on a mobile of its own, on the test server that runs
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
@@ -116,6 +117,11 @@ flowchart LR
 - Killed before the push: run it again. After it: `hd` lists `deploy` until what runs is live.
 - A conflict is resolved in the worktree of `land.py --check`, never by merging live into the branch; git's rerere
   replays the resolution at the landing.
+- A library (`locked_in`: Central, FileStore) lands with the server built with it. Its merge passes its own check
+  (`stack/library.py check`) and is left where the server's check reads libraries (`publish`); then the server's live with that
+  commit in `stack.lock` is checked and plays the scenarios. Both pass, then the library is pushed and right after it the server;
+  either refusing leaves both as they were. Killed between the two pushes, no lock names it, so it is not live and lands again. The
+  merge commit is dated as the live it stands on, so a `--check` and the landing make the same commit and nothing is checked twice.
 - `--from <ref>`: a moved pin or upstream main, with every landed change's scenarios in place of a verdict. `--revert`: a
   closed change leaves. `--deploy`: what runs becomes live.
 - **Custom ids** (a repo with `gamevals`): a dev writes a new name with `-1` and the merge numbers it. Of two names with one

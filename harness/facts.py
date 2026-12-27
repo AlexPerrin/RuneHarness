@@ -26,8 +26,8 @@ class GitError(Exception):
     pass
 
 
-def git(path: str, *args, ok=(0,), stdin=None) -> str:
-    r = subprocess.run(["git", "-C", path, *args], input=stdin, capture_output=True, text=True, env={**os.environ, **IDENTITY})
+def git(path: str, *args, ok=(0,), stdin=None, **env) -> str:
+    r = subprocess.run(["git", "-C", path, *args], input=stdin, capture_output=True, text=True, env={**os.environ, **IDENTITY, **env})
     if r.returncode not in ok:
         raise GitError(f"git {' '.join(args[:4])}: {(r.stderr or r.stdout).strip()[-400:]}")
     return r.stdout.strip("\n ")   # not strip(): it eats the \x1f that separates fields
@@ -54,6 +54,7 @@ class Repo:
     added: str = ""      # exit 0 when the code at $HD_LIVE references the symbol "$1": read from the tree, nothing run
     server: bool = False   # its changes are live once the test server runs them
     locked_in: str = ""  # a library: the repo whose stack.lock names its live commit
+    publish: str = ""    # a library: leaves the commit of the tree it runs in where the server's check reads it
     gamevals: bool = False
     drives: bool = False   # this harness may push its live branch
 

@@ -72,15 +72,12 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
    dialogue's later pages, a purchase); quests, bosses, skills and minigames split into units with scenarios; a replay of
    done units after an upstream merge writing progress back; the probe only for a tree that changes the host or native code.
 
-1. `~/.cache/openrune-check` (RSProt by version, FileStore and Central by commit) is filled by hand: a new one of either answers 75.
+1. `~/.cache/openrune-check/rsprot` (by version) is filled by hand: a new one answers 75.
 2. The live client's build
    in `state/client/` and the live key pair in `state/key` are copies made by hand from v9, until the client's first deploy. The steps
-   of a revision bump are v9's: `git show 166dd79d:tracks/fork/track.md`. `tracks/central`, `tracks/filestore` and `tracks/fork/build` are v9's
-   scripts, kept until item 3.
-3. Libraries: landing a Central or FileStore change through `stack.lock`; `land.py` refuses them.
+   of a revision bump are v9's: `git show 166dd79d:tracks/fork/track.md`.
 4. The client's criteria are mostly judged where the server's are replayed. A release's device run is `client_replay.py
    --release`; a client change still has no generator and few scenarios: what a plugin shows on the device is the next to script.
-   `tracks/central` and `tracks/filestore` rules in v10's commands.
 5. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
 7. `hd show <slug> plan` has no brief of
    its own (`harness/brief/plan.md`): planning a goal has never run on v10.
@@ -121,8 +118,8 @@ The cutover's steps, in order, each ending on a fact and none skipped. The user'
    `osrs-openrune_openrune-pgdata` are kept, stopped, as the way back: never started while `server-of-live` runs.
 7. **One track at a time** into `drives`, each on the user's yes. The harness's: done, `main` is v10 and its orchestrator (tmux
    `rune-orchestrator-RuneHarness`) runs from the main checkout. The fork's: in `drives`; `server-of-live` runs its staging, 685beea01,
-   33 changes landed by v10; it is done when the rest of those brought from the copy are landed or with a dev. Central (`central`) is not in
-   `drives`: `central-sign-in-survives-restart` (P1: a restart of live voids every saved sign-in) runs once the user adds it. The client's:
+   33 changes landed by v10; it is done when the rest of those brought from the copy are landed or with a dev. Central and FileStore: in
+   `drives`; no change of theirs has landed yet, `central-sign-in-survives-restart` (P1: a restart of live voids every saved sign-in) is the first. The client's:
    done, `state/client/commit` names its `main` and a mobile with that build signed in on `server-of-live`.
 8. **The definition on the real repos**: the client's is written (1,730 units, 1,607 measured true). The server's is
    written too (8,373 units, 38 true). Next: `hd progress <track> --gaps` is the planning view, and `hd measure fork` files what live already handles;

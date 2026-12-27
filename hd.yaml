@@ -1,6 +1,6 @@
 # The facts the harness cannot derive. Paths are relative to this file.
 # drives: the repos whose live branch this harness may push, deploy and publish. It lists nothing for the others.
-drives: [lab, harness, fork, client]
+drives: [lab, harness, fork, client, central, filestore]
 
 recordings: ~/osrs-plugins-reverse/re/ref/rsprox/txt   # RSProx recordings of the official game, decoded to text: a recording added here adds its units (hd define) and is what a replay is compared with
 repos:
@@ -34,9 +34,9 @@ repos:
     spawns: .data/raw-cache/map/npcs   # where NPCs are placed: a unit's NPC that is in none of its files is placed by the change
     added: python3 "$HD_ROOT/stack/code.py"   # every symbol the code at $HD_LIVE names, and <symbol>:op<n> for each option it handles
   central:
-    {path: ~/src/OpenRune-Central-Server, remote: fork, live: staging, base: refs/remotes/origin/main, upstream: OpenRune/OpenRune-Central-Server, check: bash ./gradlew build, server: true, locked_in: fork}
+    {path: ~/src/OpenRune-Central-Server, remote: fork, live: staging, base: refs/remotes/origin/main, upstream: OpenRune/OpenRune-Central-Server, check: python3 "$HD_ROOT/stack/library.py" check central, publish: python3 "$HD_ROOT/stack/library.py" publish central, server: true, locked_in: fork}
   filestore:
-    {path: ~/src/OpenRune-FileStore, remote: fork, live: staging, base: refs/remotes/origin/main, upstream: OpenRune/OpenRune-FileStore, check: bash ./gradlew build, server: true, locked_in: fork}
+    {path: ~/src/OpenRune-FileStore, remote: fork, live: staging, base: refs/remotes/origin/main, upstream: OpenRune/OpenRune-FileStore, check: python3 "$HD_ROOT/stack/library.py" check filestore, publish: python3 "$HD_ROOT/stack/library.py" publish filestore, server: true, locked_in: fork}
   harness:                  # its checkout also holds the local commits of changes/, so what runs is what of live it has merged
     {path: ., remote: origin, live: main, base: refs/remotes/origin/main, prefix: harness, deploy: "git merge --no-edit $HD_LIVE", running: git merge-base HEAD refs/remotes/origin/main}
   lab:                      # our own repo as its own upstream: every GitHub path of the loop, with no maintainer in it

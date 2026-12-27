@@ -1,5 +1,6 @@
 """Landing: what live holds after a refusal, a race, a kill at each step, a conflict and a revert."""
 import fcntl
+import json
 import subprocess
 import sys
 import unittest
@@ -200,6 +201,50 @@ class Land(Sandbox):
         self.judge("x")
         self.land("x")
         self.assertIn("Agent(dev", self.next("ghost"))
+
+
+class Library(Sandbox):
+    """A library's change is live with the server built with it, or not at all."""
+    def setUp(self):
+        super().setUp()
+        self.cfg["drives"].append("library")
+        (self.d / "hd.yaml").write_text(json.dumps(self.cfg))
+
+    def lib(self, ref="main"):
+        return sh(self.d / "library-fork.git", "git", "rev-parse", ref, env=self.env)
+
+    def test_it_lands_with_the_server_built_with_it_and_a_check_stands(self):
+        self.passed("x", "library", a_txt="1\n")
+        before = self.lib()
+        self.land("x", "--check")
+        self.assertEqual((before, "library: none"), (self.lib(), self.at_live("stack.lock")))
+        checked = (self.d / "checked").read_text()
+        self.assertIn("land.py x", self.next("x"))
+        self.land("x")
+        self.assertEqual(checked, (self.d / "checked").read_text())   # the same commit, so the same server's tree: nothing is checked twice
+        self.assertEqual(f"library: {self.lib()}", self.at_live("stack.lock"))
+        self.assertEqual("1", sh(self.d / "library-fork.git", "git", "show", "main:a.txt", env=self.env))
+        self.assertEqual(self.live(), (self.d / "running").read_text().strip())
+        self.assertEqual("", self.next("x"))
+
+    def test_the_server_refusing_it_leaves_both_and_is_its_verdict(self):
+        self.passed("x", "library", BADSERVER="1\n")
+        before = self.lib(), self.live()
+        self.assertIn("FAIL build/library", self.land("x", ok=1))
+        self.assertEqual(before, (self.lib(), self.live()))
+        self.assertIn("failed at", self.next("x"))
+
+    def test_killed_between_the_two_pushes_it_is_landed_again(self):
+        self.passed("x", "library", a_txt="1\n")
+        code = KILL.replace('if {when!r} == "after": real(*a, **k)', 'if a[0].key == "library": return real(*a, **k)')
+        r = subprocess.run([sys.executable, "-c", code.format(harness=str(ROOT / "harness"), step="push", when="")], env=self.env, capture_output=True, text=True)
+        self.assertEqual(-9, r.returncode, r.stdout + r.stderr)
+        self.assertEqual("library: none", self.at_live("stack.lock"))
+        self.git("library", "fetch", "-q", "fork")
+        self.assertIn("land.py x", self.next("x"))
+        self.land("x")
+        self.assertEqual(f"library: {self.lib()}", self.at_live("stack.lock"))
+        self.assertEqual("", self.next("x"))
 
 
 for _step in ("worktree", "merge", "check", "verify", "push", "deploy"):

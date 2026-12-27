@@ -19,7 +19,7 @@ class EarlyGrep(unittest.TestCase):
         scripts = {}
         for f in (ROOT / "tracks").rglob("*"):
             if f.is_file() and re.match(rb"#!.*\b(ba)?sh\b", (b := f.read_bytes())): scripts[str(f.relative_to(ROOT))] = b.decode()
-        self.assertIn("tracks/fork/build/build.sh", scripts)
+        self.assertIn("tracks/lab/track.sh", scripts)
         self.assertEqual({f: e for f, t in scripts.items() if (e := early(t))}, {})
 
 

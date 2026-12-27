@@ -188,7 +188,7 @@ def start(name: str, admin: bool = False) -> tuple:
     classpath, agent = compiled()
     n, d = claim(name)
     try:
-        account = "h" + hashlib.sha1(name.encode()).hexdigest()[:9] + n   # a login name takes 12
+        account = f"h{int(hashlib.sha1(name.encode()).hexdigest(), 16) % 10**9:09d}{n}"   # a login name takes 12; digits only: letters of a hash can spell a word Central's list refuses (a55)
         session, character = sign_in(state, on["hd.https"], account)
         if admin:   # read at the login
             server.sql(name, f"update accounts set rights = 'ADMINISTRATOR' where lower(account_name) = '{account}'")

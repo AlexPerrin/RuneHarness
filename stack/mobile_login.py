@@ -150,7 +150,7 @@ def step(st, ix, pkg, lab, raw=None, name="", fields=None, posted=False, asked_o
 class Login:
     def __init__(self, adb, server_name, port, container):
         self.adb, self.port, self.container = adb, port, container
-        self.name = "h" + hashlib.sha1(server_name.encode()).hexdigest()[:9] + "m"   # a login name takes 12
+        self.name = f"h{int(hashlib.sha1(server_name.encode()).hexdigest(), 16) % 10**9:09d}m"   # a login name takes 12; digits only, as stack/desktop.py's
 
     def lost(self, since):
         """The game server logged the account's session lost since then (UTC ISO)."""

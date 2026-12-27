@@ -158,8 +158,8 @@ that is known of it: `owner`, `guard` (the token its devtools endpoint requires)
 carrying that desktop's marker and no other, then removes the directory. It opens no URL (stack/DevtoolsOwner.java), its
 launcher takes a local target only, and one found connected to an address of a Jagex host is stopped.
 
-`stack/mobile.py start <name>` boots the server's one mobile from the prepared Agent_Lite, read-only, so nothing of a run stays on
-it. Its only resolver and way out are stack/allow.py (two RuneLite hosts); before the APK is installed, every other host is seen
+`stack/mobile.py start <name>` resumes the server's one mobile from a prepared phone, read-only, so nothing of a run stays on
+it: Agent_Lite booted once by the installed emulator and saved, named after that emulator's version, and made again when it changes. Its only resolver and way out are stack/allow.py (two RuneLite hosts); before the APK is installed, every other host is seen
 not to resolve and no public address to connect. The APK (`state/client/`) must carry the server's key pair, `state/key`, and be
 of its revision. The sign-in (`stack/mobile_login.py`) waits only while the system, the app, Chrome or the
 server is seen to owe the next screen (its `OWED`, each with the fact that ends the wait); any other screen it has no act for, one that could not be

@@ -5,15 +5,17 @@
                                            in at Central's form (a change that touches sign-in), not seeded. as: one more mobile on that
                                            server, with an account of its own; CLIENT_BUILD: the directory of the client.apk and devtools.jar it runs
   stack/mobile.py stop <name> [as <who>]   gone
-What runs is state/stack/<name>/mobile[-<who>]/: serial, emulator.pid and relay.pid (Windows'), their logs. The emulator starts from the
-prepared Agent_Lite read-only, so nothing of a run stays on it. Its only resolver and way out are stack/allow.py; the app is not
+What runs is state/stack/<name>/mobile[-<who>]/: serial, emulator.pid and relay.pid (Windows'), their logs. The emulator resumes the
+prepared phone read-only, so nothing of a run stays on it. Its only resolver and way out are stack/allow.py; the app is not
 installed before every other host was seen to be out of reach.
 """
 import base64
 import fcntl
+import glob
 import hashlib
 import os
 import re
+import shutil
 import ssl
 import subprocess
 import sys
@@ -24,7 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mobile_login  # noqa: E402
 import server  # noqa: E402
-from desktop import SYS, listening, win, windows  # noqa: E402
+from desktop import SYS, copy, listening, win, windows  # noqa: E402
 from server import Failed, sh  # noqa: E402
 
 SDK = os.environ.get("ANDROID_SDK", "/mnt/c/Users/Alex/AppData/Local/Android/Sdk")
@@ -32,6 +34,9 @@ ADB, PS = f"{SDK}/platform-tools/adb.exe", f"{SYS}/WindowsPowerShell/v1.0/powers
 ROOT = os.path.dirname(HERE)
 BUILD = os.environ.get("CLIENT_BUILD", os.path.join(ROOT, "state", "client"))   # the live client's: client.apk, devtools.jar
 PLUGINS = [os.path.expanduser(f"~/osrs-plugins-reverse/re/host/plugins/{p}.jar") for p in ("grounditems", "opponentinfo", "quest-helper")]
+AVDS = os.environ.get("ANDROID_AVD_HOME", "/mnt/c/Users/Alex/.android/avd")
+# GuestAngle: the game draws a black scene on the emulator's own GLES above API 35; without VulkanSnapshots no snapshot of it is saved
+DRAWN = ["-lowram", "-no-boot-anim", "-gpu", "host", "-feature", "GuestAngle,VulkanSnapshots"]
 ONE_BOOT = os.path.expanduser("~/RuneHarness/state/emulator-port.lock")   # one at a time on this machine, whichever harness boots
 PKG = "com.jagex.oldscape.android"
 FILES = f"/sdcard/Android/data/{PKG}/files/plugins"
@@ -171,32 +176,78 @@ def until(d: str, adb, what: str, done) -> None:
         time.sleep(1)
 
 
+def emulator(d: str, dns: str, avd: str, *flags):
+    """An emulator of that phone, booted: its adb."""
+    busy = listening()
+    port = next((p for p in range(5560, 5600, 2) if p not in busy and p + 1 not in busy), 0)
+    if not port:
+        raise Failed("no free emulator port in 5560-5598")
+    with open(f"{d}/emulator.log", "w") as log:
+        p = subprocess.Popen([f"{SDK}/emulator/emulator.exe", "-avd", avd, *flags, *DRAWN, "-port", str(port), "-dns-server", dns],
+                             cwd="/mnt/c", stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    while not (pid := holder(str(port))):
+        if p.poll() is not None:
+            raise Failed(f"the emulator did not start: {read(d, 'emulator.log')[-300:]}")
+        time.sleep(1)
+    open(f"{d}/emulator.pid", "w").write(pid)
+    open(f"{d}/serial", "w").write(f"emulator-{port}")
+    adb = mobile_login.device(f"emulator-{port}")
+    until(d, adb, "it booted", lambda: adb("shell", "getprop", "sys.boot_completed").strip() == "1")
+    return adb
+
+
+def phone() -> str:
+    """The name of the prepared phone: a snapshot loads only in the emulator and with the flags that saved it."""
+    with open(f"{SDK}/emulator/source.properties") as f:
+        return "Agent_Snap_" + hashlib.sha256((f.read() + " ".join(DRAWN)).encode()).hexdigest()[:8]
+
+
+def prepared(d: str, dns: str) -> str:
+    """The phone every start resumes: Agent_Lite booted once by this emulator, its network settled, saved as it stopped. Made
+    again when the emulator changed: a snapshot it cannot load is a full boot at every start, 50 s, that nothing says."""
+    avd = phone()
+    at = f"{AVDS}/{avd}.avd"
+    if os.path.exists(f"{at}/prepared"):
+        return avd
+    print(f"prepares {avd}: this emulator has no snapshot yet", file=sys.stderr, flush=True)
+    if not any(p in listening() for p in range(5560, 5600)):   # no phone runs from an older one
+        for old in glob.glob(f"{AVDS}/Agent_Snap_*"):
+            shutil.rmtree(old) if os.path.isdir(old) else os.remove(old)
+    shutil.rmtree(at, ignore_errors=True)
+    copy(f"{AVDS}/Agent_Lite.avd", at, "/E", "/XD", "snapshots", "/XF", "*.lock")
+    for f in (f"{at}/config.ini", f"{at}/hardware-qemu.ini", f"{AVDS}/{avd}.ini"):   # they name their own directory
+        with open(f if os.path.exists(f) else f"{AVDS}/Agent_Lite.ini", errors="surrogateescape") as was:
+            text = was.read().replace("Agent_Lite", avd)
+        with open(f, "w", errors="surrogateescape") as new:
+            new.write(text)
+    adb = emulator(d, dns, avd)
+    settled(d, adb)
+    pid = read(d, "emulator.pid")
+    adb("emu", "kill")
+    while pid in windows(f"{SYS}/tasklist.exe", "/FI", f"PID eq {pid}"):   # it saves as it ends
+        time.sleep(1)
+    if not re.search(r"Saving snapshot '\w+' took", said := read(d, "emulator.log")) or "Not saving state" in said:
+        raise Failed(f"the emulator saved no snapshot of {avd}: {said[-300:]}")
+    open(f"{at}/prepared", "w").close()
+    return avd
+
+
 def boot(d: str) -> None:
     with open(ONE_BOOT, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        dns, busy = resolver(d), listening()
-        port = next((p for p in range(5560, 5600, 2) if p not in busy and p + 1 not in busy), 0)
-        if not port:
-            raise Failed("no free emulator port in 5560-5598")
-        with open(f"{d}/emulator.log", "w") as log:   # GuestAngle: the game draws a black scene on the emulator's own GLES above API 35
-            p = subprocess.Popen([f"{SDK}/emulator/emulator.exe", "-avd", "Agent_Lite", "-read-only", "-lowram", "-no-boot-anim", "-gpu", "host", "-feature", "GuestAngle",
-                                  "-port", str(port), "-dns-server", dns], cwd="/mnt/c", stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
-        while not (pid := holder(str(port))):
-            if p.poll() is not None:
-                raise Failed(f"the emulator did not start: {read(d, 'emulator.log')[-300:]}")
-            time.sleep(1)
-        open(f"{d}/emulator.pid", "w").write(pid)
-        open(f"{d}/serial", "w").write(f"emulator-{port}")
-        adb = mobile_login.device(f"emulator-{port}")
-        until(d, adb, "it booted", lambda: adb("shell", "getprop", "sys.boot_completed").strip() == "1")
+        dns = resolver(d)
+        adb = emulator(d, dns, prepared(d, dns), "-read-only")
+    settled(d, adb)
+    if bad := reachable(adb):
+        raise Failed(f"the mobile's network is not closed: {bad}")
 
+
+def settled(d: str, adb) -> None:
     def cellular():   # wifi resolves through Windows; the cellular path asks the relay
         said = adb("shell", "dumpsys", "connectivity")
         return re.search(r"ni\{MOBILE\S* CONNECTED", said) and "ni{WIFI" not in said
     adb("shell", "svc", "wifi", "disable")
     until(d, adb, "its cellular network was up", cellular)
-    if bad := reachable(adb):
-        raise Failed(f"the mobile's network is not closed: {bad}")
 
     def idle():   # an install while another of the app is pending fails
         said = re.sub(r"\s", "", adb("shell", "dumpsys package | sed -n '/^Active install sessions:/,/^Finalized install sessions:/p;/^Legacy install sessions:/,+1p'"))

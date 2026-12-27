@@ -1,6 +1,7 @@
 """The server's bring-up, where it needs no docker (REQUIREMENTS H5, H8)."""
 import contextlib
 import io
+import shutil
 import subprocess
 import os
 import sys
@@ -89,6 +90,35 @@ class Stack(unittest.TestCase):
         with mock.patch.object(desktop, "marked", return_value=["11"]), mock.patch.object(desktop, "windows", return_value=netstat), \
                 mock.patch.object(desktop.socket, "getaddrinfo", return_value=[(0, 0, 0, "", ("203.0.113.7", 443))]):
             self.assertEqual(["203.0.113.7:443"], desktop.foreign("1"))
+
+    def test_the_phone_every_start_resumes_is_made_once_for_each_emulator(self):
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(f"{t}/sdk/emulator"); os.makedirs(f"{t}/avd/Agent_Lite.avd"); d = f"{t}/run"; os.makedirs(d)
+            open(f"{t}/avd/Agent_Lite.avd/config.ini", "w").write("AvdId=Agent_Lite")
+            open(f"{t}/avd/Agent_Lite.ini", "w").write("path=C:\\\\Agent_Lite.avd")
+            made, says = [], ["Saving snapshot 'default_boot' took 1862 ms"]
+
+            def copy(src, dst, *flags):
+                shutil.copytree(src, dst)
+
+            def emulator(d, dns, avd, *flags):
+                made.append(avd)
+                open(f"{d}/emulator.log", "w").write(says[0])
+                open(f"{d}/emulator.pid", "w").write("77")
+                return lambda *a: ""
+            with mock.patch.multiple(mobile, SDK=f"{t}/sdk", AVDS=f"{t}/avd", copy=copy, emulator=emulator, settled=lambda *a: None, listening=lambda: set(), windows=lambda *a, **k: ""), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                open(f"{t}/sdk/emulator/source.properties", "w").write("Pkg.BuildId=1")
+                one = mobile.prepared(d, "")
+                self.assertEqual((one, [one]), (mobile.prepared(d, ""), made))
+                self.assertIn(one, open(f"{t}/avd/{one}.ini").read() + open(f"{t}/avd/{one}.avd/config.ini").read())
+                open(f"{t}/sdk/emulator/source.properties", "w").write("Pkg.BuildId=2")   # an update: the old snapshot would not load
+                says[0] = "Not saving state: current state does not support snapshotting"
+                self.assertRaisesRegex(mobile.Failed, "saved no snapshot", mobile.prepared, d, "")
+                says[0] = "Saving snapshot 'default_boot' took 9 ms"
+                two = mobile.prepared(d, "")
+                self.assertEqual((made, False), ([one, two, two], one == two))
+                self.assertEqual(sorted(["Agent_Lite.avd", "Agent_Lite.ini", f"{two}.avd", f"{two}.ini"]), sorted(os.listdir(f"{t}/avd")))
 
     def test_a_mobile_with_any_way_out_but_the_allowed_one_is_refused(self):
         def phone(resolves="", opens="", silent=""):

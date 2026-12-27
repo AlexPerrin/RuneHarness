@@ -2,7 +2,8 @@
 sign-in (AppAuth's SharedPreferences AuthState) is written by run-as with Central's own tokens and game session. Browser: the start
 signs in at Central's form. Each step acts once on the screen it reads (the host's GameStateChanged and LoginIndex lines, the focused
 window, the view labels), then waits for the next. A wait is a named state something else ends: the app, Chrome or the server. A refused
-login, a lost session or the app's death fails; a screen it cannot name is Unknown, with the activity in front.
+login, a lost session or the app's death fails; a screen it cannot name, or one that did not take its tap or text, is Unknown, with the
+activity in front.
 """
 import base64, collections, datetime, hashlib, http.client, json, os, re, subprocess, sys, time, urllib.parse
 from xml.sax.saxutils import escape
@@ -20,6 +21,8 @@ TAB = "com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabActivi
 MARK = "hd-login"   # the log's first line of a start: while the log holds it, it holds every line of the app since
 REFUSED = 9           # "Unexpected server response", Try again: a login response without a page of its own, or a failed reconnect after a lost connection
 START_ERROR = 1000   # the app's start page "Error connecting to server": the host logs it as UNKNOWN (raw 1000), and nothing after it
+STATE = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_client_state", "arguments": {}}})
+BUSY = "Timed out waiting for the client thread"   # the devtools' answer while one cycle of the game takes over 5 s
 FORM = ("Username", "Password", "Sign in")   # Central's sign-in form (no dev account): each mobile its slug's own account, never one shared (a second login of one account is refused Duplicate)
 # Chrome's message before it opens the app for a redirect it no longer counts as the user's (the post's answer came more than 15 s after
 # the tap): "Continue to Old School RuneScape?" with its button Continue, removed unanswered after 10 s (logcat: reason 3, its timer)
@@ -81,6 +84,20 @@ def device(serial):
     return adb
 
 
+def cycled(adb):
+    """Whether the game ran a whole cycle since the call: True, None while it is busy in one, False when its devtools do not answer. The
+    devtools answer at the end of a cycle, after the host logged its page: the first answer's cycle may have begun before the call, the second's did not."""
+    auth = re.findall(r"httpserver token (\w+) port (\d+)", adb("logcat", "-d", "-s", "osrsrl-host:I"))
+    if not auth:
+        return False
+    token, port = auth[-1]
+    head = "\\r\\n".join(("POST /mcp HTTP/1.1", f"Host: 127.0.0.1:{port}", "Content-Type: application/json", "Accept: application/json, text/event-stream",
+                          f"Authorization: Bearer {token}", f"Content-Length: {len(STATE)}", "Connection: close", "", ""))
+    call = f"printf '{head}%s' '{STATE}' | nc 127.0.0.1 {port}"
+    said = adb("shell", f"{call}; {call}")
+    return True if said.count("gameState") == 2 else None if BUSY in said else False
+
+
 def views(xml):
     """The window's labels {text: centre}, without Chrome's address bar and the page's title, and its text fields {hint: (text, focused, x, y)}."""
     nodes = [dict(re.findall(r'([\w-]+)="([^"]*)"', n)) for n in re.findall(r"<node ([^>]*)>", xml)]
@@ -110,9 +127,9 @@ def screen(adb, pids):
 
 
 def form(lab, fields, name, posted, asked_out=False):
-    """Central's form: each field tapped until focused, the name typed into it, both read back holding the name, then Sign in;
+    """Central's form: each field tapped, the name typed into it, both read back holding the name, then Sign in;
     after the post the form leaves, or Chrome asks to continue to the app (Continue); a validation tooltip, the form again with both fields empty (Central's 401)
-    or Chrome's ask gone unanswered is FAILED naming it."""
+    or Chrome's ask gone unanswered is FAILED naming it. A page that took the tap on Sign in moved the focus from Password to it, before the post is answered."""
     tip = next((t for t in lab if t.startswith("Please ")), None)   # Chrome's validation tooltip: the form did not post
     if tip:
         return ("fail", f"Central's form did not post: {tip}")
@@ -121,8 +138,9 @@ def form(lab, fields, name, posted, asked_out=False):
             return ("tap", f"Chrome's {ASK} to the app", *lab[ASK])
         if asked_out:
             return ("fail", "Chrome's message asking to continue to the app after Sign in went unanswered (removed by its timer): the redirect never reaches the app")
-        empty = not any(fields.get(f, ("",))[0] for f in FORM[:2])
-        return ("fail", f"Central answered its sign-in of {name} with its form again (401)") if empty else ("wait",)
+        if not any(fields.get(f, ("",))[0] for f in FORM[:2]):
+            return ("fail", f"Central answered its sign-in of {name} with its form again (401)")
+        return ("unknown", f"the page did not take the tap on {FORM[2]}") if fields.get(FORM[1], ("", False))[1] else ("wait",)
     for f in FORM[:2]:
         if f not in fields:
             return ("fail", f"Central's form has no {f} field: {', '.join(lab)}")
@@ -133,7 +151,7 @@ def form(lab, fields, name, posted, asked_out=False):
             return ("tap", f"{f} field", x, y)
         if text and not name.startswith(text):
             return ("fail", f"Central's {f} field holds {text!r}, not {name}")
-        return ("type", f)   # empty, or the typed name still landing
+        return ("type", f)
     return ("tap", FORM[2], *lab[FORM[2]])
 
 
@@ -222,7 +240,7 @@ class Login:
         r = adb("shell", "am", "start", "-W", "-n", PKG + "/com.jagex.android.MainActivity")   # by component: the launcher filter has no DEFAULT category
         if "Status: ok" not in r and "Status: timeout" not in r:   # timeout: started, its first frame slower than -W waits
             return "FAILED: the app did not start: " + r.strip()
-        acted, posted, since, ran = None, False, None, False
+        done, cycle, posted, since, ran = set(), None, False, None, False   # done: the acts of this start. cycle: what cycled said since the last
         while True:
             pids = adb("shell", f"pidof {PKG} || echo none").split()
             if pids == ["none"]:
@@ -236,21 +254,26 @@ class Login:
             ran, s = True, screen(adb, pids)
             lost = bool(since) and s.state in ("LOGGING_IN", "LOADING") and self.lost(since)
             act = step(s, self.name, posted, lost, browser)
+            if act[:2] in done:   # one act a start: a second tap toggles panels, a second typing doubles the name
+                # input returned once the window had handled the event. Chrome's dump is of its page gone idle since; the game's page is read again
+                # after a whole cycle since. A screen that then asks for the same act did not take it, or came back to where it was
+                if cycle is None and s.window != TAB:
+                    cycle = cycled(adb)
+                    continue
+                text = s.fields.get(act[1], ("",))[0]
+                act = ("unknown", (f"{act[1]} holds {text!r} after {self.name} was typed" if act[0] == "type" else f"it asks again for the tap on {act[1]}")
+                       + (", and the game's devtools do not say that it ran on since" if cycle is False else ""))
             if act[0] == "done":
                 return "LOGGED_IN"
             if act[0] == "fail":
                 return "FAILED: " + act[1]
             if act[0] == "unknown":
-                raise Unknown(f"the sign-in met a screen it does not know: {s.window or s.front or 'no window'} in front (activity {s.front or 'none'}), the app {s.state or 'silent'}"
+                raise Unknown(f"the sign-in cannot go on from its screen: {s.window or s.front or 'no window'} in front (activity {s.front or 'none'}), the app {s.state or 'silent'}"
                               f"{'' if s.raw is None else f' (raw {s.raw})'} LoginIndex {s.index}: {act[1]}{': ' * bool(s.shown)}{', '.join(s.shown)}")
-            here = (s.state, s.index, s.window, act[:2])
-            # one act a screen: a second tap toggles panels, a second typing doubles the name; a field alone is tapped until focused
-            # input returns once the window handled the event, so the next screen is its answer; a window that does not handle it gets the system's own dialog, Unknown
-            # not shown by a test or on a mobile: a tap the window handled and the game ignored, or text that landed cut short, leaves the same named screen, waited on here
-            if act[0] in ("tap", "type") and (here != acted or act[1].endswith(" field")):
+            if act[0] in ("tap", "type"):
                 print(f"{s.state} LoginIndex {s.index} {s.window}: {act[1]}", file=sys.stderr, flush=True)
                 if act[1] == "Play Now":
                     since = now()   # this start's login: what the server says of the session from here on is of this one
-                adb("shell", "input", *(("text", self.name) if act[0] == "type" else ("tap", str(act[2]), str(act[3])))); acted = here
-                posted |= act[1:2] == (FORM[2],)
+                adb("shell", "input", *(("text", self.name) if act[0] == "type" else ("tap", str(act[2]), str(act[3]))))
+                done.add(act[:2]); posted |= act[1] == FORM[2]; cycle = None
             time.sleep(1)

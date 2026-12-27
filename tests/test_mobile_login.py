@@ -14,6 +14,8 @@ import mobile_login as ml  # noqa: E402
 GAME = ml.PKG + "/com.jagex.android.MainActivity"
 FIRST_RUN = "com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity"
 MARK = "12-26 10:00:00.000  50  50 I hd-login: start\n"
+TOKEN = "I osrsrl-host: httpserver token 0a1b port 7780\n"
+CYCLED = 2 * 'HTTP/1.1 200 OK {"result":{"content":[{"text":"{\\"gameState\\":\\"LOGIN_SCREEN\\"}"}]}}'
 node = lambda cls, text, rid="", hint="", focused="false": f'<node class="{cls}" text="{text}" resource-id="{rid}" hint="{hint}" focused="{focused}" bounds="[0,100][200,200]" />'
 BAR = node("android.webkit.WebView", "Sign in") + node("android.widget.TextView", "127.0.0.1:8443", "com.android.chrome:id/url_bar")
 
@@ -25,13 +27,13 @@ def form(user="", password="", focused=""):
 
 def state(*lines, pid=100):
     names = {1: "UNKNOWN", 5: "UNKNOWN", 10: "LOGIN_SCREEN", 20: "LOGGING_IN", 25: "LOADING", 30: "LOGGED_IN", 11: "LOGIN_SCREEN_AUTHENTICATOR"}
-    return "".join(f"12-26 10:00:01.000  {pid}  101 I osrsrl-host: " + (f"LoginIndex {-x}" if x < 0 else f"GameStateChanged {names[x]} (raw {x}, local player false)") + "\n" for x in lines)
+    return "".join(f"12-26 10:00:01.000  {pid}  101 I osrsrl-host: " + (f"LoginIndex {-x}" if x <= 0 else f"GameStateChanged {names[x]} (raw {x}, local player false)") + "\n" for x in lines)
 
 
 class Mobile:
     """adb on a mobile that shows one screen after another: (the log, the focused window, its dump, the focused app when another). Read past the last, it fails the test: the start waited."""
     def __init__(self, *screens):
-        self.screens, self.now, self.sent = list(screens), None, []
+        self.screens, self.now, self.sent, self.devtools = list(screens), None, [], [CYCLED]
 
     def __call__(self, *a):
         cmd = " ".join(a)
@@ -43,6 +45,10 @@ class Mobile:
         self.sent.append(cmd)
         if "am start" in cmd:
             return "Status: ok"
+        if "nc 127.0.0.1 7780" in cmd:
+            return self.devtools.pop(0)
+        if cmd == "logcat -d -s osrsrl-host:I":
+            return TOKEN
         if cmd.startswith("logcat -d"):
             return self.now[0]
         if "dumpsys window" in cmd:
@@ -52,8 +58,9 @@ class Mobile:
 
 
 class SignIn(unittest.TestCase):
-    def run_on(self, *screens, browser=True, lost=False):
+    def run_on(self, *screens, browser=True, lost=False, devtools=None):
         self.adb = Mobile(*screens)
+        self.adb.devtools = devtools or self.adb.devtools
         login = ml.Login(self.adb, "x", "1", "server-of-x")
         self.name = login.name
         with mock.patch.object(login, "seed"), mock.patch.object(login, "lost", return_value=lost), mock.patch.object(ml.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
@@ -85,11 +92,40 @@ class SignIn(unittest.TestCase):
             with self.subTest(window=window, log=log):
                 self.assertIn(f"(activity {front})", self.unknown((MARK + log, window, xml, front)))
 
+    def test_a_tap_the_game_ignored_ends_the_start_once_a_cycle_ran_since(self):
+        for index, name, browser in ((0, "Existing User", True), (12, "Accept", True), (10, "Play Now", False)):
+            page = (MARK + state(10, -index), GAME, "")
+            for devtools in ([CYCLED], [ml.BUSY, CYCLED]):   # busy: the page is not judged before the cycle ran
+                with self.subTest(name=name, devtools=len(devtools)):
+                    self.assertIn(f"asks again for the tap on {name}", self.unknown(*[page] * (2 + len(devtools)), browser=browser, devtools=devtools))
+                    self.assertEqual((sum("input tap" in c for c in self.adb.sent), self.adb.screens), (1, []))
+        self.assertIn("do not say that it ran on", self.unknown(*[page] * 3, browser=False, devtools=[""]))
+        # a page read before the tap was handled: the next, read after the cycle, is the answer
+        self.assertEqual(self.run_on(page, page, (MARK + state(10, -37, 20), GAME, ""), (MARK + state(30), GAME, ""), browser=False), "LOGGED_IN")
+        self.assertEqual(self.run_on(page, page, "none\n", browser=False, devtools=[""]), "FAILED: the app died")
+
+    def test_an_act_chromes_page_did_not_take_ends_the_start(self):
+        n, tab = ml.Login(None, "x", "1", "").name, lambda *a: (MARK + state(10, -30), ml.TAB, form(*a))
+        typed = [tab(), tab("", "", "Username"), tab(n), tab(n, "", "Password")]
+        for screens, said in (
+                ([tab(), tab()], "asks again for the tap on Username field"),
+                ([*typed[:2], tab("", "", "Username")], "Username holds '' after"),
+                ([*typed[:2], tab(n[:4], "", "Username")], f"Username holds '{n[:4]}' after {n} was typed"),
+                ([*typed, tab(n, n[:-1], "Password")], f"Password holds '{n[:-1]}' after {n} was typed"),
+                ([*typed, tab(n, n, "Password"), tab(n, n, "Password")], "did not take the tap on Sign in")):
+            with self.subTest(said=said):
+                self.assertIn(said, self.unknown(*screens))
+                self.assertEqual(self.adb.screens, [])
+
+    def test_the_app_back_on_a_page_it_left_ends_the_start(self):
+        first, left = (MARK + state(10, -10), GAME, ""), (MARK + state(10, -10, -37, -30), GAME, "")
+        self.assertIn("asks again for the tap on Play Now", self.unknown(first, left, *[(MARK + state(10, -10, -37, -30, -10), GAME, "")] * 2, browser=False))
+
     def test_the_browsers_sign_in_goes_through_every_wait_to_logged_in(self):
         n, tab = ml.Login(None, "x", "1", "").name, lambda xml: (MARK + state(10, -30), ml.TAB, xml)
         self.assertEqual(self.run_on(
             (MARK, "com.android.settings/com.android.settings.FallbackHome", "", GAME), (MARK + state(1, 5), GAME, ""), (MARK + state(10, -12), GAME, ""),
-            tab(BAR), tab(form()), tab(form(focused="Username")), tab(form(n)), tab(form(n, focused="Password")), tab(form(n, n)), tab(form(n, n)),
+            tab(BAR), tab(form()), tab(form(focused="Username")), tab(form(n)), tab(form(n, focused="Password")), tab(form(n, n, "Password")), tab(form(n, n)),
             tab(form(n, n) + node("android.widget.TextView", "Continue to Old School RuneScape?") + node("android.widget.Button", "Continue")),
             (MARK + state(10, -30), "", "", GAME), (MARK + state(10, -10), GAME, ""), (MARK + state(10, -37), GAME, ""), (MARK + state(20), GAME, ""),
             (MARK + state(20, 25), GAME, ""), (MARK + state(25, 30), GAME, "")), "LOGGED_IN")

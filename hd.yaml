@@ -2,10 +2,10 @@
 # drives: the repos whose live branch this harness may push, deploy and publish. It lists nothing for the others.
 drives: [lab, harness, fork]
 
-recordings: ~/osrs-plugins-reverse/re/ref/rsprox/txt   # RSProx recordings of the official game, decoded to text: a recording added here adds its units (hd define) and is what a replay is compared with
+recordings: ~/RuneLight/re/ref/rsprox/txt   # RSProx recordings of the official game, decoded to text: a recording added here adds its units (hd define) and is what a replay is compared with
 repos:
   client:
-    path: ~/osrs-plugins-reverse
+    path: ~/RuneLight
     remote: origin
     live: main
     base: refs/remotes/origin/main

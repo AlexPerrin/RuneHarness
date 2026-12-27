@@ -3,7 +3,7 @@
 One file per official OSRS Android build whose tables are derived: `<build>.md` holds the build's protocol tables
 (opcode, RSProt prot, size, how it was identified, the client's read or write layout: the RSProt android module's
 mapping) and its change from the previous mapped build. The builds come from Google Play
-(harness/goals/client-official.md), archived in `~/osrs-plugins-reverse/<build>/` from the build Play serves on.
+(harness/goals/client-official.md), archived in `~/RuneLight/<build>/` from the build Play serves on.
 
 | Build | Revision | Tables |
 |---|---|---|
@@ -19,14 +19,14 @@ mapping) and its change from the previous mapped build. The builds come from Goo
 ## The mapping process
 
 The archive is the input and the build is the unit: each build is derived from its predecessor in the archive.
-`~/osrs-plugins-reverse/protmap/PROCESS.md` holds one row per build (steps, Ghidra passes, rows by how they were
+`~/RuneLight/protmap/PROCESS.md` holds one row per build (steps, Ghidra passes, rows by how they were
 identified, check failures, native offsets, tooling changed). A change of a version's mapping names its revision in
 its slug (fork-android-rsprot-242, fork-revision-243, client-port-243): `hd kpi` counts its cost by that name.
 
-1. **Archive.** The build's bundle (base and split configuration APKs) in `~/osrs-plugins-reverse/<build>/`, never
+1. **Archive.** The build's bundle (base and split configuration APKs) in `~/RuneLight/<build>/`, never
    replaced. The pass archives each build its Google Play page names (tracks/client/official.py, the client-official
    goal's job); Play serves only the current build, so a build missed while current stays missing.
-2. **Reversing workspace.** `tools/protmap/re-build.sh <build> <previous build>` in osrs-plugins-reverse:
+2. **Reversing workspace.** `tools/protmap/re-build.sh <build> <previous build>` in RuneLight:
    `re/<build>/osclient.so` from the split APK, its Ghidra project `re/<build>/ghidra/osclient` (import with
    auto-analysis and `FixSwitches.java`, then auto-analysis again; each pass timed in `re/<build>/build.log`; kept when
    the .so is unchanged), then `rematch.py`: the previous build's functions matched in this one
@@ -37,7 +37,7 @@ its slug (fork-android-rsprot-242, fork-revision-243, client-port-243): `hd kpi`
    across revisions by code, then size, widths, hand rows), check (sizes against RSProt, widths, none open, the
    round-trip through the Android codec, the bench against a reference), generate (enum rows, mapping.md).
    When a row is wrong or left open, the first step is `python3 tools/protmap/protmap.py explain <build> <side> <opcode>`
-   (side `s2c` or `c2s`; run in an osrs-plugins-reverse checkout of origin/main once extract and match have run for the
+   (side `s2c` or `c2s`; run in an RuneLight checkout of origin/main once extract and match have run for the
    build), never a throwaway `python -c` probe of cparse. It prints:
    - the mapped prot, its size and how it was identified;
    - the code read: an S->C opcode's handler (the dispatcher's case and the functions it calls) or each C->S sender
@@ -47,8 +47,8 @@ its slug (fork-android-rsprot-242, fork-revision-243, client-port-243): `hd kpi`
 
    Then fix the module that misread the row (`tools/protmap/README.md` maps them) and regenerate; what the client's
    code leaves open gets a row in `hand.tsv` with its reason.
-4. **The doc.** `python3 tracks/client/protocol_doc.py <build> ~/osrs-plugins-reverse/protmap/<build> <previous build>
-   ~/osrs-plugins-reverse/protmap/<previous build> > docs/protocol/<build>.md`, a row in the table above.
+4. **The doc.** `python3 tracks/client/protocol_doc.py <build> ~/RuneLight/protmap/<build> <previous build>
+   ~/RuneLight/protmap/<previous build> > docs/protocol/<build>.md`, a row in the table above.
 5. **RSProt module.** `osrs-<rev>-android` in the RSProt checkout rewritten from the tables: the prot enums from the
    size tables, decoders and encoders in the client's field order and transforms, the zone index table and payloads,
    player and NPC extended info; published to the server's `.m2-rsprot` (the fork track's revision change). A build

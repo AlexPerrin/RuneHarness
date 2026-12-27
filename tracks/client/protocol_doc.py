@@ -1,4 +1,4 @@
-"""docs/protocol/<build>.md from a revision's protmap tables (~/osrs-plugins-reverse/protmap/<rev>/) and its predecessor's:
+"""docs/protocol/<build>.md from a revision's protmap tables (~/RuneLight/protmap/<rev>/) and its predecessor's:
 python3 tracks/client/protocol_doc.py <build> <protmap dir> [<previous build> <previous protmap dir>] > docs/protocol/<build>.md"""
 import json, os, sys
 from pathlib import Path

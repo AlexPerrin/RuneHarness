@@ -8,7 +8,7 @@ description: "Find out what the test server does or sends, read-only: logs, pack
   the deployed one, `live`, which is only ever read.
 - Packets of ours: the RSProx recording of a desktop on your own server. `python3 -c 'import sys; sys.path.insert(0, "stack"); import
   desktop; print("\n".join(desktop.transcripts("<name>")))'` logs its desktops out and prints each recording as text.
-- Packets of the official game: `grep -liE <packet|text> ~/osrs-plugins-reverse/re/ref/rsprox/txt/*.txt`. They hold other players' names
+- Packets of the official game: `grep -liE <packet|text> ~/RuneLight/re/ref/rsprox/txt/*.txt`. They hold other players' names
   and chat: cite ids and packets, never quote them. The Android protocol's notes are in the client repo's docs.
 - An account's state: the devtools' data tools on a client logged in as it (`get_var`, `get_inventory`, `get_skills`).
 - Names, ids and game data: `osrs-mcp` (`gameval_search`, `cache_search`, `wiki_search`, `wiki_page`, `wiki_npc_spawns`).

@@ -45,8 +45,8 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 
 ## Not built
 
-0. The definition of done, on the copy: the server's is 8,364 units (3,127 dialogues and 514 shops, 245 of them with
-   official recordings of their option; 4,391 other recorded options; the cache's 332 quests, bosses, skills and minigames,
+0. The definition of done, on the copy: the server's is 8,373 units (3,127 dialogues and 514 shops, 245 of them with
+   official recordings of their option; 4,391 other recorded options; the cache's 341 quests, bosses, skills and minigames,
    none yet split into parts), 54 done (dialogue 30, shop 24). Its dialogues generate 14,554 scenarios, 4,052 whole (707
    dialogues wholly); a run completes the rest: a section that starts from a state or another act 8,524, a condition whose
    cases say more than a line 754, an NPC with no Talk-to 464, a random pick that branches 230, an interface that is no

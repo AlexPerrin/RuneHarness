@@ -74,8 +74,9 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 
 1. `~/.cache/openrune-check` (RSProt by version, FileStore and Central by commit) is filled by hand: a new one of either answers 75.
 2. The live client's build
-   in `state/client/` and the live key pair in `state/key` are copies made by hand from v9, until the client's first deploy. `tracks/client/track.md` is v10's; the scripts beside it, `tracks/central`, `filestore` and `tracks/fork/track.sh` are v9's.
-   The steps of a revision bump are in v9's `tracks/fork/track.md`.
+   in `state/client/` and the live key pair in `state/key` are copies made by hand from v9, until the client's first deploy. The steps
+   of a revision bump are v9's: `git show 166dd79d:tracks/fork/track.md`. `tracks/central`, `tracks/filestore` and `tracks/fork/build` are v9's
+   scripts, kept until item 3.
 3. Libraries: landing a Central or FileStore change through `stack.lock`; `land.py` refuses them.
 4. The client's criteria are mostly judged where the server's are replayed. A release's device run is `client_replay.py
    --release`; a client change still has no generator and few scenarios: what a plugin shows on the device is the next to script.

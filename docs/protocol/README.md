@@ -35,8 +35,18 @@ its slug (fork-android-rsprot-242, fork-revision-243, client-port-243): `hd kpi`
 3. **Tables.** `tools/protmap/protmap.py all <build>`: extract (size tables, the C->S constructor, the dispatcher and
    every sender decompiled headlessly, each opcode's read or write sequence), match (within a revision at the opcode,
    across revisions by code, then size, widths, hand rows), check (sizes against RSProt, widths, none open, the
-   round-trip through the Android codec, the bench against a reference), generate (enum rows, mapping.md). What stays
-   open gets a row in `hand.tsv` with its reason.
+   round-trip through the Android codec, the bench against a reference), generate (enum rows, mapping.md).
+   When a row is wrong or left open, the first step is `python3 tools/protmap/protmap.py explain <build> <side> <opcode>`
+   (side `s2c` or `c2s`; run in an osrs-plugins-reverse checkout of origin/main once extract and match have run for the
+   build), never a throwaway `python -c` probe of cparse. It prints:
+   - the mapped prot, its size and how it was identified;
+   - the code read: an S->C opcode's handler (the dispatcher's case and the functions it calls) or each C->S sender
+     found, with its Ghidra address and decompiled file;
+   - each parsed field: offset, transform, the first decompiled statements it came from with their line numbers;
+   - the round-trip of the codec the server uses against the client's layout: pass, fail or not run with the reason.
+
+   Then fix the module that misread the row (`tools/protmap/README.md` maps them) and regenerate; what the client's
+   code leaves open gets a row in `hand.tsv` with its reason.
 4. **The doc.** `python3 tracks/client/protocol_doc.py <build> ~/osrs-plugins-reverse/protmap/<build> <previous build>
    ~/osrs-plugins-reverse/protmap/<previous build> > docs/protocol/<build>.md`, a row in the table above.
 5. **RSProt module.** `osrs-<rev>-android` in the RSProt checkout rewritten from the tables: the prot enums from the

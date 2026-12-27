@@ -11,8 +11,8 @@ cost; HANDOFF is what is built and what is next, gone at the cutover. Nothing el
 
 **New session: read docs/HANDOFF.md first (what is built, what is next), then docs/PROBLEM.md (what the harness is for), docs/REQUIREMENTS.md
 (M, H, G, A, T requirements) and docs/ARCHITECTURE.md (the parts, where each fact lives); docs/PROCEDURES.md maps every step of
-routine work to what implements it, with the logged runs and the register of redundancies.** This is branch `v10`; v9 runs
-from `main` in the main checkout and drives the product repos until the cutover.
+routine work to what implements it, with the logged runs and the register of redundancies.** `hd.yaml`'s `drives`
+names the repos this harness may push; the harness runs from `main` in the main checkout.
 
 ```
 harness/   facts.py (a change, its marks, its next step)  hd.py (the list, the commands)  land.py (onto a live branch)
@@ -21,11 +21,11 @@ harness/   facts.py (a change, its marks, its next step)  hd.py (the list, the c
 stack/     verify.py (scenario replay)  define.py (the server's definition of done)  dialogue.py, shop.py (scenarios from the wiki)
            code.py (what the server's code at a commit names, handles and places: one read)
            ab.py (a replay beside the official recordings)  client_replay.py (the app on a mobile, the API probe)
-changes/   one folder per change, definition/<repo>.json the definition of done; harness/changes and harness/goals are v9's, copied at the cutover
+changes/   one folder per change, definition/<repo>.json the definition of done
 check      this repo's checks: ./check [name part]
 hd.yaml    the repos, and `drives`: those this harness may push
 mcp/       osrs-mcp and the devtools front for mobile and desktop
-tracks/    v9's track scripts and rules, moving to stack/ and the product repos
+tracks/    each track's rules (track.md), the client's progress and protocol scripts, the libraries' builds
 .claude/   agents/ (driver, orchestrator, dev, qa, reader)  skills/ (the judgment skills)
 ```
 
@@ -57,14 +57,14 @@ when the cause is in its design; a limit found is a bug of the change on its mec
 ## Shared rules (every role, both products)
 - **Evidence** goes in `evidence/<slug>/` of this repo, never a session scratchpad.
 - **Testing tools over screenshots**: mobile, desktop and server state is read through the MCP data tools
-  (`osrs-devtools-mobile`, `osrs-devtools-desktop`, `osrs-mcp`) and the track scripts' `log`; a screenshot only when
+  (`osrs-devtools-mobile`, `osrs-devtools-desktop`, `osrs-mcp`) and `stack/server.py log`; a screenshot only when
   no data tool answers, or as evidence of how something is drawn.
 - **Accuracy**: server behaviour must match the official server; a divergence is fixed, never recorded.
 - **Privacy**: no mobile or desktop ever contacts Jagex or RuneScape servers. Every APK goes through the telemetry patch with
-  `OPENRUNE=1 LOCAL_AUTH=1`; the client track's build refuses to keep any other. Never put the user's email or
+  `OPENRUNE=1 LOCAL_AUTH=1`; the client's `./check` refuses any other. Never put the user's email or
   personal identifiers in HTTP requests.
 - **The user's own RuneLite** (C:\Users\Alex\.runelite) is never read or modified.
 - **Tester account**: never ::empty it, keep its GE offer (lobster), drop only items you spawned.
-- **Processes**: only stop processes you started; the track script's `down` stops yours.
-- **Builds** go through the track scripts (`tracks/<repo>/track.sh build <slug>`), never by hand in a clone.
+- **Processes**: only stop processes you started; the `stop` and `down` of `stack/` stop yours.
+- **Builds** go through `harness/land.py <slug> --check`, never by hand in a clone.
 - **Denied actions**: don't work around them; report them in the hand-back.

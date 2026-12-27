@@ -30,6 +30,7 @@ import server  # noqa: E402
 from server import Failed, sh  # noqa: E402
 
 DESK = os.environ.get("DESKTOP_DIR", "/mnt/c/osrs-test")
+PATCHED = "*-patched.jar"   # RSProx patches RuneLite's jars anew at each start, under a new name: kept, the template would grow by them and every start copy them all
 SYS = os.environ.get("WINDOWS_SYSTEM32", "/mnt/c/Windows/System32")
 RSPROX = "95bc1dd55ec2b14d59bc913b72c7b5e1edd03fe2"   # blurite/rsprox: it has an osrs-<rev> module for every revision below
 RUNELITE = {   # client revision -> static.runelite.net commit (archive.rsprox.net/runelite/index.json): RSProx maps none for ours
@@ -209,7 +210,7 @@ def start(name: str, admin: bool = False) -> tuple:
 def launch(name, n, d, state, on, classpath, agent, account, session, character) -> None:
     """The desktop's JVMs, until its devtools endpoint listens."""
     home, port, w = f"{d}/home", 7779 + int(n), win(d)
-    copy(f"{DESK}/home", home, "/E", "/XD", "screenshots", "logs", "/XF", "main_file_cache.*")
+    copy(f"{DESK}/home", home, "/E", "/XD", "screenshots", "logs", "/XF", "main_file_cache.*", PATCHED)
     cache = f"{home}/.rlcustom/jagexcache/oldschool/LIVE"   # the disk cache is the server's own: a login fetches no group over JS5
     with tempfile.TemporaryDirectory(dir=state) as t:   # Windows writes it: a large write to /mnt/c from here fails (ENOMEM) once memory is fragmented
         sh("docker", "cp", f"{server.container(name)}:/app/.data/cache/LIVE/.", t)
@@ -259,11 +260,15 @@ def launch(name, n, d, state, on, classpath, agent, account, session, character)
             with open(log, "w") as out:
                 p = subprocess.Popen(argv, cwd=d, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
         time.sleep(2)
-    # what this start downloaded and verified, kept in the template: the next one downloads nothing
+    keep(home)
+
+
+def keep(home: str) -> None:
+    """What this start downloaded and verified, kept in the template: the next one downloads nothing."""
     for x, how in (".rsprox/runelite-launcher", "/MIR"), (".runelite/repository2", "/E"):
         if os.path.isdir(f"{home}/{x}"):
             os.makedirs(f"{DESK}/home/{x}", exist_ok=True)
-            copy(f"{home}/{x}", f"{DESK}/home/{x}", how)
+            copy(f"{home}/{x}", f"{DESK}/home/{x}", how, "/XF", PATCHED)
 
 
 def remove(n: str, d: str) -> None:

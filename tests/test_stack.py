@@ -66,6 +66,14 @@ class Stack(unittest.TestCase):
                 tree = "none"
                 self.assertRaisesRegex(server.Failed, "no osrs-mcp in", server.image, d)
 
+    def test_the_jars_a_desktops_start_patches_are_not_kept_for_the_next(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(desktop, "DESK", f"{d}/desk"), mock.patch.object(desktop, "copy") as copy:
+            os.makedirs(f"{d}/home/.runelite/repository2")
+            desktop.keep(f"{d}/home")
+            (src, dst, *flags), = [c.args for c in copy.call_args_list]
+            self.assertEqual((f"{d}/home/.runelite/repository2", f"{d}/desk/home/.runelite/repository2"), (src, dst))
+            self.assertIn(desktop.PATCHED, flags[flags.index("/XF"):])   # one set a start, never removed: the template grew to 13 GB
+
     def test_a_desktops_connection_to_a_jagex_address_is_seen_and_no_other(self):
         netstat = ("  TCP    10.0.0.2:1  203.0.113.7:443  ESTABLISHED  11\n"    # its own, to Jagex
                    "  TCP    10.0.0.2:2  203.0.113.7:443  ESTABLISHED  99\n"    # another program's

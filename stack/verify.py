@@ -102,6 +102,8 @@ class Client:
 
 def differs(want, got, at="") -> str:
     """'' when got holds everything want names, else the first place it does not."""
+    if isinstance(want, dict) and list(want) == ["any"]:   # the game picks: one of these is there
+        return "" if any(not differs(w, got) for w in want["any"]) else f"{at or 'answer'} is none of the {len(want['any'])} it may be: {differs(want['any'][0], got)}"
     if isinstance(want, dict):
         if not isinstance(got, dict):
             return f"{at or 'answer'} is {got!r}, not an object"

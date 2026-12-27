@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "stack"))
 import dialogue  # noqa: E402
+import verify  # noqa: E402
 
 TEXT = """{{Transcript|npc}}
 ==Standard dialogue==
@@ -90,11 +91,33 @@ class Generated(unittest.TestCase):
 
     def test_a_way_the_game_picks_and_a_section_under_its_own_heading_are_not_whole(self):
         pick = "==Standard dialogue==\n* {{trandom}}\n* {{topt|Dialogue 1}}\n** '''Guard:''' Obey!\n** {{tact|end}}\n* {{topt|Dialogue 2}}\n** '''Guard:''' Move!\n** {{tact|end}}\n"
-        self.assertEqual(dialogue.stops(pick), (2, {"random": 2}))
+        self.assertEqual(dialogue.stops(pick), (1, {}))   # one scenario: whichever line the game picks, then its end
+        read = dialogue.criteria("Guard", pick, "day")[0]["steps"][2:]
+        self.assertEqual(read[0]["expect"], {"any": [{"type": "npc", "speaker": "Guard", "text": "Obey!"}, {"type": "npc", "speaker": "Guard", "text": "Move!"}]})
+        self.assertEqual(read[1], {"tool": "continue_dialogue", "expect": {"type": "none"}})
+        self.assertEqual(verify.differs(read[0]["expect"], {"type": "npc", "speaker": "Guard", "text": "Move!"}), "")
+        self.assertIn("none of the 2", verify.differs(read[0]["expect"], {"type": "npc", "speaker": "Guard", "text": "Halt!"}))
+        more = pick.replace("** '''Guard:''' Move!", "** '''Guard:''' Move!\n** '''Player:''' Sorry.")
+        self.assertEqual(dialogue.stops(more), (1, {"random": 1}))   # a pick that says more: its first line is read, a run writes the rest
+        trade = "==Standard dialogue==\n* '''Guard:''' Hello.\n* {{tact|end}}\n==Trade==\n* '''Guard:''' Not today.\n* {{tact|end}}\n"
+        self.assertEqual(dialogue.stops(trade), (2, {"state": 1}))
+        self.assertEqual(dialogue.stops(trade, starts={"trade": "Trade"}), (2, {}))   # a heading that is another option of the NPC: opened by it
+        self.assertEqual(dialogue.criteria("Guard", trade, "day", starts={"trade": "Trade"})[1]["steps"][0]["arguments"]["option"], "Trade")
         under = "==Standard dialogue==\n===After the quest===\n* '''Boulder:''' Hey, friend!\n* {{tact|end}}\n"
         self.assertEqual(dialogue.stops(under), (1, {"state": 1}))
         over = "==Overhead dialogue==\n* '''Guard:''' Hello there.\n* {{tact|end}}\n"
         self.assertEqual(dialogue.stops(over), (1, {"state": 1}))
+
+    def test_a_unit_has_a_place_only_where_every_spawn_of_its_name_is_in_one_map_square(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "harness"))
+        import facts
+        from unittest import mock
+        unit = {"symbols": ["npc.a", "npc.b"]}
+        with mock.patch.object(facts, "held", return_value={"npc.a@3200,3200,0", "npc.b@3210,3205,0", "npc.c@100,100,0"}):
+            self.assertEqual(facts.place(None, "x", unit), [3200, 3200, 0])
+            self.assertEqual(facts.place(None, "x", {**unit, "at": [1, 2, 0]}), [1, 2, 0])   # a recording says where
+        with mock.patch.object(facts, "held", return_value={"npc.a@3200,3200,0", "npc.b@2000,3205,0"}):
+            self.assertEqual(facts.place(None, "x", unit), [])   # two NPCs of one name: nothing says which the transcript is of
 
     def test_a_section_the_transcript_lacks_is_refused_with_those_it_has(self):
         with self.assertRaises(SystemExit) as e:

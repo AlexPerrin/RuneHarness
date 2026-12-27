@@ -95,6 +95,8 @@ def sections(text: str) -> dict:
                 if "{{overhead" in o[2]:
                     continue
                 row = (depth, "line", plain(o[1]), plain(o[2]))
+            elif body.startswith("{{trandom"):
+                row = (depth, "random", "", "")   # the options that follow are not a menu: the game picks one
             else:
                 continue   # a select title, a note: nothing the client shows as a line
             flat.append(("/".join(path), *row))
@@ -124,6 +126,17 @@ def ways(rows: list, i: int = 0, depth: int = 1, menus: tuple = ()) -> list:
             return [way + [("options", "", menus[-SHOWN[text]][0] if SHOWN[text] else menus[0][0], 0)]]
         if kind == "act" and text == "other" and menus:
             return [way + [("others", "", [t for n, t in enumerate(menus[-1][0], 1) if n != menus[-1][1]], 0)]]
+        if kind == "random":   # one way, whichever the game picks: its first line is any of theirs
+            picks, j = [], i + 1
+            while j < len(rows) and rows[j][0] >= d and (rows[j][0] > d or rows[j][1] == "option"):
+                picks.append([]) if rows[j][0] == d else picks[-1].append(rows[j]) if picks else None
+                j += 1
+            said = [[r for r in p if r[1] != "end"] for p in picks]
+            if not picks or not all(p and all(r[1] in ("line", "box") for r in p) for p in said):
+                return [way + [("act", "", "random", 0)]]   # a pick that branches: a run writes it
+            first = ("any", "", [p[0][1:] for p in said], 0)
+            whole = all(len(p) == 1 for p in said) and all(p[-1][1] == "end" for p in picks)
+            return [way + [first, ("end", "", "", 0) if whole else ("act", "", "random", 0)]]
         if kind != "option":
             way.append((kind, who, text, 0))
             i += 1
@@ -154,6 +167,8 @@ def expect(kind: str, who: str, text) -> dict:
         return {"type": "options", "options": [{"option": n, "text": t} for n, t in enumerate(text, 1)]}
     if kind == "others":   # the options left: which numbers they take is the game's
         return {"type": "options", "options": [{"text": t} for t in text]}
+    if kind == "any":   # the game's pick: one of these
+        return {"any": [expect(k, w, t) for k, w, t in text]}
     if kind == "end":
         return {"type": "none"}
     return {"text": text}
@@ -180,20 +195,22 @@ def steps(npc: str, option: str, way: list) -> tuple:
     return out, then
 
 
-def criteria(npc: str, text: str, day: str, option: str = "Talk-to", only=()) -> list:
+def criteria(npc: str, text: str, day: str, option: str = "Talk-to", only=(), starts=None) -> list:
+    """starts: {a heading in lower case: the NPC's option it names}: that section is opened by that option."""
     found, out = sections(text), []
     if missing := [s for s in only if not any(k == s or k.endswith("/" + s) for k in found)]:
         raise SystemExit(f"dialogue: Transcript:{npc} has no section {', '.join(missing)}; it has: {', '.join(found)}")
     for name, rows in found.items():
         if only and not any(name == s or name.endswith("/" + s) for s in only):
             continue
+        by = (starts or {}).get(name.split("/")[-1].lower(), option)
         for way in ways(rows):
             picks = [t[pick - 1] for kind, _, t, pick in way if kind == "options" and pick]
             way = [r for r in way if r[0] != "on"]
-            s, then = steps(npc, option, way)
+            s, then = steps(npc, by, way)
             slug = re.sub(r"[^a-z0-9]+", "-", " ".join([name.split("/")[-1], *picks]).lower()).strip("-")[:60]
             out.append({"id": slug, "on": ["admin"],
-                        "text": f"{option} on {npc}, {name}" + (f", picking {' then '.join(repr(p) for p in picks)}" if picks else "")
+                        "text": f"{by} on {npc}, {name}" + (f", picking {' then '.join(repr(p) for p in picks)}" if picks else "")
                                 + ": every line, its speaker and its options as the transcript has them"
                                 + (f"; then: {then} (add the step that reads it)" if then else f"; then: {way[-1][2]} is in the inventory" if way and way[-1][0] == "item" else ", to its end"),
                         "source": f"https://oldschool.runescape.wiki/w/Transcript:{npc.replace(' ', '_')} (revision {day}), section {name}",
@@ -201,23 +218,20 @@ def criteria(npc: str, text: str, day: str, option: str = "Talk-to", only=()) ->
     return out
 
 
-def stops(text: str, shops=()) -> tuple:
+def stops(text: str, shops=(), starts=None) -> tuple:
     """How many ways a transcript has, and what of them a run completes: kind -> how many. `state`: a section under a
     heading of its own (a subsection, overhead lines, or one that is neither the transcript's only section nor its Standard
     dialogue) starts from a state or an act its heading names, not from Talk-to; `random`: the game picks the way, no
-    option does; the others are what a way ends in that no generated step reads."""
-    rows, out, only, path, picked = criteria("", text, ""), {}, len(sections(text)) == 1, [], set()
-    for raw in text.splitlines():   # the sections whose way the game picks
-        if m := re.match(r"(={2,})\s*(.*?)\s*=+\s*$", raw):
-            path = path[:len(m[1]) - 2] + [plain(m[2])]
-        elif "{{trandom" in raw:
-            picked.add("/".join(path))
+    option does, and its picks branch or say more than a line; the others are what a way ends in that no generated step
+    reads. A section whose heading is another option of the NPC (`starts`) is opened by it, and is no state."""
+    rows, out, only = criteria("", text, "", starts=starts), {}, len(sections(text)) == 1
     for r in rows:
         then, where = r.get("then", ""), r["source"].split(", section ", 1)[-1]
-        if "/" in where or where.startswith("Overhead") or not only and where != "Standard dialogue":   # the author's
+        named = where.split("/")[-1].lower() in (starts or {})
+        if not named and ("/" in where or where.startswith("Overhead") or not only and where != "Standard dialogue"):   # the author's
             out["state"] = out.get("state", 0) + 1
             continue
-        if where in picked:
+        if then == "random":
             out["random"] = out.get("random", 0) + 1
             continue
         m = re.match(r"(opens2?|receives|gives)=(.*)", then)

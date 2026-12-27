@@ -108,11 +108,18 @@ def main() -> int:
     said = texts(talks)
     for title in talks:   # with what its generated scenarios leave for a run to complete
         npc = title.removeprefix("Transcript:")
+        all_named = named.get(npc.lower(), [])
+        able = [s for s in all_named if "Talk-to" in options.get(s, {})]   # of the cache's NPCs of this name, those one can talk to
+        starts = {o.lower(): o for s in able for o in options.get(s, {}) if o != "Talk-to"}   # a heading that is another of their options
+        starts = {h: o for h, o in starts.items() if re.search(r"^=+\s*" + re.escape(h) + r"\s*=+\s*$", said.get(title, ""), re.I | re.M)}
         try:
-            ways, left = dialogue.stops(said.get(title, ""), set(shops))
+            ways, left = dialogue.stops(said.get(title, ""), set(shops), starts)
         except Exception:
             ways, left = 0, {"unread": 1}
-        out.append(unit("dialogue:" + npc, "dialogue", "wiki " + title, named.get(npc.lower(), []), "Talk-to", options, seen, claimed, ways=ways, **({"open": left} if left else {})))
+        if all_named and not able:
+            left = {"untalked": ways}   # no NPC of the name has Talk-to: its lines are said some other way
+        out.append(unit("dialogue:" + npc, "dialogue", "wiki " + title, able or all_named, "Talk-to", options, seen, claimed, ways=ways,
+                        **({"open": left} if left else {}), **({"starts": starts} if starts else {})))
     for page in shops:
         owners = re.findall(r"\[\[([^\]|#]+)", (re.search(r"\|\s*owner\s*=\s*(.*)", pages.get(page, "")) or ["", ""])[1])
         symbols = [s for o in owners for s in named.get(o.strip().lower(), [])]

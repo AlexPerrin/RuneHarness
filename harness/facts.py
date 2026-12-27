@@ -299,11 +299,14 @@ def held(repo: Repo, commit: str) -> set:
 
 
 def place(repo: Repo, commit: str, unit: dict) -> list:
-    """Where a unit's scenarios start: the tile a recording shows its target on, else one the code at the commit puts it on."""
+    """Where a unit's scenarios start: the tile a recording shows its target on, else one the code at the commit puts it on,
+    where every spawn of its symbols is in one map square."""
     if unit.get("at"):
         return unit["at"]
     there = sorted(x.split("@")[1] for x in held(repo, commit) if "@" in x and x.split("@")[0] in unit.get("symbols", ()))
-    return [int(n) for n in there[0].split(",")] if there else []
+    if len({(int(t.split(",")[0]) >> 6, int(t.split(",")[1]) >> 6) for t in there}) != 1:   # nowhere, or NPCs of one name in several places: nothing says which the source is of
+        return []
+    return [int(n) for n in there[0].split(",")]
 
 
 GAPS = (("measure", "live's code handles its option and its scenarios are whole: one replay on live settles it, with no run"),

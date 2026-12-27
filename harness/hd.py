@@ -353,7 +353,7 @@ def generated(units: list, a, all: dict, also: list, repo) -> list:
         name = u["id"].split(":", 1)[1]
         if u["kind"] == "dialogue":
             text, day = (open(a.wikitext).read(), "file") if a.wikitext else dialogue.fetch(name)
-            rows = dialogue.criteria(name, text, day, only=a.section or ())
+            rows = dialogue.criteria(name, text, day, only=a.section or (), starts=u.get("starts"))
             for i, row in enumerate(rows):   # a way that ends by opening a shop reads that shop: the shop's unit is made true with it
                 page = (re.fullmatch(r"opens=(.+)", row.get("then", "")) or ["", ""])[1].strip()
                 if shop_unit := next((all[k] for k in ("shop:" + page, "shop:" + page + ".") if page and k in all), None):

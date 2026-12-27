@@ -231,9 +231,12 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   gives, where the table lists it by a page title such as 'Thorny hedge (bagged)'), and the change names the shop's unit too. One
   received item the transcript names by its own page is read in the inventory. Any other end is named in the criterion's
   text for the run to complete. The unit carries `ways`, how many scenarios, and `open`, how many a run completes, by
-  kind: those ends, and `state`, a scenario of a section that is neither the transcript's only one nor its Standard
-  dialogue, which starts from a state or an act its heading names; `hd define`
-  prints the sum: its largest kind is the next rule of the generator.
+  kind: those ends; `state`, a scenario of a subsection, of overhead lines or of a section that is neither the transcript's
+  only one nor its Standard dialogue, which starts from a state or an act its heading names; `random`, a pick of the game
+  that branches or says more than a line; `untalked`, every scenario where none of the cache's NPCs of the name has
+  Talk-to. Where the game picks among lines, the scenario is one, expecting any of them (`expect: {any: [...]}`). A section
+  whose heading is another option of the NPC (the unit's `starts`) is opened by that option. A unit's symbols are those of
+  its name that have Talk-to. `hd define` prints the sum: its largest kind is the next rule of the generator.
 - **Compared with the official game** (`stack/replay.py` `beside`). When such scenarios pass, each desktop is logged out,
   the RSProx recording of its own session decoded (`desktop.transcripts`), and `stack/ab.py` compares what our server sent
   after the option, until the player's next act or walk elsewhere, with what the official recordings show there (a

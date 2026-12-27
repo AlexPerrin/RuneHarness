@@ -1,0 +1,8 @@
+[
+ {
+  "id": "follows-revision",
+  "text": "Done when, 'following later revision moves without a manual step': the candidate names no revision, tree hash or dated path that someone must edit, copy or rebuild by hand when staging moves; and, shown on a scratch stand-in for the data source it reads (never the live staging tree), once that source moves to another revision's gamevals and cache, both gameval_search and cache_search answer from the new one, in a newly started server and in a session already running at the move (its next lookups, with no reload tool called and no session restarted)",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ }
+]

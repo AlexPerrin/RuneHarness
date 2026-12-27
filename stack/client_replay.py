@@ -58,10 +58,12 @@ def as_released(adb, login, apk: str) -> list:
     login.seed = lambda: None
     login.run = lambda: (starts.append(adb("logcat", "-d", "-v", "threadtime")), run())[1]
 
-    def ended(act):   # the server keeps a killed app's player until it logs it out, and refuses the account's next login until then
+    got = "LOGGED_IN"   # the first start's
+
+    def ended(act):   # a player that logged in: the server keeps a killed app's player until it logs it out, and refuses the account's next login until then
         since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
         out = act()
-        while not login.left(since):
+        while got == "LOGGED_IN" and not login.left(since):
             time.sleep(1)
         return out
     ended(lambda: adb("shell", "am", "force-stop", mobile.PKG))

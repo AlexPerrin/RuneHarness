@@ -1,6 +1,7 @@
 """The scripted sign-in on a mobile: each wait ends on a fact, and a screen it cannot name ends the start."""
 import contextlib
 import io
+import re
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,10 @@ import mobile_login as ml  # noqa: E402
 GAME = ml.PKG + "/com.jagex.android.MainActivity"
 FIRST_RUN = "com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity"
 MARK = "12-26 10:00:00.000  50  50 I hd-login: start\n"
+HOST = "12-26 10:00:00.500  100  101 I osrsrl  : jni: starting plugin host (8037536 byte jar)\n"   # logged before the app's window has the focus
+READY = HOST + "12-26 10:00:00.900  100  101 I osrsrl  : jni: plugin host ready\n"
+LOADING = '<node class="android.widget.ProgressBar" text="" resource-id="com.android.chrome:id/toolbar_progress_bar" bounds="[0,211][1080,216]" />'
+UNREAD = "ERROR: could not get idle state."   # what uiautomator says in place of a dump
 TOKEN = "I osrsrl-host: httpserver token 0a1b port 7780\n"
 CYCLED = 2 * 'HTTP/1.1 200 OK {"result":{"content":[{"text":"{\\"gameState\\":\\"LOGIN_SCREEN\\"}"}]}}'
 node = lambda cls, text, rid="", hint="", focused="false": f'<node class="{cls}" text="{text}" resource-id="{rid}" hint="{hint}" focused="{focused}" bounds="[0,100][200,200]" />'
@@ -31,7 +36,7 @@ def state(*lines, pid=100):
 
 
 class Mobile:
-    """adb on a mobile that shows one screen after another: (the log, the focused window, its dump, the focused app when another). Read past the last, it fails the test: the start waited."""
+    """adb on a mobile that shows one screen after another: (the log, the focused window, its dump, the focused app when another); a dump that is None failed. Read past the last, it fails the test: the start waited."""
     def __init__(self, *screens):
         self.screens, self.now, self.sent, self.devtools = list(screens), None, [], [CYCLED]
 
@@ -54,7 +59,11 @@ class Mobile:
         if "dumpsys window" in cmd:
             window, front = self.now[1], self.now[3] if len(self.now) > 3 else self.now[1]
             return f"  mCurrentFocus={f'Window{{1752dac u0 {window}}}' if window else 'null'}\n  mFocusedApp=ActivityRecord{{86175833 u0 {front} t8}}\n"
-        return self.now[2] if cmd.startswith("exec-out cat") else ""
+        if "uiautomator" in cmd:
+            return UNREAD if self.now[2] is None else "UI hierchary dumped to: /sdcard/ui.xml"
+        if cmd.startswith("exec-out cat"):
+            return "cat: /sdcard/ui.xml: No such file or directory" if self.now[2] is None else f"<hierarchy rotation=\"0\">{self.now[2]}</hierarchy>"
+        return ""
 
 
 class SignIn(unittest.TestCase):
@@ -63,7 +72,7 @@ class SignIn(unittest.TestCase):
         self.adb.devtools = devtools or self.adb.devtools
         login = ml.Login(self.adb, "x", "1", "server-of-x")
         self.name = login.name
-        with mock.patch.object(login, "seed"), mock.patch.object(login, "lost", return_value=lost), mock.patch.object(ml.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
+        with mock.patch.object(login, "seed"), mock.patch.object(login, "said", return_value=f"Game session lost: user='{login.name}'" if lost else ""), mock.patch.object(ml.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
             return login.run(browser)
 
     def unknown(self, *screens, **kw):
@@ -92,6 +101,67 @@ class SignIn(unittest.TestCase):
             with self.subTest(window=window, log=log):
                 self.assertIn(f"(activity {front})", self.unknown((MARK + log, window, xml, front)))
 
+    def test_labels_that_cannot_be_read_are_no_empty_screen(self):
+        login, shade = MARK + state(10, -30), "NotificationShade"
+        for window in (ml.TAB, shade):
+            with self.subTest(window=window):
+                said = self.unknown(*[(login, window, None, ml.TAB)] * 2)
+                self.assertIn(UNREAD, said)
+                self.assertIn(f"{window} in front", said)
+        self.assertIn(UNREAD, self.unknown((login, FIRST_RUN, None)))
+        self.assertIn("without a label", self.unknown(*[(login, shade, "", ml.TAB)] * 2))
+        # screens that owe nothing and take turns end too
+        self.assertIn(UNREAD, self.unknown((login, ml.TAB, None), (login, ml.TAB, BAR), (login, ml.TAB, None)))
+
+    def test_a_blank_page_is_waited_for_while_chrome_loads_it_alone(self):
+        login = MARK + state(10, -30)
+        self.assertIn("has loaded and shows nothing", self.unknown(*[(login, ml.TAB, BAR + LOADING)] * 5, *[(login, ml.TAB, BAR)] * 2))
+        # a form is not tapped while its page still loads
+        self.unknown(*[(login, ml.TAB, form() + LOADING)] * 3, *[(login, ml.TAB, form())] * 3)
+        self.assertEqual(sum("input tap" in c for c in self.adb.sent), 1)
+
+    def test_a_post_that_ended_on_the_form_ends_the_start(self):
+        n = ml.Login(None, "x", "1", "").name
+        tab = lambda *a, more="": (MARK + state(10, -30), ml.TAB, form(*a) + more)
+        sent = [tab(), tab("", "", "Username"), tab(n), tab(n, "", "Password"), tab(n, n, "Password")]
+        self.assertIn("its post has ended", self.unknown(*sent, *[tab(n, n, more=LOADING)] * 4, tab(n, n), tab(n, n)))
+        self.assertIn("401", self.run_on(*sent, tab(n, more=LOADING), tab(more=LOADING), tab()))
+
+    def test_a_game_that_never_logs_a_state_ends_the_start(self):
+        native = lambda text: MARK + f"12-26 10:00:00.400  100  100 E osrsrl  : {text}\n"
+        for log, said in ((native("game: unknown build id; game-state hooks disabled"), "unknown build id"),
+                          (native("client_thread: vtable slot 5 is 0x1, expected 0x2; not hooking"), "not hooking"),
+                          (HOST + native("jni: Host.start threw"), "Host.start threw")):
+            with self.subTest(said=said):
+                self.assertIn(said, self.unknown((log, GAME, "")))
+        self.assertIn("was not started", self.unknown(*[(MARK, GAME, "")] * 2, devtools=[""]))
+        self.assertIn("ready and logged no game state", self.unknown(*[(MARK + HOST, GAME, "")] * 5, *[(MARK + READY, GAME, "")] * 2))
+        self.assertIn("has no page", self.unknown(*[(MARK + state(10), GAME, "")] * 2))
+        # a cycle that never ends is asked for twice
+        self.assertIn("still in one cycle", self.unknown(*[(MARK + READY, GAME, "")] * 3, devtools=[ml.BUSY] * 2))
+
+    def test_a_mobile_that_does_not_say_what_is_in_front_ends_the_start(self):
+        class Mute(Mobile):
+            def __call__(self, *a):
+                return "adb.exe: device offline" if "dumpsys" in a else super().__call__(*a)
+        with mock.patch(f"{__name__}.Mobile", Mute):
+            self.assertIn("device offline", self.unknown((MARK + state(5), GAME, "")))
+
+    def test_a_server_that_runs_no_more_ends_every_wait_on_it(self):
+        login, answers = ml.Login(None, "x", "1", "server-of-x"), {"inspect": ("true\n", 0), "logs": ("", 0)}
+        run = lambda a, **k: mock.Mock(stdout=answers[a[1]][0], stderr="", returncode=answers[a[1]][1])
+        with mock.patch.object(ml.subprocess, "run", side_effect=run):
+            self.assertFalse(login.lost("2026-12-26T10:00:00") or login.left("2026-12-26T10:00:00"))
+            for answers["inspect"], answers["logs"] in ((("false\n", 0), ("", 0)), (("", 1), ("", 1)), (("true\n", 0), ("", 1))):
+                for read in (login.lost, login.left):
+                    with self.assertRaisesRegex(ml.Failed, "server-of-x does not run"):
+                        read("2026-12-26T10:00:00")
+
+    def test_every_wait_names_who_owes_the_next_screen(self):
+        source = Path(ml.__file__).read_text()
+        self.assertEqual(set(re.findall(r'"wait", "(\w+)"', source)), set(ml.OWED))
+        self.assertNotIn('("wait",)', source)
+
     def test_a_tap_the_game_ignored_ends_the_start_once_a_cycle_ran_since(self):
         for index, name, browser in ((0, "Existing User", True), (12, "Accept", True), (10, "Play Now", False)):
             page = (MARK + state(10, -index), GAME, "")
@@ -114,7 +184,7 @@ class SignIn(unittest.TestCase):
                 ([*typed, tab(n, n[:-1], "Password")], f"Password holds '{n[:-1]}' after {n} was typed"),
                 ([*typed, tab(n, n, "Password"), tab(n, n, "Password")], "did not take the tap on Sign in")):
             with self.subTest(said=said):
-                self.assertIn(said, self.unknown(*screens))
+                self.assertIn(said, self.unknown(*screens, screens[-1]))   # read once more: the first may be from before the page answered
                 self.assertEqual(self.adb.screens, [])
 
     def test_the_app_back_on_a_page_it_left_ends_the_start(self):
@@ -124,8 +194,8 @@ class SignIn(unittest.TestCase):
     def test_the_browsers_sign_in_goes_through_every_wait_to_logged_in(self):
         n, tab = ml.Login(None, "x", "1", "").name, lambda xml: (MARK + state(10, -30), ml.TAB, xml)
         self.assertEqual(self.run_on(
-            (MARK, "com.android.settings/com.android.settings.FallbackHome", "", GAME), (MARK + state(1, 5), GAME, ""), (MARK + state(10, -12), GAME, ""),
-            tab(BAR), tab(form()), tab(form(focused="Username")), tab(form(n)), tab(form(n, focused="Password")), tab(form(n, n, "Password")), tab(form(n, n)),
+            (MARK, "com.android.settings/com.android.settings.FallbackHome", "", GAME), (MARK + HOST, GAME, ""), (MARK + READY + state(1, 5), GAME, ""), (MARK + state(10, -12), GAME, ""),
+            tab(BAR), tab(BAR + LOADING), tab(form() + LOADING), tab(form()), tab(form()), tab(form(focused="Username")), tab(form(n)), tab(form(n, focused="Password")), tab(form(n, n, "Password")), tab(form(n, n) + LOADING),
             tab(form(n, n) + node("android.widget.TextView", "Continue to Old School RuneScape?") + node("android.widget.Button", "Continue")),
             (MARK + state(10, -30), "", "", GAME), (MARK + state(10, -10), GAME, ""), (MARK + state(10, -37), GAME, ""), (MARK + state(20), GAME, ""),
             (MARK + state(20, 25), GAME, ""), (MARK + state(25, 30), GAME, "")), "LOGGED_IN")
@@ -133,7 +203,7 @@ class SignIn(unittest.TestCase):
 
     def test_a_start_reads_its_own_process_alone_and_marks_the_log_before_the_app_is_stopped(self):
         old = state(10, -9, pid=90)   # the process the start stopped had logged after the mark
-        self.assertEqual(self.run_on((MARK + old, GAME, ""), (MARK + old + state(30), GAME, ""), browser=False), "LOGGED_IN")
+        self.assertEqual(self.run_on((MARK + old + HOST, GAME, ""), (MARK + old + state(30), GAME, ""), browser=False), "LOGGED_IN")
         order = [next(i for i, c in enumerate(self.adb.sent) if w in c) for w in ("logcat -c", "log -t", "force-stop", "am start")]
         self.assertEqual(order, sorted(order))
 

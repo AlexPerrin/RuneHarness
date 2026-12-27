@@ -143,8 +143,10 @@ launcher takes a local target only, and one found connected to an address of a J
 `stack/mobile.py start <name>` boots the server's one mobile from the prepared Agent_Lite, read-only, so nothing of a run stays on
 it. Its only resolver and way out are stack/allow.py (two RuneLite hosts); before the APK is installed, every other host is seen
 not to resolve and no public address to connect. The APK (`state/client/`) must carry the server's key pair, `state/key`, and be
-of its revision. The sign-in (`stack/mobile_login.py`) waits only in the states it names, each ended by the app, Chrome or the server; a
-screen it cannot name, or one that did not take its one tap or text, ends the start with exit 75 and the activity in front, its log kept as `failed.logcat`. `stop` ends the emulator while it still holds its port, and its DNS relay.
+of its revision. The sign-in (`stack/mobile_login.py`) waits only while the system, the app, Chrome or the
+server is seen to owe the next screen (its `OWED`, each with the fact that ends the wait); any other screen it has no act for, one that could not be
+read or did not take its one tap or text among them, is read once more and then ends the start with exit 75 and the activity in front, as a screen it
+cannot name does at once, its log kept as `failed.logcat`. `stop` ends the emulator while it still holds its port, and its DNS relay.
 
 `stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
 tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`), all at once, runs

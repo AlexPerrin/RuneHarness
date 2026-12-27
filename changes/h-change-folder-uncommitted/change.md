@@ -1,6 +1,7 @@
 ---
 track: harness
 priority: P2
+closed: v10 commits every change folder (facts.save); the user's close in chat
 ---
 # harness: a change folder's files are never committed
 

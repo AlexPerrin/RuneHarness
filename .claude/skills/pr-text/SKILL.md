@@ -1,25 +1,28 @@
 ---
 name: pr-text
-description: "Judge a PR's or release's texts against its commit: every claim true of the exact head, upstream's template sections, one change, no deferral, the comment covering the net change. Judges the criteria claims, no-deferral, net-change and one-change; the scripted criterion texts checks the form."
+description: "Write or judge a package's texts against its commit: a PR's title, body and comment, or a release's notes. A judge reads the package's standing criteria by it: claims, one-change, no-deferral, net-change; notes-needs and notes-changes for a release."
 ---
-# PR text (judgment; the form is a script)
+# A package's texts
 
-Facts: `tracks/fork/server/text.py texts` checks the template sections, the `feat:`/`fix:` subject, no fork PR link, the
-comment naming HEAD. Upstream's rules: CONTRIBUTING.md, `.github/pull_request_template.md`, AGENTS.md on upstream
-`main`, whose blob shas the criteria record.
+They are files in the package's folder, `changes/<package>/`: `pr-title.txt`, `pr-body.md` and `pr-comment.md`, or a release's
+`release-tag.txt`, `release-title.txt` and `release-notes.md`. The card shows them and the publish posts them as they stand. Upstream's
+rules are read on its `main` as they stand now: `git show origin/main:<file>` for CONTRIBUTING.md, AGENTS.md and
+`.github/pull_request_template.md`.
 
 ## claims
-Every id, file, test name, result, "matches the wiki" tick and "verified in game" statement is true of the exact head:
-check each against the diff, the test output and the accuracy spec. A ticked box that is not true fails the row.
-## no-deferral
-No Not-done list, no unticked item, no open question, nothing promised for a later PR: every reported defect is
-fixed in this PR.
-## net-change
-On an existing PR, `pr-comment.md` covers exactly the commits the push carries since the PR's live head, no more.
+Every id, file, test name, result, "matches the wiki" tick and "verified in game" statement is true of the exact head: checked against
+the diff, the results the brief prints and the source each criterion of the members cites. The form is read here too, for no program
+checks it: the template's sections all there and its checks verbatim, only those as checkboxes, a ticked one true; the title a
+`feat:` or `fix:` subject; no link to our fork; the comment naming the head. Every test file the diff adds is named as the dupe test,
+the multi-case rule or the reviewer's request it is.
 ## one-change
-One quest, feature or fix; nothing unrelated; no open upstream PR for the same content; `Depends:` stated.
-## tests
-Every test file the diff adds is named in the text as the dupe test, the multi-case rule or the reviewer's request it
-is; whether it is one is the code row `style` (`qa-server`), never fixed in the text.
+One quest, feature or fix; nothing unrelated; no open upstream PR for the same content; a PR it needs is stated.
+## no-deferral
+No not-done list, no open question, nothing promised for a later PR: every reported defect is fixed in this one.
+## net-change
+On a PR that exists, `pr-comment.md` covers exactly what the push changes since the last published head, and answers every finding
+in one comment.
+## notes-needs, notes-changes (a release)
+The notes say what the release needs to run, and name each member's change and nothing that is not in the commit.
 
-A failed row of this skill is text only: qa fixes the text in the evidence dir and marks the row pass (no dev run).
+A judge that finds a text alone wrong fixes the text in the package's folder and passes the row. What is wrong in the code fails it.

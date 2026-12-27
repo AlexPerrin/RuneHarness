@@ -1,15 +1,18 @@
 ---
 name: probe
-description: "Find out what the test server does or sends, read-only: logs, packets, account data, gamevals and cache data. Use when a client feature depends on server behaviour, or to write a blocker's repro for a server change."
+description: "Find out what the test server does or sends, read-only: logs, packets, gamevals and cache data. Use when a client feature depends on server behaviour, or to write a blocker's repro for a server change."
 ---
 # Probe (read-only)
 
-- Logs: `tracks/fork/track.sh log <slug> <pattern>` (a change's own server) or `log live <pattern>` (the live server).
-- Packets: the desktop client's RSProx transcript of your own instance (`tracks/fork/track.sh recordings` for the official
-  game's); the Android protocol notes in the client repo.
-- Account data: the read-only SQL tool; gamevals and cache: `osrs-mcp` (`gameval_search`, `cache_search`).
-- Game data: `osrs-mcp` (`wiki_search`, `wiki_page`, `wiki_npc_spawns`).
+- Logs: `python3 stack/server.py log <name> [regex]`. `<name>` is a server you brought up (`tracks/fork/track.md`, "Play it by hand") or
+  the deployed one, `live`, which is only ever read.
+- Packets of ours: the RSProx recording of a desktop on your own server. `python3 -c 'import sys; sys.path.insert(0, "stack"); import
+  desktop; print("\n".join(desktop.transcripts("<name>")))'` logs its desktops out and prints each recording as text.
+- Packets of the official game: `grep -liE <packet|text> ~/osrs-plugins-reverse/re/ref/rsprox/txt/*.txt`. They hold other players' names
+  and chat: cite ids and packets, never quote them. The Android protocol's notes are in the client repo's docs.
+- An account's state: the devtools' data tools on a client logged in as it (`get_var`, `get_inventory`, `get_skills`).
+- Names, ids and game data: `osrs-mcp` (`gameval_search`, `cache_search`, `wiki_search`, `wiki_page`, `wiki_npc_spawns`).
 
 ## A blocker (the client's dev files a server change)
-`hd new <slug> --track server --title ... --goal client-api` with the repro on the test server, the expected behaviour
-and its source, as a dep of the client change. Never a workaround in the client.
+`python3 harness/hd.py new <slug> --track fork --title ... --body ... --blocks <the client change>`: the body holds the repro on the test
+server, the expected behaviour and its source. Never a workaround in the client.

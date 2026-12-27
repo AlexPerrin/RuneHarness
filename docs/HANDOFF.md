@@ -85,7 +85,7 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
    keys, and `./check` itself. `tracks/central` and `tracks/filestore` rules in v10's commands.
 5. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
 6. The move of v9's open changes into `changes/`.
-7. Three skills (dupes, pr-text, probe) still speak of v9. `hd show <slug> plan` has no brief of
+7. `hd show <slug> plan` has no brief of
    its own (`harness/brief/plan.md`): planning a goal has never run on v10.
 8. A session started before a change to `.claude/agents/` keeps the old definitions: the definitions hold only what an agent
    may never do, so a changed procedure (`harness/brief/`) reaches the next run at once, a changed never-list at the next
@@ -119,7 +119,7 @@ each step ending on a fact and none skipped. The user's yes is needed for nothin
    check's cache filled).
 4. **The client's `./check`** as a commit of the real client repo's `main` (item 2), with what the copy holds beside it
    (item 4): telemetry off, the release named by OSRS build, the APK read for keys.
-5. **v9's open changes** copied into `changes/` (item 6); the three skills that still speak of v9 (item 7).
+5. **v9's open changes** copied into `changes/` (item 6). The skills speak of v10 alone (`tests/test_prose.py`).
 6. **The live server's change of hands** (step 3 below): the one step the user watches, since the test server is down while
    it runs (43 s on the copy).
 7. **One track at a time** into `drives` (step 4 below), harness first, then fork, then client. `main` takes `v10` when the

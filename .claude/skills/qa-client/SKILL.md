@@ -4,8 +4,8 @@ description: "The client reviewer's aggregate for a release, and the dev's self-
 ---
 # QA, client (judgment; the device bring-up and the probe are scripts)
 
-Facts: `tracks/client/track.sh up <slug>` (emulator, install after the repack-log check, login, devtools port), `log`,
-`measure` (the API probe report), the `osrs-devtools-mobile` data tools; `reverse` (client repo skill) for native claims.
+Facts: `python3 stack/mobile.py start <name> as <slug>` (the client track's "Play it by hand"), the `osrs-devtools-mobile` data tools,
+the probe's report `state/probe/<tree>.tsv` that the client replay keeps; the `reverse` skill for native claims.
 
 ## A client change (dev, before hand-over)
 - The changed plugin or host path shown working on the device: a data-tool dump or a logcat extract, never a

@@ -119,6 +119,12 @@ class Generated(unittest.TestCase):
         with mock.patch.object(facts, "held", return_value={"npc.a@3200,3200,0", "npc.b@2000,3205,0"}):
             self.assertEqual(facts.place(None, "x", unit), [])   # two NPCs of one name: nothing says which the transcript is of
 
+    def test_two_ways_of_one_name_have_each_their_own_id(self):
+        long = "x" * 70
+        text = "==Standard dialogue==\n* {{topt|L a}}\n** '''G:''' One.\n** {{tact|end}}\n* {{topt|L b}}\n** '''G:''' Two.\n** {{tact|end}}\n".replace("L", long)
+        ids = [r["id"] for r in dialogue.criteria("G", text, "day")]
+        self.assertEqual(len(set(ids)), 2)
+
     def test_a_section_the_transcript_lacks_is_refused_with_those_it_has(self):
         with self.assertRaises(SystemExit) as e:
             dialogue.criteria("Bob", TEXT, "d", only=["After"])

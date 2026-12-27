@@ -209,6 +209,8 @@ def criteria(npc: str, text: str, day: str, option: str = "Talk-to", only=(), st
             way = [r for r in way if r[0] != "on"]
             s, then = steps(npc, by, way)
             slug = re.sub(r"[^a-z0-9]+", "-", " ".join([name.split("/")[-1], *picks]).lower()).strip("-")[:60]
+            if n := sum(o["id"] == slug or o["id"].startswith(slug[:57] + "-") and o["id"][58:].isdigit() for o in out):   # two ways of one name: each its own id
+                slug = f"{slug[:57]}-{n + 1}"
             out.append({"id": slug, "on": ["admin"],
                         "text": f"{by} on {npc}, {name}" + (f", picking {' then '.join(repr(p) for p in picks)}" if picks else "")
                                 + ": every line, its speaker and its options as the transcript has them"

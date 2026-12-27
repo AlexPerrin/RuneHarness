@@ -119,8 +119,9 @@ The cutover's steps, in order, each ending on a fact and none skipped. The user'
    ones; where it holds none, they are notes in the definition for the dev to write scenarios from. Hunter (#408, the one open upstream PR)
    is held with its feature. v9's holds on what is live already (the Central auth PRs, reconnect, the world switcher, presence)
    ask nothing here: a change goes upstream only once the user gives it a `feature:`.
-6. **The live server's change of hands** (step 3 below): the one step the user watches, since the test server is down while
-   it runs (43 s on the copy).
+6. **The live server's change of hands.** Done: `server-of-live` runs the fork's staging, f81c7b1f7, on the live ports with v9's keys
+   and its 83 accounts; 19 s down; a desktop and a mobile logged in. v9's container `osrs-openrune` and its volume
+   `osrs-openrune_openrune-pgdata` are kept, stopped, as the way back: never started while `server-of-live` runs.
 7. **One track at a time** into `drives` (step 4 below), harness first, then fork, then client. `main` takes `v10` when the
    harness track is driven; v9's `harness/` modules, `tracks/` scripts and `docs/V9-*` go with that merge. The main
    checkout's hook was changed once for this hand-off (166dd79d: `hd close` in the driver's session); v10's hook replaces it.

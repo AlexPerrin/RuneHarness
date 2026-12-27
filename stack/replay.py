@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Replay changes' scenarios on the merged tree (docs/ARCHITECTURE.md "Stack"): its server, the clients the scenarios name, then
-then, for a scenario whose unit has official recordings, what our server sent beside what they show (stack/ab.py); then
+"""Replay changes' scenarios on the merged tree (docs/ARCHITECTURE.md "Stack"): its server, the clients the scenarios
+name, each at an account's first login when a change starts (`again` of stack/desktop.py and stack/mobile.py), so none reads what
+another left; then, for a scenario whose unit has official recordings, what our server sent beside what they show (stack/ab.py); then
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
 
   stack/replay.py <change>...
@@ -26,9 +27,16 @@ START = {"desktop": ("desktop.py", "port"), "admin": ("desktop.py", "port", "adm
 # starts each, and what of its answer names it to its devtools
 
 
-def clients(name: str, on: list) -> dict:
-    """What tells verify.py each client's port; all start at once."""
-    runs = {c: subprocess.Popen([sys.executable, os.path.join(HERE, START[c][0]), "start", name, *START[c][2:]], stdout=subprocess.PIPE, text=True) for c in on}
+def plays_on(change) -> set:
+    return {c for x in change.criteria if x.get("steps") for c in x.get("on", ["desktop"])}
+
+
+def clients(name: str, on: set, up: dict) -> dict:
+    """What tells verify.py each client's port, all at once: one that is up (its answer of before) is at a first login again, another starts."""
+    def words(c):
+        was = json.loads(up[f"HD_{c.upper()}"]) if f"HD_{c.upper()}" in up else {}
+        return ["again", name, *([str(was["port"])] if "port" in was else [])] if was else ["start", name]
+    runs = {c: subprocess.Popen([sys.executable, os.path.join(HERE, START[c][0]), *words(c), *START[c][2:]], stdout=subprocess.PIPE, text=True) for c in sorted(on)}
     said = {c: p.communicate()[0] for c, p in runs.items()}
     if bad := [c for c, p in runs.items() if p.returncode]:
         raise server.Failed(said[bad[0]].strip())
@@ -39,12 +47,21 @@ def clients(name: str, on: list) -> dict:
 def main(slugs: list) -> int:
     checkout = os.getcwd()
     name, changes = os.path.basename(checkout), facts.changes(facts.config())
-    on = sorted({c for s in slugs for x in changes[s].criteria if x.get("steps") for c in x.get("on", ["desktop"])})
+    on = sorted({c for s in slugs for c in plays_on(changes[s])})
     def played() -> subprocess.CompletedProcess:
-        """The scenarios on a server and clients of their own, so each account is at its first login."""
+        """The scenarios on a server and clients of their own, each change on clients at a first login."""
+        r, up = subprocess.CompletedProcess([], 0, ""), {}
         try:
             server.up(name, tree, owner=os.getpid())
-            r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, **clients(name, on)}, stdout=subprocess.PIPE, text=True)
+            for s in slugs:
+                up |= clients(name, plays_on(changes[s]), up)   # started when a change first needs it, as in that change's own check
+                one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, **up}, stdout=subprocess.PIPE, text=True)
+                r.stdout += one.stdout
+                r.returncode = one.returncode or r.returncode
+                if one.returncode == 1 and "FAIL " not in one.stdout:   # it ended on an error of its own: nothing was played
+                    raise server.Failed(f"verify.py could not play {s}")
+                if one.returncode not in (0, 1):
+                    break
             return r if r.returncode else beside(r)
         finally:
             desktop.stop(name)

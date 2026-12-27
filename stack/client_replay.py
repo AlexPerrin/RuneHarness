@@ -6,6 +6,7 @@ server that runs, logged in, then gone. Run by land.py in the merged worktree, w
   stack/client_replay.py <server> --release      the tree's ./check --release APK, as a release is used: a new install, a
                                                  start after a force-stop, an install over itself; always sampled; passed, its
                                                  sha256 is recorded (state/stack/release-replayed), which hd card asks of an APK
+Each change's scenarios start on the app as newly installed, with an account of their own (stack/mobile.py again).
 With no scenario it still proves the build: the app installs, signs in and draws the game, on a network seen closed. Then
 the tree's API probe runs in that app (`probe` below): its report is the measure of the client's API units. Either
 way the device's log must hold no exception the plugin host caught for a plugin, nor a crash of the app. A tree whose
@@ -129,23 +130,30 @@ def main(name: str, slugs: list) -> int:
     passed, inputs = os.path.join(server.STATE, "network-sampled"), network_inputs(checkout)
     sample = release or inputs not in (open(passed).read().split() if os.path.exists(passed) else ())
     try:
-        serial = mobile.start(name, who=who, sample=sample)
-        code = 0
-        if slugs:
-            r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), *slugs], env={**os.environ, "HD_MOBILE": json.dumps({"serial": serial})}, stdout=subprocess.PIPE, text=True)
+        account = f"{name}{who}{time.time_ns()}"   # one no replay has played
+        serial = mobile.start(name, who=who, sample=sample, account=account)
+        code, first = 0, ""
+        import mobile_login
+        for s in slugs:
+            if s != slugs[0]:
+                first += mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")   # each start clears the device's log
+                mobile.again(name, who)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, "HD_MOBILE": json.dumps({"serial": serial})}, stdout=subprocess.PIPE, text=True)
             print(r.stdout, end="")
-            code = r.returncode
+            if r.returncode == 1 and "FAIL " not in r.stdout:   # it ended on an error of its own: nothing was played
+                raise server.Failed(f"verify.py could not play {s}")
+            code = r.returncode or code
+            if r.returncode not in (0, 1):
+                break
         if code == 0 and not release and os.path.exists(os.path.join(checkout, "tools", "api-probe.sh")):   # a release's tree was probed at its landing
             said = probe(checkout, serial, slugs[0] if slugs else who)
             print("\n".join(said))
             code = 1 if said[0].startswith("FAIL") else 0
-        import mobile_login
         apk = os.path.join(os.environ["CLIENT_BUILD"], "client.apk")
-        first = ""
         if release:
             on = server.labels(name)
-            first = mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")   # each start clears the device's log
-            if said := as_released(mobile_login.device(serial), mobile_login.Login(mobile_login.device(serial), name + who, on["hd.http"], server.container(name)), apk):
+            first = mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")
+            if said := as_released(mobile_login.device(serial), mobile_login.Login(mobile_login.device(serial), account, on["hd.http"], server.container(name)), apk):
                 print("\n".join(said))
                 code = 1
         log = first + mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")

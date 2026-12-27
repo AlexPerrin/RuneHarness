@@ -2,7 +2,9 @@
 """desktop_login.py <devtools port> login|logout|state: drives a desktop's login screen through its devtools endpoint.
 
 login: Play alone, the token login its Jagex session variables start; prints LOGGED_IN once the inventory widget shows
-container 93, else FAILED: <reason>. logout: the logout tab's button. It presses keys and clicks nothing on the login screen: a
+container 93, else FAILED: <reason>. logout: the client's window mode is put back to a new client's,
+then the logout tab's button, again while the server keeps the player in (it does for some seconds after a fight). It presses
+keys and clicks nothing on the login screen: a
 ban or lock page's top button opens runescape.com. It acts only on the instance that owns the port when it starts
 (DESKTOP_DIR/run/<port - 7779>: `owner`, its server's name and claim; `guard`, the token the endpoint requires).
 """
@@ -13,6 +15,8 @@ LOGOUT_BUTTON = 11927560  # component.logout:logout
 INVENTORY_ITEMS = 9764864  # component.inventory:items, one dynamic child per slot of container 93
 FRAMES = 10  # state reads after Enter: the client takes a key on its next frame, the rest a margin on a loaded host
 CONNECT = 30  # seconds a connect may take: a starting client may not accept yet, and an unsent call is sent again
+ASKS = 10  # times a player is asked to log out, READS state reads after each: a fight keeps them in for some seconds after its last hit
+READS = 5
 TICKS = 10  # game ticks a logged-in client waits for the inventory widget's slots: the server sends the interface and container 93 on the login tick
 
 
@@ -205,8 +209,33 @@ def tick(port):  # the game tick of the newest recorded event (a logged-in clien
 
 
 def logout(port):
-    call(port, "invoke_menu_action", param0=-1, param1=LOGOUT_BUTTON, type="CC_OP", identifier=1, option="Logout")
-    return wait(port, ("LOGIN_SCREEN",))["gameState"]
+    if state(port).get("gameState") == "LOGIN_SCREEN":
+        return "LOGIN_SCREEN"
+    with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/window/fixed", headers={"Authorization": f"Bearer {devtoken(port)}"})):
+        pass   # a new client's window mode, which its next login tells the server (DevtoolsOwner.java)
+    for _ in range(ASKS):
+        call(port, "invoke_menu_action", param0=-1, param1=LOGOUT_BUTTON, type="CC_OP", identifier=1, option="Logout")
+        for _ in range(READS):
+            time.sleep(1)
+            if state(port).get("gameState") not in ("LOGGED_IN", None):
+                return wait(port, ("LOGIN_SCREEN",))["gameState"]
+    return f"FAILED: the server kept the player in, asked {ASKS} times to log out"
+
+
+def seen(port):
+    """What a logged-in client shows that its account does not decide alone: the window mode (its own setting, by which the server
+    picks the gameframe), the camera, the interfaces drawn, and the player's tile; once two reads agree, as the camera comes to rest."""
+    def rest():
+        was = None
+        while True:
+            call(port, "wait_for", condition="ticks", value=3)
+            s = state(port)
+            now = {k: s.get(k) for k in ("resized", "canvasWidth", "canvasHeight", "cameraYaw", "cameraPitch", "cameraZoom", "worldX", "worldY", "plane", "menuOpen")} | {
+                "interfaces": sorted(json.loads(call(port, "list_interfaces"))["visibleInterfaceIds"])}
+            if now == was:
+                return now
+            was = now
+    return whole(rest)
 
 
 def act(port, what):

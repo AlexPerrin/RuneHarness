@@ -15,6 +15,9 @@
 // Every tools/call is answered within WAIT past its own timeoutMs, its wait for the call ahead included: the handler answers
 // into a buffer, and a handler that has not returned by then (a hung plugin, a stream that never ends) is answered with an
 // error, whatever bridge sent the call; the call is left to the plugin, which the next call interrupts.
+// GET /window/fixed on that port, under the same token, sets a logged-in client's window mode as a new client has it (RuneLite's
+// client.runScript of settings_client_mode): the login tells the server the mode, and a new account's first login makes it
+// resizable, so without this no second login of a client is given the gameframe of its first.
 //
 // A test desktop opens no URL (Privacy: no desktop contacts Jagex or RuneScape, not even through the user's browser): the
 // client's refusal pages have buttons that open secure.runescape.com, the game client through java.awt.Desktop.browse and
@@ -68,8 +71,49 @@ public final class DevtoolsOwner extends HttpServerProvider
 {
 	static final String[] OWNER = System.getProperty("osrstest.devtools", "").split(":", 2);
 
+	static final int CLIENT_MODE = 3998, FIXED = 0;   // [clientscript,settings_client_mode](int $mode)
+	static Instrumentation instrumentation;
+
+	static void fixed(HttpExchange x) throws IOException
+	{
+		String said;
+		try
+		{
+			Class<?> runelite = null;
+			for (Class<?> c : instrumentation.getAllLoadedClasses())
+			{
+				runelite = c.getName().equals("net.runelite.client.RuneLite") ? c : runelite;
+			}
+			ClassLoader l = runelite.getClassLoader();
+			Object injector = runelite.getMethod("getInjector").invoke(null);
+			java.lang.reflect.Method get = l.loadClass("com.google.inject.Injector").getMethod("getInstance", Class.class);
+			Class<?> thread = l.loadClass("net.runelite.client.callback.ClientThread"), api = l.loadClass("net.runelite.api.Client");
+			Object client = get.invoke(injector, api);
+			CompletableFuture<String> done = new CompletableFuture<>();
+			thread.getMethod("invokeLater", Runnable.class).invoke(get.invoke(injector, thread), (Runnable) () ->
+			{
+				try
+				{
+					api.getMethod("runScript", Object[].class).invoke(client, (Object) new Object[]{CLIENT_MODE, FIXED});
+					done.complete("fixed");
+				}
+				catch (Throwable e)
+				{
+					done.complete("not fixed: " + (e.getCause() == null ? e : e.getCause()));
+				}
+			});
+			said = done.get(WAIT, TimeUnit.MILLISECONDS);
+		}
+		catch (Exception e)
+		{
+			said = "not fixed: " + e;
+		}
+		answer(x, said.equals("fixed") ? 200 : 500, "text/plain", said.getBytes(StandardCharsets.UTF_8));
+	}
+
 	public static void premain(String args, Instrumentation inst) throws Exception
 	{
+		instrumentation = inst;
 		inst.redefineModule(Object.class.getModule(), Set.of(), Map.of("jdk.internal.org.objectweb.asm", Set.of(DevtoolsOwner.class.getModule())), Map.of(), Set.of(), Map.of());
 		inst.addTransformer(new NoBrowser(), true);
 		for (Class<?> c : inst.getAllLoadedClasses())
@@ -223,7 +267,12 @@ public final class DevtoolsOwner extends HttpServerProvider
 	@Override
 	public HttpServer createHttpServer(InetSocketAddress addr, int backlog) throws IOException
 	{
-		return new Owned(jdk.createHttpServer(addr, backlog));
+		HttpServer s = new Owned(jdk.createHttpServer(addr, backlog));
+		if (OWNER.length == 2 && addr != null && addr.getPort() == Integer.parseInt(OWNER[0]))   // the one port GATE asks the token on
+		{
+			s.createContext("/window/fixed", DevtoolsOwner::fixed);
+		}
+		return s;
 	}
 
 	@Override

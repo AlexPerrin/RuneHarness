@@ -1,0 +1,146 @@
+[
+ {
+  "id": "acc-1",
+  "text": "Login: VARCLAN_DISABLE first tick, CLANSETTINGS_FULL at t5, clan_guest_affinitystatus 1 and clan_affinitystatus 3 at t6 with clan_transmit_homeworld = the clan's home world (0 when none); no clan: clan_affinitystatus 1 and home world 0, cleared on leave, expel and deletion",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-2",
+  "text": "Last seen: a member's login sends a settings delta SET_MEMBER_EXTRA_INFO bits 0-12 = runeday-6880 (owner also int setting 8); none with clan_disable_lastseen 1",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-3",
+  "text": "Deltas carry the client's updatenum and the next is +1; channel updatenum starts at creation millis",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-4",
+  "text": "Channel at login: a member in the channel gets CLANCHANNEL_FULL at t9 and the 'To talk in your clan's channel...' line at t10, others get ADD_USER; a member who left the channel is not put back",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-5",
+  "text": "Chat button: clan_transmit_affined_timeout 1 on click, CLANCHANNEL_FULL t+2, 'To talk' t+3, varbit 0 at t+5; Leave sends a leaving FULL and DEL_USER to the others",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-6",
+  "text": "// and /c chat relayed as MESSAGE_CLANCHANNEL (clan type 0, name, world, counter, crown, text) to every member in the channel; refused below the talk rank",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-7",
+  "text": "Settings button opens clans_info at once (no PIN) as main modal with clan_info_static and the clan_info_editable rows as recorded; Talk/Guests editable only from the Permission access rank",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-7a",
+  "text": "clans_info refresh: static and every editable row re-sent unchanged six ticks after open, repeating every six ticks while open (repeat is a reconstruction)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-8",
+  "text": "Members list: setevents, comlevels and skilltotals strings, column dropdowns per enum 3793; unset rank filter gives 0..126",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-9",
+  "text": "Rank change: clan_rankpopup with max 125 for owner else own rank, resume rank+1, same rank sends nothing, non-lower target refused with the recorded message; next tick CLANCHANNEL_DELTA (if in channel) and CLANSETTINGS_DELTA SET_MEMBER_RANK to every member",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-10",
+  "text": "Expel: Expel column, Expel members permission, lower ranks only, a confirmation, DELETE_MEMBER to others and settings/channel leave to the target (clan_affinitystatus 1)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-11",
+  "text": "Permissions: list per enum 3825, change via clan_rankpopup storing rank+2 in the setting clan_permission_get reads; Talk/Kick/Guests map to talkrank/kickrank/allowunaffined; struct-to-setting table is data not Kotlin",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-12",
+  "text": "Rank titles: editing varbits from clan settings, clan_editing_permitted from the permission, drags and Wipe as clan_ranktitle_dragcomplete, Save writes settings 1-5 and 102-104",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-13",
+  "text": "Interests and outfit: opened in clans_info popup; interests Save stores setting 10, outfit Save stores setting 11",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-14",
+  "text": "Rename (owner) by string dialog and home world by count dialog, reaching every member",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-15",
+  "text": "Resign: confirmation naming the next owner, transfer after 7 days to the highest rank (longest member on ties); also after 90 days without an owner login",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-16",
+  "text": "Leave clan: confirmation; owner must resign first unless last member, whose leaving deletes the clan",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-17",
+  "text": "Founding at the Clan Hub clerk: five founders with 25 hours played, unique name, one clan per player per day, invites by side panel Invite or hub Recruit, CLAN_CREATION_INVITATION (type 109) accepted by OPPLAYER op 1, Confirm founds for all five",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-17a",
+  "text": "Clerk dialogue verbatim per wiki Transcript:Clerk (Clan Hub), including the Give branch (cloak and vexillum in the clan's motif colour, clan members only, full-inventory refusal)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-18",
+  "text": "Recruiting: member at the Recruitment rank wielding a clan vexillum gets 'Recruit' on nearby clanless players with Accept Aid on; joins at rank 0 with the '<name> has been invited into the clan by <name>.' line; 501st member refused",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-19",
+  "text": "Applications button does nothing in this change and the PR text says so",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-14a",
+  "text": "Rename has a 7-day cooldown per change (wiki Clan Settings, Name)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-14b",
+  "text": "Home world: a world not on the world list (wiki's example: 35) is refused and a valid one asked for (wiki Clan Settings, Home World)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-15a",
+  "text": "Resign as the last member prompts to delete the clan, which happens after the 7-day wait (wiki Clan Settings, Ownership)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ }
+]

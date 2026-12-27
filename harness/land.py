@@ -279,30 +279,41 @@ def land_change(cfg, c, check_only=False) -> str:
 
 def land_together(cfg, cs: list) -> str:
     """Several changes of one repo on one check and one replay: each its own commit on live's line, pushed at once. A refusal
-    cannot name whose it is, so each then lands alone."""
+    splits them: those it names (a conflict's, a scenario's) land after the rest, and where it names none, or all, half after half."""
+    if len(cs) == 1:
+        return land_change(cfg, cs[0])
     repo = cs[0].repo
     if len({c.repo.key for c in cs}) != 1:
         raise SystemExit("changes of one repo land together")
     if why := due(cfg, cs):
         raise NotDue(why)
+    merging = None
 
     def build(w):
-        for n, c in enumerate(cs):
-            merge(w, facts.tip(c), repo.gamevals)
-            scoped(w, c)
+        nonlocal merging
+        for n, merging in enumerate(cs):
+            merge(w, facts.tip(merging), repo.gamevals)
+            scoped(w, merging)
             if n < len(cs) - 1:
                 git(w, "add", "-u")
-                git(w, "commit", "-q", "--allow-empty", "--no-verify", "-m", f"{c.title}\n\nChange: {c.slug}")
+                git(w, "commit", "-q", "--allow-empty", "--no-verify", "-m", f"{merging.title}\n\nChange: {merging.slug}")
+        merging = None
         return f"{cs[-1].title}\n\nChange: {cs[-1].slug}"
     try:
         return land(cfg, repo, "-".join(c.slug for c in cs)[:80], build, lambda live: [c.slug for c in cs], of=cs)
-    except Refused:
+    except Refused as e:
+        named = {merging.slug} if merging else {n.split(":")[0] for r, n in e.rows if r.startswith("verify/")}
+        later = [c for c in cs if c.slug in named]
+        if len(later) in (0, len(cs)):
+            later = cs[len(cs) // 2:]
+        first = [c for c in cs if c not in later]
+        print(f"{len(cs)} together refused, {len(first)} land first, then {' '.join(c.slug for c in later)}:\n{e}", flush=True)
         head = ""
-        for c in cs:
+        for part in (first, later):
             try:
-                head = land_change(cfg, c)
-            except Refused as e:
-                print(e)
+                head = land_together(cfg, part)
+            except Refused as one:
+                print(one, flush=True)
         if not head:
             raise
         return head

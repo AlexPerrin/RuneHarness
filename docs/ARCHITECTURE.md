@@ -190,7 +190,7 @@ then the hook lets the run start no stack. `hd show <slug> judge` prints the las
 and how its check and replay ended, so a judge runs neither; the landing is the orchestrator's.
 
 The list offers a judge before code, and one `land` line for all the passed changes of a repo:
-they land on one check and one replay, each its own commit, and alone when that is refused; `land.py` derives each change's step again before
+they land on one check and one replay, each its own commit; a refusal splits off the changes it names, or half where it names none, and the rest land on; `land.py` derives each change's step again before
 the wait for the repo's lock and inside it, so a landing asked twice is done once (exit 0, "live already") and one whose facts
 moved does nothing (exit 1). `stack/dialogue.py` and `stack/shop.py` write scenarios from the wiki's transcript and stock table. `hd show` ends a brief with its
 track's rules.

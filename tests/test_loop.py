@@ -288,6 +288,22 @@ class Loop(Sandbox):
         self.assertIn("hd show old judge", lines[0])
         self.assertIn("hd show new code", lines[1])
 
+    def test_a_refused_batch_splits_off_the_change_it_names_and_the_rest_still_land_on_one_check(self):
+        self.write_config(replay="true")
+        for s, files in (("a", {"a_txt": "1\n"}), ("b", {"a_txt": "2\n"}), ("c", {"c_txt": "1\n"}), ("d", {"d_txt": "1\n"})):
+            self.passed(s, **files)
+        said = self.land("a", "b", "c", "d")
+        self.assertIn("4 together refused, 3 land first, then b:\nFAIL land/conflict a.txt", said)
+        self.assertEqual([self.at_live(f"{f}.txt").strip() for f in "acd"], ["1", "1", "1"])
+        checks = [x for x in map(json.loads, (self.d / "state/steps.jsonl").read_text().splitlines()) if x["step"] == "check" and x["name"].startswith("land-")]
+        self.assertEqual(len(checks), 1)   # a, c and d on one check; b's conflict with live is its dev's, before any
+        self.assertIn("Agent(dev", self.next("b"))
+        for s in "efgh":   # a check names no change: half after half, down to the one
+            self.passed(s, **({"BAD": "1\n"} if s == "g" else {f"{s}_txt": "1\n"}))
+        self.land("e", "f", "g", "h")
+        self.assertEqual([self.at_live(f"{f}.txt").strip() for f in "efh"], ["1", "1", "1"])
+        self.assertIn("Agent(dev", self.next("g"))
+
     def test_scenarios_that_pass_on_live_with_no_code_leave_nothing_to_build_and_a_brief_ends_with_its_tracks_rules(self):
         self.hd("define", "server")
         self.change("talk", criteria=TALK[:1], unit="talk:one")

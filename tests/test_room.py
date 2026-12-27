@@ -79,8 +79,30 @@ class Room(unittest.TestCase):
             self.assertIn(f"MemoryMax={8 * 2**30}", scope)
         greedy = "%s -c 'b = [bytearray(2**20) for i in range(300)]'; echo FAIL test/x it was killed; exit 1" % sys.executable
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(land.CouldNotRun):
-            land.run(greedy, "/tmp", room.capped(0.1))
-        self.assertEqual("ok\n", land.run("echo ok", "/tmp", room.capped(0.1)))
+            land.run(greedy, "/tmp", room.capped(0.1, f"hd-test-{os.getpid()}-a"))
+        self.assertEqual("ok\n", land.run("echo ok", "/tmp", room.capped(0.1, f"hd-test-{os.getpid()}-b")))
+
+    def test_a_build_stalled_at_its_limit_is_killed_and_one_that_gets_on_is_not(self):
+        for full, killed in (("12.00", ""), ("95.33", "1")):
+            with self.subTest(full), tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()):
+                for name, text in (("memory.pressure", f"some avg10=99.00 avg60=99.00 avg300=9.00 total=1\nfull avg10=99.00 avg60={full} avg300=9.00 total=1\n"), ("cgroup.kill", "")):
+                    with open(os.path.join(d, name), "w") as f:
+                        f.write(text)
+                over = threading.Event()
+                t = threading.Thread(target=room.ends_stalled, args=(d, over))
+                t.start()
+                t.join(3)
+                over.set()
+                t.join()
+                with open(os.path.join(d, "cgroup.kill")) as f:
+                    self.assertEqual(killed, f.read())
+
+    def test_the_build_is_in_the_scope_that_is_watched(self):
+        self.gb = 8
+        with room.build(CFG) as scope:
+            unit = next(x.split("=")[1] for x in scope if x.startswith("--unit="))
+            at = land.run("cat /proc/self/cgroup", "/tmp", scope).strip()
+        self.assertTrue(at.endswith(f"/user@{os.getuid()}.service/app.slice/{unit}.scope"), at)
 
     def test_the_machine_says_what_is_available(self):
         with open("/proc/meminfo") as f:

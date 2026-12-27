@@ -1,0 +1,80 @@
+[
+ {
+  "id": "stays-logged-in",
+  "text": "Title and both Done when: on the change's up, a fresh rank-0 account (combat 3) talks to the Lumbridge Guide, walks every option of both menus to its last page and is still logged in; 'What monsters should I fight?' is no longer offered (its walk is superseded by the second section); the up's server log holds no 'Error processing input cycle', ArrayIndexOutOfBoundsException or NotImplementedError and no forced disconnect",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "no-text-overflows",
+  "text": "First section's Done when, the part that stays: no chatNpc, chatPlayer, mesbox, objbox or doubleobjbox text of the content exceeds what its page list holds at the head: every candidate that 'python3 -I long_texts.py <clone>' (evidence dir) lists as dialogue (LumbridgeAdvisors.kt:302 on main), every text of the new guide dialogue, plus texts built at run time from long parts, is measured with TextAlignment's own widths (380 px chat, 470 px mesbox) and fits, or the page list holds any number of pages; the one-page calls (mesboxNp, objboxNp, chatPlayerNoContinue) get at most 4 lines",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-1",
+  "text": "Greeting: a new player's first talk gives 'Greetings, adventurer! I see that you're new here. ...', every later talk, also after a logout and login, 'Hello there, adventurer! Is there anything I can help you with?' (accuracy.md rule 1)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-2",
+  "text": "First menu and flow: 'Select an option' with goals, quest, combat, skills, 'More options...' in that order; after an answer the same menu returns without only the option just chosen; no 'Is there anything else you need help with?'; combat is the one Captain Harlan page with no player line (rules 2, 3)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-3",
+  "text": "Skills: the player line, then the 9 pages and 7 icon boxes of the wiki transcript, texts and order exact, one transcript line per page, each box with its icon (rule 4)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-4",
+  "text": "More options: money (7 pages), bank (page and bank icon box), 'I'd better be off.' ('Until next time, adventurer,' with its comma, then the end) and 'Previous options...' (the whole first menu), texts exact, one transcript line per page (rule 5)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-5",
+  "text": "Lost Amulet of the Eye: the option is listed only for a player who was given the amulet and has none carried, worn or banked in any colour; a full inventory gets the space page and no amulet; else exactly one amulet in its last colour, the box, two lines, the More options menu; a fast repeat gives no second one (rule 6)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-6",
+  "text": "Tarnished locket: with the inspected locket (spawned by an administrator, the one cheat, as Guardians of the Rift is not on the server) the talk is the transcript's whole story with both choices; the exchange takes one locket and gives one amulet, also with a full inventory and on a fast repeat; after a refusal the next talk is 'You're back. ...' (rule 7)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-7",
+  "text": "A held hard clue BLUE GRIM GUIDED still takes the talk first and gives the puzzle box as before the change (rule 8)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-8",
+  "text": "Quest option, a reconstruction named unsourced in the notes: the transcript's Historical quest branch complete (six quests in order, not started / started with its three options / all done, the quest icon box) plus Mudfoot's Big Adventure after the six, pointing to Captain Harlan; it returns to the first menu without this option (rule 10)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "acc-9",
+  "text": "Goals option, a reconstruction named unsourced in the notes: the player line, then the transcript's one answer 'Well, in truth, I'm not really sure. ...' for every player; no invented text or condition (rule 11)",
+  "source": "v9's accuracy spec of this change",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "current-dialogue",
+  "text": "Section 'The Lumbridge Guide has the current official dialogue', title and Done when: every branch of accuracy.md is in the guide's dialogue for each player state it distinguishes, compared page by page in game with the raw wikitext of Transcript:Lumbridge Guide; the older dialogue is gone: no text, menu or item of it (monsters, food, weapons, password security, item scamming, moderation, Stronghold, the Security book) is left in the guide's code except the quest branch rule 10 keeps; owed experience is as the user's answer on this change says",
+  "source": "the user",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ },
+ {
+  "id": "accepted-64",
+  "text": "accepted difference: the Lumbridge Guide has no owed-XP branch, since this server's quests pay their XP on completion",
+  "source": "the user's answer",
+  "judged": "moved from v9, whose code was written before any scenario: read from the diff and the sources"
+ }
+]

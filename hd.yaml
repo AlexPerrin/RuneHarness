@@ -27,6 +27,7 @@ repos:
     pins: [local/android, local/test-commands, local/world-settings, local/skip-cs2-packs, local/checks]   # what staging carries besides the changes: the user's list
     server: true
     gamevals: true
+    check: CHECK_WORKERS=2 ./check   # Gradle and its Kotlin daemons hold 6 GB: four test processes beside them pass `memory`
     replay: python3 "$HD_ROOT/stack/replay.py"   # on a server of the merged tree, with clients of its own
     deploy: python3 stack/server.py deploy live ~/src/OpenRune-Server $HD_LIVE 43594 8443 8084
     running: python3 stack/server.py running live

@@ -3,7 +3,8 @@
 reaches a running session.
 
 Each request from the session is passed to the server; once a file in mcp/ has changed (this script, the server's own
-code, its data, its command line), the next request is held, the server's requests in flight are answered, the server is stopped and
+code, its command line), or what the server answers from has (the output of servers.json's "<name> source", for a server
+that has one; no output, no change), the next request is held, the server's requests in flight are answered, the server is stopped and
 this script runs again as itself: the new server is given the session's `initialize` (its answer dropped, the session
 already has one), the held request and whatever was read past it, and the session is told its tools list changed.
 """
@@ -21,14 +22,22 @@ def files():
     return sorted((f.name, f.stat().st_mtime_ns) for f in os.scandir(HERE) if f.is_file())
 
 
+def command(name):
+    cmd = json.load(open(os.path.join(HERE, "servers.json"))).get(name, [])
+    return [os.path.join(HERE, c) if i == 0 or os.path.isfile(os.path.join(HERE, c)) else c for i, c in enumerate(cmd)]   # the program and any argument naming a file of this mcp/ are this mcp/'s own: each checkout serves its own state root
+
+
+def source():
+    cmd = command(sys.argv[1] + " source")
+    return subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE).stdout if cmd else b""
+
+
 def main():
-    seen, buf = files(), os.environ.pop(REPLAY, "").encode()
+    seen, served, buf = files(), source(), os.environ.pop(REPLAY, "").encode()
     init, live, quiet = [], set(), set()   # the session's initialize lines; ids in flight; ids whose answer is dropped
     done = threading.Condition()
-    cmd = json.load(open(os.path.join(HERE, "servers.json")))[sys.argv[1]]
-    cmd = [os.path.join(HERE, c) if i == 0 or os.path.isfile(os.path.join(HERE, c)) else c for i, c in enumerate(cmd)]   # the program and any argument naming a file of this mcp/ are this mcp/'s own: each checkout serves its own state root
     os.environ.setdefault("MCP_CLIENT", str(os.getppid()))   # the session's pid: a server keeps one instance per session (osrs-mcp.sh)
-    child = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    child = subprocess.Popen(command(sys.argv[1]), stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
     def out():
         for line in child.stdout:
@@ -55,7 +64,7 @@ def main():
             except ValueError:
                 msg = None
             msg = msg if isinstance(msg, dict) else {}
-            if files() != seen:
+            if files() != seen or source() not in (served, b""):
                 with done:
                     done.wait_for(lambda: not live)
                 child.terminate(); child.wait()

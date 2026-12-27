@@ -124,10 +124,15 @@ flowchart LR
 ## Stack
 
 `stack/server.py image` packs `server:<tree>` from the checkout `./check` built, as upstream's release bundle; nothing is
-built twice. `up <name> <tree>` runs it as `server-of-<name>` on free ports of 127.0.0.1, with its own key pair, database
+built twice. Beside it, `osrs-mcp:<tree>` is that image with the tree's own osrs-mcp, which the check's build also made
+(`stack/Dockerfile.osrs-mcp`). `up <name> <tree>` runs it as `server-of-<name>` on free ports of 127.0.0.1, with its own key pair, database
 and sign-in; the container's labels are the only record. It refuses a client config that names another host. `down` stops
 it and removes its database; `resume` starts the same tree on the same database. Its files are copied into the container and
 its database is a docker volume: Docker Desktop's bind mounts do not outlive a WSL restart.
+
+The lookups (`gameval_search`, `cache_search`) answer from what the live server runs: `mcp/osrs-mcp.sh` starts `osrs-mcp:<tree>`
+of the tree on that server's container, so jars, gamevals and cache are of its revision. `mcp/serve.py` asks for that tree
+(servers.json's `osrs-mcp source`) before each request and starts the session's server again when a deploy has moved it.
 
 What differs from upstream's example `game.yml`, and why: `central.http-port` 9090 (the example leaves Central's http on
 another port than upstream's own test server), no idle logout (a run's client idles while its agent reads), quests

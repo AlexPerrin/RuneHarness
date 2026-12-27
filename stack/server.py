@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A test server of one checked tree (docs/ARCHITECTURE.md "Stack").
 
-  stack/server.py image <checkout>            server:<tree> from what ./check built there, as upstream's release bundle
+  stack/server.py image <checkout>            server:<tree> from what ./check built there, as upstream's release bundle, and
+                                              osrs-mcp:<tree>, that tree's lookups on the same data (mcp/osrs-mcp.sh)
   stack/server.py up <name> <tree> [quests]   server-of-<name> on free ports; quests: respect-progress (default) or assume-completed
   stack/server.py resume <name>               the same again on its database
   stack/server.py down <name>                 gone, its database too
@@ -11,6 +12,7 @@
   stack/server.py running <name>              the commit a deploy left running
 The container's labels are the only record of what runs. exit 0 done · 75 the host's fault or the server's: the last line says
 """
+import glob
 import json
 import os
 import re
@@ -42,17 +44,23 @@ def sh(*a, check=True, **k) -> str:
     return r.stdout.strip()
 
 
+def imaged(tree: str) -> bool:
+    return all(sh("docker", "images", "-q", f"{name}:{tree}") for name in ("server", "osrs-mcp"))
+
+
 def image(checkout: str) -> str:
-    """server.jar, game.yml and .data without raw-cache (release-server.yml), and no key or database."""
+    """server.jar, game.yml and .data without raw-cache (release-server.yml), and no key or database; on it, osrs-mcp's image."""
     if sh("git", "-C", checkout, "status", "--porcelain", "--untracked-files=no", "--", ".", ":!.data"):
         raise Failed(f"{checkout} has changes no tree holds")
     tree = sh("git", "-C", checkout, "rev-parse", "HEAD^{tree}")
-    tag = f"server:{tree}"
-    if sh("docker", "images", "-q", tag):
+    if imaged(tree):
         return tree
     jar = os.path.join(checkout, "server/app/build/libs/server.jar")
     if not os.path.exists(jar):
         raise Failed(f"no {jar}: ./check builds it")
+    mcp = sorted(glob.glob(os.path.join(checkout, "tools/osrs-mcp/build/distributions/osrs-mcp-*.tar")), key=os.path.getmtime)
+    if not mcp:
+        raise Failed(f"no osrs-mcp in {checkout}/tools/osrs-mcp/build/distributions: ./check builds it")
     with_ = os.path.join(checkout, "build", "image")
     shutil.rmtree(with_, ignore_errors=True)
     os.makedirs(with_)
@@ -62,16 +70,19 @@ def image(checkout: str) -> str:
         no = {"raw-cache", "postgres", "client.key", "game.key"}
         data = os.path.join(checkout, ".data")
         shutil.copytree(data, os.path.join(with_, ".data"), ignore=lambda d, names: no & set(names) if d == data else ())
-        sh("docker", "build", "-q", "--label", f"hd.tree={tree}", "-f", os.path.join(HERE, "Dockerfile"), "-t", tag, with_)
+        if not sh("docker", "images", "-q", f"server:{tree}"):
+            sh("docker", "build", "-q", "--label", f"hd.tree={tree}", "-f", os.path.join(HERE, "Dockerfile"), "-t", f"server:{tree}", with_)
+        shutil.copy(mcp[-1], os.path.join(with_, "osrs-mcp.tar"))
+        sh("docker", "build", "-q", "--build-arg", f"TREE={tree}", "-f", os.path.join(HERE, "Dockerfile.osrs-mcp"), "-t", f"osrs-mcp:{tree}", with_)
     finally:
         shutil.rmtree(with_, ignore_errors=True)
     return tree
 
 
 def built(checkout: str, base: str) -> str:
-    """The tree's image, its server built here when no check of this checkout has."""
+    """The tree's images, its server built here when no check of this checkout has."""
     tree = sh("git", "-C", checkout, "rev-parse", "HEAD^{tree}")
-    if not sh("docker", "images", "-q", f"server:{tree}") and not os.path.exists(os.path.join(checkout, "server/app/build/libs/server.jar")):
+    if not imaged(tree) and not os.path.exists(os.path.join(checkout, "server/app/build/libs/server.jar")):
         r = subprocess.run(["./check", "--base", base, "cache", "build"], cwd=checkout, capture_output=True, text=True)
         if r.returncode:
             raise Failed(f"{checkout} does not build: {r.stdout.strip()[-300:]}")

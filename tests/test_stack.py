@@ -34,6 +34,38 @@ class Stack(unittest.TestCase):
             self.assertEqual(first, open(f"{d}/client.key").read())
             self.assertRegex(first, r"^Exponent: 10001\nModulus: [0-9a-f]{256}$")
 
+    def test_a_tree_is_packed_with_the_lookups_built_from_it(self):   # fault 855: osrs-mcp ran old jars over an old revision's data
+        with tempfile.TemporaryDirectory() as d:
+            for f in ("server/app/build/libs/server.jar", "tools/osrs-mcp/build/distributions/osrs-mcp-0.0.1.tar", "game.example.yml", ".data/cache/LIVE/x", ".data/game.key"):
+                os.makedirs(os.path.dirname(f"{d}/{f}"), exist_ok=True)
+                open(f"{d}/{f}", "w").write(f)
+            images, held = {"server:old"}, {}
+
+            def sh(*a, **k):
+                if a[0] == "git":
+                    return tree if "rev-parse" in a else ""
+                if a[1] == "images":
+                    return "id" if a[-1] in images else ""
+                tag = a[a.index("-t") + 1]
+                images.add(tag)
+                held[tag] = sorted(os.path.relpath(os.path.join(p, f), a[-1]) for p, _, fs in os.walk(a[-1]) for f in fs), a
+                return ""
+            with mock.patch.object(server, "sh", sh):
+                tree = "new"
+                server.image(d)
+                self.assertEqual([".data/cache/LIVE/x", "game.yml", "server.jar"], held["server:new"][0])   # no key, and no lookups in the server's
+                self.assertIn("osrs-mcp.tar", held["osrs-mcp:new"][0])
+                self.assertIn("TREE=new", held["osrs-mcp:new"][1])
+                held.clear()
+                server.image(d)
+                self.assertEqual({}, held)   # nothing is packed twice
+                tree = "old"                 # a server packed without its lookups gets them, and stays as it is
+                server.built(d, "base")
+                self.assertEqual(["osrs-mcp:old"], list(held))
+                os.remove(f"{d}/tools/osrs-mcp/build/distributions/osrs-mcp-0.0.1.tar")
+                tree = "none"
+                self.assertRaisesRegex(server.Failed, "no osrs-mcp in", server.image, d)
+
     def test_a_desktops_connection_to_a_jagex_address_is_seen_and_no_other(self):
         netstat = ("  TCP    10.0.0.2:1  203.0.113.7:443  ESTABLISHED  11\n"    # its own, to Jagex
                    "  TCP    10.0.0.2:2  203.0.113.7:443  ESTABLISHED  99\n"    # another program's

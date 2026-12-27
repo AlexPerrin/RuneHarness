@@ -122,7 +122,7 @@ The cutover's steps, in order, each ending on a fact and none skipped. The user'
 7. **One track at a time** into `drives`, each on the user's yes. The harness's: done, `main` is v10 and its orchestrator (tmux
    `rune-orchestrator-RuneHarness`) runs from the main checkout. The fork's: in `drives`; it is done when the 41 changes that had
    landed only on the copy, brought here with their criteria and marks, are on staging and `server-of-live` runs it. The client's:
-   in `drives`; it is done when `state/client/commit` names its `main` and a mobile signs in with that build.
+   done, `state/client/commit` names its `main` and a mobile with that build signed in on `server-of-live`.
 8. **The definition on the real repos**: the client's is written (1,730 units, 1,607 measured true). The server's is written by the
    fork's landing. Then `hd progress <track> --gaps` is the planning view, and `hd measure fork` files what live already handles;
    expect what the copy showed (about half pass with no run).

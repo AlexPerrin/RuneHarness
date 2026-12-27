@@ -102,6 +102,10 @@ maintainer's comment through `hd triage`; `driver.sh`.
 
 ## The cutover: where the next session starts
 
+The one page for a reader outside the repo is the artifact "RuneHarness v10" (https://claude.ai/artifact/RwXcnfb2Vt3vKvYg8wwYXN):
+the problem, the pyramid, the architecture, the procedure trees and the comparison with v9. It replaces the artifacts "v10
+Proposal" and "v10 Architecture"; these docs stay the source of truth, and the page is revised from them.
+
 Nothing of v10 has driven a real repo: every trial ran on the copies. The cutover is the next session's work, in this order,
 each step ending on a fact and none skipped. The user's yes is needed for nothing here but an upstream write or a release.
 

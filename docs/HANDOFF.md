@@ -109,9 +109,11 @@ Proposal" and "v10 Architecture"; these docs stay the source of truth, and the p
 Nothing of v10 has driven a real repo: every trial ran on the copies. The cutover is the next session's work, in this order,
 each step ending on a fact and none skipped. The user's yes is needed for nothing here but an upstream write or a release.
 
-1. **Quiet the copy.** `. ~/src/openrune-copy/env && hd` shows what still runs there. Let live runs hand back, then ask the
-   user to stop the trial orchestrator (tmux `rune-orchestrator-copy`; its prompt box may hold their own draft: never send
-   keys to it). The held card `pr-release-243.3-v0.1.3-client` is never published. Herquin waits for the user's close.
+1. **Quiet the copy.** Done but for the user's stop: `. ~/src/openrune-copy/env && hd` lists no run, landing or deployment,
+   only the held card `pr-release-243.3-v0.1.3-client`, which is never published; its server runs its staging, 48ba68c0b.
+   The trial orchestrator (tmux `rune-orchestrator-copy`; its prompt box may hold the user's own draft: never send keys to
+   it) is the user's to stop, and holds this worktree's `state/orchestrator.lock` until then: step 2's orchestrator starts
+   after it.
 2. **The lab, with real sessions** (step 1 below): the one end-to-end path that needs no game.
 3. **The server beside v9, not driven** (step 2 below), after item 1 of "Not built" (`local/checks` merged into staging, the
    check's cache filled).

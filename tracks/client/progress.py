@@ -18,14 +18,15 @@ Usage: tracks/client/progress.py [ROOT] [--out DIR] [--dry-run] [--check] [--uni
   {id, kind, source, symbols, measured}: every method of every RuneLite API interface as the probe's report has it
   ($API_PROBE, default $HD_ROOT/evidence/client-api/api-probe.tsv; `measured` is its `pass`: called on a live instance in the
   running app), every opcode of the client's size tables, every zone sub-prot, every core and Plugin Hub plugin of
-  docs/plugin-host.md (`measured`: a codec is written; `runs`).
+  docs/plugin-host.md (`measured`: a codec is written; `runs`). The documents are those of the commit $HD_LIVE names, read
+  through git: ROOT's own files are not opened.
   ROOT is a client checkout (default $BUILD, else $CLONE) holding re/host/classes (host/build.sh: a build copy), re/runelite,
   docs/android-protocol.md and docs/plugin-host.md; --out the checkout the files are written to (default ROOT).
   --dry-run prints the numbers and per-interface API gaps without writing any file (for agents).
   --check compares the metric rows (| **name** | done | total |) of OUT/docs/progress.md with the computed ones; a stale or
   missing row fails, named.
   The protocol is read from the RSProt module commit the fork staging pins (the rsprot version in gradle/libs.versions.toml
-  of the staging branch in $FORK_REPO, default ~/src/OpenRune-Server; the commit tagged android-<version> in $RSPROT, default
+  of its remote's staging, as last fetched, in $FORK_REPO, default ~/src/OpenRune-Server; the commit tagged android-<version> in $RSPROT, default
   ~/src/rsprot, which the fork track publishes from): the code the live server runs.
 """
 import atexit
@@ -138,11 +139,13 @@ def api():
 
 
 def units():
-    """The client's definition of done, each unit with what the code shows of it today."""
+    """The client's definition of done, each unit with what the code at $HD_LIVE shows of it."""
     import json
+    live = os.environ["HD_LIVE"]
+    committed = lambda path: subprocess.run(["git", "-C", ROOT, "show", f"{live}:{path}"], stdout=subprocess.PIPE, text=True, check=True).stdout
     out = []
     add = lambda id, kind, source, measured: out.append({"id": id, "kind": kind, "source": source, "symbols": [], "measured": bool(measured)})
-    tree = subprocess.run(["git", "-C", ROOT, "rev-parse", os.environ.get("HD_LIVE", "HEAD") + "^{tree}"], capture_output=True, text=True).stdout.strip()
+    tree = subprocess.run(["git", "-C", ROOT, "rev-parse", live + "^{tree}"], stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
     kept = os.path.join(os.environ.get("HD_STATE") or os.path.join(os.environ.get("HD_ROOT", "."), "state"), "probe", tree + ".tsv")   # the report the landing's replay kept for live's tree
     report = kept if os.path.exists(kept) else os.environ.get("API_PROBE") or os.path.join(os.environ.get("HD_ROOT", "."), "evidence/client-api/api-probe.tsv")
     try:   # the probe's report (the client repo's tools/api-probe.sh): every API method called on a live instance in the running app
@@ -167,10 +170,10 @@ def units():
         named = {int(o): n for n, o in enum_entries(src) if not placeholder(n)}
         for o in range(int(re.search(r"(\d+) entries", src).group(1))):
             add(f"packet:{way}:{named.get(o, o)}", "packet", f"the Android client's {way} size table, opcode {o}", o in named and named[o] in has)
-    doc = read(os.path.join(ROOT, "docs/android-protocol.md")).split("## Zone packets")[1].split("\n## ")[0]
+    doc = committed("docs/android-protocol.md").split("## Zone packets")[1].split("\n## ")[0]
     for n, name, payload in re.findall(r"^\| (\d+) \| (\w+) \|[^|]*\|([^|]*)\|", doc, re.M):
         add("zone:" + name, "zone", f"the Android client's zone handler, index {n}", payload.strip())
-    doc = read(os.path.join(ROOT, "docs/plugin-host.md"))
+    doc = committed("docs/plugin-host.md")
     for kind, section in (("plugin", "Core plugin status"), ("hub plugin", "Plugin Hub status")):
         sect = doc.split("## " + section, 1)[1].split("\n## ", 1)[0] if "## " + section in doc else ""
         for name, state in re.findall(r"^\|\s*([^|\n]+?)\s*\|\s*`?(runs|starts|throws|untested)`?\s*\|", sect, re.M | re.I):
@@ -299,8 +302,8 @@ def write_svg(path, p, z_done, rows):
 
 
 def android_sources(fork=FORK, rsprot=RSPROT):
-    """Extracts net/rsprot/protocol/android/*.kt of the osrs-*-android module at the commit the fork's staging branch pins."""
-    toml = subprocess.run(["git", "-C", fork, "show", "staging:gradle/libs.versions.toml"], capture_output=True, text=True, check=True).stdout
+    """Extracts net/rsprot/protocol/android/*.kt of the osrs-*-android module at the commit the fork's live staging pins: its local branch is moved by no landing."""
+    toml = subprocess.run(["git", "-C", fork, "show", "refs/remotes/fork/staging:gradle/libs.versions.toml"], capture_output=True, text=True, check=True).stdout
     version = re.search(r'^rsprot = "([^"]+)"', toml, re.M).group(1)
     rev = re.search(r'"net\.rsprot:osrs-(\d+)-android"', toml).group(1)
     src = f"protocol/osrs-{rev}/osrs-{rev}-android/src/main/kotlin/net/rsprot/protocol/android"

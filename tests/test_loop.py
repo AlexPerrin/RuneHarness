@@ -394,6 +394,7 @@ class Loop(Sandbox):
         self.assertIn("1 of 1 measurable units filed", self.hd("measure", "server", "--wikitext", self.d / "wiki"))   # live's code names `one`
         self.assertIn("dialogue-doomsayer --premise", self.hd())
         self.assertIn("0 of 0 measurable units filed", self.hd("measure", "server", "--wikitext", self.d / "wiki"))   # a unit a change names is not filed twice
+        self.assertIn("1  filed", self.hd("progress", "server", "--gaps"))   # and is no longer a gap to plan: the list has it
         self.assertIn("dialogue-doomsayer: its scenarios are refused", self.land("dialogue-doomsayer", "--premise"))   # the fake server says nothing
         self.assertIn('Agent(dev, "hd show dialogue-doomsayer code")', self.hd())   # a gap, with its criteria frozen and its failing step known
 

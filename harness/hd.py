@@ -249,18 +249,19 @@ def progress(a) -> None:
         rows = facts.progress(cfg, all, repo) if a.track in ("", repo.key) else []
         if not rows:
             continue
+        filed = {u for c in all.values() if not c.closed for u in c.units}
         if a.gaps:   # what stands between each undone unit and done, counted: where planning looks first
             live, n = facts.live_commit(repo), collections.Counter()
             for u, done in rows:
                 if not done:
-                    n[facts.gap(repo, u, live)] += 1
+                    n[facts.gap(repo, u, live, filed)] += 1
             print(f"{repo.key}  {sum(done for _, done in rows)} of {len(rows)} done")
             print("\n".join(f"  {n[k]:>5}  {k:<9} {why}" for k, why in facts.GAPS if n[k]))
             print(f"  `hd progress {repo.key} --todo <gap>` lists them")
             continue
         if a.todo:
             live = facts.live_commit(repo)
-            rows = [(u, done) for u, done in rows if done or a.todo is True or facts.gap(repo, u, live) == a.todo]
+            rows = [(u, done) for u, done in rows if done or a.todo is True or facts.gap(repo, u, live, filed) == a.todo]
             left = lambda u: sum(u.get("open", {}).values()) if u.get("ways") else float("inf")   # those a run adds no scenario step to come first
             print("\n".join(f"{u['id']}  {u['source']}" + ("" if not u.get("ways") else f"  {u['ways']} scenarios, " + (", ".join(f"{k} {n}" for k, n in u["open"].items()) + " for a run" if u.get("open") else "whole"))
                             for u, done in sorted(rows, key=lambda r: left(r[0])) if not done))
@@ -320,7 +321,7 @@ def measure(a) -> None:
     cfg, all, _ = load()
     repo = cfg.repos[a.track]
     live, named = facts.live_commit(repo), {u for c in all.values() for u in c.units}
-    todo = [u for u, done in facts.progress(cfg, all, repo) if not done and u["id"] not in named and facts.gap(repo, u, live) == "measure"]
+    todo = [u for u, done in facts.progress(cfg, all, repo) if not done and facts.gap(repo, u, live, named) == "measure"]
     for u in todo[:a.limit or None]:
         name = u["id"].split(":", 1)[1]
         slug = re.sub(r"[^a-z0-9]+", "-", f"{u['kind']} {name}".lower()).strip("-")[:60]

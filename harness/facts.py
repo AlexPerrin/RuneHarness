@@ -67,6 +67,7 @@ class Config:
     repos: dict
     agents: int
     builds: int
+    memory: int   # GB available before a build starts
     hold: str
     free: int
     context_limit: int
@@ -83,7 +84,7 @@ def config(path: str = "") -> Config:
     repos = {k: Repo(key=k, drives=k in raw["drives"], **{**v, "path": place(v["path"]), "pins": tuple(v.get("pins", ())), "built": tuple(v.get("built", ()))}) for k, v in raw["repos"].items()}
     if stray := set(raw["drives"]) - set(repos):
         raise SystemExit(f"hd.yaml: drives names no repo: {', '.join(sorted(stray))}")
-    return Config(repos, raw["agents"], raw.get("builds", 0), raw["hold"], raw.get("free", 0), raw["context_limit"], raw.get("clients", {}),
+    return Config(repos, raw["agents"], raw.get("builds", 0), raw.get("memory", 0), raw["hold"], raw.get("free", 0), raw["context_limit"], raw.get("clients", {}),
                   place(raw.get("changes", "changes")), tuple(raw.get("bots", ())), place(raw["recordings"]) if raw.get("recordings") else "")
 
 

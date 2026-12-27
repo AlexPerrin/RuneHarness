@@ -16,7 +16,7 @@ names the repos this harness may push; the harness runs from `main` in the main 
 
 ```
 harness/   facts.py (a change, its marks, its next step)  hd.py (the list, the commands)  land.py (onto a live branch)
-           ids.py  publish.py (card, approval, publish)  store.py (five tables)  hook.py  kpi.py (the metrics)  orchestrator.sh  driver.sh
+           room.py (build slots, memory)  ids.py  publish.py (card, approval, publish)  store.py (five tables)  hook.py  kpi.py (the metrics)  orchestrator.sh  driver.sh
            brief/ (a run's procedure by mode, printed by hd show)
 stack/     verify.py (scenario replay)  define.py (the server's definition of done)  dialogue.py, shop.py (scenarios from the wiki)
            code.py (what the server's code at a commit names, handles and places: one read)

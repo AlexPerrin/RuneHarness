@@ -26,6 +26,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import facts  # noqa: E402
 import ids  # noqa: E402
+import room  # noqa: E402
 from facts import git  # noqa: E402
 from store import ROOT, STATE  # noqa: E402
 
@@ -53,27 +54,6 @@ def only_one(name: str):
     os.makedirs(STATE, exist_ok=True)
     with open(os.path.join(STATE, f"{name}.lock"), "w") as f:
         fcntl.flock(f, fcntl.LOCK_EX)   # freed when the process dies
-        yield
-
-
-@contextlib.contextmanager
-def slot(n: int):
-    """One of the machine's n build slots, the files v9's builds lock too: the first free, else the first to become so."""
-    d = os.environ.get("HD_SLOTS") or os.path.expanduser("~/.cache/hd")
-    os.makedirs(d, exist_ok=True)
-    with contextlib.ExitStack() as files:
-        fs = [files.enter_context(open(os.path.join(d, f"build.{i}.lock"), "a")) for i in range(1, n + 1)]
-        while fs:
-            for f in fs:
-                try:
-                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)   # freed when the process dies
-                    break
-                except BlockingIOError:
-                    continue
-            else:
-                time.sleep(1)
-                continue
-            break
         yield
 
 
@@ -127,7 +107,7 @@ def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), aga
         print(f"tree {tree}: {cmd.split()[0]} runs in {w}", file=sys.stderr, flush=True)
         step["result"] = "could not run"
         with within:
-            step["at"] = time.time()   # the wait for a build slot is not the step's
+            step["at"] = time.time()   # the wait for a build slot and its memory is not the step's
             try:
                 if n := run(cmd, w, HD_TREE=tree, **env).count("@recording after "):
                     step["compared"] = n   # scenarios whose packets matched the official recordings
@@ -150,7 +130,7 @@ def check(cfg, repo, w: str, live: str) -> None:
     """The repo's own checks, in a build slot. What a passed tree's check built is kept by tree and is in the worktree after
     this, whichever worktree built it; built again only where it is gone."""
     cmd, keep = f"{repo.check} --base {live}" if repo.check.endswith("./check") else repo.check, kept(repo, git(w, "rev-parse", "HEAD^{tree}"))
-    once(repo, w, "", cmd, slot(cfg.builds), bool(repo.built) and not os.path.exists(keep), HD_LIVE=live)
+    once(repo, w, "", cmd, room.build(cfg), bool(repo.built) and not os.path.exists(keep), HD_LIVE=live)
     if repo.built and not os.path.exists(keep):
         os.makedirs(os.path.dirname(keep), exist_ok=True)
         new = tempfile.mkdtemp(dir=os.path.dirname(keep))

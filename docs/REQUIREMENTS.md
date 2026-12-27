@@ -54,7 +54,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   recreates the server under a live run, and refuses without the local key pair or with a config naming a foreign host.
 - **H7** An image, volume, container, clone or worktree exists only while an open change, a live tree or a live run
   names it. The free space of the build disks is read before a build: below a set level none starts and the user is
-  told compaction is due, with its commands.
+  told compaction is due, with its commands. A build or a test server starts only while the memory it needs is available,
+  and waits for it otherwise.
 - **H8** The local stack is a reference OpenRune deployment: the server built and run as upstream's release is (the
   release workflow's Gradle steps and bundle, `java -jar server.jar` beside `game.yml` and `.data/`), Central embedded
   (`central.same-instance`) on upstream's ports serving the clients' config and sign-in, the cache built by

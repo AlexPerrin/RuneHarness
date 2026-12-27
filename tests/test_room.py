@@ -1,0 +1,82 @@
+"""A build or a test server starts only while the memory it needs is available (REQUIREMENTS H7)."""
+import contextlib
+import io
+import os
+import sys
+import tempfile
+import threading
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "harness"))
+import room  # noqa: E402
+
+AVAILABLE = room.available   # the cases below stand in for it
+CFG = SimpleNamespace(builds=1, memory=8)
+
+
+class Room(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.gb = 0
+        for p in (mock.patch.dict(os.environ, HD_SLOTS=d.name), mock.patch.object(room, "available", lambda: self.gb)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def start(self, kind):
+        """A start in a thread: (it is in, let it end)."""
+        inside, end = threading.Event(), threading.Event()
+
+        def run():
+            with kind(CFG):
+                inside.set()
+                end.wait()
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        self.addCleanup(t.join)
+        self.addCleanup(end.set)
+        return inside, end
+
+    def test_each_waits_for_its_own_need(self):
+        for kind, need in ((room.build, 8), (room.server, 4)):
+            with self.subTest(kind.__name__), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.gb = need - 0.1
+                inside, end = self.start(kind)
+                self.assertFalse(inside.wait(1.3))
+                self.assertIn(f"waits for {need} GB", said.getvalue())
+                self.gb = need
+                self.assertTrue(inside.wait(5))
+                end.set()
+
+    def test_a_server_leaves_a_running_build_its_memory(self):
+        self.gb = 11
+        building, built = self.start(room.build)
+        self.assertTrue(building.wait(5))
+        with contextlib.redirect_stderr(io.StringIO()):
+            inside, _ = self.start(room.server)
+            self.assertFalse(inside.wait(1.3))
+            built.set()
+            self.assertTrue(inside.wait(5))
+
+    def test_a_build_short_of_memory_holds_no_slot(self):
+        self.gb = 5
+        with contextlib.redirect_stderr(io.StringIO()):
+            waiting, _ = self.start(room.build)
+            self.assertFalse(waiting.wait(1.3))
+            self.assertEqual(0, room.building())
+            inside, end = self.start(room.server)   # what fits goes on
+            self.assertTrue(inside.wait(5))
+            end.set()
+            self.gb = 8
+            self.assertTrue(waiting.wait(5))
+
+    def test_the_machine_says_what_is_available(self):
+        with open("/proc/meminfo") as f:
+            total = int(f.readline().split()[1]) / 2**20
+        self.assertTrue(0 < AVAILABLE() <= total)
+
+
+if __name__ == "__main__":
+    unittest.main()

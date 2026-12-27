@@ -12,6 +12,7 @@
   stack/server.py running <name>              the commit a deploy left running
 The container's labels are the only record of what runs. exit 0 done · 75 the host's fault or the server's: the last line says
 """
+import contextlib
 import glob
 import json
 import os
@@ -23,9 +24,11 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(os.path.dirname(HERE), "state", "stack")
-sys.path.insert(0, HERE)
+sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
+import facts  # noqa: E402
 import issuer  # noqa: E402
 import javcheck  # noqa: E402
+import room  # noqa: E402
 
 # Central seeds a dev realm (every login an administrator, xp at 150x): the realm as live, and world 256 beside 255 to switch to.
 REALM = "update realms set dev_mode = 0, player_xp_rate_in_hundreds = 100, global_xp_rate_in_hundreds = 100"
@@ -83,7 +86,8 @@ def built(checkout: str, base: str) -> str:
     """The tree's images, its server built here when no check of this checkout has."""
     tree = sh("git", "-C", checkout, "rev-parse", "HEAD^{tree}")
     if not imaged(tree) and not os.path.exists(os.path.join(checkout, "server/app/build/libs/server.jar")):
-        r = subprocess.run(["./check", "--base", base, "cache", "build"], cwd=checkout, capture_output=True, text=True)
+        with room.build(facts.config()):
+            r = subprocess.run(["./check", "--base", base, "cache", "build"], cwd=checkout, capture_output=True, text=True)
         if r.returncode:
             raise Failed(f"{checkout} does not build: {r.stdout.strip()[-300:]}")
     return image(checkout)
@@ -207,7 +211,7 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
     open(f"{d}/jav_config.ws", "w").write(jav)
     mark = {"hd.stack": name, "hd.tree": tree, "hd.quests": quests, "hd.revision": rev, "hd.game": game, "hd.https": https, "hd.http": http, "hd.commit": commit}
     # Its files are copied in, its database a volume: Docker Desktop's bind mounts do not outlive a WSL restart or a replaced file.
-    sh("docker", "create", "--name", container(name), *(["--restart", "unless-stopped"] if commit else ["--cpus=4", "--memory=4g"]),
+    sh("docker", "create", "--name", container(name), *(["--restart", "unless-stopped"] if commit else ["--cpus=4", f"--memory={room.SERVER}g"]),
        *(x for k, v in mark.items() for x in ("--label", f"{k}={v}")),
        "-p", f"{at}{game}:43594", "-p", f"{at}{https}:8443", "-p", f"{at}{http}:9090", "-v", f"{volume}:/app/.data/postgres",
        "-e", f"OPENRUNE_SIGN_IN_TOKEN_SECRET={open(f'{d}/token/secret').read()}", "-e", "OPENRUNE_HTTP_TLS_PORT=8443",
@@ -216,8 +220,9 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
     for f, to in {"game.key": ".data/game.key", "client.key": ".data/client.key", "game.yml": "game.yml", "jav_config.ws": "jav_config.ws",
                   "token/tls.p12": ".data/central-tls.p12"}.items():
         sh("docker", "cp", "-a", f"{d}/{f}", f"{container(name)}:/app/{to}")
-    sh("docker", "start", container(name))
-    ready(name)
+    with contextlib.nullcontext() if commit else room.server(facts.config()):   # a deploy takes the room of the server it stopped
+        sh("docker", "start", container(name))
+        ready(name)
     if not keep:   # both are read at boot
         columns = sql(name, "select string_agg(column_name, ', ') from information_schema.columns where table_name = 'worlds' "
                             "and is_identity = 'NO' and column_name not in ('id', 'world_id', 'sort_order', 'population')")

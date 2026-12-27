@@ -1,0 +1,14 @@
+[
+ {
+  "id": "accuracy",
+  "text": "The tick that adds the raft sends its whole world block, rebuild_worldentity included, in one packet group",
+  "source": "RSProx recording 944",
+  "judged": "v9's judge failed it on this and no scenario was written: read from the diff and the recording"
+ },
+ {
+  "id": "no-raw-data",
+  "text": "The raft's id goes through a gameval symbol and its spawn's data is in config or cache, not in Kotlin",
+  "source": "upstream's AGENTS.md",
+  "judged": "v9's judge failed it on this and no scenario was written: read from the diff and the recording"
+ }
+]

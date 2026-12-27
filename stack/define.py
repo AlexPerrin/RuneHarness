@@ -6,7 +6,8 @@ HD_RECORDINGS is hd.yaml's `recordings`: the folder of RSProx recordings of the 
 
   dialogue:<npc>   every NPC transcript of the wiki (Category:NPC dialogue); stack/dialogue.py writes its scenarios
   shop:<page>      every shop page of the wiki (Category:Shops), `npc` its owner; stack/shop.py writes its scenarios
-  quest: boss: skill: minigame:   the cache's own tables of them: coarse, until an analysis defines their parts
+  quest: boss: skill: minigame:   the rows of the official cache's own tables of them (TABLES), asked of the lookups
+                   (HD_ROOT's mcp/osrs-mcp.sh): coarse, until an analysis defines their parts
   npc.<symbol>:op<n>  loc.<symbol>:op<n>   every option a player of the official game is recorded using on an NPC or a
                    scenery object (RSProx): a recording added to the folder adds its units at the next `hd define`.
                    Talk-to on a dialogue's NPC and Trade on a shop's owner are no units of their own: they are that unit's
@@ -18,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dialogue  # noqa: E402
@@ -95,6 +97,71 @@ def ops(folder: str) -> dict:
     return out
 
 
+TABLES = {"quest": ("quest", "quest_"), "skill": ("hiscores_skill_info", "hiscores_skill_"),   # kind -> the cache's table, what its rows' names start with
+          "boss": ("hiscores_bosses_info", "hiscores_bosses_"), "minigame": ("minigame_teleport", "minigame_")}
+
+
+def tables() -> list:
+    """A unit for each row of the official cache's TABLES, as osrs-mcp answers now."""
+    log = tempfile.TemporaryFile("w+")   # the server's own log: a line for each request, wanted only when it ends
+    p = subprocess.Popen([os.path.join(os.environ["HD_ROOT"], "mcp/osrs-mcp.sh")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True)
+
+    def ended() -> SystemExit:
+        p.wait()
+        log.seek(0)
+        return SystemExit("define: the lookups ended: " + "".join(log.readlines()[-5:]).strip())
+
+    def send(**msg) -> None:
+        p.stdin.write(json.dumps({"jsonrpc": "2.0", **msg}) + "\n")
+        p.stdin.flush()
+
+    def ask(method: str, params: dict) -> dict:
+        try:
+            send(id=1, method=method, params=params)   # one request at a time: one id
+        except OSError:
+            raise ended()
+        for line in p.stdout:
+            if line.startswith("{") and (msg := json.loads(line)).get("id") == 1:   # the server logs on its stdout too
+                if "result" not in msg or msg["result"].get("isError"):
+                    raise SystemExit(f"define: the lookups refused {params}: {line.strip()[:300]}")
+                return msg["result"]
+        raise ended()
+
+    def look(tool: str, **arguments) -> str:
+        return ask("tools/call", {"name": tool, "arguments": arguments})["content"][0]["text"]
+
+    def found(pattern: str, text: str, what: str) -> str:
+        if not (m := re.search(pattern, text)):
+            raise SystemExit(f"define: the lookups name no {what}")
+        return m[1]
+
+    out = []
+    try:
+        ask("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "define", "version": "1"}})
+        send(method="notifications/initialized")
+        for kind, (table, prefix) in TABLES.items():
+            t = found(rf"dbtable\.{table}(?: = |\s+ID: )(\d+)", look("gameval_search", table="dbtable", query="dbtable." + table), "table " + table)
+            rows = []
+            for digit in range(10):   # an answer holds 100 rows at most: a table is asked for by its rows' last digit
+                text = look("cache_search", cache="LIVE", type="dbrow", query=f"{digit}, tableId={t},", limit=100)
+                some = re.findall(rf"DBRowType\(id=(\d+), tableId={t},", text)
+                if len(some) != int((re.search(r"Found (\d+) cache match", text) or [0, 0])[1]):
+                    raise SystemExit(f"define: the lookups did not list every row of {table}: {text[:100]}")
+                rows += some
+            if not rows:
+                raise SystemExit(f"define: the lookups show no row of {table}")
+            for row in sorted(rows, key=int):
+                name = found(r"dbrow\.(\w+)", look("gameval_search", table="dbrow", id=int(row)), f"row {row} of {table}")
+                out.append({"id": f"{kind}:{name.removeprefix(prefix)}", "kind": kind, "source": f"cache dbrow.{name}={row} dbtable.{table}={t}", "symbols": []})
+    finally:
+        try:
+            p.communicate()   # its stdin closed, the launcher removes the server
+        except OSError:   # it had ended, a request unread
+            pass
+        log.close()
+    return out
+
+
 AT = {}   # option -> the tile its target stood on in a recording
 
 
@@ -128,8 +195,7 @@ def main() -> int:
         if op not in claimed:
             ids = sorted(ids, key=lambda s: (len(s), s))
             out.append({"id": op, "kind": "op", "source": "rsprox " + ", ".join(ids[:5]) + (f" and {len(ids) - 5} more" if len(ids) > 5 else ""), "symbols": [op.split(":")[0]]})
-    with open(os.path.join(os.environ["HD_ROOT"], "harness/goals/server-content.json")) as f:   # the cache's tables, as osrs-mcp listed them
-        out += [{"id": u["unit"], "kind": u["unit"].split(":")[0], "source": "cache " + u["source"], "symbols": []} for u in json.load(f)]
+    out += tables()
     print("\n".join(json.dumps(u, ensure_ascii=False) for u in out))
     return 0
 

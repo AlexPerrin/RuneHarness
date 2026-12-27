@@ -213,9 +213,9 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
 - **Revised by** `hd define <track>`, from the repo's `define` command; a landing runs it for its repo. The sources' units
   follow the sources; a unit an analysis added (`hd define <track> --unit <id> --kind --source [--symbol]... [--of <coarser
   unit>]`), one a change names and one others are `of` is never dropped.
-- **The server's** (`stack/define.py`): the wiki's NPC transcripts and shop pages, the cache's tables of quests, bosses,
-  skills and minigames, and every option a player is recorded using on an NPC or scenery object in hd.yaml's `recordings`,
-  the folder of RSProx recordings of the official game decoded to text: a recording dropped there adds its units at the next
+- **The server's** (`stack/define.py`): the wiki's NPC transcripts and shop pages, the official cache's tables of quests,
+  bosses, skills and minigames as osrs-mcp answers when it runs, and every option a player is recorded using on an NPC or
+  scenery object in hd.yaml's `recordings`, the folder of RSProx recordings of the official game decoded to text: a recording dropped there adds its units at the next
   run. A unit's symbols are the cache's names for it, a shop's `npc` its owner. Talk-to on a dialogue's NPC and Trade on a
   shop's owner are that unit's `recorded` ({option: recordings}), not units beside it, and `at` is the tile a recording
   shows its target on when the option is used.

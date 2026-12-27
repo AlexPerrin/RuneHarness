@@ -1,7 +1,7 @@
 # Hand-off: v10
 
-This branch, `v10`, is the harness that replaces v9. v9 runs from `main` in the main checkout and drives every product repo.
-Work here only in this worktree; `hd.yaml`'s `drives` keeps v10 off v9's repos. Read docs/PROBLEM.md, docs/REQUIREMENTS.md and
+The harness runs from `main` in the main checkout, `~/RuneHarness`; `hd.yaml`'s `drives` names the tracks it has taken over from v9,
+whose state is kept in `state/v9`. Nothing drives a track not named there. Read docs/PROBLEM.md, docs/REQUIREMENTS.md and
 docs/ARCHITECTURE.md; `./check` runs every test (about 10 s), over throwaway repos with a fake test server, client and GitHub.
 
 ## Built and tested in the sandbox
@@ -93,10 +93,6 @@ orchestrator killed under a dev run and replaced, a package approved and publish
 failed by qa and fixed, a conflict refused at the landing, resolved by a dev and replayed at the next. Never run yet: a
 maintainer's comment through `hd triage`; `driver.sh`.
 
-## Known defects, each to be filed as a harness change at the cutover
-
-- `mobile_login` waits without end on a screen it does not know (Chrome's first-run page): every wait must end on a fact.
-
 ## The cutover: where the next session starts
 
 The one page for a reader outside the repo is the artifact "RuneHarness v10" (https://claude.ai/artifact/RwXcnfb2Vt3vKvYg8wwYXN):
@@ -123,19 +119,11 @@ The cutover's steps, in order, each ending on a fact and none skipped. The user'
 6. **The live server's change of hands.** Done: `server-of-live` runs the fork's staging, f81c7b1f7, on the live ports with v9's keys
    and its 83 accounts; 19 s down; a desktop and a mobile logged in. v9's container `osrs-openrune` and its volume
    `osrs-openrune_openrune-pgdata` are kept, stopped, as the way back: never started while `server-of-live` runs.
-7. **One track at a time** into `drives` (step 4 below), harness first, then fork, then client. `main` takes `v10` when the
-   harness track is driven; v9's `harness/` modules, `tracks/` scripts and `docs/V9-*` go with that merge. The main
-   checkout's hook was changed once for this hand-off (166dd79d: `hd close` in the driver's session); v10's hook replaces it.
+7. **One track at a time** into `drives`, each on the user's yes. The harness's: done, `main` is v10 and its orchestrator (tmux
+   `rune-orchestrator-RuneHarness`) runs from the main checkout. Next the fork's, then the client's.
 8. **The definition on the real repos**: `hd define fork`, `hd define client`, then `hd progress <track> --gaps` is the
    planning view. `hd measure fork` files what live already handles; expect what the copy showed (about half pass with no
    run).
 
-## Before the cutover, end to end
-
-0. The probe's prepared report is `evidence/client-api/api-probe.tsv` of the main checkout, where v10 runs from after the
-   cutover: the first client landing inherits its passes, and `hd define client` reads it until then. Nothing is copied.
-1. The lab, with real sessions: a change from `hd new` to a published PR on AlexPerrin/pr-lab, the orchestrator killed midway.
-2. The server beside v9, not driven: `land.py --check` of v9's real changes on the copy.
-3. The live server's change of hands: v9's stopped, its database volume copied to the volume `server-of-live`, `state/live/key` and
-   `state/live/token` to `state/stack/live/`, then `land.py --deploy fork`.
-4. One track at a time: add it to `drives` here as it leaves v9's hd.yaml.
+The probe's prepared report is `evidence/client-api/api-probe.tsv` of the main checkout: the first client landing inherits its
+passes, and `hd define client` reads it until then.

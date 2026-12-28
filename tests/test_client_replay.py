@@ -1,12 +1,14 @@
 """What a client replay refuses in the device's log."""
+import os
 import select
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "stack"))
+sys.path[:0] = [str(Path(__file__).resolve().parent.parent / d) for d in ("stack", "harness")]
 import client_replay  # noqa: E402
 
 LOG = """12-26 01:12:54.1  100  200 I osrsrl-host: plugin started: Quest Helper
@@ -69,6 +71,50 @@ else:
     server.up = on
     server.deploy("live", server.STATE, "c1", [1, 2, 3])
 """
+
+
+PROBE = """#!/bin/sh
+set -e
+ls "$PWD"/re/runelite/*.jar "$PWD"/re/tools/asm.jar > /dev/null
+mkdir -p re/host/plugins-extra "$1"
+: > re/host/plugins-extra/api-probe.jar
+printf 'interface\\tmethod\\tresult\\tnative\\tevidence\\nnet.runelite.api.Client\\ta()V\\tpass\\t\\t\\n' > "$1/api-probe.tsv"
+"""
+
+
+class KeptBuild(unittest.TestCase):
+    """A worktree ./check never ran in: the kept build was put there, and re/, which git does not hold, was not."""
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.main, self.w = Path(d.name, "client"), Path(d.name, "client/.worktrees/check-x")
+        (self.main / "tools").mkdir(parents=True)
+        (self.main / "tools/api-probe.sh").write_text(PROBE)
+        (self.main / "tools/api-probe.sh").chmod(0o755)
+        for f in ("runelite/api.jar", "tools/asm.jar", "host/plugins-extra/devtools.jar", "out/osrs-runelite.apk"):
+            (self.main / "re" / f).parent.mkdir(parents=True, exist_ok=True)
+            (self.main / "re" / f).write_text("")
+        for a in (["init", "-q"], ["add", "tools"], ["-c", "user.name=dev", "-c", "user.email=dev@example.invalid", "commit", "-qm", "x"], ["worktree", "add", "-q", "--detach", str(self.w)]):
+            subprocess.run(["git", "-C", str(self.main), *a], check=True)
+        env = {k: v for k, v in os.environ.items() if k not in ("OSRS_RE", "HD_LIVE", "HD_TREE")}
+        env.update(CLIENT_BUILD=str(self.w / "build/check"), API_PROBE=str(self.main / "none"))
+        for p in (mock.patch.dict(os.environ, env, clear=True), mock.patch("store.STATE", str(Path(d.name, "state")))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_its_probe_has_the_store_it_reads_and_writes_nothing_in_it(self):
+        for _ in range(2):   # a worktree that has it is left as it is
+            self.assertEqual(client_replay.probe(str(self.w), "serial", "x"), ["ok x api@probe 1 of 1 methods pass (1 shown by this run)"])
+        self.assertTrue((self.w / "re/host/plugins-extra/api-probe.jar").exists())
+        self.assertEqual([p.name for p in (self.main / "re/host/plugins-extra").iterdir()], ["devtools.jar"])
+        self.assertFalse((self.w / "re/out").exists())   # a build's own: a ./check run here writes its own
+
+    def test_a_machine_without_the_store_could_not_run(self):
+        (self.main / "re/runelite/api.jar").unlink()
+        (self.main / "re/runelite").rmdir()
+        import server
+        with self.assertRaises(server.Failed):
+            client_replay.probe(str(self.w), "serial", "x")
 
 
 class OneAtATime(unittest.TestCase):

@@ -287,7 +287,9 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   it brought up, after the scenarios, and keeps `state/probe/<tree>.tsv`: each method's last conclusive result (pass or
   mismatch), over the report of live's tree, or over the prepared session's (`evidence/client-api/api-probe.tsv`, `$API_PROBE`)
   before any landing left one. A method that passed on live and is now a mismatch is a `FAIL verify/api@probe` line. A
-  release's replay does not probe: its tree was probed at its landing.
+  release's replay does not probe: its tree was probed at its landing. The script also reads the client's store
+  (`re/`, which git does not hold): where the build was kept and `./check` never ran, the replay links it as `./check` does,
+  what a build writes there staying the worktree's own; no store is exit 75.
 - **A change names its units** (`hd new --unit`, `hd criteria --unit`, `hd unit <slug> <unit>...`; refused when the definition
   has none such). A unit of a kind a program can write (`dialogue`, `shop`) produces the change's scenarios from its source at
   that moment, each carrying the unit's `recorded` and starting on its `at` (or `--at`): a unit no recording places is

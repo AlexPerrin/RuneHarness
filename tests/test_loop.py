@@ -421,6 +421,7 @@ class Loop(Sandbox):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         c = self.d / "app"
         (c / "tools").mkdir(parents=True)
+        (c / "re/runelite").mkdir(parents=True)   # the store, as ./check leaves it linked
         (c / "tools/api-probe.sh").write_text('#!/bin/sh\nmkdir -p "$1" && cp "$REPORT" "$1/api-probe.tsv"\n')
         (c / "tools/api-probe.sh").chmod(0o755)
         sh(c, "git", "init", "-q", ".", env=self.env)

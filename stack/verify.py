@@ -153,6 +153,8 @@ def main(slugs: list) -> int:
                 if failed > before and os.environ.get("HD_PREMISE"):   # a premise asks only whether anything of the change is refused
                     break
                 for on in x.get("on", ["desktop"]) if x.get("steps") else ():
+                    if on not in os.environ.get("HD_ON", on).split():   # stack/replay.py plays it on that client in another run
+                        continue
                     if on not in clients:
                         if on not in cfg.clients:
                             raise NoClient(f"hd.yaml names no client {on}")

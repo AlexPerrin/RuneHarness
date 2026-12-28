@@ -23,18 +23,25 @@ import facts  # noqa: E402
 import mobile  # noqa: E402
 import server  # noqa: E402
 
-START = {"desktop": ("desktop.py", "port"), "admin": ("desktop.py", "port", "admin"), "mobile": ("mobile.py", "serial")}   # hd.yaml `clients`: what
-# starts each, and what of its answer names it to its devtools
+START = {"desktop": ("desktop.py", "port"), "admin": ("desktop.py", "port", "admin"), "mobile": ("mobile.py", "serial"),
+         "mobile_admin": ("mobile.py", "serial", "admin")}   # hd.yaml `clients`: what starts each, and what of its answer names it to its devtools
+PHONE = [c for c in START if START[c][0] == "mobile.py"]   # one emulator, its app signed in anew as each: a server has one mobile, and the machine memory for no second
 
 
 def plays_on(change) -> set:
     return {c for x in change.criteria if x.get("steps") for c in x.get("on", ["desktop"])}
 
 
+def parts(on: set) -> list:
+    """The clients of a change in the runs that play it: one run, or one for each player its one phone is."""
+    phone = [c for c in PHONE if c in on]
+    return [on - set(phone[1:]), *({c} for c in phone[1:])]
+
+
 def clients(name: str, on: set, up: dict) -> dict:
     """What tells verify.py each client's port, all at once: one that is up (its answer of before) is at a first login again, another starts."""
     def words(c):
-        was = json.loads(up[f"HD_{c.upper()}"]) if f"HD_{c.upper()}" in up else {}
+        was = next((json.loads(up[k]) for x in (PHONE if c in PHONE else [c]) if (k := f"HD_{x.upper()}") in up), {})
         return ["again", name, *([str(was["port"])] if "port" in was else [])] if was else ["start", name]
     runs = {c: subprocess.Popen([sys.executable, os.path.join(HERE, START[c][0]), *words(c), *START[c][2:]], stdout=subprocess.PIPE, text=True) for c in sorted(on)}
     said = {c: p.communicate()[0] for c, p in runs.items()}
@@ -53,9 +60,9 @@ def main(slugs: list) -> int:
         r, up = subprocess.CompletedProcess([], 0, ""), {}
         try:
             server.up(name, tree, owner=os.getpid())
-            for s in slugs:
-                up |= clients(name, plays_on(changes[s]), up)   # started when a change first needs it, as in that change's own check
-                one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, **up}, stdout=subprocess.PIPE, text=True)
+            for s, on in [(s, part) for s in slugs for part in parts(plays_on(changes[s]))]:
+                up |= clients(name, on, up)   # started when a change first needs it, as in that change's own check
+                one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, **up, "HD_ON": " ".join(on)}, stdout=subprocess.PIPE, text=True)
                 r.stdout += one.stdout
                 r.returncode = one.returncode or r.returncode
                 if one.returncode == 1 and "FAIL " not in one.stdout:   # it ended on an error of its own: nothing was played

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The mobile of a test server (docs/ARCHITECTURE.md "Stack"): our APK on an Android emulator, on Windows through WSL interop.
 
-  stack/mobile.py start <name> [browser] [as <who>]   an emulator on server-of-<name>, logged in; prints its adb serial. browser: signed
-                                           in at Central's form (a change that touches sign-in), not seeded. as: one more mobile on that
+  stack/mobile.py start <name> [browser|admin] [as <who>]   an emulator on server-of-<name>, logged in; prints its adb serial. browser: signed
+                                           in at Central's form (a change that touches sign-in), not seeded. admin: its account, one
+                                           of its own, an administrator before its first login. as: one more mobile on that
                                            server, with an account of its own; CLIENT_BUILD: the directory of the client.apk and devtools.jar it runs
-  stack/mobile.py again <name> [as <who>]  that mobile's app as newly installed, logged in with a new account; prints its serial
+  stack/mobile.py again <name> [admin] [as <who>]  that mobile's app as newly installed, logged in with a new account; prints its serial
   stack/mobile.py stop <name> [as <who>]   gone
 What runs is state/stack/<name>/mobile[-<who>]/: serial, emulator.pid and relay.pid (Windows'), their logs. The emulator resumes the
 prepared phone read-only, so nothing of a run stays on it. Its only resolver and way out are stack/allow.py; the app is not
@@ -144,7 +145,7 @@ def checked(apk: str, state: str, revision: str) -> None:
         raise Failed(f"the APK is not of revision {revision}, the server's")
 
 
-def start(name: str, browser: bool = False, who: str = "", sample: bool = False, account: str = "") -> str:
+def start(name: str, browser: bool = False, who: str = "", sample: bool = False, account: str = "", admin: bool = False) -> str:
     on, state, d = server.labels(name), os.path.join(server.STATE, name), directory(name, who)
     if not on:
         raise Failed(f"no server of {name}: stack/server.py up")
@@ -161,17 +162,17 @@ def start(name: str, browser: bool = False, who: str = "", sample: bool = False,
             until(d, adb, "adbd ran as root", lambda: adb("shell", "id", "-u").strip() == "0")
             network.capture(adb, lambda script: subprocess.Popen([ADB, "-s", read(d, "serial"), "shell", f"nohup sh -c '{script}' >/dev/null 2>&1 &"], start_new_session=True))
         install(adb, apk, on)
-        sign_in(d, adb, on, name, account or name + who, browser)
+        sign_in(d, adb, on, name, account or name + who + " admin" * admin, browser, admin)   # an ordinary start never meets the administrator's account
     except BaseException:
         stop(name, keep=True, who=who)
         raise
     return read(d, "serial")
 
 
-def sign_in(d: str, adb, on: dict, name: str, account: str, browser: bool = False) -> None:
+def sign_in(d: str, adb, on: dict, name: str, account: str, browser: bool = False, admin: bool = False) -> None:
     got = ""
     try:
-        got = mobile_login.Login(adb, account, on["hd.http"], server.container(name)).run(browser)
+        got = mobile_login.Login(adb, account, on["hd.http"], server.container(name), (lambda who: administrator(name, who)) if admin else None).run(browser)
     finally:
         if got != "LOGGED_IN":
             open(f"{d}/failed.logcat", "w").write(adb("logcat", "-d", "-v", "threadtime"))
@@ -179,7 +180,13 @@ def sign_in(d: str, adb, on: dict, name: str, account: str, browser: bool = Fals
         raise Failed(f"mobile: {got}")
 
 
-def again(name: str, who: str = "") -> str:
+def administrator(name: str, account: str) -> None:
+    """The account, which its sign-in at Central has just registered: the login that follows reads its rights."""
+    if not server.sql(name, f"update accounts set rights = 'ADMINISTRATOR' where lower(account_name) = '{account}' returning id"):
+        raise Failed(f"Central holds no account {account} to make an administrator")
+
+
+def again(name: str, who: str = "", admin: bool = False) -> str:
     """That mobile at a first login: every file of the app gone (its settings, its plugins'), an account no one has played."""
     on, d = server.labels(name), directory(name, who)
     serial = read(d, "serial")
@@ -189,7 +196,7 @@ def again(name: str, who: str = "") -> str:
     if "Success" not in (said := adb("shell", "pm", "clear", PKG)):
         raise Failed(f"the app's data was not cleared: {said.strip()[-300:]}")
     plugins(adb)
-    sign_in(d, adb, on, name, f"{name}{who}{time.time_ns()}")
+    sign_in(d, adb, on, name, f"{name}{who}{time.time_ns()}", admin=admin)
     return serial
 
 
@@ -325,10 +332,10 @@ def main(a: list) -> int:
         who = ""
         if a[-2:-1] == ["as"]:
             a, who = a[:-2], a[-1]
-        if a[:1] == ["start"] and (len(a) == 2 or a[2:] == ["browser"]):
-            print(f"LOGGED_IN {a[1]}: serial {start(a[1], len(a) == 3, who)}")
-        elif a[:1] == ["again"] and len(a) == 2:
-            print(f"LOGGED_IN {a[1]}: serial {again(a[1], who)}")
+        if a[:1] == ["start"] and (len(a) == 2 or a[2:] in (["browser"], ["admin"])):
+            print(f"LOGGED_IN {a[1]}: serial {start(a[1], a[2:] == ["browser"], who, admin=a[2:] == ["admin"])}")
+        elif a[:1] == ["again"] and (len(a) == 2 or a[2:] == ["admin"]):
+            print(f"LOGGED_IN {a[1]}: serial {again(a[1], who, len(a) == 3)}")
         elif a[:1] == ["stop"] and len(a) == 2:
             stop(a[1], who=who)
             print(f"stopped the mobile of {a[1]}")

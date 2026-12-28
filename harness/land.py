@@ -32,6 +32,7 @@ from room import CouldNotRun  # noqa: E402
 from store import ROOT, STATE  # noqa: E402
 
 RERERE = ("-c", "rerere.enabled=true", "-c", "rerere.autoupdate=true")
+MADE_OF = "land.py: "   # a worktree's lock: then the changes it was made for, and <repo>:<commit> for what no change names
 FAIL = re.compile(r"^FAIL (?P<rule>\S+) (?P<note>.*)$", re.M)
 
 
@@ -58,19 +59,22 @@ def only_one(name: str):
         yield
 
 
-def worktree(repo, name: str, at: str) -> str:
-    """A detached worktree at a commit, made afresh. What a dev resolved in the last one is in git's rerere record."""
+def worktree(repo, name: str, at: str, made_of: list) -> str:
+    """A detached worktree at a commit, made afresh. What a dev resolved in the last one is in git's rerere record. Git's own
+    lock on it says from its first moment what it is made of: once all of that is landed or closed, stack/sweep.py drops it."""
     w = os.path.join(repo.path, ".worktrees", name)
     room.hold(w)   # no sweep takes it while this runs
     drop(repo, w)
-    git(repo.path, "worktree", "add", "-q", "--detach", w, at)
+    git(repo.path, "worktree", "add", "-q", "--lock", "--reason", MADE_OF + " ".join(made_of), "--detach", w, at)
     return w
 
 
 def drop(repo, w: str) -> None:
+    """Whatever it holds: it was made from commits, and a resolution typed there goes to rerere first."""
     if os.path.exists(w):
         subprocess.run(["git", "-C", w, *RERERE, "rerere"], capture_output=True)
-        git(repo.path, "worktree", "remove", "--force", w)
+        shutil.rmtree(w)
+    git(repo.path, "worktree", "remove", "-f", "-f", w, ok=(0, 128))   # locked, so prune leaves it; 128: git knows of none
     git(repo.path, "worktree", "prune")
 
 
@@ -194,7 +198,7 @@ def due(cfg, cs: list) -> str:
     return "; ".join(f"{s}: {x.kind} {x.why}".strip() for s, x in steps.items() if x.kind != "land")
 
 
-def locked(cfg, repo, w: str, name: str, live: str, slugs: list, check_only: bool) -> None:
+def locked(cfg, repo, w: str, name: str, made_of: list, live: str, slugs: list, check_only: bool) -> None:
     """A library lands with the server built with it: the server's stack.lock names its commit, the server's check and the
     scenarios run on that, and the library is pushed just before the server. Killed between the two, the change is not live
     yet, as no lock names it, and is landed again."""
@@ -215,11 +219,11 @@ def locked(cfg, repo, w: str, name: str, live: str, slugs: list, check_only: boo
     def first():
         if not push(repo, w, live):
             raise Moved
-    land(cfg, server, f"{repo.key}-{name}"[:80], lock, lambda _: slugs, check_only, first=first)
+    land(cfg, server, f"{repo.key}-{name}"[:80], made_of, lock, lambda _: slugs, check_only, first=first)
 
 
-def land(cfg, repo, name: str, build, slugs, check_only=False, of=(), first=lambda: None) -> str:
-    """build(worktree) makes the merge and returns its message; slugs(live): the changes whose scenarios replay; first: what is
+def land(cfg, repo, name: str, made_of: list, build, slugs, check_only=False, of=(), first=lambda: None) -> str:
+    """made_of: worktree()'s; build(worktree) makes the merge and returns its message; slugs(live): the changes whose scenarios replay; first: what is
     done once all passed, before the push."""
     given = name
     if not check_only and not repo.drives:
@@ -231,7 +235,7 @@ def land(cfg, repo, name: str, build, slugs, check_only=False, of=(), first=lamb
             live = facts.live_commit(repo)
             if not check_only and of and (why := due(cfg, of)):
                 raise NotDue(why)
-            w = worktree(repo, name, live)
+            w = worktree(repo, name, live, made_of)
             message = build(w)
             if repo.gamevals:
                 ids.renumber(repo, w, live, CouldNotRun)
@@ -239,7 +243,7 @@ def land(cfg, repo, name: str, build, slugs, check_only=False, of=(), first=lamb
             check(cfg, repo, w, live)
             if repo.locked_in:
                 try:
-                    locked(cfg, repo, w, given, live, slugs(live), check_only)
+                    locked(cfg, repo, w, given, made_of, live, slugs(live), check_only)
                 except Moved:
                     continue
             else:
@@ -272,7 +276,7 @@ def deploy(cfg, repo) -> None:
             live = facts.live_commit(repo)
             keep = kept(repo, git(repo.path, "rev-parse", f"{live}^{{tree}}"))
             if repo.built and not os.path.exists(keep):
-                w = worktree(repo, "deploy", live)
+                w = worktree(repo, "deploy", live, [f"{repo.key}:{live}"])
                 check(cfg, repo, w, live)
                 drop(repo, w)
             run(repo.deploy, ROOT, HD_LIVE=live, HD_BUILT=keep)
@@ -301,7 +305,7 @@ def land_change(cfg, c, check_only=False) -> str:
         scoped(w, c)
         return f"{c.title}\n\nChange: {c.slug}"
     try:
-        return land(cfg, c.repo, c.slug, build, lambda live: [c.slug], check_only, of=[c])
+        return land(cfg, c.repo, c.slug, [c.slug], build, lambda live: [c.slug], check_only, of=[c])
     except Refused as e:
         if not check_only:
             facts.add_verdict(c, False, [{"id": r, "ok": False, "note": n} for r, n in e.rows], "land")
@@ -330,7 +334,7 @@ def land_together(cfg, cs: list) -> str:
         merging = None
         return f"{cs[-1].title}\n\nChange: {cs[-1].slug}"
     try:
-        return land(cfg, repo, "-".join(c.slug for c in cs)[:80], build, lambda live: [c.slug for c in cs], of=cs)
+        return land(cfg, repo, "-".join(c.slug for c in cs)[:80], [c.slug for c in cs], build, lambda live: [c.slug for c in cs], of=cs)
     except Refused as e:
         named = {merging.slug} if merging else {n.split(":")[0] for r, n in e.rows if r.startswith("verify/")}
         later = [c for c in cs if c.slug in named]
@@ -358,7 +362,7 @@ def premise(cfg, cs: list) -> dict:
     facts.fetch(repo)
     live = facts.live_commit(repo)
     with only_one(f"premise.{repo.key}"):
-        w = worktree(repo, "premise", live)
+        w = worktree(repo, "premise", live, [c.slug for c in cs])
         tree = git(w, "rev-parse", "HEAD^{tree}")
         check(cfg, repo, w, live)
         try:
@@ -384,7 +388,7 @@ def land_ref(cfg, repo, ref: str) -> str:
         merge(w, at, repo.gamevals)
         return f"Merge {ref} {at[:9]}"
     server = cfg.repos.get(repo.locked_in)   # under a library, every landed change of the server too
-    return land(cfg, repo, "ref-" + re.sub(r"\W+", "-", ref), build, lambda live: sorted({*facts.landings(repo, live), *(facts.landings(server, facts.live_commit(server)) if server else ())}))
+    return land(cfg, repo, "ref-" + re.sub(r"\W+", "-", ref), [f"{repo.key}:{at}"], build, lambda live: sorted({*facts.landings(repo, live), *(facts.landings(server, facts.live_commit(server)) if server else ())}))
 
 
 def revert(cfg, c, why: str) -> str:
@@ -396,7 +400,7 @@ def revert(cfg, c, why: str) -> str:
         if files := git(w, "diff", "--name-only", "--diff-filter=U"):
             raise Refused([("land/conflict", f"{f}: the revert conflicts with what landed since") for f in files.splitlines()])
         return f"Revert {c.title}\n\n{why}\n\nReverts-Change: {c.slug}"
-    return land(cfg, c.repo, f"revert-{c.slug}", build, lambda live: [])
+    return land(cfg, c.repo, f"revert-{c.slug}", [c.slug], build, lambda live: [])
 
 
 def main() -> int:

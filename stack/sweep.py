@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """What outlived its owner goes (docs/ARCHITECTURE.md "Stack"): store.sweep starts this when a run or a process that owns something ends.
 
-  stack/sweep.py                 one line for each thing removed, and for each worktree kept for its work
+  stack/sweep.py                 one line for each thing removed, and for each dev's worktree kept for its work
   stack/sweep.py <pid> <start>   the same once that process has ended; nothing when another waits for it already
   stack/sweep.py stalled         the same, the machine being stalled for memory
 Builds whose process is gone; test servers, their clients and databases, and mobiles whose process or run is gone; lookups whose session
 is gone; the scratch folders of runs that ended; the images of trees nothing names; the worktrees and branches of landed and closed changes,
-one with work no remote has being named and kept. A deployed server is never one. When the machine stalls for memory with no build to end, the newest test server goes.
+a dev's with work no remote has being named and kept. A deployed server is never one. When the machine stalls for memory with no build to end, the newest test server goes.
 """
 import contextlib
 import fcntl
@@ -22,6 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
 import desktop  # noqa: E402
 import facts  # noqa: E402
+import land  # noqa: E402
 import mobile  # noqa: E402
 import room  # noqa: E402
 import server  # noqa: E402
@@ -114,24 +115,30 @@ def unpushed(path: str, at: str) -> str:
 
 
 def worktrees(runs: list) -> list:
-    """A line for each worktree and branch of a landed or closed change with no live run: gone, or why it stays. Only those a run or
-    land.py makes under the change's name are looked at: another is a person's. Git itself refuses to remove one that changed meanwhile."""
+    """A line for each worktree and branch of a landed or closed change with no live run: gone, or why it stays. land.py's say what
+    they are made of and hold no work (land.drop); a dev's is <slug>, and git itself refuses to remove one that changed meanwhile.
+    Any other is a person's."""
     cfg, out, alive = facts.config(), [], {r["change"] for r in runs}
-    done = [c for c in facts.changes(cfg).values() if c.repo.drives and c.slug not in alive and (c.closed or facts.landing(cfg, c))]
-    for repo in {c.repo.key: c.repo for c in done}.values():
-        its = [c for c in done if c.repo == repo]
-        names = {os.path.join(repo.path, ".worktrees", made + c.slug) for c in its for made in ("", "check-", "land-", "land-revert-")}
-        for w in re.findall(r"(?m)^worktree (.*)$", facts.git(repo.path, "worktree", "list", "--porcelain")):
-            if w not in names or not os.path.isdir(w):
+    done = {s: c for s, c in facts.changes(cfg).items() if s not in alive and (c.closed or facts.landing(cfg, c))}
+
+    def over(what: str) -> bool:
+        key, _, at = what.partition(":")
+        return key in done if not at else key in cfg.repos and facts.is_ancestor(cfg.repos[key], at, facts.live_commit(cfg.repos[key]))
+    for repo in (r for r in cfg.repos.values() if r.drives):
+        its = [c for c in done.values() if c.repo == repo]
+        devs = {os.path.join(repo.path, ".worktrees", c.slug) for c in its}
+        for entry in facts.git(repo.path, "worktree", "list", "--porcelain").split("\n\n"):
+            w, made_of = entry.split("\n")[0].removeprefix("worktree "), re.search(rf"(?m)^locked {land.MADE_OF}(.*)$", entry)
+            if not (all(map(over, made_of[1].split())) if made_of else w in devs and os.path.isdir(w)):
                 continue
             with room.unheld(w) as free:
                 try:
-                    if free and (why := work(w)):
+                    if free and not made_of and (why := work(w)):
                         out.append(f"kept     {w}: {why}")
                     elif free:
-                        facts.git(repo.path, "worktree", "remove", w)
-                        out.append(f"swept    {w}: its change is landed or closed")
-                except facts.GitError as e:
+                        land.drop(repo, w) if made_of else facts.git(repo.path, "worktree", "remove", w)
+                        out.append(f"swept    {w}: " + ("all it was made of" if made_of else "its change") + " is landed or closed")
+                except (facts.GitError, OSError) as e:
                     out.append(f"kept     {w}: {e}")
         used = set(re.findall(r"(?m)^branch refs/heads/(.*)$", facts.git(repo.path, "worktree", "list", "--porcelain")))
         for c in its:

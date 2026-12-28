@@ -169,9 +169,11 @@ nothing when one of those cannot be read. A process holds the trees it uses unti
 deploy, `stack/server.py` before it looks for an image), and the sweep passes over a tree that is held; one it is removing is waited for, found gone, and
 packed again from its checkout, which is built first where nothing of it is left. The build cache is Docker's own to collect.
 
-Last, in the repos this harness drives, a sweep removes the worktrees of each landed or closed change that has no live run: `<repo>/.worktrees/<slug>` and those
-`land.py` left under its name. One with an uncommitted file, evidence, or a commit no remote-tracking ref holds stays, and each sweep names it in a
-`kept` line; one `land.py` is using is held and passed over. The change's local branch goes too once no worktree has it checked out and a remote holds its
+Last, in the repos this harness drives, a sweep removes the worktrees of each landed or closed change that has no live run. A dev's, `<repo>/.worktrees/<slug>`,
+stays while it has an uncommitted file, evidence, or a commit no remote-tracking ref holds, and each sweep names it in a `kept` line. One `land.py` made is
+locked by git with the reason `land.py: <what it is made of>`, written as it is made: its changes, or `<repo>:<commit>` for a ref or a deploy. A refusal or
+a kill leaves it there for its logs and its conflict; once each of those is landed or closed (a commit: on live) it goes with all it holds, as it is made from
+commits and a resolution typed in it is recorded in git's rerere first. One `land.py` is using is held and passed over. The change's local branch goes too once no worktree has it checked out and a remote holds its
 tip, unless the change is a feature's member, whose package is made from it. A worktree or branch no change names is a person's, and is not looked at.
 
 The lookups (`gameval_search`, `cache_search`) answer from what the live server runs: `mcp/osrs-mcp.sh` starts `osrs-mcp:<tree>`

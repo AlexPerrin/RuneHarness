@@ -230,7 +230,7 @@ A repo's `replay` command runs on the merged tree with the changes to replay; th
 that run. `stack/verify.py <slug>...` runs each criterion that has `steps` on every client it names: one devtools call after another
 over that client's MCP server. A server change's scenario that fails is played once more on a new server; one that then passes is
 unsteady, exit 75, neither a pass nor the dev's failure. A step fails on a tool error, a `wait_for` answered `met: false`, or an answer without what
-`expect` names (an object: those keys; a string: contained; a list: each item is among those there). A step with an argument its
+`expect` names (an object: those keys; a string: contained, or a list of its parts, in order; a list: each item is among those there). A step with an argument its
 tool does not read is refused unplayed, for the tool would ignore it, and a `walk_to` ends on arrival. The bridge asks a
 busy client again (a read, a walk's click), as while it loads a map region. A client that never answers is exit 75.
 
@@ -296,11 +296,13 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   gives, where the table lists it by a page title such as 'Thorny hedge (bagged)'), and the change names the shop's unit too. One
   received item the transcript names by its own page is read in the inventory. Any other end is named in the criterion's
   text for the run to complete. The unit carries `ways`, how many scenarios, and `open`, how many a run completes, by
-  kind: those ends; `state`, a scenario of a subsection, of overhead lines or of a section that is neither the transcript's
-  only one nor its Standard dialogue, which starts from a state or an act its heading names; `random`, a pick of the game
+  kind: those ends; `state`, a scenario of any section but the Standard dialogue or one without a name, which starts from a
+  state or an act its heading names, or one past a menu with an option under a condition; `random`, a pick of the game
   that branches or says more than a line; `cases`, a condition of the transcript whose cases say more than a line (cases
   of one line each are one step expecting any of them, and the way goes on); `untalked`, every scenario where none of the cache's NPCs of the name has
-  Talk-to. Where the game picks among lines, the scenario is one, expecting any of them (`expect: {any: [...]}`). A section
+  Talk-to. Where the game picks among lines, the scenario is one, expecting any of them (`expect: {any: [...]}`). An option under a
+  condition is expected only where it is picked, and the criterion's text names the condition; a placeholder ([player name])
+  is expected as what surrounds it. A section
   whose heading is another option of the NPC (the unit's `starts`) is opened by that option. A unit's symbols are those of
   its name that have Talk-to. `hd define` prints the sum: its largest kind is the next rule of the generator.
 - **Compared with the official game** (`stack/replay.py` `beside`). When such scenarios pass, each desktop is logged out,

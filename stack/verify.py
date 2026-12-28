@@ -110,8 +110,9 @@ def differs(want, got, at="") -> str:
         return next((d for k, v in want.items() if (d := differs(v, got.get(k), f"{at}.{k}".lstrip(".")))), "")
     if isinstance(want, list) and isinstance(got, list):   # each wanted item is among those there
         return next((f"{at or 'answer'} has no {w!r}" for w in want if all(differs(w, g) for g in got)), "")
-    if isinstance(want, str) and isinstance(got, str):
-        return "" if want in got or want in re.sub(r"<[^>]*>", "", got.replace("<br>", " ")) else f"{at or 'answer'} is {got[:120]!r}, without {want!r}"
+    if isinstance(want, (str, list)) and isinstance(got, str):   # a list: its parts, in this order
+        parts = re.compile(".*?".join(re.escape(w) for w in ([want] if isinstance(want, str) else want)), re.S)
+        return "" if parts.search(got) or parts.search(re.sub(r"<[^>]*>", "", got.replace("<br>", " "))) else f"{at or 'answer'} is {got[:120]!r}, without {want!r}"
     return "" if want == got else f"{at or 'answer'} is {got!r}, not {want!r}"
 
 

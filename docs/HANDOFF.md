@@ -87,6 +87,13 @@ start nothing new and to say when nothing of its runs. Where this stands is read
 - The cutover's session:
   `tmux new-session -d -s rune-cutover -c ~/RuneHarness/.worktrees/v10 claude --remote-control "v10 cutover" "<the user's prompt for step 7>"`. The old one
   is closed by the user; two never work at once.
+- What the new orchestrator is told, as `hd` does not show it: a run's mobile replay or `--check` goes under
+  `flock state/phone.lock flock -s state/stack/live.lock`, a fork landing whose scenarios use a phone under `flock state/phone.lock` alone, as its
+  deploy takes `live.lock` for itself and an outer shared hold would block it for ever (server-clan-channels: read `on` in its criteria.json
+  before its landing); the card of `fix/concurrent-transactions` is shown to the user and published only on their own approval;
+  server-clan-channels has no `feature:` and no card until the user's word, and its waits of 7 and 90 days (acc-15, acc-15a) and 501st member
+  (acc-18) were read from code, never played; no run searches from `/` or `/mnt` (h-search-crosses-windows). Due: the landing of
+  server-clan-channels (148e3d4) and the judge of pr-fix-concurrent-transactions-fork (b3a5ed6).
 - Each is done when it answers and its transcript holds `/remote-control is active`; the new orchestrator is given the notes of the one before it.
 
 7. **The end.** The items of "Not built" are filed. What is left:

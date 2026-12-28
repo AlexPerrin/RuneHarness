@@ -42,6 +42,13 @@ class Land(Sandbox):
         self.assertEqual(self.next("x"), "")
         self.assertEqual(self.git("server", "log", "--first-parent", "--format=%s", "fork/staging").splitlines(), ["feat: x", "base"])
 
+    def test_a_landing_that_is_stopped_has_said_what_its_command_said(self):
+        script = f"import sys; sys.path.insert(0, {str(ROOT / 'harness')!r}); import land; land.run('echo first pass: FAIL a; read end', '/tmp')"
+        with subprocess.Popen([sys.executable, "-c", script], env=self.env, stdin=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as p:
+            self.assertEqual("first pass: FAIL a\n", p.stderr.readline())   # the command still runs: it waits for a line
+            self.assertIsNone(p.poll())
+            p.kill()
+
     def test_two_at_once_both_land(self):
         for s in ("x", "y"):
             self.passed(s, **{f"{s}_txt": "1\n"})

@@ -174,15 +174,24 @@ def marked(path: str) -> bool:
 
 
 def run(cmd: str, w: str, within=(), **env) -> str:
-    """A check or replay command under the one contract: 0 passed, 1 FAIL lines, anything else could not run."""
-    r = subprocess.run([*within, "/bin/sh", "-c", cmd], cwd=w, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, "HD_ROOT": ROOT, **env})
-    sys.stderr.write(r.stdout)
-    if r.returncode == 0:
-        return r.stdout
-    rows = [(m["rule"], m["note"]) for m in FAIL.finditer(r.stdout)]
-    if r.returncode == 1 and rows:
+    """A check or replay command under the one contract: 0 passed, 1 FAIL lines, anything else could not run. What it says is
+    passed on line by line: a landing that is stopped has said it."""
+    said = ""
+    with subprocess.Popen([*within, "/bin/sh", "-c", cmd], cwd=w, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, "HD_ROOT": ROOT, **env}) as p:
+        try:
+            for line in p.stdout:
+                said += line
+                sys.stderr.write(line)
+                sys.stderr.flush()
+        except BaseException:   # as subprocess.run does: what is stopped leaves no command behind
+            p.kill()
+            raise
+    if p.returncode == 0:
+        return said
+    rows = [(m["rule"], m["note"]) for m in FAIL.finditer(said)]
+    if p.returncode == 1 and rows:
         raise Refused(rows)
-    raise CouldNotRun(f"{cmd}: exit {r.returncode}{'' if r.returncode != 1 else ' and no FAIL line'}\n{r.stdout[-600:]}")
+    raise CouldNotRun(f"{cmd}: exit {p.returncode}{'' if p.returncode != 1 else ' and no FAIL line'}\n{said[-600:]}")
 
 
 def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), again=False, **env) -> None:

@@ -53,7 +53,7 @@ copy's card `pr-release-243.3-v0.1.3-client` is a trial and is never published.
 | the dev says it is done | `refs/hd/<slug>/ready` | `hd ready` |
 | the judgment | `refs/hd/<slug>/verdict/<n>` | `hd verdict`; `land.py` when it refuses |
 | it is live | a commit on the live branch's first-parent line with the trailer `Change: <slug>`, no later `Reverts-Change:` | `land.py` |
-| what runs | the commit the repo's `running` command prints | its `deploy` command |
+| what runs | the commit the repo's `running` command prints, and after it what else a deploy would change | its `deploy` command |
 | runs, cards, approvals, publish steps, triage | `run card approval publish_step finding` | the hook, `publish.py` |
 
 A change's folder is committed to this checkout, alone, by each `hd` command that writes it and at each run's hand-back; these
@@ -215,7 +215,10 @@ runs, copies the database and renames the old container; a server that does not 
 by putting both back. A client replay and that replacement of the server it plays on wait for each other to end
 (`server.used`: `state/stack/<name>.lock`, shared by replays, a deploy's alone, freed with the process; each queues on
 `<name>.turn`, so a waiting deploy goes before replays that come later). The landing has pushed and the deploy has built before it
-waits. `running` reads the commit from the label of a running container.
+waits. `running` reads the commit from the label of a running container, and says `on an older config` after it when the harness
+would now give that server other files or container options than it was given (`server.given`: the label `hd.given` is their
+digest, `hd.game.yml` the image's own file they are made from). `hd` then lists the deploy, which replaces the server the same
+way on the same commit; one with nothing changed restarts nothing.
 
 What is kept by hand, and nothing removes:
 

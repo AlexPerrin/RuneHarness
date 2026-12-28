@@ -115,7 +115,7 @@ def lines(cfg=None) -> list:
             if facts.git(repo.path, "rev-parse", "-q", "--verify", ref, ok=(0, 1)) and not facts.is_ancestor(repo, ref, here):
                 rest.append(f"land     {LAND} --from {ref} --repo {repo.key}   not on {repo.live} yet")
         if repo.running and (now := facts.running(repo)) != here:
-            rest.append(f"deploy   {LAND} --deploy {repo.key}   runs {now[:9] or 'nothing'}, live is {here[:9]}")
+            rest.append(f"deploy   {LAND} --deploy {repo.key}   runs {now[:9] + now[40:] or 'nothing'}, live is {here[:9]}")
     if why := room.low(cfg):
         rest.append(f"disk     {why}" + (f". On it: {there}; compaction is due" if (there := room.held(cfg)) else ""))
     for slug, r in live.items():

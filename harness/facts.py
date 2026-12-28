@@ -47,7 +47,7 @@ class Repo:
     check: str = "./check"   # run in the merged tree
     replay: str = 'python3 "$HD_ROOT/stack/verify.py"'   # replays the changes it is given on the merged tree, run in it
     deploy: str = ""     # makes what runs equal live
-    running: str = ""    # prints the commit that runs
+    running: str = ""    # prints the commit that runs, and after it what else a deploy would change
     define: str = ""     # prints the units the sources show, a JSON object a line: {id, kind, source, symbols, of}
     built: tuple = ()    # the files the check leaves in its worktree that the replay plays and the deploy installs: kept by tree (land.py)
     spawns: str = ""     # the folder of the tree that places NPCs in the world: a unit none of whose symbols it names is not there to act on
@@ -458,7 +458,8 @@ def landing(cfg: Config, c: Change) -> str:
 
 
 def running(repo: Repo) -> str:
-    """The commit the repo's deployment reports, or '' when nothing answers."""
+    """The commit the repo's deployment reports, or '' when nothing answers; words after it say what else of it is not what a deploy
+    would make now, and it is due."""
     r = subprocess.run(repo.running, shell=True, cwd=ROOT, capture_output=True, text=True)
     return r.stdout.strip() if r.returncode == 0 else ""
 
@@ -485,7 +486,7 @@ def unmet(cfg: Config, all: dict, c: Change) -> str:
             return f"dep {d} has not landed"
         if dep.repo.server and not c.repo.server:   # only the test server reaches a client
             server = cfg.repos[dep.repo.locked_in] if dep.repo.locked_in else dep.repo
-            now = running(server)
+            now = running(server).partition(" ")[0]
             held = lock(server, now).get(dep.repo.key, "") if now and dep.repo.locked_in else now
             if not held or not is_ancestor(dep.repo, sha, held):
                 return f"dep {d} is not on the test server yet"

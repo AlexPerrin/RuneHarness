@@ -1,6 +1,7 @@
 """The server's bring-up, where it needs no docker (REQUIREMENTS H5, H8)."""
 import contextlib
 import io
+import json
 import re
 import shutil
 import subprocess
@@ -48,6 +49,73 @@ class Stack(unittest.TestCase):
             server.keys(d)
             self.assertEqual(first, open(f"{d}/client.key").read())
             self.assertRegex(first, r"^Exponent: 10001\nModulus: [0-9a-f]{256}$")
+
+    def test_a_deployed_server_is_given_what_the_harness_writes_now_and_restarts_for_nothing_else(self):   # a landed jav_config.ws reached live at the next server commit alone
+        on, volumes, acts, real = {}, {}, [], server.sh   # name: {labels, up}, name: content
+
+        def docker(*a, check=True, **k):
+            if a[0] != "docker":
+                return "" if a[0] == "git" else real(*a, check=check, **k)
+            what, last = a[1], a[-1]
+            if what in ("create", "start", "stop", "rename", "restart") or a[1:3] == ("volume", "rm"):
+                acts.append(what)
+            if what == "inspect":
+                c = on.get(last)
+                return "" if not c else json.dumps(c["labels"]) if "Labels" in a[3] else str(c["up"]).lower()
+            if what == "create":
+                on[a[3]] = {"labels": dict(a[i + 1].split("=", 1) for i, x in enumerate(a) if x == "--label"), "up": False}
+                volumes.setdefault(a[3], "new")
+            elif what in ("start", "stop"):
+                on[last]["up"] = what == "start"
+            elif what == "rename":
+                on[last] = on.pop(a[2])
+            elif what == "rm":
+                on.pop(last)
+            elif what == "ps":
+                return "id" if a[-1][6:-1] in on else ""
+            elif a[1:3] == ("volume", "ls"):
+                return "id" if a[-1][6:-1] in volumes else ""
+            elif a[1:3] == ("volume", "rm"):
+                volumes.pop(last, None)
+            elif what == "run" and "cat" in a:
+                return "revision: 243\ncentral:\n  x: 1"
+            elif what == "run" and any(x.endswith(":/old:ro") for x in a):
+                old, new = (x.split(":")[0] for x in a if ":/old" in x or ":/new" in x)
+                volumes[new] = volumes[old]
+            return "image" if what == "images" else ""
+
+        def said():
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(0, server.main(["running", "x"]))
+            return out.getvalue().strip()
+        deploy = lambda: server.deploy("x", "/repo", "c1", [1, 2, 3])
+        jav, yml, given = server.jav_config, server.game_yml, server.given
+
+        def options(*a):
+            files, to, had, _ = given(*a)
+            return files, to, had + ["-e", "NEW=1"], "the digest of these"
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(server, sh=docker, STATE=f"{d}/stack", built=lambda *a: "tree", ready=lambda *a: None, sql=lambda *a: ""), \
+                mock.patch.object(server.room, "hold"):
+            deploy()
+            volumes["server-of-x"] = "players"
+            self.assertEqual("c1", said())
+            acts.clear()
+            deploy()
+            self.assertEqual([], acts)
+            for changed in ({"jav_config": lambda *a: jav(*a) + "param=99=1\n"}, {"game_yml": lambda *a: yml(*a) + "new: 1\n"}, {"given": options}):
+                with self.subTest(changed=list(changed)), mock.patch.multiple(server, **changed):
+                    self.assertEqual("c1 on an older config", said())
+                    with mock.patch.object(server, "ready", side_effect=[server.Failed("dead"), None]):   # the new one dies, the one before gets ready
+                        self.assertRaisesRegex(server.Failed, "c1 did not get ready, c1 runs: dead", deploy)
+                    self.assertEqual(("c1 on an older config", {"server-of-x": "players"}), (said(), {k: v for k, v in volumes.items() if not k.endswith("-before")}))
+                    deploy()
+                    self.assertEqual(("c1", {"server-of-x": "players"}, ["server-of-x"]), (said(), volumes, list(on)))
+                    acts.clear()
+                    deploy()
+                    self.assertEqual([], acts)
+            del on["server-of-x"]["labels"]["hd.given"]   # one deployed before the label was
+            self.assertEqual("c1 on an older config", said())
 
     def test_a_tree_is_packed_with_the_lookups_built_from_it(self):   # fault 855: osrs-mcp ran old jars over an old revision's data
         with tempfile.TemporaryDirectory() as d:

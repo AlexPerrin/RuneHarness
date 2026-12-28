@@ -9,12 +9,13 @@
   stack/server.py log <name> [regex]
   stack/server.py deploy <name> <repo> <commit> <game> <https> <http>   that commit's server on those ports, on <name>'s database
                                               as it is, once no client replay plays on it; what ran before is put back when it does not get ready
-  stack/server.py running <name>              the commit a deploy left running
+  stack/server.py running <name>              the commit a deploy left running, and whether what it is given has changed since
 The container's labels are the only record of what runs. exit 0 done · 75 the host's fault or the server's: the last line says
 """
 import contextlib
 import fcntl
 import glob
+import hashlib
 import json
 import os
 import re
@@ -160,10 +161,9 @@ def free_ports(n: int) -> list:
             s.close()
 
 
-def game_yml(tree: str, quests: str, token: str) -> str:
-    """The image's with the sign-in's secret; a test's (quests) also with that quest mode and no idle logout: a run's client
+def game_yml(y: str, quests: str, token: str) -> str:
+    """The image's (y) with the sign-in's secret; a test's (quests) also with that quest mode and no idle logout: a run's client
     idles while its agent reads."""
-    y = sh("docker", "run", "--rm", "--entrypoint", "cat", f"server:{tree}", "/app/game.yml")
     if quests:
         y, n = re.subn(r'(?ms)^(  quest-requirements:.*?^    mode: *)"[^"]*"', rf'\1"{quests}"', y, count=1)
         if n != 1:
@@ -198,6 +198,25 @@ def keys(d: str) -> None:
         open(f"{d}/client.key", "w").write(f"Exponent: 10001\nModulus: {n}")
 
 
+def given(name: str, y: str, quests: str, commit: str, game, https, http) -> tuple:
+    """All a server is given besides its image, whose game.yml is y: the files written for it, where each of its files goes, its
+    container's options; and the digest of them all, by which a deployed one is known to be given what it would be now."""
+    d, at = os.path.join(STATE, name), "" if commit else "127.0.0.1:"
+    files = {"game.yml": game_yml(y, quests, issuer.key(f"{d}/token")), "jav_config.ws": jav_config(revision(y), https, http)}
+    to = {"game.key": ".data/game.key", "client.key": ".data/client.key", "game.yml": "game.yml", "jav_config.ws": "jav_config.ws",
+          "token/tls.p12": ".data/central-tls.p12"}
+    options = [*(["--restart", "unless-stopped"] if commit else ["--cpus=4"]),
+               "-p", f"{at}{game}:43594", "-p", f"{at}{https}:8443", "-p", f"{at}{http}:9090", "-v", f"{container(name)}:/app/.data/postgres",
+               "-e", f"OPENRUNE_SIGN_IN_TOKEN_SECRET={open(f'{d}/token/secret').read()}", "-e", "OPENRUNE_HTTP_TLS_PORT=8443",
+               "-e", "OPENRUNE_HTTP_TLS_KEYSTORE=/app/.data/central-tls.p12", "-e", "OPENRUNE_HTTP_TLS_KEYSTORE_PASSWORD=changeit",
+               "-e", "OPENRUNE_JAV_CONFIG_URL_TEMPLATE=file:///app/jav_config.ws"]
+    return files, to, options, hashlib.sha256(json.dumps([files, to, options]).encode()).hexdigest()
+
+
+def revision(y: str) -> str:
+    return re.search(r"(?m)^revision: *(\d+)", y)[1]
+
+
 def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = False, commit: str = "", ports: list = (), owner: int = 0) -> dict:
     """owner: the process it is for, gone with it (stack/sweep.py); 0: a person's. ports: a deploy's, open to the network as the phone needs; a test's are free ones of this host alone."""
     if quests not in ("respect-progress", "assume-completed") and not commit:
@@ -214,28 +233,21 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
         sh("docker", "run", "--rm", "-u", "0", "-v", f"{volume}:/v", "--entrypoint", "chown", f"server:{tree}", "1000:1000", "/v")
     os.makedirs(d, exist_ok=True)
     keys(d)
-    yml = game_yml(tree, quests, issuer.key(f"{d}/token"))
-    open(f"{d}/game.yml", "w").write(yml)
-    sh("openssl", "pkcs12", "-export", "-in", f"{d}/token/tls.pem", "-inkey", f"{d}/token/tls.key", "-passout", "pass:changeit", "-out", f"{d}/token/tls.p12")
-    rev = re.search(r"(?m)^revision: *(\d+)", yml)[1]
+    y = sh("docker", "run", "--rm", "--entrypoint", "cat", f"server:{tree}", "/app/game.yml")
     game, https, http = ports or free_ports(3)
-    at = "" if ports else "127.0.0.1:"
-    jav = jav_config(rev, https, http)
-    foreign = javcheck.foreign(jav)
+    files, to, options, digest = given(name, y, quests, commit, game, https, http)
+    foreign = javcheck.foreign(files["jav_config.ws"])
     if foreign:
         raise Failed(f"jav_config names {', '.join(foreign)}: no client is pointed at a foreign host")
-    open(f"{d}/jav_config.ws", "w").write(jav)
-    mark = {"hd.stack": name, "hd.tree": tree, "hd.quests": quests, "hd.revision": rev, "hd.game": game, "hd.https": https, "hd.http": http, "hd.commit": commit, "hd.owner": f"{owner} {store.pid_start(owner)}" if owner else ""}
+    for f, text in files.items():
+        open(f"{d}/{f}", "w").write(text)
+    sh("openssl", "pkcs12", "-export", "-in", f"{d}/token/tls.pem", "-inkey", f"{d}/token/tls.key", "-passout", "pass:changeit", "-out", f"{d}/token/tls.p12")
+    mark = {"hd.stack": name, "hd.tree": tree, "hd.quests": quests, "hd.revision": revision(y), "hd.game": game, "hd.https": https, "hd.http": http, "hd.commit": commit, "hd.owner": f"{owner} {store.pid_start(owner)}" if owner else "",
+            "hd.game.yml": y, "hd.given": digest}
     # Its files are copied in, its database a volume: Docker Desktop's bind mounts do not outlive a WSL restart or a replaced file.
-    sh("docker", "create", "--name", container(name), *(["--restart", "unless-stopped"] if commit else ["--cpus=4"]),
-       *(x for k, v in mark.items() for x in ("--label", f"{k}={v}")),
-       "-p", f"{at}{game}:43594", "-p", f"{at}{https}:8443", "-p", f"{at}{http}:9090", "-v", f"{volume}:/app/.data/postgres",
-       "-e", f"OPENRUNE_SIGN_IN_TOKEN_SECRET={open(f'{d}/token/secret').read()}", "-e", "OPENRUNE_HTTP_TLS_PORT=8443",
-       "-e", "OPENRUNE_HTTP_TLS_KEYSTORE=/app/.data/central-tls.p12", "-e", "OPENRUNE_HTTP_TLS_KEYSTORE_PASSWORD=changeit",
-       "-e", "OPENRUNE_JAV_CONFIG_URL_TEMPLATE=file:///app/jav_config.ws", f"server:{tree}")
-    for f, to in {"game.key": ".data/game.key", "client.key": ".data/client.key", "game.yml": "game.yml", "jav_config.ws": "jav_config.ws",
-                  "token/tls.p12": ".data/central-tls.p12"}.items():
-        sh("docker", "cp", "-a", f"{d}/{f}", f"{container(name)}:/app/{to}")
+    sh("docker", "create", "--name", container(name), *(x for k, v in mark.items() for x in ("--label", f"{k}={v}")), *options, f"server:{tree}")
+    for f, place in to.items():
+        sh("docker", "cp", "-a", f"{d}/{f}", f"{container(name)}:/app/{place}")
     sh("docker", "start", container(name))
     ready(name)
     if not keep:   # both are read at boot
@@ -290,7 +302,7 @@ def deploy(name: str, repo: str, commit: str, ports: list) -> None:
     if cut_short(name):
         with used(name, alone=True):
             put_back(name)
-    if running(name) == commit:
+    if running(name) == commit and not outdated(name):
         return
     repo = os.path.expanduser(repo)
     w = os.path.join(repo, ".worktrees", f"deploy-{name}")
@@ -324,6 +336,12 @@ def running(name: str) -> str:
     return labels(name).get("hd.commit", "") if on else ""
 
 
+def outdated(name: str) -> bool:
+    """The harness would now give the server that runs something else than it was given: asked of its labels, no image is read."""
+    was = labels(name)
+    return "hd.given" not in was or was["hd.given"] != given(name, was["hd.game.yml"], was["hd.quests"], was["hd.commit"], was["hd.game"], was["hd.https"], was["hd.http"])[-1]
+
+
 def main(a: list) -> int:
     try:
         if a[:1] == ["image"] and len(a) == 2:
@@ -344,7 +362,8 @@ def main(a: list) -> int:
             deploy(a[1], a[2], a[3], [int(x) for x in a[4:]])
             print(f"{a[1]} runs {a[3][:9]}")
         elif a[:1] == ["running"] and len(a) == 2:
-            print(running(a[1]))
+            commit = running(a[1])
+            print(commit + (" on an older config" if commit and outdated(a[1]) else ""))
         elif a[:1] == ["log"] and len(a) in (2, 3):
             print("\n".join(x for x in logs(a[1]).splitlines() if len(a) == 2 or re.search(a[2], x)))
         else:

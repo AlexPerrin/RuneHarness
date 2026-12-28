@@ -42,7 +42,7 @@
   never by prose that states it. One outside it is `hd new --priority P3`, and you go on; only when yours cannot
   be shown without it is it `hd new --blocks <yours>`, and you hand back `filed`.
 - A package (`members:` in the brief) never lands and its criteria are standing. An upstream PR: make its branch from the
-  base the brief names, pick the members' commits onto it in order, and write `pr-title.txt`, `pr-body.md` and
+  base the brief names, `git cherry-pick` the members' commits onto it in order (one you adapt keeps its author date and subject), and write `pr-title.txt`, `pr-body.md` and
   `pr-comment.md` in its folder, each claim true of that head; `hd ready` commits live's
   numbers for its new gamevals on it. Then `land.py <package> --check` builds, tests and boots that head alone, nothing of live in
   it: fix and mark again until it exits 0, and tick the PR's box on the build and the boot from that pass, which `hd show`

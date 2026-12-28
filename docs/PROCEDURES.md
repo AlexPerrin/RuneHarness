@@ -51,7 +51,7 @@ the register when a row shows a redundancy.
 | L3 | Check and replay of the landing tree | `land.py` | D5 and D7 again; cached when the tree is the one `--check` passed | check, replay |
 | L4 | Push; refused when live moved, then again from L2 | `land.py` | `land.push` | code |
 | L5 | Deploy: what runs becomes what is live | `land.py`, or the `deploy` line | `land.deploy`, hd.yaml `deploy` and `running`; the test server's restart waits for the client replays on it (`server.used`) | code |
-| U1 | A package: upstream main plus the members' commits | dev run | `changes/<package>/` with `members:`; `pr-title.txt`, `pr-body.md`, `pr-comment.md` | prose |
+| U1 | A package: upstream main plus the members' commits | dev run | `changes/<package>/` with `members:`; `pr-title.txt`, `pr-body.md`, `pr-comment.md`; a head without a member's commit is no check, judge or card (`facts.lacks`) | prose, code |
 | U1b | A package's new names carry live's numbers | dev runs the command | `hd ready`: `ids.as_live` commits them on its branch, then marks it | code |
 | U1c | A package's head built and booted alone, on upstream main | dev after `hd ready`, or the `check` line | `land.py <package> --check`: `land.alone`, hd.yaml `alone` (`stack/alone.py`) | check |
 | U2 | The package judged by its standing criteria | qa run | `facts.STANDING`; `pr-text` skill | prose |

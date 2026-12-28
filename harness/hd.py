@@ -470,11 +470,13 @@ def goal_stands(c) -> None:
 
 
 def ready(a) -> None:
-    _, _, c = get(a.slug)
+    cfg, all, c = get(a.slug)
     if not c.members and not facts.agreed(c):
         raise SystemExit(f"hd ready: {c.slug} has no agreed criteria: hd criteria {c.slug} comes before the code")
     if not facts.tip(c):
         raise SystemExit(f"hd ready: no branch {c.branch}")
+    if left := facts.lacks(cfg, all, c):
+        raise SystemExit(f"hd ready: {c.branch} lacks {left}: git cherry-pick each onto it; an adapted pick keeps its author date and subject")
     goal_stands(c)
     for x in c.criteria:   # with no judge to read a scenario's route, a dev's step may not say what the scenario must show
         was = {y["id"]: y for y in facts.agreed(c)}.get(x["id"], {})

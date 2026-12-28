@@ -16,6 +16,7 @@ harness/upstream.py what upstream's AGENTS.md refuses of a change with a feature
 harness/publish.py  the card, the approval, the publish; reads of GitHub
 harness/store.py    the five tables, live runs
 harness/hook.py     binds a run to its agent, denials, the hand-back line, the context limit
+harness/apart.py    runs a session where the user's own RuneLite is an empty folder
 harness/brief/      a run's procedure by mode (code, judge), printed by `hd show` after the track's rules
 harness/kpi.py      each run's minutes, tokens and validation calls; each change's failures by the layer that found them
 stack/verify.py     replays scenarios on running clients
@@ -384,7 +385,11 @@ The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state.
 `hd show <slug> <mode>` of a change that exists, which the hook records; one live run per change is a unique index. It ends on one line backed by
 its record (`<slug>: ready <sha> | PASS | FAIL | filed <slug> | ask | handoff`; `filed` only of a change its own waits for, a package's unlanded members among them), by `hd stop`, or as lost when
 its session's process is gone. The hook denies agents `hd approve`, `hd close`, GitHub writes and pushes to a live branch; a call that names the mobile of
-another change (its serial, in any tool's arguments); a recursive search whose root is above or in the user's own RuneLite, on any mount of C:; git that would move the harness's own checkout; and one that names a scratch folder not its run's.
+another change (its serial, in any tool's arguments); git that would move the harness's own checkout; and one that names a scratch folder not its run's.
+Both sessions start through `harness/apart.py`, in a mount namespace where an empty read-only folder covers the user's own RuneLite on each
+mount of C:, and Docker Desktop's own mounts of C:. All that a session starts inherits it and cannot undo it; the rest of C:, Windows programs
+and docker answer as outside. A Windows program or a container given C: is not under it. In a session that still sees the folder the hook binds
+no run and refuses an unbound agent's commands and searches, until the session is started again.
 The session's scratchpad is the same folder for every run of it, so each run has its own, `state/scratch/<slug>-<run>`, which `hd show`
 names and `stack/sweep.py` removes once the run has ended; what a successor needs is in the change's folder.
 Both sessions start with Remote Control, so the user reaches them from any device. A successor starts from `orchestrator.sh` as it is then.

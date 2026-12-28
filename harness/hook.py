@@ -1,13 +1,12 @@
 """Claude Code hooks: bind a run to its agent, deny what is not an agent's to do, end a run on its hand-back line, say
 when a context is past the limit. stdin: the hook's JSON; stdout: the answer. Wired in .claude/settings.json."""
-import fnmatch
 import json
 import os
 import re
-import shlex
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import apart  # noqa: E402
 import facts  # noqa: E402
 import store  # noqa: E402
 
@@ -23,11 +22,6 @@ HEREDOC = re.compile(r"""^(?P<line>[^\n]*<<-?\s*(?P<q>['"]?)(?P<tag>\w+)(?P=q)[^
 SHELL = re.compile(r"(?:^|[\s|;&(])(?:\S*/)?(?:ba|z|da)?sh(?:\s|$)")
 SERIAL = re.compile(r"\bemulator-\d+\b")
 MOVES = re.compile(r"\bgit\b(?![^;|&\n]*\s-C\s)[^;|&\n]*\s(?:commit|checkout|switch|reset|merge|rebase|stash|restore|clean|pull|cherry-pick|revert|am|apply)\b")
-WALKS = {"find", "fd", "fdfind", "rg", "tree", "du"}   # they walk whatever they are given; the next do when told to
-TOLD = {**dict.fromkeys(("grep", "egrep", "fgrep"), re.compile(r"-[a-zA-Z]*[rR]|--(?:dereference-)?recursive$|--directories=recurse$")), "ls": re.compile(r"-[a-zA-Z]*R|--recursive$")}
-PATTERN_FIRST = {"fd", "fdfind", "rg", "grep", "egrep", "fgrep"}
-PATTERN_GIVEN = re.compile(r"-[a-zA-Z]*[ef]$|--(?:regexp|file)\b|--files$")
-BEFORE = {"sudo", "timeout", "time", "nice", "ionice", "nohup", "env", "command", "exec", "xargs", "stdbuf", "do", "then", "else", "if", "elif", "while", "until", "!", "{"}
 SCRATCH = re.compile(r"/tmp/claude-\d+/[^\s'\"]*?/scratchpad\b|\bstate/scratch/(?P<run>[\w.*$-][^\s/'\";|&)]*)")   # the session's, or a run's
 STACKS = os.environ.get("HD_STACK") or os.path.join(store.ROOT, "state", "stack")
 LINE = re.compile(r"^(?P<slug>[\w.-]+): (?P<what>ready [0-9a-f]{7,40}|PASS|FAIL|filed [\w.-]+|ask|handoff)$")
@@ -90,79 +84,6 @@ def anothers_mobile(text: str, slug: str) -> str:
     return ""
 
 
-def private() -> list:
-    """The user's own RuneLite, never read, on each mount of C: (docker's bind mounts hold a second one)."""
-    with open("/proc/mounts") as f:
-        drives = {m[1] for m in map(str.split, f) if m[0] == "C:\\134"}
-    return [f"{d}/Users/Alex/.runelite" for d in sorted({"/mnt/c", *drives})]
-
-
-def reaches(root: str, cwd: str) -> bool:
-    """A walk from this root (it may hold globs) goes through the user's RuneLite: the root is above it, or in it."""
-    root = os.path.normpath(os.path.join(cwd, os.path.expandvars(os.path.expanduser(root)))).split("/**")[0]
-    parts = [p for p in os.path.realpath(root).lower().split("/") if p]   # Windows' names have no case
-    return any(all(fnmatch.fnmatchcase(own, p) for own, p in zip(d.lower().strip("/").split("/"), parts)) for d in private())
-
-
-def braces(word: str) -> list:
-    m = re.search(r"\{([^{}]*,[^{}]*)\}", word)
-    return [w for x in m[1].split(",") for w in braces(word[:m.start()] + x + word[m.end():])] if m else [word]
-
-
-def simple_commands(text: str):
-    """Each simple command a shell would run, as its words; what bash -c, eval and $() run among them."""
-    text = HEREDOC.sub(lambda m: m.group(0) if SHELL.search(m.group("line")) else m.group("line") + "\n", text).replace("\\\n", " ")
-    lex = shlex.shlex(text, posix=True, punctuation_chars=";|&()<>\n`")
-    lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
-    words = []
-    try:
-        for w in lex:
-            if set(w) <= set(";|&()<>\n`") and (set(w) & set(";|()\n`") or not w.strip("&")):
-                yield words
-                words = []
-            else:
-                words.append(w)
-    except ValueError:   # an unclosed quote, as in a comment: what follows it is read line by line
-        yield words
-        rest = text.splitlines()
-        for line in rest if len(rest) > 1 else ():
-            yield from simple_commands(line)
-        return
-    yield words
-
-
-def walks_private(text: str, cwd: str) -> bool:
-    """A shell's recursive search that would go through the user's RuneLite."""
-    for words in simple_commands(text):
-        if any(walks_private(inner, cwd) for w in words for inner in re.findall(r"\$\((.*)\)|`(.*)`", w, re.S) for inner in inner if inner):
-            return True
-        i = 0
-        while i < len(words) and (os.path.basename(words[i]) in BEFORE or re.match(r"-|\d|\w+=", words[i])):
-            i += 1
-        if i == len(words):
-            continue
-        tool, args = os.path.basename(words[i]), words[i + 1:]
-        if tool in ("bash", "sh", "zsh", "dash", "eval"):
-            at = 0 if tool == "eval" else next((n + 1 for n, a in enumerate(args) if re.match(r"-[a-z]*c$", a)), len(args))
-            if walks_private(" ".join(args) if tool == "eval" else "".join(args[at:at + 1]), cwd):
-                return True
-        if tool in ("cd", "pushd"):
-            cwd = os.path.join(cwd, os.path.expandvars(os.path.expanduser(next((a for a in args if not a.startswith("-")), "~"))))
-        if tool not in WALKS and not (tool in TOLD and any(TOLD[tool].match(a) for a in args)):
-            continue
-        if tool == "find":
-            while args and re.match(r"-[HLPDO]", args[0]):
-                args = args[1:]
-            roots = args[:next((n for n, a in enumerate(args) if a[0:1] in ("-", "(", "!")), len(args))]
-        else:
-            roots = [a for a in args if not a.startswith("-")]
-            if tool in PATTERN_FIRST and not any(PATTERN_GIVEN.match(a) for a in args):
-                roots = roots[1:]
-        if any(reaches(r, cwd) for root in roots or ["."] for r in braces(root)):
-            return True
-    return False
-
-
 def anothers_scratch(text: str, r) -> str:
     """The scratch folder a call names when it is not the run's own: the session's is every run's, and runs pick the same names."""
     own = store.scratch(r)
@@ -218,15 +139,14 @@ def pre_tool_use(e: dict) -> dict:
         return deny("a live branch moves only by harness/land.py")
     if not agent:
         return {}
-    cwd = e.get("cwd") or store.ROOT
-    if (walks_private(given.get("command", ""), cwd) if tool == "Bash" else
-            tool in ("Grep", "Glob") and reaches(os.path.join(given.get("path") or ".", given.get("pattern", "") if tool == "Glob" else ""), cwd)):
-        return deny("this search would walk the user's own RuneLite, never read: start it at a repo of hd.yaml or a folder the track's rules name, never /, /mnt or C:")
     db = store.connect()
     r = run_of(db, agent)
     if r and r["ended_at"]:
         return deny(f"this run has ended ({r['end_kind']}). Stop now, with nothing else.")
     if not r:
+        if tool in ("Bash", "Grep", "Glob") and apart.visible():   # a run bound before this session could be asked ends as it began
+            return deny("this session sees the user's own RuneLite, which no agent reads: do nothing else and say so. No agent works in it until it is started again "
+                        "through harness/apart.py: the orchestrator by `hd restart` once no run is live, the driver by harness/driver.sh")
         if m := BIND.search(cmd):
             cfg = facts.config()
             all = facts.changes(cfg)

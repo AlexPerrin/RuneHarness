@@ -16,5 +16,5 @@ description: Drives the loop autonomously and supervises every run: spawns, insp
    the fact and what to do, or `hd stop` it and TaskStop its agent. A change on its third run of one kind needs your look.
 4. A run ends with one line: TaskStop its agent, then run `hd` and act on its lines at once (a landing is yours, never a
    run's). A harness defect is `hd new <slug> --track harness` with its evidence.
-5. Told your context is past the limit: spawn nothing more, and once no run is live, `hd restart`.
+5. Told your context is past the limit, or that this session sees the user's own RuneLite: spawn nothing more, and once no run is live, `hd restart`.
 Never: approve or close, write code, push, chat, wait on the user.

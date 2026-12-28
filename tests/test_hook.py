@@ -131,26 +131,37 @@ class Hook(Sandbox):
         self.assertIn("would move the harness's own checkout", cwd("git checkout main", R))
         self.assertEqual([cwd("git status; git log -1", R), cwd("git -C /x/server/.worktrees/x commit -m m", R), cwd("cd /x/w && git commit -m m", R), cwd("git commit -m m", self.d / "server")], ["", "", "", ""])
 
-    def test_a_search_through_the_users_runelite_is_refused(self):
-        for root in ("/", "/mnt", "/mnt/", "/mnt/c", "/mnt/c/Users", "/mnt/c/Users/Alex", "/mnt/c/users/alex", "/mnt/c/Users/Alex/.runelite", "/mnt/c/Users/Alex/.runelite/logs",
-                     "/*", "/mnt/*", "/mnt/{c,d}", "/mnt/d/..", "'/mnt/c'"):
-            with self.subTest(root):
-                self.assertIn("the user's own RuneLite", self.bash(f"find {root} -name '*.cs2' 2>/dev/null | head"))
-        for c in ("grep -rl x /", "grep -l x -R /mnt", "grep -e x -r /mnt/c", "rg x /mnt/c", "rg --files /mnt", "ls -laR /mnt/c/Users", "tree /mnt", "du -sh /mnt/c", "fd cs2 /",
-                  "cd / && find . -name x", "cd /mnt/c; grep -r x", "find ~/src / -name x", "find -L / -name x", "timeout 60 find / -name x", "sudo -n find / -name x", "A=1 /usr/bin/find / -name x",
-                  "bash -c 'find / -name x'", "bash -lc \"find / -name x\"", "eval 'find / -name x'", 'f=$(find / -name x)', 'echo "$(find / -name x)"', "echo `find / -name x`", "diff <(find / -name x) a",
-                  "true\nfind / -name x", "find \\\n / -name x", "# don't\nfind / -name x", "for i in 1; do find / -name x; done", "bash <<E\nfind / -name x\nE"):
+    def test_nothing_an_agent_runs_reaches_the_users_runelite(self):   # PROBLEM: it is never touched
+        top = self.d / "c"
+        own = top / "Users/Alex/.runelite"
+        (own / "logs").mkdir(parents=True)
+        (own / "logs/A.java").write_text("No menu entry matching\n")
+        (top / "B.java").write_text("No menu entry matching\n")
+        env = {**self.env, "HD_PRIVATE": str(own)}
+        apart = lambda c, **more: subprocess.run([str(ROOT / "harness/apart.py"), "bash", "-c", c], cwd=top, capture_output=True, text=True, env={**env, **more})
+        # 2026-12-28, hunter-bird-houses: nothing matched, so $D was empty and grep began at /. Here $R stands before it, so that this one begins at the throwaway folder.
+        sent = """f=$(grep -rl --include=*.java '"use_item"' RuneHarness src 2>/dev/null | head -5); F=$(echo "$f"|head -1); D=$(dirname $F 2>/dev/null); grep -rn 'No menu entry matching' $R$D/.. --include=*.java | head"""
+        for c in (sent, "grep -rl matching .", "cd Users && find .. -type f; ls Alex/.runelite/logs", "python3 -c 'import os; print([f for _, _, f in os.walk(\".\")])'",
+                  f"umount {own}; unshare -rm umount {own}; find $R/.."):
             with self.subTest(c):
-                self.assertIn("the user's own RuneLite", self.bash(c))
-        for c in ("find ~/src/OpenRune-Server -name '*.cs2'", "find . -name x", "find", "cd ~/src && find . -name x", "grep -rn 'find /' docs", "grep -rn / docs", "grep x /mnt/c/a.txt", "ls /mnt", "ls -l /",
-                  "git commit -m 'no find / here'", "cat > a.md <<'E'\nfind / -name x\nE", "echo find /", "adb shell find / -name x", "docker run --rm alpine find / -name x",
-                  "find . -path /mnt -prune -o -name x", "find ~/src \\( -name a -o -name b \\) -exec ls {} \\;", "find /mnt/d/games -name x", "rg x harness"):
-            with self.subTest(c):
-                self.assertEqual("", self.bash(c))
-        for tool, given, refused in (("Grep", {"pattern": "x", "path": "/"}, True), ("Grep", {"pattern": "/", "path": "/home"}, False), ("Grep", {"pattern": "x"}, False),
-                                     ("Glob", {"pattern": "/mnt/**/*.cs2"}, True), ("Glob", {"pattern": "**/*.cs2", "path": "/mnt/c"}, True), ("Glob", {"pattern": "**/*.cs2"}, False)):
-            with self.subTest(f"{tool} {given}"):
-                self.assertEqual(refused, bool(self.hook("PreToolUse", tool_name=tool, tool_input=given)))
+                r = apart(c, R=f"{top}/Users")   # /Users/.. is the folder's top
+                self.assertIn("B.java", r.stdout)
+                self.assertNotIn("A.java", r.stdout)
+        self.assertEqual(apart("id -u; echo x > new; stat -c %u new; exit 3").stdout.split(), [str(os.getuid())] * 2)   # the user as before, and what they may write
+        self.assertEqual(apart("exit 3").returncode, 3)
+        self.assertEqual((own / "logs/A.java").read_text(), "No menu entry matching\n")
+
+    def test_no_agent_works_in_a_session_that_sees_the_users_runelite(self):
+        self.change("x")
+        self.change("y")
+        self.assertEqual(self.bash("hd show x code"), "")
+        (self.d / "theirs").mkdir()
+        self.env["HD_PRIVATE"] = str(self.d / "theirs")
+        self.assertIn("hd restart", self.bash("hd show y code", agent="a2"))
+        self.assertIn("hd restart", self.bash("ls", agent="a3"))
+        for tool in ("Grep", "Glob"):
+            self.assertIn("deny", json.dumps(self.hook("PreToolUse", "a3", tool_name=tool, tool_input={"pattern": "x"})))
+        self.assertEqual([self.bash("ls"), self.bash("ls", agent="")], ["", ""])   # a run already bound ends as it began; the session itself can restart
         matcher = json.loads((ROOT / ".claude/settings.json").read_text())["hooks"]["PreToolUse"][0]["matcher"].split("|")
         self.assertLessEqual({"Bash", "Grep", "Glob"}, set(matcher))
 

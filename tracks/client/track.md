@@ -31,7 +31,7 @@ what is on screen. `wait_for` the state, then a reading step (`get_var`, `get_wi
   with the repro: what the client sent, what the server did, the source line that explains it. Hand back `<yours>: filed <slug>`;
   yours waits until the test server runs it. Never work around it in the client.
 - A native claim (an offset, a struct field, a hooked function) names the Ghidra address it was read at.
-- `docs/client-state.md` says what works, rewritten, never appended to.
+- A fact about the client goes to the client doc that owns it, rewritten, never appended to.
 - Privacy: a new outbound host is a stop, reported at once. Never the official app's emulator (Medium_Phone), another run's
   mobile, a push of any ref but your branch, a tag or a release.
 
@@ -40,8 +40,8 @@ Written first, by you, and frozen by `hd criteria` before any code.
 - What the change makes the app do is a scenario `on: ["mobile"]` whose reading step's `expect` holds it. What `./check` or the
   replay already refuses (a crash, a plugin's exception, a host that is not allowed, an offset outside its function, a secret in
   the APK) is no criterion.
-- scope: one criterion with `paths`, the directories the definition names. `docs/client-state.md` is in them only when the
-  change alters what that document already says: every change writing to it makes each conflict with the next.
+- scope: one criterion with `paths`, the directories the definition names. A client doc is in them only when the change makes or
+  alters a fact it owns: every change writing to one makes each conflict with the next.
 - A change to `./check` itself: a scenario cannot show it, so its criteria are `paths` and one `judged` row per broken input
   the check must refuse, each with the tree or file that shows it.
 - Nothing else is judged by default; a `judged` criterion names why no program can show it.

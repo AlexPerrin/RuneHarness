@@ -418,8 +418,8 @@ def generated(units: list, a, all: dict, also: list, repo) -> list:
 
 def criteria(a) -> None:
     """Freeze what done means, before any code: criteria.json as its author wrote it, with what the generators add. Asked again
-    while there is still no code, it freezes the list as it then is; from the first commit a criterion changes only by an answer."""
-    cfg, _, c = get(a.slug)
+    while there is still no code of its own, it freezes the list as it then is; from the first such commit a criterion changes only by an answer."""
+    cfg, all, c = get(a.slug)
     if c.members:
         raise SystemExit(f"hd criteria: {c.slug} is a package: its criteria are standing")
     units = facts.definition(cfg, c.repo)
@@ -428,7 +428,7 @@ def criteria(a) -> None:
     was, by_answer = facts.agreed(c), "one changes only by an answer (hd ask with an option whose effect is add <id>, waive <id> or correct)"
     if facts.landing(cfg, c):
         raise SystemExit(f"hd criteria: {c.slug} is live: new scope is a new change")
-    if facts.has_code(c):
+    if facts.has_code(all, c):
         raise SystemExit(f"hd criteria: {c.branch} already holds code: " + (by_answer if was else "what done means is written from the sources before it"))
     rows, decided = c.criteria, facts.decided(c)
     made, also = sorted({*c.units, *a.unit}), []

@@ -97,6 +97,48 @@ class Loop(Sandbox):
         self.assertIn("criterion scope no longer asks", self.hd("ready", "x", ok=1))
         self.assertEqual(frozen(), ["scope", "more"])
 
+    def test_a_deps_code_is_not_the_changes_own(self):
+        for dep, files in (("a", {"code_txt": "a\ntwo\nthree\n"}), ("b", {"code_txt": "b\ntwo\nthree\n"}), ("c", {"c_txt": "1\n"}), ("d", {"d_txt": "1\n"})):
+            self.change(dep)
+            self.commit(dep, **files)
+        self.change("stray")
+        self.commit("stray", s_txt="1\n")
+        self.change("x", criteria=False, deps=["a", "b", "c", "d"])
+        (self.d / "changes/x/criteria.json").write_text(json.dumps(TALK[:1]))
+        w = self.d / "server/.worktrees/x"
+        self.git("server", "worktree", "add", "-q", "-b", "dev/x", w, "dev/a")
+        git = lambda *args: sh(w, "git", *args, env=self.env)
+        frozen = lambda: self.assertIn("x: criteria", self.hd("criteria", "x"))
+        def refused():
+            self.assertIn("already holds code", self.hd("criteria", "x", ok=1))
+            git("reset", "-q", "--hard", clean)
+        frozen()
+        with self.assertRaises(AssertionError):
+            git("merge", "-q", "dev/b")
+        (w / "code.txt").write_text("a and b\ntwo\nthree\n")
+        git("commit", "-qam", "both")
+        frozen()   # a conflict resolved
+        clean = git("rev-parse", "HEAD")
+        git("merge", "-q", "dev/c", "dev/d")
+        frozen()   # three at once
+        (w / "own.txt").write_text("1\n")
+        git("add", ".")
+        git("commit", "-q", "--amend", "--no-edit")
+        refused()
+        git("merge", "-q", "--no-ff", "--no-commit", "dev/c")
+        (w / "own.txt").write_text("1\n")
+        git("add", ".")
+        git("commit", "-qm", "a merge with an edit")
+        refused()
+        git("merge", "-q", "--no-ff", "-m", "no dep of it", "dev/stray")
+        refused()
+        self.commit("x", own_txt="1\n")
+        refused()
+        self.hd("ready", "a")
+        self.git("server", "worktree", "remove", "--force", self.d / "server/.worktrees/a")
+        self.git("server", "branch", "-qD", "dev/a")   # as the sweep leaves a landed dep
+        frozen()
+
     def test_a_landed_changes_criteria_are_not_frozen_again(self):
         self.passed("x", "client", a_txt="1\n")
         self.land("x")

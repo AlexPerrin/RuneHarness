@@ -665,7 +665,8 @@ class Stack(unittest.TestCase):
             def serial(who):
                 d = one.start(who)
                 got = open(f"{d}/serial").read()
-                os.kill(one.launcher(d), 9)
+                os.kill(pid := one.launcher(d), 9)
+                os.waitpid(pid, 0)   # until it has ended it holds the lock, and a start of its own run is refused, not made to wait
                 return got
             runs.return_value = [{"change": "a"}, {"change": "b"}]
             self.assertEqual(["emulator-5560", "emulator-5562", "emulator-5560", "emulator-5564", "emulator-5562"], [serial(x) for x in ("a", "b", "a", "check-a", "b")])

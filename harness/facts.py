@@ -631,9 +631,11 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
         return Step("done", c.closed)
     if c.replaced and not c.members:
         return Step("done", f"replaced by {', '.join(c.replaced)}")
+    if q := next((a for a in c.asks if not a.get("answer")), None):   # before all else it waits for: someone can act on it now, and its run may be waiting
+        return Step("wait", f"ask: {q['text']}")
     if c.members and not c.replaced and (left := [m for m in c.members if not landing(cfg, all[m])]):
         return Step("wait", f"members not landed: {', '.join(left)}")
-    if why := c.hold and f"held: {c.hold}" or unmet(cfg, all, c) or next((f"ask: {a['text']}" for a in c.asks if not a.get("answer")), ""):
+    if why := c.hold and f"held: {c.hold}" or unmet(cfg, all, c):
         return Step("wait", why)
     if c.replaced:   # nothing to build or judge: its card is the comment, written from the parts, and the close
         why = unreplaced(cfg, all, c)

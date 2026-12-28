@@ -251,7 +251,7 @@ needs it, runs `stack/verify.py` on them, one change after another, and leaves n
 change plays on a client an earlier one played on:
 
 - `stack/desktop.py again <name> <port>` puts back what the client keeps itself (its window mode, by which the server picks the
-  gameframe, and its camera), logs it out, removes its character once the logout's save is written (the account keeps its
+  gameframe, and its camera), logs it out (an administrator the server keeps in for a fight is first moved out of it), removes its character once the logout's save is written (the account keeps its
   rights; all else the server holds of a player goes with the character) and logs it in to a new one: 10 s, where a start is 45.
   What the client shows then is compared with what it showed at its first login (`first` in its directory: window mode, camera,
   interfaces, tile). One that differs, or could not log out, ends with its recordings kept, and another desktop starts.

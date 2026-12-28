@@ -574,6 +574,22 @@ class Stack(unittest.TestCase):
             with mock.patch.multiple(desktop, DESK=desk), mock.patch.object(desktop.desktop_login, "RUN", f"{desk}/run"):
                 self.assertRaisesRegex(desktop.Failed, "no desktop of x", desktop.again, "x", "7780-before")
 
+    def test_a_desktop_left_in_a_fight_leaves_it_to_log_out(self):   # a boss that respawned hits a player who cannot die for good
+        login = desktop.desktop_login
+        for fight, asks, moves in ((False, 1, 0), (True, 2, 1)):
+            did = []
+
+            def call(port, name, **args):
+                did.append(args.get("text", name))
+                return "{}"
+
+            def state(port):   # out once asked with no fight on
+                out = did[-1:] == ["invoke_menu_action"] and (not fight or login.AWAY in did)
+                return {"gameState": "LOGIN_SCREEN" if out else "LOGGED_IN"}
+            with mock.patch.multiple(login, call=call, state=state, ask=mock.DEFAULT), mock.patch.object(login.time, "sleep"):
+                self.assertEqual("LOGIN_SCREEN", login.logout("7780-k"))
+            self.assertEqual((asks, moves), (did.count("invoke_menu_action"), did.count(login.AWAY)))
+
     def test_a_desktop_is_for_what_its_server_is_for_else_for_the_session_that_starts_it(self):
         me = f"{os.getpid()} {desktop.store.pid_start(os.getpid())}"
         with tempfile.TemporaryDirectory() as desk, mock.patch.multiple(desktop, DESK=desk, compiled=lambda: ("", ""), listening=set, launch=mock.DEFAULT, foreign=lambda n: [], sign_in=lambda *a: ("", "")), \

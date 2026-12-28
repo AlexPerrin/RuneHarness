@@ -3,14 +3,24 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 from tests.sandbox import ROOT, Sandbox
+import store
 
 DOCKER = """#!/usr/bin/env python3
 import json, os, sys
 path, a = os.environ["SANDBOX"] + "/docker.json", sys.argv[1:]
 d = json.load(open(path))
-if a[0] == "ps": print("\\n".join(d["containers"]))
+on = d.get("servers", {})   # name: owner
+if a[0] == "ps" and "label=hd.stack" in a: print("\\n".join(f"{n}||{o}" for n, o in on.items()))
+elif a[0] == "ps" and "label=osrs-mcp.client" in a: pass
+elif a[0] == "inspect": print(json.dumps({"hd.owner": on[a[-1][10:]]}))
+elif a[0] == "volume": pass
+elif a[0] == "rm":
+    del on[a[-1][10:]]   # a fault when it is gone already
+    json.dump(d, open(path, "w"))
+elif a[0] == "ps": print("\\n".join(d["containers"]))
 elif a[0] == "images": print("\\n".join(d["images"]))
 elif a[0] == "rmi" and len(a) == 2:
     if any(x.split("|")[0] == a[1] for x in d["containers"] + d["late"]): sys.exit("conflict: a container uses it")
@@ -79,6 +89,60 @@ class Sweep(Sandbox):
         self.assertEqual(["y-2"], os.listdir(self.d / "state/scratch"))
         self.assertEqual([], sweep("x"))   # the next run of x has a folder of its own
         self.assertEqual({"y-2", "x-3"}, set(os.listdir(self.d / "state/scratch")))
+
+    def owned(self, *names):
+        """Servers of a process that runs, with a mobile each."""
+        self.env["DESKTOP_DIR"] = str(self.d / "desk")
+        owner = subprocess.Popen(["sleep", "300"])
+        self.addCleanup(lambda: (owner.kill(), owner.wait()))
+        mark = f"{owner.pid} {store.pid_start(owner.pid)}"
+        self.docker([])
+        d = json.loads((self.d / "docker.json").read_text())
+        (self.d / "docker.json").write_text(json.dumps({**d, "servers": dict.fromkeys(names, mark)}))
+        for n in names:
+            (self.d / "stack" / n / "mobile").mkdir(parents=True)
+            (self.d / "stack" / n / "mobile/owner").write_text(mark)
+        return owner, mark.split()
+
+    def servers(self) -> list:
+        return list(json.loads((self.d / "docker.json").read_text())["servers"])
+
+    def sweeps(self, *a):
+        return subprocess.Popen([sys.executable, str(ROOT / "stack/sweep.py"), *a], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def test_what_a_killed_process_left_goes_when_it_ends_and_one_sweep_waits_for_it(self):
+        owner, mark = self.owned("x")
+        two = [self.sweeps(*mark), self.sweeps(*mark)]
+        end = time.time() + 30
+        while all(p.poll() is None for p in two):   # the second has nothing to wait for
+            self.assertLess(time.time(), end)
+            time.sleep(0.05)
+        waits, = [p for p in two if p.poll() is None]
+        self.assertEqual(["x"], self.servers())
+        owner.kill()   # not reaped: it has ended all the same
+        self.assertIn("server-of-x: its process is gone", waits.communicate(timeout=30)[0])
+        self.assertEqual(([], []), (self.servers(), os.listdir(self.d / "stack/x/mobile")))
+        [p.communicate() for p in two if p is not waits]
+
+    def test_two_sweeps_at_once_remove_each_thing_once(self):
+        owner, _ = self.owned("x", "y")
+        owner.kill()
+        said = [p.communicate(timeout=60)[0] for p in [self.sweeps(), self.sweeps()]]
+        self.assertEqual(2, sum("swept    server-of-" in x for x in "".join(said).splitlines()), said)
+        self.assertNotIn("Traceback", "".join(said))
+        self.assertEqual([], self.servers())
+
+    def test_a_server_a_process_holds_is_not_swept(self):   # its name is being given to a new one
+        owner, _ = self.owned("x", "y")
+        owner.kill()
+        holds = subprocess.Popen([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(ROOT / 'harness')!r}); import room; room.hold('server-of-x'); print(1, flush=True); sys.stdin.read()"],
+                                 env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        holds.stdout.readline()
+        self.sweeps().communicate(timeout=60)
+        self.assertEqual(["x"], self.servers())
+        holds.communicate()
+        self.sweeps().communicate(timeout=60)
+        self.assertEqual([], self.servers())
 
     def test_a_fact_that_cannot_be_read_removes_nothing(self):
         tree = "1" * 40

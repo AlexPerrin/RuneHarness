@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import unittest
 
 from tests.sandbox import ROOT, Sandbox, sh
@@ -201,6 +202,24 @@ class Hook(Sandbox):
         self.assertEqual(self.bash("hd show x code", agent="a3"), "")
         self.assertEqual([r["end_kind"] for r in db.execute("SELECT end_kind FROM run ORDER BY id")], ["stop", "lost", None])
         db.close()
+
+    def test_what_a_run_started_is_being_removed_once_its_end_is_recorded(self):   # REQUIREMENTS H5
+        (self.d / "sweep.py").write_text("import sys\nwith open(sys.argv[0] + '.ran', 'a') as f: f.write('ran\\n')\n")
+        self.env["HD_SWEEP"], ran = str(self.d / "sweep.py"), self.d / "sweep.py.ran"
+        self.change("x")
+
+        def ends(n, how):
+            self.bash("hd show x code", agent=f"a{n}")
+            self.assertEqual(n - 1, len(ran.read_text().splitlines()) if n > 1 else 0)
+            how(f"a{n}")
+            end = time.time() + 15
+            while not ran.exists() or len(ran.read_text().splitlines()) < n:
+                self.assertLess(time.time(), end)
+                time.sleep(0.05)
+        (self.d / "changes/x/handoff.md").write_text("what is left")
+        ends(1, lambda a: self.assertEqual("", self.back("x: handoff", agent=a)))
+        ends(2, lambda a: self.hook("SubagentStop", a, last_assistant_message="hm", stop_hook_active=True))
+        ends(3, lambda a: self.hd("stop", "x"))
 
     def test_past_the_limit_a_run_is_told_to_hand_off(self):
         self.change("x")

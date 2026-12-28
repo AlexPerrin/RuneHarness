@@ -2,6 +2,8 @@
 import datetime
 import os
 import sqlite3
+import subprocess
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATE = os.environ.get("HD_STATE") or os.path.join(ROOT, "state")
@@ -55,7 +57,8 @@ def pid_start(pid: int) -> int:
     """The process's start tick, 0 when it is gone: with the pid it names one process."""
     try:
         with open(f"/proc/{pid}/stat") as f:
-            return int(f.read().rsplit(")", 1)[1].split()[19])
+            state, *rest = f.read().rsplit(")", 1)[1].split()
+            return 0 if state in "ZX" else int(rest[18])   # one that ended, before its parent asked
     except (OSError, IndexError):
         return 0
 
@@ -63,6 +66,20 @@ def pid_start(pid: int) -> int:
 def live_runs(db) -> list:
     """Runs not ended whose session's process still lives; one whose session is gone is lost, whoever asks."""
     return [r for r in db.execute("SELECT * FROM run WHERE ended_at IS NULL ORDER BY id") if pid_start(r["session_pid"]) == r["session_start"]]
+
+
+def sweep(owner: int = 0) -> None:
+    """stack/sweep.py started, not waited for: a look now, or once that process has ended. What it removes is in state/sweep.log."""
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, "sweep.log"), "a") as log:
+        subprocess.Popen([sys.executable, os.environ.get("HD_SWEEP") or os.path.join(ROOT, "stack", "sweep.py"), *([str(owner), str(pid_start(owner))] if owner else [])],
+                         cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+
+
+def end_run(db, id: int, kind: str, record: str = None) -> None:
+    """The one way a run ends: what it started is being removed from here on."""
+    if db.execute("UPDATE run SET ended_at=?, end_kind=?, record=? WHERE id=? AND ended_at IS NULL", (now(), kind, record, id)).rowcount:
+        sweep()
 
 
 def scratch(r) -> str:
@@ -77,6 +94,6 @@ def start_run(db, change: str, role: str, mode: str, pid: int, agent: str, trans
     live = {r["id"] for r in live_runs(db)}
     for r in db.execute("SELECT id FROM run WHERE ended_at IS NULL").fetchall():
         if r["id"] not in live:
-            db.execute("UPDATE run SET ended_at=?, end_kind='lost' WHERE id=?", (now(), r["id"]))
+            end_run(db, r["id"], "lost")
     return db.execute("INSERT INTO run(change, role, mode, session_pid, session_start, agent_id, transcript, started_at) VALUES (?,?,?,?,?,?,?,?)",
                       (change, role, mode, pid, pid_start(pid), agent, transcript, now())).lastrowid

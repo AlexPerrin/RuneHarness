@@ -150,11 +150,14 @@ def followed(seen: set) -> set:
 
 
 def follow() -> None:
-    """The list, then every line that is new. What cannot call us is asked once a minute."""
+    """The list, then every line that is new. What cannot call us is asked once a minute: git, GitHub, and the kernel's count
+    of the last minute's stall. What outlived its owner while no one looked goes at the start."""
+    store.sweep()
     seen = set()
     while True:
         seen = followed(seen)
-        subprocess.run([sys.executable, os.path.join(store.ROOT, "stack", "sweep.py")])   # its lines are news too
+        if room.stalled():
+            subprocess.run([sys.executable, os.path.join(store.ROOT, "stack", "sweep.py"), "stalled"])   # its lines are news too
         time.sleep(60)
 
 
@@ -571,6 +574,8 @@ def hold(a) -> None:
     for c in cs:
         edit(c, **({"closed": a.why} if a.cmd == "close" else {"hold": None if a.lift else a.why or "the user"}))
         facts.save(c.dir, f"{c.slug}: {'lifted' if a.cmd == 'hold' and a.lift else a.cmd}")
+    if a.cmd == "close":
+        store.sweep()
 
 
 def replaced(a) -> None:
@@ -592,8 +597,10 @@ def replaced(a) -> None:
 
 def stop(a) -> None:
     db = store.connect()
-    if not db.execute("UPDATE run SET ended_at=?, end_kind='stop' WHERE change=? AND ended_at IS NULL", (store.now(), a.slug)).rowcount:
+    r = db.execute("SELECT id FROM run WHERE change=? AND ended_at IS NULL", (a.slug,)).fetchone()
+    if not r:
         raise SystemExit(f"hd stop: {a.slug} has no live run")
+    store.end_run(db, r["id"], "stop")
 
 
 def triage(a) -> None:

@@ -147,12 +147,22 @@ and sign-in; the container's labels are the only record. It refuses a client con
 it and removes its database; `resume` starts the same tree on the same database. Its files are copied into the container and
 its database is a docker volume: Docker Desktop's bind mounts do not outlive a WSL restart.
 
-A test server's `hd.owner` label is the process it is for: the replay, or the session that ran `up`. `stack/sweep.py`, every
-minute from `hd --follow`, removes a server whose owner is gone or whose change's run has ended (the hook
+A test server's `hd.owner` label is the process it is for: the replay, or the session that ran `up`. `stack/sweep.py` removes a server whose owner is gone or whose change's run has ended (the hook
 holds a run to servers named after its change), with its clients and database, stops a mobile whose own `owner` or launcher is gone or whose run has ended, on a server that stays too, and ends the builds and lookups whose process is gone. The scratch folder of an ended run goes too. Should
 the machine stall with no build to end, the newest test server goes.
 
-It also removes `server:<tree>` and `osrs-mcp:<tree>` of each tree that nothing names: no container, running or stopped; not live's
+Nothing sweeps by the clock; `store.sweep` starts one, detached, on what makes something unowned, its lines in `state/sweep.log`:
+- a run's end, recorded only by `store.end_run`: hand-back, loss, `hd stop`; and a change's close;
+- the end, a kill included, of a process that owns a server or a mobile, or that holds something (`room.hold`: a landing, a replay, an
+  `up`). One sweep for each such process waits on its pidfd, and then runs the harness's code as it is by then;
+- the start of `hd --follow`, for what ended while no sweep waited: after a restart of the machine, or a waiting sweep that was killed.
+
+A mobile whose launcher alone died and a lookup whose keeper was killed go with the next of these; a start of a mobile ends the first itself.
+A stall has no owner whose end could be waited for: `hd --follow` reads the kernel's count of the last minute once a minute, and sweeps only when it says so.
+Sweeps run one at a time. A server or a mobile that a process holds is being made or played on, so it is passed over and looked at when
+that process ends; one not held is asked again who owns it, under the lock, before it goes.
+
+A sweep also removes `server:<tree>` and `osrs-mcp:<tree>` of each tree that nothing names: no container, running or stopped; not live's
 tree; not the last tree `land.py --check` made of a change that is open or has a live run (`state/steps.jsonl`). It removes no other image and no volume, and
 nothing when one of those cannot be read. A process holds the trees it uses until it ends (`room.hold`: a landing from its check to its
 deploy, `stack/server.py` before it looks for an image), and the sweep passes over a tree that is held; one it is removing is waited for, found gone, and

@@ -25,7 +25,6 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STATE = os.path.join(os.path.dirname(HERE), "state", "stack")
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
 import facts  # noqa: E402
 import hook  # noqa: E402
@@ -34,6 +33,8 @@ import javcheck  # noqa: E402
 import room  # noqa: E402
 import store  # noqa: E402
 from room import CouldNotRun as Failed  # noqa: E402
+
+STATE = hook.STACKS
 
 # Central seeds a dev realm (every login an administrator, xp at 150x): the realm as live, and world 256 beside 255 to switch to.
 REALM = "update realms set dev_mode = 0, player_xp_rate_in_hundreds = 100, global_xp_rate_in_hundreds = 100"
@@ -229,6 +230,9 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
     if quests not in ("respect-progress", "assume-completed") and not commit:
         raise Failed(f'quests "{quests}": respect-progress or assume-completed')
     room.hold(tree)
+    room.hold(container(name))
+    if owner:
+        store.sweep(owner)
     if not sh("docker", "images", "-q", f"server:{tree}"):
         raise Failed(f"no image server:{tree}: stack/server.py image <checkout>")
     d, volume = os.path.join(STATE, name), container(name)
@@ -277,6 +281,7 @@ def gone(name: str) -> None:
 
 
 def down(name: str) -> None:
+    room.hold(container(name))
     gone(name)
     sh("docker", "volume", "rm", "-f", container(name))
 

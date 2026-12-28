@@ -47,35 +47,41 @@ def held(cfg) -> str:
     return "; ".join(out)
 
 
-_images = None   # open until the process ends: closing it would let go of every tree
+_held = None   # open until the process ends: closing it would let go of all it holds
+_looks = False
 
 
-def _image(tree: str, how: int) -> None:
-    """A lock on one byte of one file for each tree: nothing is left behind for a tree that is gone."""
-    global _images
-    if not _images:
+def _lock(what: str, how: int) -> None:
+    """A lock on one byte of one file for each thing: nothing is left behind for one that is gone."""
+    global _held
+    if not _held:
         os.makedirs(store.STATE, exist_ok=True)
-        _images = open(os.path.join(store.STATE, "images.lock"), "a+")
-    fcntl.lockf(_images, how, 1, int(hashlib.sha1(tree.encode()).hexdigest()[:15], 16))
+        _held = open(os.path.join(store.STATE, "images.lock"), "a+")
+    fcntl.lockf(_held, how, 1, int(hashlib.sha1(what.encode()).hexdigest()[:15], 16))
 
 
-def hold(tree: str) -> None:
-    """This process uses the tree's images until it ends. Asked before they are looked for: one the sweep is removing is gone by then."""
-    _image(tree, fcntl.LOCK_SH)
+def hold(what: str) -> None:
+    """This process uses a tree's images, a server or a mobile until it ends, however it ends; a sweep looks then. Asked before
+    it is looked for or made: one the sweep is removing is gone by then."""
+    global _looks
+    if not _looks:
+        _looks = True
+        store.sweep(os.getpid())
+    _lock(what, fcntl.LOCK_SH)
 
 
 @contextlib.contextmanager
-def unheld(tree: str):
-    """Yields whether no process uses the tree's images; none starts to meanwhile."""
+def unheld(what: str):
+    """Yields whether no process holds it; none starts to meanwhile."""
     try:
-        _image(tree, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _lock(what, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         yield False
         return
     try:
         yield True
     finally:
-        _image(tree, fcntl.LOCK_UN)
+        _lock(what, fcntl.LOCK_UN)
 
 
 def taken(f) -> bool:

@@ -136,7 +136,7 @@ class Stack(unittest.TestCase):
                 images.add(tag)
                 held[tag] = sorted(os.path.relpath(os.path.join(p, f), a[-1]) for p, _, fs in os.walk(a[-1]) for f in fs), a
                 return ""
-            with mock.patch.object(server, "sh", sh), mock.patch.object(server.store, "STATE", f"{d}/state"), mock.patch.object(server.room, "_images", None):
+            with mock.patch.object(server, "sh", sh), mock.patch.object(server.store, "STATE", f"{d}/state"), mock.patch.object(server.room, "_held", None):
                 tree = "new"
                 server.image(d)
                 self.assertEqual([".data/cache/LIVE/x", "game.yml", "server.jar"], held["server:new"][0])   # no key, and no lookups in the server's

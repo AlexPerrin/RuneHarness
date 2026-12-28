@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The desktops of a test server (docs/ARCHITECTURE.md "Stack"): RuneLite through RSProx, on Windows through WSL interop.
 
-  stack/desktop.py start <name> [admin] [as <change>]   one more desktop on server-of-<name>, signed in and logged in; prints its port,
-                                          <devtools port>-<key>, which names it in every call: no other caller has the key
+  stack/desktop.py start <name> [admin] [as <change>] [for <pid>]   one more desktop on server-of-<name>, signed in and logged in; prints its
+                                          port, <devtools port>-<key>, which names it in every call: no other caller has the key.
+                                          for: gone with that process too; a script gives its own ($$), so that one killed leaves none
   stack/desktop.py again <name> <port> [admin]   that desktop at a first login again, its character a new one; prints the port,
                                           another desktop's when this one keeps something of its own
   stack/desktop.py stop <name> [as <change>]   every desktop of that server, or that change's alone, gone
 A desktop is one directory, DESKTOP_DIR/run/<N>, claimed by its mkdir and holding all that is known of it: owner (its server, the
-process it is for and the change it was started as: stack/sweep.py removes it once either has ended), guard (the digest of the
+process it is for, the change it was started as and the process given by `for`: stack/sweep.py removes it once one of them has ended), guard (the digest of the
 key its devtools endpoint requires), first (what it showed at its first login), launch.log, its own home. Its JVMs carry
 -Dosrstest.marker=osrs-test-run<N>; nothing without that marker is ever stopped, so never the user's own RuneLite.
 """
@@ -161,29 +162,29 @@ def sign_in(d: str, https: str, account: str) -> tuple:
 
 
 def every() -> list:
-    """(N, its server, the change it was started as or '', "<pid> <start tick>" of the process it is for or '') of each desktop.
-    '' for a person's, and for the older record, "<pid>-<ns>": that pid was its start command's, which says nothing once it has ended."""
+    """(N, its server, the change it was started as or '', "<pid> <start tick>" of the process it is for or '', the same of the one given by `for`)
+    of each desktop. The process it is for is '' for a person's, and for the older record, "<pid>-<ns>": that pid was its start command's, which says nothing once it has ended."""
     out = []
     for n in sorted(os.listdir(f"{DESK}/run") if os.path.isdir(f"{DESK}/run") else [], key=int):
         try:
             with open(f"{DESK}/run/{n}/owner") as f:
-                name, pid, start, who, *_ = [*f.read().split(" "), "", "", ""]
+                name, pid, start, who, script, since, *_ = [*f.read().split(" "), "", "", "", "", ""]
         except FileNotFoundError:   # being claimed, or gone meanwhile
             continue
         except OSError as e:   # one passed over would outlive its server
             raise Failed(f"desktop {n}: whose it is cannot be read: {e}")
         if name:   # else its claim is being written
-            out.append((n, name.removeprefix("v10:"), who, f"{pid} {start}" if start and pid != "0" else ""))
+            out.append((n, name.removeprefix("v10:"), who, f"{pid} {start}" if start and pid != "0" else "", f"{script} {since}".strip()))
     return out
 
 
 def mine(name: str, who: str = "") -> list:
     """(N, directory) of each desktop of that server; who: of that change alone."""
-    return [(n, f"{DESK}/run/{n}") for n, its, by, _ in every() if its == name and who in ("", by)]
+    return [(n, f"{DESK}/run/{n}") for n, its, by, *_ in every() if its == name and who in ("", by)]
 
 
-def claim(name: str, who: str, owner: str) -> tuple:
-    """owner: "<pid> <start tick>", '' for a person's."""
+def claim(name: str, who: str, owner: str, script: str) -> tuple:
+    """owner, script: "<pid> <start tick>" as `every` gives them, or ''."""
     os.makedirs(f"{DESK}/run", exist_ok=True)
     busy = listening()
     for n in range(1, 52):
@@ -192,7 +193,7 @@ def claim(name: str, who: str, owner: str) -> tuple:
                 os.mkdir(f"{DESK}/run/{n}")
             except FileExistsError:
                 continue
-            open(f"{DESK}/run/{n}/owner", "w").write(f"v10:{name} {owner or '0 0'} {who}".strip())
+            open(f"{DESK}/run/{n}/owner", "w").write(f"v10:{name} {owner or '0 0'} {who} {script}".strip())
             return str(n), f"{DESK}/run/{n}"
     raise Failed("no free desktop instance")
 
@@ -201,8 +202,9 @@ def account_of(name: str, n: str) -> str:
     return f"h{int(hashlib.sha1(name.encode()).hexdigest(), 16) % 10**9:09d}{n}"   # a login name takes 12; digits only: letters of a hash can spell a word Central's list refuses (a55)
 
 
-def start(name: str, admin: bool = False, who: str = "") -> tuple:
-    """It is for the process its server is for; on a server that is for none, a deployed one, for the session that starts it."""
+def start(name: str, admin: bool = False, who: str = "", script: str = "") -> tuple:
+    """It is for the process its server is for; on a server that is for none, a deployed one, for the session that starts it.
+    script: "<pid> <start tick>" of a process whose end alone is enough for it to go."""
     on, state = server.labels(name), os.path.join(server.STATE, name)
     if not on:
         raise Failed(f"no server of {name}: stack/server.py up")
@@ -214,7 +216,9 @@ def start(name: str, admin: bool = False, who: str = "") -> tuple:
     if not owner and session:
         owner = f"{session} {store.pid_start(session)}"
         store.sweep(session)
-    n, d = claim(name, who, owner)
+    if script:
+        store.sweep(int(script.split()[0]))
+    n, d = claim(name, who, owner, script)
     try:
         account = account_of(name, n)
         session, character = sign_in(state, on["hd.https"], account)
@@ -246,7 +250,7 @@ def again(name: str, port: str, admin: bool = False) -> tuple:
     what it showed at first (a setting the client keeps, as the window mode) ends, its recordings kept, and another starts."""
     n = str(desktop_login.split(port)[0] - 7779)
     d, account = f"{DESK}/run/{n}", account_of(name, n)
-    who = next((by for m, its, by, _ in every() if (m, its) == (n, name)), None)
+    who, script = next(((by, script) for m, its, by, _, script in every() if (m, its) == (n, name)), (None, ""))
     if who is None or not desktop_login.there(port):
         raise Failed(f"no desktop of {name} on {port}")
     got = desktop_login.act(port, "logout")
@@ -266,7 +270,7 @@ def again(name: str, port: str, admin: bool = False) -> tuple:
             got = str(e)
     print(f"desktop {n} is not as at its first login ({got}): another starts", file=sys.stderr)
     end(n)
-    return start(name, admin, who)
+    return start(name, admin, who, script)
 
 
 def launch(name, n, d, named, state, on, classpath, agent, account, session, character) -> None:
@@ -376,14 +380,21 @@ def stop(name: str, who: str = "") -> int:
 
 
 def main(a: list) -> int:
-    who = ""
+    who = script = ""
+    if a[:1] == ["start"] and a[-2:-1] == ["for"]:
+        a, script = a[:-2], a[-1]
+        since = store.pid_start(int(script)) if script.isdecimal() else 0
+        if not since:
+            print(f"no process {script} runs: for takes the pid of the process the desktop goes with")
+            return 2
+        script = f"{int(script)} {since}"
     if a[-2:-1] == ["as"]:
         a, who = a[:-2], a[-1]
     try:
         if a[:1] in (["start"], ["again"], ["stop"]) and len(a) > 1:
             room.hold(server.container(a[1]))   # no sweep looks at its desktops meanwhile
         if a[:1] == ["start"] and (len(a) == 2 or a[2:] == ["admin"]):
-            port, account = start(a[1], len(a) == 3, who)
+            port, account = start(a[1], len(a) == 3, who, script)
             print(f"LOGGED_IN {a[1]}: devtools port {port} account {account}")
         elif a[:1] == ["again"] and (len(a) == 3 or a[3:] == ["admin"]):
             port, account = again(a[1], a[2], len(a) == 4)

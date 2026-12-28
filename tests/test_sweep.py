@@ -163,6 +163,21 @@ class Sweep(Sandbox):
         self.assertIn("desktop 1 of live: its run has ended", self.sweeps().communicate(timeout=60)[0])
         self.assertEqual({"2", "3"}, self.desktops())
 
+    def test_a_desktop_goes_with_the_script_it_was_started_for_though_its_session_lives(self):
+        _, server_is = self.owned("live", "x")
+        script = subprocess.Popen(["sleep", "300"])
+        self.addCleanup(lambda: (script.kill(), script.wait()))
+        mark = [str(script.pid), str(store.pid_start(script.pid))]
+        lives, script_is = f"{os.getpid()} {store.pid_start(os.getpid())}", " ".join(mark)
+        self.desk(n1=f"v10:live {lives}  {script_is}", n2=f"v10:live {lives} a {script_is}", n3=f"v10:x {lives}  {script_is}", n4=f"v10:live 0 0  {script_is}",
+                  n5=f"v10:live {lives}", n6=f"v10:live {lives}  {lives}", n7=f"v10:live {server_is[0]} 1  {lives}")   # the last: its session is gone, its script not
+        self.sweeps().communicate(timeout=60)
+        self.assertEqual({"1", "2", "3", "4", "5", "6"}, self.desktops())
+        waits = self.sweeps(*mark)
+        script.kill()
+        self.assertIn("desktop 1 of live: its process is gone", waits.communicate(timeout=60)[0])
+        self.assertEqual({"5", "6"}, self.desktops())
+
     def test_a_desktop_of_a_server_a_process_holds_stays_until_it_ends(self):
         self.owned()
         self.desk(n1="v10:x 1 1")

@@ -70,11 +70,11 @@ def servers() -> list:
 
 
 def desktops(runs: list) -> dict:
-    """{N: (server, why)} of the desktops nothing uses any more, whatever became of their servers. One for which no process is
+    """{N: (server, why)} of the desktops nothing uses any more, whatever became of their servers. One started for a script goes with it, too. One for which no process is
     recorded goes once no server has its server's name; what a deploy replaces keeps that name in its label."""
     there = {name for name, _ in servers()}
-    return {n: (name, why) for n, name, who, owner in desktop.every()
-            if (why := orphan(who or name, owner, runs) or ("" if owner or name in there else "its server is gone"))}
+    return {n: (name, why) for n, name, who, owner, script in desktop.every()
+            if (why := orphan(who or name, owner, runs) or orphan("", script, []) or ("" if owner or name in there else "its server is gone"))}
 
 
 def named(runs: list) -> set:

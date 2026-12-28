@@ -4,7 +4,7 @@
   stack/sweep.py                 one line for each thing removed, and for each dev's worktree kept for its work
   stack/sweep.py <pid> <start>   the same once that process has ended; nothing when another waits for it already
   stack/sweep.py stalled         the same, the machine being stalled for memory
-Builds whose process is gone; test servers, their clients and databases, and mobiles whose process or run is gone; lookups whose session
+Builds whose process is gone; test servers, their clients and databases, and mobiles and desktops whose process or run is gone; lookups whose session
 is gone; the scratch folders of runs that ended; the images and clientscripts of trees nothing names; the worktrees and branches of landed and closed changes,
 a dev's with work no remote has being named and kept. A deployed server is never one. When the machine stalls for memory with no build to end, the newest test server goes.
 """
@@ -61,6 +61,20 @@ def phones(runs: list) -> dict:
             if why := orphan(m[7:] or name, owner.read(), runs) or ("" if mobile.alive(os.path.dirname(f)) else "its launcher is gone"):
                 out[name, m[7:]] = why
     return out
+
+
+def servers() -> list:
+    """(name, the commit of a deployed one or '') of each server's container, running or not, the newest first."""
+    rows = server.sh("docker", "ps", "-a", "--filter", "label=hd.stack", "--format", '{{.Label "hd.stack"}}|{{.Label "hd.commit"}}')
+    return [tuple(x.split("|")) for x in rows.splitlines()]
+
+
+def desktops(runs: list) -> dict:
+    """{N: (server, why)} of the desktops nothing uses any more, whatever became of their servers. One for which no process is
+    recorded goes once no server has its server's name; what a deploy replaces keeps that name in its label."""
+    there = {name for name, _ in servers()}
+    return {n: (name, why) for n, name, who, owner in desktop.every()
+            if (why := orphan(who or name, owner, runs) or ("" if owner or name in there else "its server is gone"))}
 
 
 def named(runs: list) -> set:
@@ -193,23 +207,27 @@ def main(stalled: bool = False) -> int:
         print(f"swept    scratch of {x}: its run has ended")
     for unit in room.sweep():
         print(f"swept    {unit}: its process is gone")
-    rows = server.sh("docker", "ps", "-a", "--filter", "label=hd.stack", "--format", '{{.Label "hd.stack"}}|{{.Label "hd.commit"}}|{{.Label "hd.owner"}}')   # newest first
-    tests = [(name, owner) for name, commit, owner in (x.split("|") for x in rows.splitlines()) if not commit]
+    tests = [name for name, commit in servers() if not commit]
     gone = 0
-    for name, _ in tests:
+    for name in tests:
         with room.unheld(server.container(name)) as free:   # one that is held is being made, or played on by what made it: its end is looked at
             if free and (why := orphan(name, server.labels(name).get("hd.owner", ""), recorded())):   # as it is now: its name may be a new one's
                 remove(name)
                 gone += 1
                 print(f"swept    server-of-{name}: {why}")
     if stalled and not gone and tests and not room.scopes():
-        remove(tests[0][0])
-        print(f"swept    server-of-{tests[0][0]}: the machine stalled for memory")
+        remove(tests[0])
+        print(f"swept    server-of-{tests[0]}: the machine stalled for memory")
     for name, who in phones(recorded()):
         with room.unheld(mobile.directory(name, who)) as free:
             if free and (why := phones(recorded()).get((name, who))):
                 mobile.stop(name, who=who)
                 print(f"swept    the mobile of {name}{who and ' as ' + who}: {why}")
+    for n, (name, _) in desktops(recorded()).items():
+        with room.unheld(server.container(name)) as free:
+            if free and (now := desktops(recorded()).get(n)) and now[0] == name:   # as it is now: its number may be a new one's
+                desktop.remove(n, f"{desktop.DESK}/run/{n}")
+                print(f"swept    desktop {n} of {name}: {now[1]}")
     for row in server.sh("docker", "ps", "-a", "--filter", "label=osrs-mcp.client", "--format", '{{.Names}} {{.Label "osrs-mcp.client"}}').splitlines():
         name, pid = row.split()
         if not store.pid_start(int(pid)):

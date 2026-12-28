@@ -174,18 +174,18 @@ it and removes its database; `resume` starts the same tree on the same database.
 its database is a docker volume: Docker Desktop's bind mounts do not outlive a WSL restart.
 
 A test server's `hd.owner` label is the process it is for: the replay, or the session that ran `up`. `stack/sweep.py` removes a server whose owner is gone or whose change's run has ended (the hook
-holds a run to servers named after its change), with its clients and database, stops a mobile whose own `owner` or launcher is gone or whose run has ended, on a server that stays too, and ends the builds and lookups whose process is gone. The scratch folder of an ended run goes too. Should
+holds a run to servers named after its change), with its clients and database, stops a mobile whose own `owner` or launcher is gone or whose run has ended, on a server that stays too, removes a desktop by its own `owner` in the same way, whatever became of its server, and ends the builds and lookups whose process is gone. The scratch folder of an ended run goes too. Should
 the machine stall with no build to end, the newest test server goes.
 
 Nothing sweeps by the clock; `store.sweep` starts one, detached, on what makes something unowned, its lines in `state/sweep.log`:
 - a run's end, recorded only by `store.end_run`: hand-back, loss, `hd stop`; and a change's close;
-- the end, a kill included, of a process that owns a server or a mobile, or that holds something (`room.hold`: a landing, a replay, an
+- the end, a kill included, of a process that owns a server, a mobile or a desktop, or that holds something (`room.hold`: a landing, a replay, an
   `up`). One sweep for each such process waits on its pidfd, and then runs the harness's code as it is by then;
 - the start of `hd --follow`, for what ended while no sweep waited: after a restart of the machine, or a waiting sweep that was killed.
 
 A mobile whose launcher alone died and a lookup whose keeper was killed go with the next of these; a start of a mobile ends the first itself.
 A stall has no owner whose end could be waited for: `hd --follow` reads the kernel's count of the last minute once a minute, and sweeps only when it says so.
-Sweeps run one at a time. A server or a mobile that a process holds is being made or played on, so it is passed over and looked at when
+Sweeps run one at a time. A server, with its desktops, or a mobile that a process holds is being made or played on, so it is passed over and looked at when
 that process ends; one not held is asked again who owns it, under the lock, before it goes.
 
 A sweep also removes `server:<tree>`, `osrs-mcp:<tree>` and `state/clientscripts/<tree>/` of each tree that nothing names: no container, running or stopped; not live's
@@ -214,8 +214,10 @@ another port than upstream's own test server), no idle logout (a run's client id
 Play alone, its `port` printed: `<devtools port>-<key>`, which names it in every call, its devtools endpoint answering that key alone
 (stack/DevtoolsOwner.java). The key is made at the start and only printed, so a script with the port of a desktop that is gone is
 refused by the one that has the port now, whatever it reads there. A desktop is one directory, `DESKTOP_DIR/run/<N>`, claimed by its mkdir and holding all
-that is known of it: `owner`, `guard` (the digest of its key), `launch.log`, its home. `stop` ends the JVMs
-carrying that desktop's marker and no other, then removes the directory. It opens no URL (stack/DevtoolsOwner.java), its
+that is known of it: `owner`, `guard` (the digest of its key), `launch.log`, its home. `owner` names its server and the process it is for, by pid and start tick: its
+server's, or on a deployed server the session that starts it, with the change of `as <change>`, which the hook asks of a run there. With no process recorded (a person's) it
+goes once its server is gone; an `owner` that cannot be read stops what asked, never passes for no desktop. `stop` ends the JVMs
+carrying that desktop's marker and no other, those of `as <change>` alone when it is given, then removes the directory. It opens no URL (stack/DevtoolsOwner.java), its
 launcher takes a local target only, and one found connected to an address of a Jagex host is stopped.
 
 `stack/mobile.py start <name>` resumes the server's one mobile from a prepared phone, read-only, so nothing of a run stays on

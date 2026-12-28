@@ -14,7 +14,7 @@ import json, os, sys
 path, a = os.environ["SANDBOX"] + "/docker.json", sys.argv[1:]
 d = json.load(open(path))
 on = d.get("servers", {})   # name: owner
-if a[0] == "ps" and "label=hd.stack" in a: print("\\n".join(f"{n}||{o}" for n, o in on.items()))
+if a[0] == "ps" and "label=hd.stack" in a: print("\\n".join(f"{n}|" for n in on))
 elif a[0] == "ps" and "label=osrs-mcp.client" in a: pass
 elif a[0] == "inspect": print(json.dumps({"hd.owner": on[a[-1][10:]]}))
 elif a[0] == "volume": pass
@@ -106,7 +106,6 @@ class Sweep(Sandbox):
 
     def owned(self, *names):
         """Servers of a process that runs, with a mobile each."""
-        self.env["DESKTOP_DIR"] = str(self.d / "desk")
         owner = subprocess.Popen(["sleep", "300"])
         self.addCleanup(lambda: (owner.kill(), owner.wait()))
         mark = f"{owner.pid} {store.pid_start(owner.pid)}"
@@ -117,6 +116,64 @@ class Sweep(Sandbox):
             (self.d / "stack" / n / "mobile").mkdir(parents=True)
             (self.d / "stack" / n / "mobile/owner").write_text(mark)
         return owner, mark.split()
+
+    def desk(self, **owners):
+        """Desktops, each with a JVM, on a Windows of scripts that do no more than list JVMs and end one."""
+        for path, does in (("jdk/bin/jps.exe", 'cat "$SANDBOX/desk/jvms"'), ("system32/taskkill.exe", 'sed -i "/^$4 /d" "$SANDBOX/desk/jvms"')):
+            f = self.d / "desk" / path
+            f.parent.mkdir(parents=True)
+            f.write_text(f"#!/bin/sh\n{does}\n")
+            f.chmod(0o755)
+        for n, owner in owners.items():
+            d = self.d / "desk/run" / n[1:]
+            (d / "home").mkdir(parents=True)
+            (d / "launch.log").write_text("logout")
+            (d / "owner").write_text(owner)
+        (self.d / "desk/jvms").write_text("99 RuneLite -Dother\n" + "".join(f"1{n[1:]} L -Dosrstest.marker=osrs-test-run{n[1:]}\n" for n in owners))
+
+    def desktops(self) -> tuple:
+        """The desktops left, and the JVMs: the user's own is 99."""
+        jvms = {x.split()[0] for x in (self.d / "desk/jvms").read_text().splitlines()}
+        self.assertIn("99", jvms)
+        left = set(os.listdir(self.d / "desk/run"))
+        self.assertEqual({"99"} | {"1" + n for n in left}, jvms)
+        return left
+
+    def test_a_desktop_goes_with_its_owner_whatever_became_of_its_server(self):
+        _, mark = self.owned("up")
+        lives, gone = " ".join(mark), f"{mark[0]} 1"   # a pid given to another process since
+        self.desk(n1=f"v10:down {gone}", n2=f"v10:down {lives}", n3=f"v10:up {gone}", n4=f"v10:up {lives}",
+                  n5=f"v10:down {mark[0]}-1798334189965455501", n6=f"v10:up {mark[0]}-1798334189965455501",   # the older record
+                  n7="v10:down 0 0", n8="v10:up 0 0", n9="")   # a person's; one being claimed
+        said = self.sweeps().communicate(timeout=60)[0]
+        self.assertEqual({"2", "4", "6", "8", "9"}, self.desktops(), said)
+        for line in ("desktop 1 of down: its process is gone", "desktop 3 of up: its process is gone", "desktop 5 of down: its server is gone", "desktop 7 of down: its server is gone"):
+            self.assertIn(f"swept    {line}\n", said)
+
+    def test_a_desktop_goes_when_the_run_it_was_started_as_ends(self):
+        self.owned("live")
+        lives = f"{os.getpid()} {store.pid_start(os.getpid())}"
+        code = SWEEP.split("print(")[0] + "import os; [store.start_run(store.connect(), x, 'dev', 'code', os.getppid(), x) for x in 'xy']"
+        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        self.desk(n1=f"v10:live {lives} x", n2=f"v10:live {lives} y", n3=f"v10:live {lives}", n4=f"v10:x-more {lives}")
+        self.sweeps().communicate(timeout=60)
+        self.assertEqual({"1", "2", "3", "4"}, self.desktops())
+        self.change("x")
+        self.hd("stop", "x")
+        self.assertIn("desktop 1 of live: its run has ended", self.sweeps().communicate(timeout=60)[0])
+        self.assertEqual({"2", "3"}, self.desktops())
+
+    def test_a_desktop_of_a_server_a_process_holds_stays_until_it_ends(self):
+        self.owned()
+        self.desk(n1="v10:x 1 1")
+        holds = subprocess.Popen([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(ROOT / 'harness')!r}); import room; room.hold('server-of-x'); print(1, flush=True); sys.stdin.read()"],
+                                 env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        holds.stdout.readline()
+        self.sweeps().communicate(timeout=60)
+        self.assertEqual({"1"}, self.desktops())
+        holds.communicate()
+        self.sweeps().communicate(timeout=60)
+        self.assertEqual(set(), self.desktops())
 
     def servers(self) -> list:
         return list(json.loads((self.d / "docker.json").read_text())["servers"])

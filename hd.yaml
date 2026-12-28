@@ -27,6 +27,7 @@ repos:
     pins: [local/android, local/test-commands, local/world-settings, local/skip-cs2-packs, local/checks]   # what staging carries besides the changes: the user's list
     server: true
     gamevals: true
+    check: python3 "$HD_ROOT/stack/library.py" rsprot && ./check   # the RSProt its tree names is published first, where ./check reads it
     alone: python3 "$HD_ROOT/stack/alone.py"   # upstream's tree has no ./check: live's, and upstream's gameval jobs
     replay: python3 "$HD_ROOT/stack/replay.py"   # on a server of the merged tree, with clients of its own
     deploy: python3 stack/server.py deploy live ~/src/OpenRune-Server $HD_LIVE 43594 8443 8084

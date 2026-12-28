@@ -18,7 +18,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))
 import desktop  # noqa: E402
+import facts  # noqa: E402
 import javcheck  # noqa: E402
+import land  # noqa: E402
 import library  # noqa: E402
 import mobile  # noqa: E402
 import replay  # noqa: E402
@@ -206,6 +208,55 @@ class Stack(unittest.TestCase):
                           ("> Task :a:jar FAILED\n", ["FAIL build/a/jar the task fails"]),
                           ("Could not GET 'https://x'. 429\n> Task :a:jar FAILED\n", []), ("killed", [])):
             self.assertEqual(want, library.fails(out))
+
+    def test_the_rsprot_a_tree_names_is_published_from_its_tag(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = {**os.environ, "RSPROT": f"{d}/clone", "OPENRUNE_CHECK_CACHE": f"{d}/kept", "GIT_CONFIG_GLOBAL": "/dev/null",
+                   **{f"GIT_{x}_{y}": "a@b" for x in ("AUTHOR", "COMMITTER") for y in ("NAME", "EMAIL")}}
+            git = lambda *a: subprocess.run(["git", "-C", f"{d}/fork", *a], env=env, check=True, capture_output=True)
+            os.makedirs(f"{d}/fork/protocol/osrs-7/osrs-7-android"); os.makedirs(f"{d}/tree/gradle")
+            git("init", "-q")
+            open(f"{d}/fork/protocol/osrs-7/osrs-7-android/build.gradle.kts", "w").close()
+
+            def module(version, does, tag=""):
+                open(f"{d}/fork/build.gradle.kts", "w").write(f'allprojects {{\n    version = "{version}"\n}}\n')
+                open(f"{d}/fork/gradlew", "w").write(f'echo "$@" >> {d}/ran\nfor a; do case $a in -Dmaven.repo.local=*) m2=${{a#*=}} ;; esac; done\nmkdir -p $m2/net; echo {version} > $m2/net/version\n{does}\n')
+                git("add", "-A"); git("commit", "-q", "-m", version); git("tag", f"android-{tag or version}")
+
+            def names(version, ours=True):
+                open(f"{d}/tree/settings.gradle.kts", "w").write('maven { url = uri(".m2-rsprot") }' if ours else "")
+                open(f"{d}/tree/gradle/libs.versions.toml", "w").write(f'rsprot = "{version}"\nrsprot-android = {{ module = "net.rsprot:osrs-7-android", version.ref = "rsprot" }}\n')
+                r = subprocess.run([sys.executable, library.__file__, "rsprot"], cwd=f"{d}/tree", env=env, capture_output=True, text=True)
+                return r.returncode, r.stdout
+            kept = lambda: sorted(os.listdir(f"{d}/kept/rsprot")) if os.path.isdir(f"{d}/kept/rsprot") else []
+            module("1.1", "")
+            subprocess.run(["git", "clone", "-q", "-o", "fork", f"{d}/fork", f"{d}/clone"], env=env, check=True)
+            self.assertEqual((0, ""), names("9.9", ours=False))   # upstream's tree takes none of ours
+            self.assertEqual((0, ""), names("1.1"))
+            self.assertEqual("1.1\n", open(f"{d}/kept/rsprot/1.1/net/version").read())
+            self.assertIn(":protocol:osrs-7:osrs-7-android:publishToMavenLocal", open(f"{d}/ran").read())
+            self.assertEqual((0, ""), names("1.1"))
+            self.assertEqual(1, len(open(f"{d}/ran").readlines()))   # not built again
+            module("1.2", "")   # tagged on the fork after the clone was made
+            self.assertEqual((0, ""), names("1.2"))
+            module("1.3", "echo 'e: file:///w/A.kt:3:1 Unresolved reference'; exit 1")
+            code, said = names("1.3")
+            self.assertEqual((1, True), (code, "FAIL build/compile /w/A.kt:3:1" in said))
+            module("1.4", "echo 'No space left on device'; exit 1")
+            self.assertEqual(75, names("1.4")[0])
+            module("1.5", "", tag="1.6")
+            for version in ("1.6", "1.7"):   # its commit states another; no tag names it
+                code, said = names(version)
+                self.assertEqual((1, True), (code, said.startswith("FAIL build/rsprot ")), said)
+            os.rename(f"{d}/fork", f"{d}/away")
+            code, said = names("1.8")
+            self.assertEqual((75, False), (code, "FAIL" in said))
+            self.assertEqual(["1.1", "1.2"], kept())   # whole, or nothing of it
+
+    def test_the_server_is_checked_after_the_rsprot_it_names_is_there(self):
+        server = facts.config(os.path.join(os.path.dirname(os.path.dirname(library.__file__)), "hd.yaml")).repos["fork"]
+        said = land.checking(server, "abc")
+        self.assertRegex(said, r"library\.py\" rsprot && \./check --base abc$")
 
     def test_the_jars_a_desktops_start_patches_are_not_kept_for_the_next(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(desktop, "DESK", f"{d}/desk"), mock.patch.object(desktop, "copy") as copy:

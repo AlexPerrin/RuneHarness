@@ -1,7 +1,6 @@
 """tracks/client/official.py BUILD: archive the official OSRS Android build BUILD from Google Play into
 ~/osrs-plugins-reverse/<BUILD>/ (base.apk and its configuration splits split_config.<name>.apk), never replacing or
-pruning a file there. The pass runs it as the client-official goal's measure job (key <BUILD>:archive, through
-track.sh measure) once observe.official has seen BUILD on the Play page; its last act is `hd job measure <key> ok|fail`.
+pruning a file there.
 
 The download is apkeep's google-play source (https://github.com/EFForg/apkeep) logged in with the user's account from
 CREDENTIALS, apkeep's ini format, outside every repo and readable by its owner only:
@@ -144,9 +143,6 @@ def main():
     build = sys.argv[1]
     ok, detail = archive(build, Path(os.environ.get("HD_REPO", Path.home() / "osrs-plugins-reverse")))
     print(detail)
-    if os.environ.get("HD_KEY"):
-        root = os.environ.get("HD_ROOT", Path(__file__).resolve().parents[2])
-        subprocess.run([sys.executable, os.path.join(root, "harness", "hd.py"), "job", "measure", os.environ["HD_KEY"], "ok" if ok else "fail", detail])
     sys.exit(0 if ok else 1)
 
 

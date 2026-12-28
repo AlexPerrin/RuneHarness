@@ -48,6 +48,26 @@ breaks left out.
 - Theirs wins: before writing, `gh pr list -R OpenRune/OpenRune-Server --state all --search <x>`. Never write on GitHub.
 - A login refusal, ban or lock page: never its top button, which opens runescape.com.
 
+## A revision bump
+Upstream main at a new revision is refused by `land.py --from` and becomes a change, `fork-revision-<rev>`. The check builds the RSProt the
+tree names and the new revision's cache, `land.py` numbers our ids around upstream's, and the key pair (`state/key`) and the prepared phone
+hold for every revision. What is left, in this order:
+1. **The client's port**, which needs no server to be built: file it, `hd new client-port-<rev> --track client`, and wait for its APK: `hd ask
+   <yours> ... --option "built:client-port-<rev> has built its APK" --recommend built`, answered once it has. Its run archives, maps and ports the official build
+   (`docs/protocol/README.md` 1 to 4) and builds it with `land.py client-port-<rev> --check`, whose replay exits 75 while the live server is of the old
+   revision; it then waits for yours: `hd ask client-port-<rev> ... --option "server:lands after the server:dep fork-revision-<rev>" --recommend server`.
+2. **The desktops**, a harness change that `--blocks` yours: in `stack/desktop.py`, `RUNELITE` gains the revision's commit (the `gameRevision` rows of
+   archive.rsprox.net/runelite/index.json), and `RSPROX` moves to a blurite/rsprox commit that has `protocol/osrs-<rev>` when its own has none.
+3. **RSProt's Android module**, from the port's tables (`docs/protocol/README.md` 5), in `~/src/rsprot`: the branch `android/<rev>`, from the blurite/rsprot
+   commit that published the version upstream main names. Each version is a commit whose `build.gradle.kts` states it, `<upstream's>.<n>`, with the tag
+   `android-<version>`; push the branch and the tag to its remote `fork`, never to `origin`. A tag never moves: a fix is the next version.
+4. **The server**: your branch starts at upstream main. Its merge conflicts where live pins RSProt: in the worktree `--check` names, `gradle/libs.versions.toml`
+   takes your version and `osrs-<rev>-android`; what else of live the new revision breaks is fixed. A FileStore that cannot read the new cache is a filestore
+   change that `--blocks` yours. Your scenarios are `on: ["desktop"]`: until the port lands, the phones' own APK is of the old revision.
+5. **Both together**, before `hd ready`: `stack/server.py up <yours> <tree>`, then `CLIENT_BUILD=<the port's --check worktree>/build/check python3
+   stack/mobile.py start <yours>`: the app logs in, walks, talks, fights and trades. What it reads wrong is the module's next version. Once yours runs live, the port's
+   check plays there and it lands.
+
 ## Criteria
 Written first, by you, from the sources (`accuracy` skill), and frozen by `hd criteria` before any code.
 - A dialogue alone (an npc's lines and options, as a wiki transcript has them) and a shop's stock are generated: `hd criteria

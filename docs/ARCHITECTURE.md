@@ -26,7 +26,7 @@ stack/desktop.py    its desktops: RuneLite through RSProx on Windows
 stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario for each way through, each line an expect
 stack/network.py    what the app asked the network for during a client replay
 stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
-stack/library.py    Central's and FileStore's own build: check, publish
+stack/library.py    Central's and FileStore's own build: check, publish; the RSProt a server's tree names
 stack/alone.py      a server package's head under live's check and upstream's gameval jobs
 stack/client_replay.py  a client tree's APK on a mobile of its own, on the test server that runs
 check               this repo's own checks
@@ -40,7 +40,8 @@ In a product repo: `./check` (the client's stages: lint, build, privacy, apk); o
 
 `drives` names the repos this harness may push, deploy and publish. A repo is driven by one harness, so another version
 can run beside it; `hd` lists nothing for the rest, and `land.py --check` still works on them. RSProt's fork (`~/src/rsprot`), which the
-server's build takes its protocol from, is not among the repos: it has no check of ours.
+server's build takes its protocol from, is not among the repos: it has no check of ours. The server's `check` first runs `stack/library.py rsprot`, which
+publishes the version the tree names from the commit of its tag `android-<version>`, once, to the folder `./check` reads. A version with no such tag refuses the change.
 
 A trial runs on private copies, `~/src/openrune-copy` and `~/src/client-copy` (bare folders as remotes, a `hd.yaml` of their own). The
 copy's card `pr-release-243.3-v0.1.3-client` is a trial and is never published.

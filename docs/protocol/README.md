@@ -2,8 +2,8 @@
 
 One file per official OSRS Android build whose tables are derived: `<build>.md` holds the build's protocol tables
 (opcode, RSProt prot, size, how it was identified, the client's read or write layout: the RSProt android module's
-mapping) and its change from the previous mapped build. The builds come from Google Play
-(harness/goals/client-official.md), archived in `~/osrs-plugins-reverse/<build>/` from the build Play serves on.
+mapping) and its change from the previous mapped build. The builds come from Google Play,
+archived in `~/osrs-plugins-reverse/<build>/` from the build Play serves on.
 
 | Build | Revision | Tables |
 |---|---|---|
@@ -21,11 +21,11 @@ mapping) and its change from the previous mapped build. The builds come from Goo
 The archive is the input and the build is the unit: each build is derived from its predecessor in the archive.
 `~/osrs-plugins-reverse/protmap/PROCESS.md` holds one row per build (steps, Ghidra passes, rows by how they were
 identified, check failures, native offsets, tooling changed). A change of a version's mapping names its revision in
-its slug (fork-android-rsprot-242, fork-revision-243, client-port-243): `hd kpi` counts its cost by that name.
+its slug (fork-android-rsprot-242, fork-revision-243, client-port-243).
 
 1. **Archive.** The build's bundle (base and split configuration APKs) in `~/osrs-plugins-reverse/<build>/`, never
-   replaced. The pass archives each build its Google Play page names (tracks/client/official.py, the client-official
-   goal's job); Play serves only the current build, so a build missed while current stays missing.
+   replaced: `python3 tracks/client/official.py <build>`. Play serves only the current build, so a build missed while
+   current stays missing.
 2. **Reversing workspace.** `tools/protmap/re-build.sh <build> <previous build>` in osrs-plugins-reverse:
    `re/<build>/osclient.so` from the split APK, its Ghidra project `re/<build>/ghidra/osclient` (import with
    auto-analysis and `FixSwitches.java`, then auto-analysis again; each pass timed in `re/<build>/build.log`; kept when
@@ -51,7 +51,8 @@ its slug (fork-android-rsprot-242, fork-revision-243, client-port-243): `hd kpi`
    ~/osrs-plugins-reverse/protmap/<previous build> > docs/protocol/<build>.md`, a row in the table above.
 5. **RSProt module.** `osrs-<rev>-android` in the RSProt checkout rewritten from the tables: the prot enums from the
    size tables, decoders and encoders in the client's field order and transforms, the zone index table and payloads,
-   player and NPC extended info; published to the server's `.m2-rsprot` (the fork track's revision change). A build
+   player and NPC extended info; tagged with its version, which the server's check then publishes for the tree that
+   names it (tracks/fork/track.md, "A revision bump"). A build
    whose tables equal its predecessor's needs no new module.
 6. **Live check.** The official client of that build logs in and plays on a server built with the module
    (the client track's port change).

@@ -169,6 +169,8 @@ def show(a) -> None:
     print(f"# {c.slug}: {c.title}\nrepo {c.repo.key} at {c.repo.path}   branch {c.branch} (from {c.repo.base})   folder {c.dir}")
     if c.members:
         print("members, in order: " + ", ".join(c.members))
+    if r := next((r for r in store.live_runs(store.connect()) if a.mode and r["change"] == c.slug), None):
+        print(f"scratch files, in place of the session's scratchpad: {store.scratch(r)} (this run's alone, removed when it ends: what a successor needs goes in the change's folder)")
     s = facts.next_step(cfg, all, c)
     print(f"next: {s.kind} {s.role} {s.mode} {s.why}\n")
     print(c.read("change.md"))

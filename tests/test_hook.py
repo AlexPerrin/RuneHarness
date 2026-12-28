@@ -1,6 +1,8 @@
 """The hook over the JSON Claude Code sends: a run binds to its agent, ends on a line its record backs, and is denied what
 is not an agent's to do."""
 import json
+import os
+import re
 import subprocess
 import sys
 import unittest
@@ -127,6 +129,26 @@ class Hook(Sandbox):
         cwd = lambda c, at: self.hook("PreToolUse", tool_name="Bash", tool_input={"command": c}, cwd=str(at)).get("hookSpecificOutput", {}).get("permissionDecisionReason", "")
         self.assertIn("would move the harness's own checkout", cwd("git checkout main", R))
         self.assertEqual([cwd("git status; git log -1", R), cwd("git -C /x/server/.worktrees/x commit -m m", R), cwd("cd /x/w && git commit -m m", R), cwd("git commit -m m", self.d / "server")], ["", "", "", ""])
+
+    def test_a_run_writes_scratch_files_in_its_own_folder_alone(self):
+        self.change("x")
+        self.change("y")
+        self.bash("hd show x code")
+        self.bash("hd show y code", agent="a2")
+        brief = lambda slug: re.search(r"scratchpad: (\S+)", self.hd("show", slug, "code"))[1]
+        x, y = brief("x"), brief("y")
+        self.assertNotEqual(x, y)
+        self.assertTrue(os.path.isdir(x) and os.path.isdir(y))
+        shared = "/tmp/claude-1000/s/136730540722/scratchpad"
+        for c in (f"cat > {shared}/t.py <<'E'\nx\nE", f"cd {shared} && python3 t.py", f"S={shared}; echo x > $S/msg", f"python3 - <<'E'\nopen('{shared}/e.py', 'w')\nE",
+                  "echo x > /tmp/claude-1000/-home-x/0a-1b/scratchpad/x/t.py", f"echo x > {y}/t.py", "echo x > state/scratch/y-2/t.py", "rm -r state/scratch/*"):
+            self.assertIn(f"go in {x}", self.bash(c), c)
+        for c in (f"echo x > {x}/t.py && python3 {x}/t.py", f"cd {x}; ls", "tail /tmp/claude-1000/-home-x/0a-1b/tasks/b1.output", "grep -rn scratchpad docs"):
+            self.assertEqual(self.bash(c), "", c)
+        write = lambda path, agent="a1": self.hook("PreToolUse", agent, tool_name="Write", tool_input={"file_path": path, "content": shared})
+        self.assertIn(f"go in {x}", write(f"{shared}/t.py")["hookSpecificOutput"]["permissionDecisionReason"])
+        self.assertEqual([write(f"{x}/t.py"), write(f"{shared}/t.py", agent="")], [{}, {}])   # the session's scratchpad is the session's own
+        self.assertNotIn("scratchpad", self.hd("show", "x"))
 
     def test_a_runs_server_is_named_after_its_change(self):
         self.change("x")

@@ -62,7 +62,7 @@ the register when a row shows a redundancy.
 | R2 | The release APK used as released | dev runs the command | `stack/client_replay.py <server> --release`; `state/stack/release-replayed` | replay |
 | S1 | Is each live run moving toward its goal | orchestrator | `.claude/agents/orchestrator.md` | prose |
 | S2 | Internal questions answered | orchestrator | `hd answer`; `correct` after reading the cited source | prose |
-| S3 | What an agent may not do | hook | `hook.py`: approve, close, GitHub writes, a live push, another run's mobile, git in the harness checkout, a stack before its criteria | code (text patterns) |
+| S3 | What an agent may not do | hook | `hook.py`: approve, close, GitHub writes, a live push, another run's mobile or scratch folder, git in the harness checkout, a stack before its criteria | code (text patterns) |
 | S4 | A run's end | hook | one hand-back line, checked against the records (`hook.unrecorded`) | code |
 
 ## 2. End to end
@@ -263,7 +263,7 @@ Each line: what is done more than once, or by an agent where a program could; th
 | 12 | A check has no check: a change to `./check` is proven by hand | 9 and 5 full checks by hand; 59.6 and 14.5 min | **open**: the broken-tree cases as fixtures the check runs on itself |
 | 13 | Client criteria are judged where the server's are replayed | telemetry 12 judged, APK keys 7, release name 4, against 0–1 replayed | **open** |
 | 15 | The scripted sign-in waits without end on a screen it does not know | Chrome's first-run page: 12 min; a start whose first log lines were cleared: 18 min | closed: `mobile_login` waits only on what is seen to owe the next screen (`OWED`); any other screen, a failed read, a loaded page that shows nothing, a game that logs no state and a log without the start's first line exit 75 naming the activity in front |
-| 14 | Refusals by text pattern | the hook's patterns for GitHub writes, live pushes, another run's mobile, git in the harness checkout | **open**: isolation in place of refusal |
+| 14 | Refusals by text pattern | the hook's patterns for GitHub writes, live pushes, another run's mobile or scratch folder, git in the harness checkout | **open**: isolation in place of refusal |
 | 16 | Standing judged rows on every change | accuracy, no-raw-data, playable, style, scope: 5–6 judged rows a server change, state-doc and native on a client's; one failure found by a judge in 27 changes | closed: no row is standing; `hd criteria` refuses a judged row with no reason; a package's rows are code (`facts.STANDING`) |
 | 17 | A skill that says what a program already refuses | `network-qa`, read by 8 runs, beside `stack/network.py` | closed: the skill is gone |
 | 18 | The check boots a server that every replay boots again | `boot` in `./check`, then the replay of the same tree; no change of routine H was refused by `boot` | **open**: `./check` skips `boot` when a replay follows (the server's `local/checks`) |

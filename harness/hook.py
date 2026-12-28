@@ -21,6 +21,7 @@ HEREDOC = re.compile(r"""^(?P<line>[^\n]*<<-?\s*(?P<q>['"]?)(?P<tag>\w+)(?P=q)[^
 SHELL = re.compile(r"(?:^|[\s|;&(])(?:\S*/)?(?:ba|z|da)?sh(?:\s|$)")
 SERIAL = re.compile(r"\bemulator-\d+\b")
 MOVES = re.compile(r"\bgit\b(?![^;|&\n]*\s-C\s)[^;|&\n]*\s(?:commit|checkout|switch|reset|merge|rebase|stash|restore|clean|pull|cherry-pick|revert|am|apply)\b")
+SCRATCH = re.compile(r"/tmp/claude-\d+/[^\s'\"]*?/scratchpad\b|\bstate/scratch/(?P<run>[\w.*$-][^\s/'\";|&)]*)")   # the session's, or a run's
 STACKS = os.environ.get("HD_STACK") or os.path.join(store.ROOT, "state", "stack")
 LINE = re.compile(r"^(?P<slug>[\w.-]+): (?P<what>ready [0-9a-f]{7,40}|PASS|FAIL|filed [\w.-]+|ask|handoff)$")
 
@@ -80,6 +81,13 @@ def anothers_mobile(text: str, slug: str) -> str:
                 if d.startswith("mobile-") and os.path.exists(f) and open(f).read().strip() == serial and d[7:] not in (slug, f"check-{slug}", f"land-{slug}"):
                     return f"{serial} is the mobile of {d[7:]}, not this run's: start your own (stack/mobile.py start <server> as {slug})"
     return ""
+
+
+def anothers_scratch(text: str, r) -> str:
+    """The scratch folder a call names when it is not the run's own: the session's is every run's, and runs pick the same names."""
+    own = store.scratch(r)
+    named = next((m[0] for m in SCRATCH.finditer(text) if m["run"] != os.path.basename(own)), "")
+    return named and f"{named} is not this run's: its scratch files go in {own}"
 
 
 def deny(why: str) -> dict:
@@ -146,6 +154,8 @@ def pre_tool_use(e: dict) -> dict:
             store.start_run(db, m[1], ROLE[m[2]], m[2], claude()[0], agent, transcript(e))
         return {}
     if why := anothers_mobile(json.dumps(given), r["change"]):
+        return deny(why)
+    if why := anothers_scratch(given.get("command") or given.get("file_path") or "", r):   # the whole command: a script in a heredoc writes too
         return deny(why)
     if MOVES.search(cmd) and os.path.realpath(e.get("cwd") or store.ROOT) == os.path.realpath(store.ROOT) and not re.search(r"(?:^|[;&|]\s*)cd\s", cmd):
         return deny("git here would move the harness's own checkout: work in the change's worktree (cd there, or git -C it); the harness commits its folders itself")

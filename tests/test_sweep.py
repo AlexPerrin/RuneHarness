@@ -68,6 +68,18 @@ class Sweep(Sandbox):
         self.left()
         self.assertEqual("0", self.said.strip())
 
+    def test_a_scratch_folder_goes_with_its_run(self):
+        code = SWEEP.split("print(")[0] + "import os; [store.start_run(store.connect(), x, 'dev', 'code', os.getppid(), os.urandom(4).hex()) for x in sys.argv[1:]]; [store.scratch(r) for r in store.live_runs(store.connect())]; print(*sweep.scratch())"
+        sweep = lambda *start: subprocess.run([sys.executable, "-c", code, *start], env=self.env, capture_output=True, text=True, check=True).stdout.split()
+        self.change("x")
+        self.assertEqual([], sweep("x", "y"))
+        (self.d / "state/scratch/x-1/t.py").write_text("")
+        self.hd("stop", "x")
+        self.assertEqual(["x-1"], sweep())
+        self.assertEqual(["y-2"], os.listdir(self.d / "state/scratch"))
+        self.assertEqual([], sweep("x"))   # the next run of x has a folder of its own
+        self.assertEqual({"y-2", "x-3"}, set(os.listdir(self.d / "state/scratch")))
+
     def test_a_fact_that_cannot_be_read_removes_nothing(self):
         tree = "1" * 40
         self.docker([tree])

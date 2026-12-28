@@ -527,6 +527,11 @@ def landing(cfg: Config, c: Change) -> str:
     return sha
 
 
+def checks(slug: str) -> set:
+    """What land.py --check names the worktree, and so the phone, of that change; a library's server is checked under the second."""
+    return {f"check-{slug}", *("check-" + f"{r.key}-{slug}"[:80] for r in config().repos.values() if r.locked_in)}
+
+
 def running(repo: Repo) -> str:
     """The commit the repo's deployment reports, or '' when nothing answers; words after it say what else of it is not what a deploy
     would make now, and it is due."""

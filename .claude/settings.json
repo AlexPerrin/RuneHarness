@@ -1,7 +1,7 @@
 {
   "hooks": {
     "PreToolUse": [
-      {"matcher": "Bash|SubagentHandback|Read|Edit|Write|Grep|Glob", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/harness/hook.py", "timeout": 10, "onFailure": "block"}]}
+      {"matcher": "Bash|SubagentHandback|Read|Edit|Write|Grep|Glob|mcp__osrs-.*", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/harness/hook.py", "timeout": 10, "onFailure": "block"}]}
     ],
     "PostToolUse": [
       {"matcher": "Bash|Read|Edit|Write|Agent|SendMessage|mcp__osrs-.*", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/harness/hook.py", "timeout": 10}]}

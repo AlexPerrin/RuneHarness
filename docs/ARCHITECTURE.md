@@ -393,7 +393,7 @@ The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state.
 its record (`<slug>: ready <sha> | PASS | FAIL | filed <slug> | ask | handoff`; `filed` only of a change its own waits for, a package's unlanded members among them), by `hd stop`, or as lost when
 its session's process is gone or when its agent, asked once for that line, stops again without it; one that waits on a background task of its own
 is left alone. The hook denies agents `hd approve`, `hd close`, GitHub writes and pushes to a live branch; a call that names the mobile of
-another change (its serial, in any tool's arguments); git that would move the harness's own checkout; and one that names a scratch folder not its run's.
+another change (its serial, in the arguments of any tool the `PreToolUse` matcher of `.claude/settings.json` names, the osrs MCP servers' among them); git that would move the harness's own checkout; and one that names a scratch folder not its run's.
 Both sessions start through `harness/apart.py`, in a mount namespace where an empty read-only folder covers the user's own RuneLite on each
 mount of C:, and Docker Desktop's own mounts of C:. All that a session starts inherits it and cannot undo it; the rest of C:, Windows programs
 and docker answer as outside. A Windows program or a container given C: is not under it. In a session that still sees the folder the hook binds

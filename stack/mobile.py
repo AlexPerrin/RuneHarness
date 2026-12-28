@@ -218,11 +218,6 @@ def until(d: str, adb, what: str, done) -> None:
         time.sleep(1)
 
 
-def checks(slug: str) -> set:
-    """What land.py --check names the worktree, and so the phone, of that change; a library's server is checked under the second."""
-    return {f"check-{slug}", *("check-" + f"{r.key}-{slug}"[:80] for r in facts.config().repos.values() if r.locked_in)}
-
-
 @contextlib.contextmanager
 def alone(d: str):
     """This mobile is the machine's one phone: the lock, which its emulator is to hold (`emulator`). It reads whose phone it is, the directory."""
@@ -237,7 +232,7 @@ def alone(d: str):
             if up and up != said:
                 (name, who), (mine, me) = (x.split("/")[-2:] for x in (up, d))
                 label = name + who.removeprefix("mobile").replace("-", " as ", 1)
-                if (me[7:] or mine) in checks(who[7:] or name):   # it would wait for the run that waits for it
+                if (me[7:] or mine) in facts.checks(who[7:] or name):   # it would wait for the run that waits for it
                     raise Failed(f"the mobile of {label} is this run's own and one runs at a time: stack/mobile.py stop {label}, then again")
                 print(f"waits for the mobile of {label} to end", file=sys.stderr, flush=True)
                 said = up
@@ -258,7 +253,7 @@ def had(port: int, d: str) -> bool:
     except FileNotFoundError:
         return False
     names = [last.split("/")[-2], last.split("/")[-1].removeprefix("mobile").removeprefix("-")]   # its server's and its own (directory)
-    return last != d and any(n == c or n.startswith(c + "-") or n in checks(c) for c in (r["change"] for r in store.live_runs(store.connect())) for n in names)
+    return last != d and any(n == c or n.startswith(c + "-") or n in facts.checks(c) for c in (r["change"] for r in store.live_runs(store.connect())) for n in names)
 
 
 def listens(d: str, starts) -> str:

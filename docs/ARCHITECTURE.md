@@ -72,7 +72,7 @@ steps that get there (`walk_to`, `wait_for`, `find_path`, `set_camera`).
 ```mermaid
 flowchart TD
   A{closed, or landed?} -->|yes| D([done])
-  A -->|no| W{held, a dep not live, an open ask?} -->|yes| X([wait])
+  A -->|no| W{an open ask, else held, else a dep not live?} -->|yes| X([wait, for the first of them])
   W -->|no| C{agreed criteria?} -->|no| Q1[dev: criteria, then code]
   C -->|yes| R{ready mark at the tip?} -->|no| V1[dev]
   R -->|yes| M{a package whose head lacks a member's commit?} -->|yes| V1

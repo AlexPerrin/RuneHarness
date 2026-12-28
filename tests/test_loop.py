@@ -4,12 +4,13 @@ import io
 import json
 import os
 import re
+import sys
 import unittest
 from unittest import mock
 
 import yaml
 
-from tests.sandbox import Sandbox, sh
+from tests.sandbox import ROOT, Sandbox, sh
 
 TALK = [{"id": "talk", "text": "it says so", "source": "Transcript:Doomsayer", "on": ["desktop"],
          "steps": [{"tool": "interact_npc", "arguments": {"npcName": "Doomsayer", "option": "Talk-to"}},
@@ -296,6 +297,30 @@ class Loop(Sandbox):
         self.hd("answer", "x", "w", "fine")
         self.assertIn("no criteria: they come first", self.next("x"))   # its one criterion is waived: none are left
         self.hd("ask", "x", "again?", "--option", "a:b:launch", ok=1)
+
+    def test_an_open_question_is_listed_whatever_else_its_change_waits_for(self):
+        import hd
+        self.change("dep")
+        for slug, kw in (("held", {}), ("waits", {"deps": ["dep"]}), ("part", {"feature": "feat/x"})):
+            self.change(slug, **kw)
+        self.hd("hold", "held", "not now")
+        package = next(x.split()[1] for x in self.hd().splitlines() if "members not landed" in x)
+        why = {"held": "held: not now", "waits": "dep dep has not landed", package: "members not landed: part"}
+        start = f"import os, sys; sys.path.insert(0, {str(ROOT / 'harness')!r}); import store; [store.start_run(store.connect(), x, 'dev', 'code', os.getppid(), x) for x in sys.argv[1:]]"
+        for live in (False, True):
+            if live:
+                sh(self.d, sys.executable, "-c", start, *why, env=self.env)
+            with mock.patch.dict(os.environ, self.env), contextlib.redirect_stdout(io.StringIO()) as said:
+                seen = hd.followed(set())
+                for slug in why:
+                    self.hd("ask", slug, f"which, {slug}?", "--option", "a:this", "--option", "b:that", "--recommend", "a")
+                hd.followed(seen)
+            for slug in why:
+                line = next(x for x in said.getvalue().splitlines() if f"ask: which, {slug}?" in x)
+                self.assertEqual("its run waits for the answer" in line, live)
+                self.assertIn(line, self.hd().splitlines())
+                self.hd("answer", slug, "a")
+                self.assertIn(f"next: wait   {why[slug]}", self.hd("show", slug))   # what it waited for is still there
 
     def test_an_options_text_keeps_its_colons_and_only_an_effect_ends_it(self):
         self.change("x")

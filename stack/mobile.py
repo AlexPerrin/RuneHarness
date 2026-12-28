@@ -4,6 +4,7 @@
   stack/mobile.py start <name> [browser] [as <who>]   an emulator on server-of-<name>, logged in; prints its adb serial. browser: signed
                                            in at Central's form (a change that touches sign-in), not seeded. as: one more mobile on that
                                            server, with an account of its own; CLIENT_BUILD: the directory of the client.apk and devtools.jar it runs
+  stack/mobile.py again <name> [as <who>]  that mobile's app as newly installed, logged in with a new account; prints its serial
   stack/mobile.py stop <name> [as <who>]   gone
 What runs is state/stack/<name>/mobile[-<who>]/: serial, emulator.pid and relay.pid (Windows'), their logs. The emulator resumes the
 prepared phone read-only, so nothing of a run stays on it. Its only resolver and way out are stack/allow.py; the app is not
@@ -137,7 +138,7 @@ def checked(apk: str, state: str, revision: str) -> None:
         raise Failed(f"the APK is not of revision {revision}, the server's")
 
 
-def start(name: str, browser: bool = False, who: str = "", sample: bool = False) -> str:
+def start(name: str, browser: bool = False, who: str = "", sample: bool = False, account: str = "") -> str:
     on, state, d = server.labels(name), os.path.join(server.STATE, name), directory(name, who)
     if not on:
         raise Failed(f"no server of {name}: stack/server.py up")
@@ -154,19 +155,36 @@ def start(name: str, browser: bool = False, who: str = "", sample: bool = False)
             until(d, adb, "adbd ran as root", lambda: adb("shell", "id", "-u").strip() == "0")
             network.capture(adb, lambda script: subprocess.Popen([ADB, "-s", read(d, "serial"), "shell", f"nohup sh -c '{script}' >/dev/null 2>&1 &"], start_new_session=True))
         install(adb, apk, on)
-        login = mobile_login.Login(adb, name + who, on["hd.http"], server.container(name))
-        got = ""
-        try:
-            got = login.run(browser)
-        finally:
-            if got != "LOGGED_IN":
-                open(f"{d}/failed.logcat", "w").write(adb("logcat", "-d", "-v", "threadtime"))
-        if got != "LOGGED_IN":
-            raise Failed(f"mobile: {got}")
+        sign_in(d, adb, on, name, account or name + who, browser)
     except BaseException:
         stop(name, keep=True, who=who)
         raise
     return read(d, "serial")
+
+
+def sign_in(d: str, adb, on: dict, name: str, account: str, browser: bool = False) -> None:
+    got = ""
+    try:
+        got = mobile_login.Login(adb, account, on["hd.http"], server.container(name)).run(browser)
+    finally:
+        if got != "LOGGED_IN":
+            open(f"{d}/failed.logcat", "w").write(adb("logcat", "-d", "-v", "threadtime"))
+    if got != "LOGGED_IN":
+        raise Failed(f"mobile: {got}")
+
+
+def again(name: str, who: str = "") -> str:
+    """That mobile at a first login: every file of the app gone (its settings, its plugins'), an account no one has played."""
+    on, d = server.labels(name), directory(name, who)
+    serial = read(d, "serial")
+    if not on or not serial:
+        raise Failed(f"no mobile of {name}")
+    adb = mobile_login.device(serial)
+    if "Success" not in (said := adb("shell", "pm", "clear", PKG)):
+        raise Failed(f"the app's data was not cleared: {said.strip()[-300:]}")
+    plugins(adb)
+    sign_in(d, adb, on, name, f"{name}{who}{time.time_ns()}")
+    return serial
 
 
 def until(d: str, adb, what: str, done) -> None:
@@ -264,6 +282,10 @@ def install(adb, apk: str, on: dict) -> None:
         adb("reverse", f"tcp:{there}", f"tcp:{here}")
         if f"tcp:{there} tcp:{here}" not in adb("reverse", "--list"):
             raise Failed(f"adb reverse did not map {there} to {here}")
+    plugins(adb)
+
+
+def plugins(adb) -> None:
     adb("shell", f"mkdir -p {FILES} && chmod 777 {FILES}")
     for jar in (*PLUGINS, f"{BUILD}/devtools.jar"):
         adb("push", win(jar), f"{FILES}/{os.path.basename(jar)}")
@@ -294,6 +316,8 @@ def main(a: list) -> int:
             a, who = a[:-2], a[-1]
         if a[:1] == ["start"] and (len(a) == 2 or a[2:] == ["browser"]):
             print(f"LOGGED_IN {a[1]}: serial {start(a[1], len(a) == 3, who)}")
+        elif a[:1] == ["again"] and len(a) == 2:
+            print(f"LOGGED_IN {a[1]}: serial {again(a[1], who)}")
         elif a[:1] == ["stop"] and len(a) == 2:
             stop(a[1], who=who)
             print(f"stopped the mobile of {a[1]}")

@@ -148,6 +148,70 @@ class Stack(unittest.TestCase):
             self.assertEqual((len(codes), len(codes)), (on["up"].call_count, on["down"].call_count))
             self.assertEqual(want == 1, "FAIL" in said.getvalue())   # land.py reads FAIL lines as the change's
 
+    def test_a_change_reads_nothing_the_one_before_it_left(self):   # 35 together refused what each alone passed
+        """Each client's account holds what was played on it: a change passes when its own scenario is all it finds there."""
+        held, played, changes = {}, [], {s: SimpleNamespace(criteria=[{"id": s, "on": on, "steps": [{}]}]) for s, on in
+                                         {"a": ["admin", "mobile"], "b": ["admin"], "c": ["desktop"], "d": ["admin", "mobile"]}.items()}
+
+        class Started:
+            def __init__(self, argv, **_):
+                script, verb, name, *more = argv[1:]
+                client = "mobile" if script.endswith("mobile.py") else "admin" if more[-1:] == ["admin"] else "desktop"
+                if verb == "again" and client != "mobile":
+                    assert more[0] == "7780", more   # the desktop it is, named by its port
+                held[client], self.returncode = [], 0
+                played.append((verb, client))
+                self.said = "serial mobile-1" if client == "mobile" else f"devtools port {7780 if client == 'admin' else 7781}"
+
+            def communicate(self):
+                return self.said, None
+
+        def verify_run(argv, env, **_):
+            slug, = argv[2:]
+            on = changes[slug].criteria[0]["on"]
+            for c in on:
+                self.assertIn(f"HD_{c.upper()}", env)
+                held[c].append(slug)
+            bad = [c for c in on if held[c] != [slug]]
+            played.append(slug)
+            return subprocess.CompletedProcess([], int(bool(bad)), f"FAIL verify/{slug}@{bad[0]} {slug}: x -> s\n" if bad else f"ok {slug}\n")
+        with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, down=mock.DEFAULT), \
+                mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), \
+                mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
+                mock.patch.object(replay.subprocess, "Popen", Started), mock.patch.object(replay.subprocess, "run", side_effect=verify_run), \
+                mock.patch.dict(os.environ, HD_LIVE="l"), contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(0, replay.main(["a", "b", "c", "d"]), said.getvalue())
+        self.assertEqual([("start", "admin"), ("start", "mobile"), "a", ("again", "admin"), "b", ("start", "desktop"), "c", ("again", "admin"), ("again", "mobile"), "d"], played)
+
+    def test_a_scenario_player_that_ends_on_its_own_error_refuses_no_change(self):   # it read a newer hd.yaml: 34 changes were "played" in 15 min
+        changes = {s: SimpleNamespace(criteria=[{"id": s, "steps": [{}]}]) for s in "ab"}
+        state = tempfile.TemporaryDirectory()
+        self.addCleanup(state.cleanup)
+        os.makedirs(os.path.join(state.name, os.path.basename(os.getcwd())))   # a server's own, where a replay that could not run leaves its log
+        with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, down=mock.DEFAULT, STATE=state.name, logs=lambda name: ""), \
+                mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), mock.patch.object(replay, "clients", return_value={}), \
+                mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
+                mock.patch.object(replay.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "")) as ran, \
+                mock.patch.dict(os.environ, HD_LIVE="l"), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(75, replay.main(["a", "b"]))
+        self.assertEqual(1, ran.call_count)
+
+    def test_a_desktop_that_keeps_something_of_its_own_gives_way_to_a_new_one(self):
+        with tempfile.TemporaryDirectory() as desk:
+            os.makedirs(f"{desk}/run/1")
+            open(f"{desk}/run/1/owner", "w").write("v10:x 1-1")
+            open(f"{desk}/run/1/first", "w").write('{"resized": false, "cameraYaw": 0}')
+            for acts, resized, saved, want in (
+                    (["LOGIN_SCREEN", "LOGGED_IN"], False, ["", "7"], 7780),     # its character is removed once its save is written
+                    (["LOGIN_SCREEN", "LOGGED_IN"], True, ["7"], 7781),          # the client kept its window mode
+                    (["FAILED: the server kept the player in"], False, [], 7781)):
+                with mock.patch.multiple(desktop, DESK=desk, end=mock.DEFAULT, start=mock.DEFAULT) as on, mock.patch.object(desktop.time, "sleep"), \
+                        mock.patch.multiple(desktop.desktop_login, act=mock.Mock(side_effect=acts), call=mock.DEFAULT, seen=lambda port: {"resized": resized, "cameraYaw": 0}), \
+                        mock.patch.object(desktop.server, "sql", side_effect=saved) as sql, contextlib.redirect_stderr(io.StringIO()):
+                    on["start"].return_value = 7781, "h2"
+                    self.assertEqual(want, desktop.again("x", 7780)[0])
+                self.assertEqual((len(saved), want != 7780), (sql.call_count, on["end"].called))
+
     def test_what_is_said_is_compared_as_a_reader_sees_it(self):
         said = {"text": "for I am<br>the <col=ff0000>Doomsayer</col>! I roam", "options": [{"text": "Yes."}, {"text": "No."}]}
         self.assertEqual("", verify.differs({"text": "I am the Doomsayer!", "options": [{"text": "No."}]}, said))

@@ -167,12 +167,24 @@ read or did not take its one tap or text among them, is read once more and then 
 cannot name does at once, its log kept as `failed.logcat`. `stop` ends the emulator while it still holds its port, and its DNS relay.
 
 `stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
-tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`), all at once, runs
-`stack/verify.py` on them, and leaves nothing up but the tree's image: `stack/server.py up <slug> <tree>` plays it by hand.
+tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`), each when a change first
+needs it, runs `stack/verify.py` on them, one change after another, and leaves nothing up but the tree's image: `stack/server.py up <slug> <tree>` plays it by hand.
+
+**Each change starts at a first login**, so in a batch it reads what it reads in its own check and nothing another left. Before a
+change plays on a client an earlier one played on:
+
+- `stack/desktop.py again <name> <port>` puts back what the client keeps itself (its window mode, by which the server picks the
+  gameframe, and its camera), logs it out, removes its character once the logout's save is written (the account keeps its
+  rights; all else the server holds of a player goes with the character) and logs it in to a new one: 10 s, where a start is 45.
+  What the client shows then is compared with what it showed at its first login (`first` in its directory: window mode, camera,
+  interfaces, tile). One that differs, or could not log out, ends with its recordings kept, and another desktop starts.
+- `stack/mobile.py again <name>` clears the app's data, puts the plugins back and signs in with a new account; the emulator stays up.
+
+What is of the world and of no player (a shop's stock, an item on the ground) stays as the change before left it.
 
 `stack/client_replay.py <server> <slug>...` is the client's `replay` command: the APK its `./check` left in `build/check/`, on one
-more mobile of that server (`mobile.py start <server> as <who>`, an account of its own), which must install it, sign in and draw the
-game before any scenario plays; a crash of the app or an exception the plugin host caught in the device's log is a `FAIL client/exception`
+more mobile of that server (`mobile.py start <server> as <who>`, an account new at each replay), which must install it, sign in and draw the
+game before any scenario plays, each further change after a `mobile.py again`; a crash of the app or an exception the plugin host caught in the device's log is a `FAIL client/exception`
 line (the log is `build/check/replay.logcat`); then the mobile is gone. A tree whose network inputs (`tools/patch_telemetry.py`,
 `tools/repack.sh`, `store.sha256`) no sample has passed is sampled as well (`stack/network.py`): every name the app's uid had
 resolved and every remote of its sockets, from before the install; a name that is not allowed or a remote that is neither the

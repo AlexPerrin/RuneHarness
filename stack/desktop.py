@@ -2,10 +2,12 @@
 """The desktops of a test server (docs/ARCHITECTURE.md "Stack"): RuneLite through RSProx, on Windows through WSL interop.
 
   stack/desktop.py start <name> [admin]   one more desktop on server-of-<name>, signed in and logged in; prints its devtools port
+  stack/desktop.py again <name> <port> [admin]   that desktop at a first login again, its character a new one; prints the port,
+                                          another desktop's when this one keeps something of its own
   stack/desktop.py stop <name>            every desktop of that server, gone
 A desktop is one directory, DESKTOP_DIR/run/<N>, claimed by its mkdir and holding all that is known of it: owner, guard (the token
-its devtools endpoint requires), launch.log, its own home. Its JVMs carry -Dosrstest.marker=osrs-test-run<N>; nothing without
-that marker is ever stopped, so never the user's own RuneLite.
+its devtools endpoint requires), first (what it showed at its first login), launch.log, its own home. Its JVMs carry
+-Dosrstest.marker=osrs-test-run<N>; nothing without that marker is ever stopped, so never the user's own RuneLite.
 """
 import glob
 import hashlib
@@ -179,6 +181,10 @@ def claim(name: str) -> tuple:
     raise Failed("no free desktop instance")
 
 
+def account_of(name: str, n: str) -> str:
+    return f"h{int(hashlib.sha1(name.encode()).hexdigest(), 16) % 10**9:09d}{n}"   # a login name takes 12; digits only: letters of a hash can spell a word Central's list refuses (a55)
+
+
 def start(name: str, admin: bool = False) -> tuple:
     on, state = server.labels(name), os.path.join(server.STATE, name)
     if not on:
@@ -189,7 +195,7 @@ def start(name: str, admin: bool = False) -> tuple:
     classpath, agent = compiled()
     n, d = claim(name)
     try:
-        account = f"h{int(hashlib.sha1(name.encode()).hexdigest(), 16) % 10**9:09d}{n}"   # a login name takes 12; digits only: letters of a hash can spell a word Central's list refuses (a55)
+        account = account_of(name, n)
         session, character = sign_in(state, on["hd.https"], account)
         if admin:   # read at the login
             server.sql(name, f"update accounts set rights = 'ADMINISTRATOR' where lower(account_name) = '{account}'")
@@ -200,11 +206,45 @@ def start(name: str, admin: bool = False) -> tuple:
             raise Failed(f"desktop {n}: {got}")
         if bad := foreign(n):
             raise Failed(f"desktop {n} is connected to Jagex ({', '.join(bad)}): stopped")
+        open(f"{d}/first", "w").write(json.dumps(desktop_login.seen(port)))
     except BaseException:
         shutil.copy(f"{d}/launch.log", f"{state}/failed-desktop.log") if os.path.exists(f"{d}/launch.log") else None
         remove(n, d)
         raise
     return port, account
+
+
+# A character is all the server keeps of a player (its save, name, friends); the account keeps its sign-in and rights. The
+# save of a logout is written after the client is at its login screen: until then there is nothing to remove.
+FORGET = """delete from account_characters c using accounts a, main.character_progress p where c.account_id = a.id and p.character_id = c.id
+ and lower(a.account_name) = '{}' and p.last_logout is not null returning c.id"""
+
+
+def again(name: str, port: int, admin: bool = False) -> tuple:
+    """That desktop as at its first login: logged out, its character gone, logged in to a new one. One that then does not show
+    what it showed at first (a setting the client keeps, as the window mode) ends, its recordings kept, and another starts."""
+    n = str(port - 7779)
+    d, account = f"{DESK}/run/{n}", account_of(name, n)
+    if (n, d) not in mine(name):
+        raise Failed(f"no desktop of {name} on {port}")
+    got = desktop_login.act(port, "logout")
+    if got == "LOGIN_SCREEN":
+        while not server.sql(name, FORGET.format(account)):
+            time.sleep(1)
+        got = desktop_login.act(port, "login")
+    if got == "LOGGED_IN":
+        first = json.load(open(f"{d}/first"))
+        try:
+            desktop_login.call(port, "set_camera", yaw=first["cameraYaw"])
+            now = desktop_login.seen(port)
+            if now == first:
+                return port, account
+            got = ", ".join(f"{k} {now[k]}, first {first[k]}" for k in first if now[k] != first[k])
+        except (OSError, desktop_login.Refused, desktop_login.Gone) as e:
+            got = str(e)
+    print(f"desktop {n} is not as at its first login ({got}): another starts", file=sys.stderr)
+    end(n)
+    return start(name, admin)
 
 
 def launch(name, n, d, state, on, classpath, agent, account, session, character) -> None:
@@ -271,11 +311,15 @@ def keep(home: str) -> None:
             copy(f"{home}/{x}", f"{DESK}/home/{x}", how, "/XF", PATCHED)
 
 
+def end(n: str) -> None:
+    for pid in marked(n):
+        windows(f"{SYS}/taskkill.exe", "/F", "/T", "/PID", pid, ok=lambda rc: True)
+
+
 def remove(n: str, d: str) -> None:
     """Its JVMs stopped, then its directory, the owner file last so a killed stop runs again."""
     while True:
-        for pid in marked(n):
-            windows(f"{SYS}/taskkill.exe", "/F", "/T", "/PID", pid, ok=lambda rc: True)
+        end(n)
         for e in os.scandir(d):
             if e.name != "owner":
                 shutil.rmtree(e.path, ignore_errors=True) if e.is_dir() else subprocess.run(["rm", "-f", e.path], capture_output=True)
@@ -290,7 +334,8 @@ def transcripts(name: str) -> list:
     recording decoded by the RSProx it ran through."""
     out = []
     for n, d in mine(name):
-        desktop_login.act(7779 + int(n), "logout")
+        if marked(n):   # one that another took the place of has ended
+            desktop_login.act(7779 + int(n), "logout")
         folder = f"{d}/home/.rsprox/binary"
         for i, b in enumerate(sorted(glob.glob(f"{folder}/*/*.bin"))):
             shutil.copy(b, f"{folder}/ours{i}.bin")
@@ -312,6 +357,9 @@ def main(a: list) -> int:
     try:
         if a[:1] == ["start"] and (len(a) == 2 or a[2:] == ["admin"]):
             port, account = start(a[1], len(a) == 3)
+            print(f"LOGGED_IN {a[1]}: devtools port {port} account {account}")
+        elif a[:1] == ["again"] and (len(a) == 3 or a[3:] == ["admin"]):
+            port, account = again(a[1], int(a[2]), len(a) == 4)
             print(f"LOGGED_IN {a[1]}: devtools port {port} account {account}")
         elif a[:1] == ["stop"] and len(a) == 2:
             print(f"stopped {stop(a[1])} of {a[1]}")

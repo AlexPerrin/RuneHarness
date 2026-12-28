@@ -532,7 +532,7 @@ class Stack(unittest.TestCase):
                 self.assertIn("acted", json.dumps(bridge.post(f"http://127.0.0.1:{number}/mcp", "tools/list", {})))   # what tools there are is no run's
 
     def test_a_live_runs_serial_is_not_given_to_another(self):   # adb asks no caller who it is
-        with self.one_phone() as one, mock.patch.object(mobile.store, "connect"), mock.patch.object(mobile, "checks", lambda c: {f"check-{c}"}), \
+        with self.one_phone() as one, mock.patch.object(mobile.store, "connect"), mock.patch.object(mobile.facts, "checks", lambda c: {f"check-{c}"}), \
                 mock.patch.object(mobile.store, "live_runs") as runs:
             def serial(who):
                 d = one.start(who)

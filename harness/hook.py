@@ -88,16 +88,19 @@ def live_push(cmd: str) -> bool:
 
 
 def anothers_mobile(text: str, slug: str) -> str:
-    """The mobile a call names when it is another change's: each mobile's directory, mobile-<who>, holds its serial."""
+    """The mobile a call names when it is another change's: its directory, <server>/mobile-<who>, or <server>/mobile when started
+    for no other than its server, holds its serial. <change>-<more> is that change's too, the longest that is one."""
     named = set(SERIAL.findall(text))
-    for f in glob.glob("*/mobile-*/serial", root_dir=STACKS) if named else ():
-        who = f.split(os.sep)[1][len("mobile-"):]
+    for f in glob.glob("*/mobile*/serial", root_dir=STACKS) if named else ():
+        server, mobile, _ = f.split(os.sep)
+        name = mobile[len("mobile-"):] or server
+        who = max((c for c in os.listdir(facts.config().changes) if f"{name}-".startswith(f"{c}-")), key=len, default=name)
         try:
             with open(os.path.join(STACKS, f)) as up:
                 serial = up.read().strip()
         except FileNotFoundError:   # stopped since it was listed
             continue
-        if serial in named and who not in (slug, f"check-{slug}", f"land-{slug}"):
+        if serial in named and who not in {slug, f"land-{slug}", *facts.checks(slug)}:
             return f"{serial} is the mobile of {who}, not this run's: start your own (stack/mobile.py start <server> as {slug})"
     return ""
 

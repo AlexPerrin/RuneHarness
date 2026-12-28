@@ -45,45 +45,10 @@ the layer that found them; `state/steps.jsonl` holds each check and replay the l
 
 ## Not built
 
-0. The definition of done, on the copy: the server's is 8,373 units (3,127 dialogues and 514 shops, 245 of them with
-   official recordings of their option; 4,391 other recorded options; the cache's 341 quests, bosses, skills and minigames,
-   none yet split into parts), 54 done (dialogue 30, shop 24). Its dialogues generate 14,554 scenarios, 4,052 whole (707
-   dialogues wholly); a run completes the rest: a section that starts from a state or another act 8,524, a condition whose
-   cases say more than a line 754, an NPC with no Talk-to 464, a random pick that branches 230, an interface that is no
-   shop of the definition 203, one-of-a-kind ends 167, returns nothing resolves 142, a loosely named item received 15, the
-   members notice 2, an item given 1. Its gaps (`hd progress fork --gaps`): filed 22, build 611, place 242, steps 1,945,
-   source 5,490; nothing is left to measure without a run. `hd measure` filed 56 units in two batches: 25 passed on live
-   and closed with no run (9 dialogues, 16 shops); of those refused, 6 were built and landed by one dev run each, 4 were
-   closed as not Talk-to scenarios, and the rest are in dev runs or wait for one. Two of them (Nulodion, Wizard Grayzag)
-   hold frozen steps that play a condition's cases in sequence, written before conditions were read as cases: their dev
-   corrects them by a question. Eight are shops, several behind a quest: the shop generator knows no requirement. Of 5,661
-   sections outside the Standard dialogue, 24 are headed by another option of the NPC and generated; 301 are headed
-   "Using <item> on", the next rule by size (it needs the item in the inventory); the rest name a state. The client's is
-   1,730 units, 1,607 measured true (92.9%): 1,252 API methods by the probe (1,175 pass, 71 unreached, 5 skipped, 1
-   mismatch), 263 packets, 15 zone sub-prots, 90 core and 110 Plugin Hub plugins.
-   Tried on the copy: Aemilia and Antonius filed by unit, built in one run each and matching their recordings (3127, 1098);
-   the probe in a client `land.py --check` (the report kept for the tree). Metla filed by unit with the return and shop rules: three whole scenarios, one run, no question, its dialogue and
-   its shop made true by one landing (13 done). Sandbox only: a client landing measuring its definition again; the
-   inventory read of the dialogue generator. The inventory read passes for an item the account already held.
-   Not built: a plugin's `runs` measured by a program; scenarios from a recorded option that is neither Talk-to nor Trade
-   (the recording comparison reads interfaces, inventories, scripts and sounds, so a door, a ladder or a tree would pass
-   almost anything: it needs what moved and what the scene shows compared too);
-   the fetch and decoding of a newly shared recording into the folder; the comparison beyond the first window (the
-   dialogue's later pages, a purchase); quests, bosses, skills and minigames split into units with scenarios; a replay of
-   done units after an upstream merge writing progress back; the probe only for a tree that changes the host or native code.
-
-1. `~/.cache/openrune-check/rsprot` (by version) is filled by hand: a new one answers 75.
-2. The live client's build
-   in `state/client/` and the live key pair in `state/key` are copies made by hand from v9, until the client's first deploy. The steps
-   of a revision bump are v9's: `git show 166dd79d:tracks/fork/track.md`.
-4. The client's criteria are mostly judged where the server's are replayed. A release's device run is `client_replay.py
-   --release`; a client change still has no generator and few scenarios: what a plugin shows on the device is the next to script.
-5. Clean-up of what no open change, live tree or live run names; goals; a release published for real.
-7. `hd show <slug> plan` has no brief of
-   its own (`harness/brief/plan.md`): planning a goal has never run on v10.
-8. A session started before a change to `.claude/agents/` keeps the old definitions: the definitions hold only what an agent
-   may never do, so a changed procedure (`harness/brief/`) reaches the next run at once, a changed never-list at the next
-   orchestrator.
+Each gap is a change of the harness track at P3, below what runs now (`hold: P2`): h-define-plugin-runs, h-scenarios-from-other-options,
+h-recordings-fetched, h-ab-beyond-first-window, h-units-of-quests-split, h-done-units-replayed-after-merge, h-probe-only-when-it-can-change,
+h-dialogue-generator-next-rules, h-check-keeps-rsprot, h-revision-bump-steps, h-worktrees-nothing-names, h-plan-brief. What is no change of ours:
+a release published for real, on the user's yes to its card.
 
 Run on the lab with real sessions: dependent changes from definition to `staging-v10`, upstream main landed with no run, the
 orchestrator killed under a dev run and replaced, a package approved and published as AlexPerrin/pr-lab#5, a wrong commit
@@ -120,7 +85,7 @@ What is left, in order. Read the facts first: `python3 harness/hd.py` from `~/Ru
    dialogue-goblin-cook waits for one. The step ends when it has one. `hd measure fork --limit <n>` files more of the 19 left.
 6. **The orchestrator's supervisor** still runs the `orchestrator.sh` it started with, which puts a restarted session under a 3 GB limit that the
    user does not want: started again from the script once `hd` shows no live run and the user agrees.
-7. **The end.** Each item of "Not built" becomes a change of the harness track or goes, the page is revised from the docs, this file is removed.
+7. **The end.** The items of "Not built" are filed. What is left: the page is revised from the docs, this file is removed.
 
 Waiting on the user: the card `content/lab-v10-notes` (a comment on pr-lab#5: approve, hold or close); a backup of the live
 server's database and keys, offered and not answered. RSProt's fork (`~/src/rsprot`) is not in `hd.yaml`: it has no check of ours yet.

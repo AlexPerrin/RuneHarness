@@ -98,8 +98,11 @@ class Stack(unittest.TestCase):
         def options(*a):
             files, to, had, _ = given(*a)
             return files, to, had + ["-e", "NEW=1"], "the digest of these"
-        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(server, sh=docker, STATE=f"{d}/stack", built=lambda *a: "tree", ready=lambda *a: None, sql=lambda *a: ""), \
-                mock.patch.object(server.room, "hold"):
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(server, sh=docker, STATE=f"{d}/stack", built=lambda *a: tree, ready=lambda *a: None, sql=lambda *a: ""), \
+                mock.patch.object(server.room, "hold"), mock.patch.object(server.store, "STATE", d):
+            tree = "tree"
+            os.makedirs(server.scripts("tree"))
+            os.makedirs(server.scripts("next"))
             deploy()
             volumes["server-of-x"] = "players"
             self.assertEqual("c1", said())
@@ -117,14 +120,33 @@ class Stack(unittest.TestCase):
                     acts.clear()
                     deploy()
                     self.assertEqual([], acts)
+            deploy()   # as given with nothing changed
+            at = server.scripts("x")
+            self.assertEqual("tree", os.readlink(at))
+            os.remove(at)   # one deployed before its scripts were kept: they come, and nothing restarts
+            self.assertEqual("c1 without its clientscripts", said())
+            acts.clear()
+            deploy()
+            self.assertEqual(("c1", "tree", []), (said(), os.readlink(at), acts))
+            tree = "next"
+            with mock.patch.object(server, "ready", side_effect=[server.Failed("dead"), None]):
+                self.assertRaises(server.Failed, server.deploy, "x", "/repo", "c2", [1, 2, 3])
+            self.assertEqual(("c1", "tree"), (said(), os.readlink(at)))   # the scripts are of what runs
+            server.deploy("x", "/repo", "c2", [1, 2, 3])
+            self.assertEqual(("c2", "next"), (said(), os.readlink(at)))
             del on["server-of-x"]["labels"]["hd.given"]   # one deployed before the label was
-            self.assertEqual("c1 on an older config", said())
+            self.assertEqual("c2 on an older config", said())
 
     def test_a_tree_is_packed_with_the_lookups_built_from_it(self):   # fault 855: osrs-mcp ran old jars over an old revision's data
         with tempfile.TemporaryDirectory() as d:
             for f in ("server/app/build/libs/server.jar", "tools/osrs-mcp/build/distributions/osrs-mcp-0.0.1.tar", "game.example.yml", ".data/cache/LIVE/x", ".data/game.key"):
                 os.makedirs(os.path.dirname(f"{d}/{f}"), exist_ok=True)
                 open(f"{d}/{f}", "w").write(f)
+            packer, pack = f"{d}/build/check/data/OpenRune/cs2", f"{d}/content/quest/pack/cs2/script"
+            for f in (f"{packer}/.prelude/enum.cs2", f"{packer}/script/[proc,stock].cs2", f"{packer}/.backup/[proc,ours].cs2", f"{pack}/[proc,ours].cs2", f"{d}/content/loose.cs2"):
+                os.makedirs(os.path.dirname(f), exist_ok=True)
+                open(f, "w").write(f)
+            open(f"{packer}/neptune.toml", "w").write(f'sources = [".prelude/", "script/", "{pack}/", "{d}/content/loose.cs2"]\n')
             images, held = {"server:old"}, {}
 
             def sh(*a, **k):
@@ -142,9 +164,15 @@ class Stack(unittest.TestCase):
                 self.assertEqual([".data/cache/LIVE/x", "game.yml", "server.jar"], held["server:new"][0])   # no key, and no lookups in the server's
                 self.assertIn("osrs-mcp.tar", held["osrs-mcp:new"][0])
                 self.assertIn("TREE=new", held["osrs-mcp:new"][1])
+                kept = server.scripts("new")
+                self.assertEqual(["[proc,ours].cs2", "[proc,stock].cs2", "loose.cs2"], sorted(os.listdir(kept)))
+                self.assertEqual(f"{pack}/[proc,ours].cs2", open(f"{kept}/[proc,ours].cs2").read())   # the pack's, not the stock one it replaces
                 held.clear()
                 server.image(d)
                 self.assertEqual({}, held)   # nothing is packed twice
+                shutil.rmtree(kept)          # nor for the scripts alone, which come back
+                server.image(d)
+                self.assertEqual(({}, 3), (held, len(os.listdir(kept))))
                 tree = "old"                 # a server packed without its lookups gets them, and stays as it is
                 server.built(d, "base")
                 self.assertEqual(["osrs-mcp:old"], list(held))

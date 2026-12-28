@@ -37,7 +37,7 @@ class Loop(Sandbox):
         self.assertIn("## your run (harness/brief/judge.md)", brief)
         for run in (brief, self.hd("show", "doom", "code")):   # neither run searches the disk for its sources
             self.assertIn("re/ref/rsprox/txt/", run)
-            self.assertIn("cs2/script/", run)
+            self.assertIn("state/clientscripts/live/", run)
         self.assertEqual(self.judge("doom").strip(), "doom: PASS")
         self.assertIn("land.py doom", self.next("doom"))
         self.land("doom")

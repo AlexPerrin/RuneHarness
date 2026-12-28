@@ -79,6 +79,19 @@ class Sweep(Sandbox):
         self.left()
         self.assertEqual("0", self.said.strip())
 
+    def test_a_trees_clientscripts_go_with_its_images_and_what_live_reads_stays(self):
+        live, gone, alone, held = self.git("server", "rev-parse", "refs/remotes/fork/staging^{tree}"), "1" * 40, "2" * 40, "3" * 40
+        top = self.d / "state/clientscripts"
+        for t in (live, gone, alone, held):
+            (top / t).mkdir(parents=True)
+            (top / t / "a.cs2").write_text(t)
+        (top / "live").symlink_to(live)
+        self.docker([live, gone], [f"server:{held}|{held}"])
+        self.left()
+        self.assertEqual("2", self.said.strip())
+        self.assertEqual({live, held, "live"}, set(os.listdir(top)))
+        self.assertEqual(live, (top / "live/a.cs2").read_text())
+
     def test_a_scratch_folder_goes_with_its_run(self):
         code = SWEEP.split("print(")[0] + "import os; [store.start_run(store.connect(), x, 'dev', 'code', os.getppid(), os.urandom(4).hex()) for x in sys.argv[1:]]; [store.scratch(r) for r in store.live_runs(store.connect())]; print(*sweep.scratch())"
         sweep = lambda *start: subprocess.run([sys.executable, "-c", code, *start], env=self.env, capture_output=True, text=True, check=True).stdout.split()

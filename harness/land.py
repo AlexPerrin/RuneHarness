@@ -61,6 +61,7 @@ def only_one(name: str):
 def worktree(repo, name: str, at: str) -> str:
     """A detached worktree at a commit, made afresh. What a dev resolved in the last one is in git's rerere record."""
     w = os.path.join(repo.path, ".worktrees", name)
+    room.hold(w)   # no sweep takes it while this runs
     drop(repo, w)
     git(repo.path, "worktree", "add", "-q", "--detach", w, at)
     return w

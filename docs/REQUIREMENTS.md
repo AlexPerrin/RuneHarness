@@ -77,8 +77,9 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   shop's stock), else written by the change's dev as the first act of its run, from the definition, the accuracy
   sources (recordings, the wiki), the user's decisions and maintainers' findings, with nothing running. The freeze
   refuses a branch that already holds code, a step no client can play as written, and a criterion that carries neither
-  steps to replay nor paths to hold without saying why no program can show it. Each names its source. After the freeze
-  the dev may correct how a scenario gets there, never what it expects. A package's criteria are standing, of its texts. A criterion is added, waived
+  steps to replay nor paths to hold without saying why no program can show it. Each names its source. Until the
+  branch holds code the dev may freeze the list again, but not over what an answer decided. After the freeze
+  the dev may correct how a scenario gets there, never what it expects. A package's criteria are standing, of its texts. Once there is code a criterion is added, waived
   or edited only by an answered question, never by the run that judges, and that voids the verdict. A landed change never reopens: new scope is a new change.
 - **G7** The harness keeps each product's definition of done itself: a committed list of units, each with the source that
   shows it in the official game, written by programs over the sources and revised by any analysis that finds a finer truth.

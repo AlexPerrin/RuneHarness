@@ -22,7 +22,8 @@
      That is the whole form: read no other change's folder and no generator's source for an example.
    - A criterion no steps and no paths can hold says why in `judged`. It costs a second run, by a judge: write one only for
      what no program can show, and never for what the check, the replay's own refusals or the track's rules already hold.
-   Then `hd criteria <slug>`: it checks the steps' form and freezes them. Run the premise command when it prints one (it does only for a change whose unit live's code already holds): if the
+   Then `hd criteria <slug>`: it checks the steps' form and freezes them. Until the branch holds a commit you may edit
+   `criteria.json` and run it again: it freezes the list as it then is, and writes a unit's row again only where you took it out. Run the premise command when it prints one (it does only for a change whose unit live's code already holds): if the
    scenarios pass on live there is nothing to build, and you hand back `ask` after `hd ask <slug> "live already does this"
    --option close:"close it":close --option more:"criteria that show what is missing"`.
 2. **Code**, in a worktree of the change's branch, `<repo>/.worktrees/<slug>`, from the base the brief names. Commit there.

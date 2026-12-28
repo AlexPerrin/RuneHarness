@@ -126,7 +126,7 @@ Three kinds of thing decide, in this order of preference:
 - **a judged criterion** is read by a qa run, only for what no program can show: it says why, and costs a second run.
 
 A change is one run unless it says otherwise. Its criteria are frozen before its code (`hd criteria` refuses a branch that
-holds any). After that they change only by the user's answer or an answer the orchestrator gives to a proposed correction with
+holds any, and until then freezes the list again when asked). Once there is code they change only by the user's answer or an answer the orchestrator gives to a proposed correction with
 its source.
 
 ### A server change (track `fork`)

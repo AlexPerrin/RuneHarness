@@ -412,21 +412,22 @@ def generated(units: list, a, all: dict, also: list, repo) -> list:
 
 
 def criteria(a) -> None:
-    """Freeze what done means, before any code: criteria.json as its author wrote it, with what the generators add. From here
-    a criterion changes only by an answered question."""
+    """Freeze what done means, before any code: criteria.json as its author wrote it, with what the generators add. Asked again
+    while there is still no code, it freezes the list as it then is; from the first commit a criterion changes only by an answer."""
     cfg, _, c = get(a.slug)
     if c.members:
         raise SystemExit(f"hd criteria: {c.slug} is a package: its criteria are standing")
     units = facts.definition(cfg, c.repo)
     if stray := [u for u in a.unit if u not in units]:
         raise SystemExit(f"hd criteria: {c.repo.key}'s definition has no unit {stray[0]}: `hd progress {c.repo.key} --todo` lists them, `hd define` adds what an analysis found")
-    if facts.agreed(c):
-        raise SystemExit(f"hd criteria: {c.slug}'s are agreed: one changes only by an answer (hd ask with an option whose effect is add <id>, waive <id> or correct)")
+    was, by_answer = facts.agreed(c), "one changes only by an answer (hd ask with an option whose effect is add <id>, waive <id> or correct)"
+    if facts.landing(cfg, c):
+        raise SystemExit(f"hd criteria: {c.slug} is live: new scope is a new change")
     if facts.has_code(c):
-        raise SystemExit(f"hd criteria: {c.branch} already holds code: what done means is written from the sources before it")
-    rows = c.criteria
+        raise SystemExit(f"hd criteria: {c.branch} already holds code: " + (by_answer if was else "what done means is written from the sources before it"))
+    rows, decided = c.criteria, facts.decided(c)
     made, also = sorted({*c.units, *a.unit}), []
-    rows += [x for x in generated([units[u] for u in made if u in units], a, units, also, c.repo) if x["id"] not in {y["id"] for y in rows}]
+    rows += [x for x in generated([units[u] for u in made if u in units], a, units, also, c.repo) if x["id"] not in {*decided, *(y["id"] for y in rows)}]
     made = sorted({*made, *also})
     if a.paths and not any(x.get("paths") for x in rows):
         scope, live = {"id": "scope", "text": "the change touches these paths alone", "source": "the definition", "paths": list(a.paths)}, facts.live_commit(c.repo)
@@ -441,13 +442,15 @@ def criteria(a) -> None:
     if bare := [x["id"] for x in rows if not x.get("steps") and not x.get("paths") and not x.get("judged")]:
         raise SystemExit(f"hd criteria: {', '.join(bare)}: a criterion carries `steps` a client replays or `paths` the landing holds; one that only a reader can judge "
                          "says why no program can show it, in `judged`, and costs the change a second run")
+    if was and (undone := facts.moved(was, rows, decided)):
+        raise SystemExit(f"hd criteria: {undone} is as an answer left it (git log -- {c.dir}/criteria.json): {by_answer}")
     write(os.path.join(c.dir, "criteria.json"), json.dumps(rows, indent=1) + "\n")
     if made != sorted(c.units):
         edit(c, units=made)
     r = subprocess.run([sys.executable, os.path.join(store.ROOT, "stack", "verify.py"), "--read", c.slug], capture_output=True, text=True)
     if r.returncode:
         raise SystemExit(f"hd criteria: not frozen, the steps' form is refused:\n{r.stdout.strip()}")
-    facts.save(c.dir, f"{c.slug}: criteria")
+    facts.save(c.dir, f"{c.slug}: criteria", always=True)   # the freeze, where another command already committed the file
     n = lambda k: sum(1 for x in rows if x.get(k))
     print(f"{c.slug}: criteria ({n('steps')} replayed, {n('paths')} of paths, {n('judged')} judged)")
     c = get(a.slug)[2]

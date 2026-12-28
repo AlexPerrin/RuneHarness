@@ -188,36 +188,47 @@ def packages(cfg: Config, all: dict) -> dict:
     return out
 
 
-def save(folder: str, message: str) -> None:
-    """Commit what a change's folder holds, and nothing else of the checkout; one at a time, since they share an index."""
+def save(folder: str, message: str, always: bool = False) -> None:
+    """Commit what a change's folder holds, and nothing else of the checkout; one at a time, since they share an index.
+    `always`: the message is itself the fact, so it is committed where the folder already is."""
     root = os.path.dirname(folder)
     if not os.path.isdir(folder):
         return
     with open(os.path.join(root, ".lock"), "w") as f:
         fcntl.flock(f, fcntl.LOCK_EX)   # freed when the process dies
         git(root, "add", "-A", "--", folder)
-        if git(root, "status", "--porcelain", "--", folder):
-            git(root, "commit", "-q", "--no-verify", "-m", message, "--", folder)
+        if always or git(root, "status", "--porcelain", "--", folder):
+            git(root, "commit", "-q", "--no-verify", "--allow-empty", "-m", message, "--", folder)
 
 
 def agreed(c) -> list:
-    """The criteria as `hd criteria` froze them before the code, or an answer last wrote them: [] until then."""
+    """The criteria as `hd criteria` last froze them before the code, or an answer last wrote them: [] until then."""
     root = os.path.dirname(c.dir)
-    at = git(root, "log", "-1", "--format=%H", "-E", f"--grep=^{re.escape(c.slug)}: (criteria|PASS|FAIL|answered .*)$", "--", c.dir, ok=(0, 128))
+    at = git(root, "log", "-1", "--format=%H", "-E", f"--grep=^{re.escape(c.slug)}: (criteria|PASS|FAIL|answered .*)$", ok=(0, 128))   # no path: a freeze may commit no file
     return json.loads(at and git(root, "show", f"{at}:./{c.slug}/criteria.json", ok=(0, 128)) or "[]")
 
 
+def moved(was: list, now: list, ids=None) -> str:
+    """The first criterion (of `ids`) that asks something else in one list than in the other, or ''. How a scenario gets there
+    (its steps without `expect`) is not what it asks: the dev corrects that on the first server that can play it."""
+    asks = lambda rows: {x["id"]: ({k: v for k, v in x.items() if k != "steps"}, bool(x.get("steps")), [s for s in x.get("steps", []) if "expect" in s]) for x in rows}
+    was, now = asks(was), asks(now)
+    return next((i for i in (ids if ids is not None else [*was, *now]) if was.get(i) != now.get(i)), "")
+
+
 def moved_goal(c) -> str:
-    """'' while the criteria still ask what was frozen before the code or the user last wrote there, else the first that does
-    not. How a scenario gets there (its other steps) is the dev's to correct on the first server that can play it."""
-    asks = lambda text: {x["id"]: ({k: v for k, v in x.items() if k != "steps"}, bool(x.get("steps")), [s for s in x.get("steps", []) if "expect" in s])
-                         for x in json.loads(text or "[]")}
-    root, path = os.path.dirname(c.dir), f"./{c.slug}/criteria.json"
-    at = git(root, "log", "-1", "--format=%H", "-E", f"--grep=^{re.escape(c.slug)}: (criteria|PASS|FAIL|answered .*)$", "--", c.dir, ok=(0, 128))
-    if not at:
-        return ""
-    was, now = asks(git(root, "show", f"{at}:{path}", ok=(0, 128))), asks(c.read("criteria.json"))
-    return next((i for i in [*was, *now] if was.get(i) != now.get(i)), "") if was else ""
+    """'' while the criteria still ask what was agreed, else the first that does not."""
+    was = agreed(c)
+    return moved(was, c.criteria) if was else ""
+
+
+def decided(c) -> list:
+    """The criteria an answer on the change waived, added or edited."""
+    out = []
+    for q in c.asks:
+        kind, _, what = next((o.get("effect", "") for o in q["options"] if o["id"] == q.get("answer")), "").partition(" ")
+        out += [x["id"] for x in q.get("propose", ())] if kind == "correct" else [what] if kind in ("waive", "add", "accept-difference") else []
+    return out
 
 
 # ---- marks: annotated tags under refs/hd/, which no plain push sends ----

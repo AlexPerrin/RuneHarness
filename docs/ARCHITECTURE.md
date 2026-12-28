@@ -47,7 +47,7 @@ copy's card `pr-release-243.3-v0.1.3-client` is a trial and is never published.
 | fact | stored as | written by |
 |---|---|---|
 | what is wanted | `change.md`: front matter `track priority deps feature goal hold closed units replaced`, title, body | the user, a plan run, `hd new` |
-| what done means | `criteria.json`: `{id, text, source, on?, steps?, paths?}`: `steps` are replayed, `paths` are all the landing lets the change touch, a criterion with neither says why in `judged`. Agreed once a commit `<slug>: criteria` of this checkout holds them; a package's are standing (`facts.STANDING`) | `hd criteria`, before the code: the generators at filing, or the dev's own run |
+| what done means | `criteria.json`: `{id, text, source, on?, steps?, paths?}`: `steps` are replayed, `paths` are all the landing lets the change touch, a criterion with neither says why in `judged`. Agreed as the last commit `<slug>: criteria` of this checkout, or an answer after it, holds them; a package's are standing (`facts.STANDING`) | `hd criteria`, before the code: the generators at filing, or the dev's own run |
 | a question, its answer | `ask.yaml`: `{text, options: [{id, text, effect?}], recommend?, propose?, answer?, words?}`; effects `dep`, `waive`, `add`, `correct` (the criteria in `propose` replace their ids), `accept-difference`, `close`; the asking run waits in `hd answered` unless the question is the user's | `hd ask`, `hd answer` |
 | the code | the branch `<prefix>/<slug>`; a package's is its feature | dev |
 | the dev says it is done | `refs/hd/<slug>/ready` | `hd ready` |
@@ -264,8 +264,8 @@ dialogue and a shop alike): a menu still showing takes the digits of the next sc
 
 `hd criteria <slug>` freezes what done means: `criteria.json` as the dev wrote it, with the scenarios its units produce (each starting at `--at`'s tile, `--paths` as its scope, to which the repo's `spawns`
 folder is added when live places none of the unit's NPCs there: the change must place one); `hd new` takes the same flags, and a change
-filed with them needs no run to have criteria. It refuses criteria agreed already, a branch that holds a commit its base does
-not, a step `stack/verify.py --read` refuses, and a criterion with neither `steps` nor `paths` and no `judged` reason. Until
+filed with them needs no run to have criteria. Run again, it freezes the list as `criteria.json` then has it, a unit's missing rows generated anew. It refuses a branch that holds a commit its base does
+not, a change that is live, a list that alters what an answer waived, added or edited (`facts.decided`), a step `stack/verify.py --read` refuses, and a criterion with neither `steps` nor `paths` and no `judged` reason. Until
 then the hook lets the run start no stack. `hd show <slug> judge` prints the last tree `land.py --check` made of the change
 and how its check and replay ended, so a judge runs neither; the landing is the orchestrator's.
 

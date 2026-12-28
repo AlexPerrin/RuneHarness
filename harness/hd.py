@@ -478,6 +478,8 @@ def route(step: dict) -> bool:
     """A step that only gets the player there: it cannot say what the scenario must show."""
     return step["tool"] in ROUTE or (step["tool"] == "type_chat" and step.get("arguments", {}).get("text", "").startswith("::tele ") and "expect" not in step)
 EFFECTS = ("dep", "waive", "add", "close", "accept-difference", "correct")
+# The text keeps its colons: an effect is what follows the last one, a lowercase word right after the text (not `::tele`, `at: noon`, `Transcript:Hans`).
+OPTION = re.compile(r"(?P<id>[^:]+):(?P<text>.+?)(?:(?<=[^\s:]):(?P<effect>[a-z][^:]*))?", re.S)
 
 
 def ask(a) -> None:
@@ -486,9 +488,11 @@ def ask(a) -> None:
     propose = json.load(open(a.propose)) if a.propose else []
     if stray := {x["id"] for x in propose} - {x["id"] for x in c.criteria}:
         raise SystemExit(f"hd ask: --propose corrects criteria that exist, not {', '.join(sorted(stray))}")
-    options = [dict(zip(("id", "text", "effect"), o.split(":", 2))) for o in a.option]
+    if bad := [o for o in a.option if not OPTION.fullmatch(o)]:
+        raise SystemExit(f"hd ask: an option is id:text[:effect], not {', '.join(bad)}")
+    options = [{k: v for k, v in OPTION.fullmatch(o).groupdict().items() if v} for o in a.option]
     if bad := [o["effect"] for o in options if o.get("effect") and o["effect"].split()[0] not in EFFECTS]:
-        raise SystemExit(f"hd ask: no such effect: {', '.join(bad)}")
+        raise SystemExit(f"hd ask: no such effect: {', '.join(bad)} (one of {', '.join(EFFECTS)}; a colon of the text there takes a space after it)")
     if a.recommend and a.recommend not in {o["id"] for o in options}:
         raise SystemExit(f"hd ask: --recommend names no option")
     write(os.path.join(c.dir, "ask.yaml"), yaml.safe_dump(c.asks + [{"text": a.text, "options": options, **({"recommend": a.recommend} if a.recommend else {}), **({"propose": propose} if propose else {})}], sort_keys=False))

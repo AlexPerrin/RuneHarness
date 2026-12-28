@@ -7,6 +7,8 @@ import re
 import unittest
 from unittest import mock
 
+import yaml
+
 from tests.sandbox import Sandbox, sh
 
 TALK = [{"id": "talk", "text": "it says so", "source": "Transcript:Doomsayer", "on": ["desktop"],
@@ -195,6 +197,17 @@ class Loop(Sandbox):
         self.hd("answer", "x", "w", "fine")
         self.assertIn("no criteria: they come first", self.next("x"))   # its one criterion is waived: none are left
         self.hd("ask", "x", "again?", "--option", "a:b:launch", ok=1)
+
+    def test_an_options_text_keeps_its_colons_and_only_an_effect_ends_it(self):
+        self.change("x")
+        for wrong in ("a:b:launch", "a:use ::tele:launch", "a:b:clos it"):
+            self.assertIn("no such effect", self.hd("ask", "x", "?", "--option", wrong, ok=1))
+        self.assertIn("id:text", self.hd("ask", "x", "?", "--option", "a", ok=1))
+        texts = ["a mobile, which cannot use ::tele", "::tele 3221 3219 0", "at 10:30", "one thing: another", "do not: close it", "see https://w/Transcript:Hans"]
+        given = [a for i, t in enumerate(texts) for a in ("--option", f"o{i}:{t}", "--option", f"e{i}:{t}:waive judged")]
+        self.hd("ask", "x", "which?", *given)
+        self.assertEqual(yaml.safe_load((self.d / "changes/x/ask.yaml").read_text())[-1]["options"],
+                         [o for i, t in enumerate(texts) for o in ({"id": f"o{i}", "text": t}, {"id": f"e{i}", "text": t, "effect": "waive judged"})])
 
     def test_a_judge_cannot_move_the_goal_and_a_missing_criterion_is_an_answered_question(self):
         self.change("x", criteria=False)

@@ -1,0 +1,176 @@
+"""What upstream's AGENTS.md refuses is refused by land.py --check of a change with a feature, by file and line: harness/upstream.py."""
+import re
+import subprocess
+import unittest
+from pathlib import Path
+
+from tests.sandbox import Sandbox, sh
+import ids
+import upstream
+
+TOOL = Path.home() / "src/OpenRune-Server" / ids.SCRIPT
+SOURCE, GAMEVALS = "content/a/src/main/kotlin/a/Traps.kt", "content/a/src/main/resources/gamevals.toml"
+NAMES = '''package a
+val old = "obj.old_$n"
+'''
+TRAPS = '''package a
+@Singleton
+class Traps @Inject constructor(private val npcs: Repo) : PluginScript() {
+    private val traps = HashMap<Int, Trap>()   // Player by Trap.owner
+    private val leaked = HashSet<Player>()
+    private var last: Player? = null
+    private val byUid = HashMap<PlayerUid, MutableSet<Npc>>()
+    private val uidToPlayer = HashMap<PlayerUid, Player>()
+    private val weak: MutableMap<Player, Int> =
+        Collections.synchronizedMap(WeakHashMap())
+    private val pending = HashSet<Player>()
+    private val sessions = HashSet<Player>()
+    private val nodes = ArrayList<Npc>()
+    private val handler: (Player) -> Unit = {}
+    private val approaches = HashMap<Int, Approach>()
+
+    fun enter(player: Player) {
+        pending += player
+        try { go(player) } finally {
+            pending.remove(player)
+        }
+    }
+
+    fun begin(player: Player) {
+        sessions += player
+        worldQueues.add(5) { finish(player) }
+    }
+
+    private fun finish(player: Player) {
+        sessions.remove(player)
+    }
+
+    private fun tick() {
+        nodes.removeIf { !it.isSlotAssigned }
+        for (a in approaches.values) if (a.npc?.isSlotAssigned == false) a.npc = null
+    }
+
+    fun logout(player: Player) {
+        leaked.remove(player)
+        val struck = HashSet<Player>()
+    }
+}
+
+class Trap(val owner: Player)
+
+class Approach(var npc: Npc?)
+'''
+JAVA = {   # what the compiler makes of it: there is no Kotlin compiler here
+    "jakarta/inject/Inject": "import java.lang.annotation.*; @Retention(RetentionPolicy.RUNTIME) public @interface Inject {}",
+    "org/rsmod/game/entity/Player": "public class Player {}", "org/rsmod/game/entity/Npc": "public class Npc {}", "org/rsmod/game/entity/PlayerUid": "public class PlayerUid {}",
+    "a/Repo": "import org.rsmod.game.entity.*; import java.util.*; public class Repo { @jakarta.inject.Inject Repo() {} List<Player> players; }",
+    "a/Traps": """import org.rsmod.game.entity.*; import java.util.*;
+public class Traps { @jakarta.inject.Inject Traps() {} private Repo npcs; private HashMap<Integer, Trap> traps; private HashSet<Player> leaked; private Player last;
+  private HashMap<PlayerUid, Set<Npc>> byUid; private HashMap<PlayerUid, Player> uidToPlayer; private Map<Player, Integer> weak; private HashSet<Player> pending; private HashSet<Player> sessions; private ArrayList<Npc> nodes;
+  private java.util.function.Consumer<Player> handler; private HashMap<Integer, Approach> approaches; private HashSet<Player> livesOwn; }
+class Trap { private Player owner; } class Approach { private Npc npc; }"""}
+
+
+class Text(unittest.TestCase):
+    def test_strings_and_comments_are_told_from_code(self):
+        code, strings = upstream.split('a("x ${b["k"]} \\" y") // "c"\n/* " /* */ */ d("""r"""", \'"\') `e"f`')
+        self.assertEqual([s for _, _, s in strings], ["k", 'x ${b["k"]} \\" y', 'r"'])
+        self.assertEqual(re.sub(r" +", " ", code), 'a( b[ ] ) \n d( , ) `e"f`')
+
+
+@unittest.skipUnless(TOOL.is_file(), "upstream's tool is in the server's clone")
+class Upstream(Sandbox):
+    def setUp(self):
+        super().setUp()
+        java, classes = self.d / "java", self.d / "classes"
+        for name, text in JAVA.items():
+            (java / name).parent.mkdir(parents=True, exist_ok=True)
+            (java / f"{name}.java").write_text(f"package {name.rsplit('/', 1)[0].replace('/', '.')}; {text}")
+        subprocess.run(["javac", "-d", classes, *java.rglob("*.java")], check=True)
+        for f in classes.rglob("*.class"):
+            f.write_bytes(f.read_bytes().replace(b"\0\x0aTraps.java", b"\0\x08Traps.kt"))
+        self.write_config(gamevals=True, check='echo "$HD_TREE" >> "$SANDBOX/checked"; mkdir -p content/a/build/classes/kotlin; cp -r "$SANDBOX/classes" content/a/build/classes/kotlin/main')
+        self.put(self.server, {ids.SCRIPT: TOOL.read_text(), ids.MANIFEST: "[max_ids]\nobj = 100\n", SOURCE: NAMES, GAMEVALS: "[gamevals.obj]\nold = -1\n", ".gitignore": ".worktrees/\nbuild/\n"})
+        self.git("server", "push", "-q", "origin", "main")
+        self.git("server", "push", "-q", "fork", "main:staging")
+        self.git("server", "fetch", "-q", "--all")
+
+    def put(self, w, files):
+        for name, text in files.items():
+            (w / name).parent.mkdir(parents=True, exist_ok=True)
+            (w / name).write_text(text)
+        sh(w, "git", "add", ".", env=self.env)
+        sh(w, "git", "commit", "-qm", "feat: x", env=self.env)
+
+    def branch(self, slug, files, feature=True):
+        self.change(slug, criteria=[{"id": "scope", "text": "all", "source": "x", "paths": ["*"]}])
+        if feature:   # the user's word
+            p = self.d / "changes" / slug / "change.md"
+            p.write_text(p.read_text().replace("---\n", f"---\nfeature: feat/{slug}\n", 1))
+        self.git("server", "worktree", "add", "-q", "-b", f"dev/{slug}", f".worktrees/{slug}", "refs/remotes/origin/main")
+        self.put(self.server / ".worktrees" / slug, files)
+
+    def refused(self, slug):
+        out = self.land(slug, "--check", ok=1)
+        return sorted(tuple(re.match(r"FAIL (\S+) \S+?([^/]+:\d+) (.*?)(?: -> .*)?$", x).groups()) for x in dict.fromkeys(out.splitlines()) if x.startswith("FAIL"))
+
+    def test_a_name_put_together_and_a_reverse_mapping_are_refused_on_its_own_lines(self):
+        self.branch("names", {SOURCE: NAMES + '''import dev.openrune.rscm.RSCM.getReverseMapping
+val a = "loc.trap_${kind.key}_full"
+val b = "loc.trap_" + kind
+val c = listOf("npc.a", "npc.b").filter { it.startsWith("npc.a_") }
+val d = "varbit.rank_%03d".format(n)
+val e = "$table.x".asRSCM(RSCMType.OBJ)
+val f = RSCM.getReverseMapping(RSCMType.LOC, id)
+val g = setOf("obj.whole", "obj.other") + more // "obj.x_$n"
+val h = "A message of $n" + "obj.whole".takeIf { it.startsWith("obj.") }
+'''})
+        self.assertEqual(self.refused("names"), [
+            ("upstream/gameval-built", "Traps.kt:4", '"loc.trap_${kind.key}_full" is a template'),
+            ("upstream/gameval-built", "Traps.kt:5", '"loc.trap_" is a base plus a suffix'),
+            ("upstream/gameval-built", "Traps.kt:6", '"npc.a_" is a startsWith prefix'),
+            ("upstream/gameval-built", "Traps.kt:7", '"varbit.rank_%03d" is a template'),
+            ("upstream/gameval-built", "Traps.kt:8", '"$table.x" is a template'),
+            ("upstream/reverse-mapping", "Traps.kt:9", "calls RSCM.getReverseMapping")])
+        self.assertFalse((self.d / "checked").exists(), "refused before anything is built")
+
+    def test_a_name_still_unnumbered_is_refused_once_live_has_numbered_it(self):
+        self.branch("first", {GAMEVALS: "[gamevals.obj]\nold = -1\nmine = -1\n"})
+        self.land("first", "--check")   # live has no such name yet: the merge numbers it
+        self.hd("ready", "first")
+        self.land("first")
+        number = re.search(r"mine = (\d+)", self.at_live(GAMEVALS))[1]
+        self.branch("second", {GAMEVALS: "[gamevals.obj]\nold = -1\nmine = -1\nnew = -1\n"})
+        self.assertEqual(self.refused("second"), [("upstream/unnumbered", "gamevals.toml:3", "obj.mine is still -1 and live has numbered it")])
+        self.put(self.server / ".worktrees/second", {GAMEVALS: f"[gamevals.obj]\nold = -1\nmine = {number}\nnew = -1\n"})
+        self.land("second", "--check")
+
+    def test_a_held_player_is_refused_but_in_an_allowed_form(self):
+        self.branch("held", {SOURCE: TRAPS})
+        self.assertEqual(self.refused("held"), [
+            ("upstream/held-entity", "Traps.kt:4", "Traps.traps outlives a call and holds Player by Trap.owner"),
+            ("upstream/held-entity", "Traps.kt:5", "Traps.leaked outlives a call and holds Player"),
+            ("upstream/held-entity", "Traps.kt:6", "Traps.last outlives a call and holds Player"),
+            ("upstream/held-entity", "Traps.kt:8", "Traps.uidToPlayer outlives a call and holds Player")])
+
+    def test_classes_that_are_not_there_say_nothing_about_the_change(self):
+        self.branch("gone", {SOURCE: TRAPS, "content/b/src/main/kotlin/b/Other.kt": "package b\nclass Other\n"})
+        self.assertIn("left no class of content/b/", self.land("gone", "--check", ok=75))
+
+    def test_a_pass_the_classes_were_not_read_on_is_checked_again_once(self):
+        """The worktree is made afresh: a cached check leaves no classes in it."""
+        self.branch("same", {SOURCE: TRAPS}, feature=False)
+        self.land("same", "--check")   # fork-only: nothing of this is asked of it
+        p = self.d / "changes/same/change.md"
+        p.write_text(p.read_text().replace("---\n", "---\nfeature: feat/same\n", 1))
+        self.assertEqual(len(self.refused("same")), 4)
+        self.assertEqual(len((self.d / "checked").read_text().split()), 2)
+        fine = "\n".join(x for x in TRAPS.splitlines() if not re.search(r"va[lr] (traps|leaked|last|uidToPlayer)\b", x))
+        self.put(self.server / ".worktrees/same", {SOURCE: fine})
+        self.land("same", "--check")
+        self.land("same", "--check")
+        self.assertEqual(len((self.d / "checked").read_text().split()), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

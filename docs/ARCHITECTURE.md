@@ -12,6 +12,7 @@ harness/hd.py       the list and the commands that write one record each
 harness/land.py     the only way onto a live branch
 harness/room.py     the build slots, the disk's room, who uses an image, the end of what a build leaves, the recovery from a stall
 harness/ids.py      custom ids on a server merge
+harness/upstream.py what upstream's AGENTS.md refuses of a change with a feature
 harness/publish.py  the card, the approval, the publish; reads of GitHub
 harness/store.py    the five tables, live runs
 harness/hook.py     binds a run to its agent, denials, the hand-back line, the context limit
@@ -133,6 +134,13 @@ flowchart LR
   merge commit is dated as the live it stands on, so a `--check` and the landing make the same commit and nothing is checked twice.
 - `--from <ref>`: a moved pin or upstream main, with every landed change's scenarios in place of a verdict. `--revert`: a
   closed change leaves. `--deploy`: what runs becomes live.
+- **Upstream's rules** (a repo with `gamevals`, a change with a `feature`; `harness/upstream.py`): on the lines the branch adds to
+  upstream main, tests left out, `upstream/<rule> <file>:<line>` refuses what AGENTS.md does. Before the merge, from the text:
+  `gameval-built`, `reverse-mapping`, and `unnumbered`, a name still `-1` that live has numbered. After the check, from the classes it
+  compiled: `held-entity`, a field of an object, an injected class, a script or a file that keeps a Player or an Npc, itself, in a
+  collection or in a class of the files the change adds lines to. It is in the harness and not in `local/checks` because a tree does not say
+  whether its change goes upstream. A landing's worktree is made afresh, so a cached pass has no classes: `state/ok/fork/<tree>-held-<tip>`
+  says they were read, and without it the check runs again. What it cannot see is in `tracks/fork/track.md`.
 - **Custom ids** (a repo with `gamevals`): a dev writes a new name with `-1` and the merge numbers it. Of two names with one
   id, upstream main's keeps it, else the live one. Each id given is a free one from upstream's own `fix_gameval_conflicts.py`,
   at most 65534, an area's at most 32766 (the engine's limit). A `gamevals.toml` or `.rscm` both sides changed is merged by name

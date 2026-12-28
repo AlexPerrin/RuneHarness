@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import facts  # noqa: E402
 import ids  # noqa: E402
 import room  # noqa: E402
+import upstream  # noqa: E402
 from facts import git  # noqa: E402
 from room import CouldNotRun  # noqa: E402
 from store import ROOT, STATE  # noqa: E402
@@ -147,13 +148,13 @@ def kept(repo, tree: str) -> str:
     return os.path.join(STATE, "built", repo.key, tree)
 
 
-def check(cfg, repo, w: str, live: str) -> None:
+def check(cfg, repo, w: str, live: str, again=False) -> None:
     """The repo's own checks, in a build slot. What a passed tree's check built is kept by tree and is in the worktree after
-    this, whichever worktree built it; built again only where it is gone. Its images are held from here to the deploy."""
+    this, whichever worktree built it; built again only where it is gone, or `again`. Its images are held from here to the deploy."""
     tree = git(w, "rev-parse", "HEAD^{tree}")
     room.hold(tree)
     cmd, keep = f"{repo.check} --base {live}" if repo.check.endswith("./check") else repo.check, kept(repo, tree)
-    once(repo, w, "", cmd, room.build(cfg), bool(repo.built) and not os.path.exists(keep), HD_LIVE=live)
+    once(repo, w, "", cmd, room.build(cfg), again or bool(repo.built) and not os.path.exists(keep), HD_LIVE=live)
     if repo.built and not os.path.exists(keep):
         os.makedirs(os.path.dirname(keep), exist_ok=True)
         new = tempfile.mkdtemp(dir=os.path.dirname(keep))
@@ -240,7 +241,12 @@ def land(cfg, repo, name: str, made_of: list, build, slugs, check_only=False, of
             if repo.gamevals:
                 ids.renumber(repo, w, live, CouldNotRun)
             commit(repo, w, message)
-            check(cfg, repo, w, live)
+            unread = unheld(repo, w, of)
+            check(cfg, repo, w, live, bool(unread))
+            for c, passed in unread:
+                if rows := upstream.held(repo, facts.tip(c), w):
+                    raise Refused(rows)
+                open(passed, "w").close()
             if repo.locked_in:
                 try:
                     locked(cfg, repo, w, given, made_of, live, slugs(live), check_only)
@@ -290,6 +296,20 @@ def scoped(w: str, c) -> None:
             raise Refused([(f"scope/path", f"{c.slug}: {f} is outside what the criteria let this change touch ({', '.join(allowed)})") for f in out])
 
 
+def upstreams(w: str, c, at: str) -> None:
+    """A change with a feature goes upstream: what its text alone shows of upstream's rules refuses it, before the merge."""
+    if c.feature and c.repo.gamevals and (rows := upstream.text(c.repo, at, git(w, "rev-parse", "HEAD"), ids.upstream_tool(w))):
+        raise Refused(rows)
+
+
+def unheld(repo, w: str, cs) -> list:
+    """[(change, the file that says it passed)] of those with a feature whose compiled classes were not read yet for this tree. A
+    worktree is made afresh, so only a check that runs leaves classes in it: a cached pass is run again for them."""
+    tree = git(w, "rev-parse", "HEAD^{tree}")
+    out = [(c, os.path.join(STATE, "ok", repo.key, f"{tree}-held-{facts.tip(c)}")) for c in cs if c.feature and repo.gamevals and upstream.kotlin(repo, facts.tip(c))]
+    return [(c, f) for c, f in out if not os.path.exists(f)]
+
+
 def land_change(cfg, c, check_only=False) -> str:
     """A change. A refusal is a failed verdict carrying its lines, so the next step is the dev's."""
     if c.members:
@@ -301,6 +321,7 @@ def land_change(cfg, c, check_only=False) -> str:
         raise NotDue(why)
 
     def build(w):
+        upstreams(w, c, at)
         merge(w, at, c.repo.gamevals)
         scoped(w, c)
         return f"{c.title}\n\nChange: {c.slug}"
@@ -327,6 +348,7 @@ def land_together(cfg, cs: list) -> str:
     def build(w):
         nonlocal merging
         for n, merging in enumerate(cs):
+            upstreams(w, merging, facts.tip(merging))
             merge(w, facts.tip(merging), repo.gamevals)
             scoped(w, merging)
             if n < len(cs) - 1:

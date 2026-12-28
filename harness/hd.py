@@ -477,6 +477,8 @@ def ready(a) -> None:
         raise SystemExit(f"hd ready: no branch {c.branch}")
     if left := facts.lacks(cfg, all, c):
         raise SystemExit(f"hd ready: {c.branch} lacks {left}: git cherry-pick each onto it; an adapted pick keeps its author date and subject")
+    if again := facts.amended(cfg, all, c):
+        raise SystemExit(f"hd ready: {c.branch}: its package's head has a pick under the author, author date and subject of {again}, and not this patch: date each anew (git commit --amend --no-edit --date=now), and the package picks it once it landed")
     goal_stands(c)
     for x in c.criteria:   # with no judge to read a scenario's route, a dev's step may not say what the scenario must show
         was = {y["id"]: y for y in facts.agreed(c)}.get(x["id"], {})

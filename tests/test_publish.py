@@ -151,15 +151,33 @@ class Publish(Sandbox):
         z = member("z", "one\ntwo\nZ\n")   # the same line: y applied to the head no longer changes nothing
         lacks(z, "z")
         (w / "code.txt").write_text("one\ntwo\nadapted\n")
-        sh(w, "git", "commit", "-qa", "-C", z, env=self.env)   # as a pick whose conflict was resolved
+        before = int(self.git("server", "log", "-1", "--format=%ct", z)) - 1
+        sh(w, "git", "commit", "-qa", "-C", z, env={**self.env, "GIT_COMMITTER_DATE": f"{before} +0000"})   # as a pick whose conflict was resolved, after the clock stepped back
         self.hd("ready", slug)
         self.assertTrue(self.next(slug).startswith("check "), self.next(slug))
         sh(w, "git", "reset", "-q", "--hard", "HEAD~1", env=self.env)
         self.commit(slug, code_txt="one\ntwo\nZ\n")   # the whole of z, in a commit of another name
         self.hd("ready", slug)
         self.assertTrue(self.next(slug).startswith("check "), self.next(slug))
-        sh(w, "git", "reset", "-q", "--hard", "HEAD~1", env=self.env)
-        sh(w, "git", "commit", "-q", "--allow-empty", "-C", z, env={**self.env, "GIT_COMMITTER_DATE": "2020-01-01T00:00:00Z"})   # picked before z was amended into what landed
+
+    def test_a_member_amended_after_its_pick_is_dated_anew_and_its_package_lacks_it(self):
+        self.package()
+        slug, w = "pr-feat-x-server", self.d / "server/.worktrees/pr-feat-x-server"
+        self.change("z", feature="feat/x", deps="x")
+        self.git("server", "worktree", "add", "-q", "-b", "dev/z", ".worktrees/z", "fork/staging")
+        dev = self.d / "server/.worktrees/z"
+        first = self.commit("z", code_txt="one\ntwo\nZ\n")
+        sh(w, "git", "cherry-pick", first, env=self.env)
+        self.hd("ready", "z")   # the pick is of this very patch
+        (dev / "code.txt").write_text("one\ntwo\nZ, amended\n")
+        sh(dev, "git", "commit", "-qa", "--amend", "--no-edit", env=self.env)
+        self.assertIn("date each anew", self.hd("ready", "z", ok=1))
+        at = int(sh(dev, "git", "log", "-1", "--format=%at", env=self.env)) + 1   # now, were the clock not in the pick's second
+        sh(dev, "git", "commit", "-q", "--amend", "--no-edit", f"--date={at} +0000", env=self.env)
+        self.hd("ready", "z")
+        self.judge("z")
+        self.land("z")
+        z = sh(dev, "git", "rev-parse", "HEAD", env=self.env)
         self.assertIn(f"lacks z ({z[:7]}", self.hd("ready", slug, ok=1))
 
     def test_nothing_is_written_before_the_approval_and_only_the_card_after(self):

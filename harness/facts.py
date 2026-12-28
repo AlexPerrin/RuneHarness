@@ -439,19 +439,33 @@ def has_code(c: Change) -> bool:
     return bool(at) and git(c.repo.path, "rev-list", "--count", f"{c.repo.base}..{at}") != "0"
 
 
+def named(repo: Repo, *revs) -> list:
+    """(id, the name a pick keeps: author, author date and subject, `<sha> <subject>`) of each commit but merges, oldest first."""
+    return [x.split("\x1f") for x in git(repo.path, "log", "--reverse", "--no-merges", "--format=%H%x1f%ae %at %s%x1f%h %s", *revs).splitlines()]
+
+
+def there(repo: Repo, sha: str, head: str) -> bool:
+    """Applying the commit to the head changes nothing."""
+    return git(repo.path, "merge-tree", "--write-tree", f"--merge-base={sha}^", head, sha, ok=(0, 1)).split("\n")[0] == git(repo.path, "rev-parse", f"{head}^{{tree}}")
+
+
 @functools.lru_cache(maxsize=None)
 def unpicked(repo: Repo, landed: str, head: str) -> tuple:
     """The commits a landing brought to live, but upstream main's, that a head lacks, each as `<sha> <subject>`. A pick has another id, so a
-    commit is held where the head's history has its author, author date and subject, committed no earlier than it (a pick keeps
-    them, adapted or not; a commit amended since is another), or where applying it to the head changes nothing."""
-    log = lambda *revs: [x.split("\x1f") for x in git(repo.path, "log", "--reverse", "--no-merges", "--format=%H%x1f%ct%x1f%ae %at %s%x1f%h %s", *revs).splitlines()]
-    new = log(landed, f"^{landed}^1", f"^{repo.base}", f"^{head}")
-    picks = {}
-    for _, at, who, _ in log(head) if new else ():
-        picks[who] = max(int(at), picks.get(who, 0))
-    tree = git(repo.path, "rev-parse", f"{head}^{{tree}}")
-    there = lambda sha: git(repo.path, "merge-tree", "--write-tree", f"--merge-base={sha}^", head, sha, ok=(0, 1)).split("\n")[0] == tree
-    return tuple(name for sha, at, who, name in new if picks.get(who, -1) < int(at) and not there(sha))
+    commit is held where the head's history has its name (a pick keeps it, adapted or not; `amended` keeps it from being another
+    patch's), or where applying it to the head changes nothing."""
+    new = named(repo, landed, f"^{landed}^1", f"^{repo.base}", f"^{head}")
+    picks = {who for _, who, _ in named(repo, head)} if new else ()
+    return tuple(name for sha, who, name in new if who not in picks and not there(repo, sha, head))
+
+
+def amended(cfg: Config, all: dict, c: Change) -> str:
+    """The change's commits whose name its package's head has on another patch, or ''. Amending keeps the name, so landed as they are
+    they would pass for picked; dated anew they are commits the package lacks."""
+    heads = [h for p in packages(cfg, all).values() if c.slug in p.members and (h := tip(p))]
+    return ", ".join(dict.fromkeys(name for h in heads for picks in [{who for _, who, _ in named(c.repo, h)}]
+                                   for sha, who, name in named(c.repo, tip(c), f"^{c.repo.base}", f"^{c.repo.live_ref}", f"^{h}")
+                                   if who in picks and not there(c.repo, sha, h)))
 
 
 def lacks(cfg: Config, all: dict, c: Change) -> str:

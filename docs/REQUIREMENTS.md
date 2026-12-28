@@ -122,7 +122,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   its digest, and the publish attaches those files alone. A feature's card
   covers every sister PR (one per repo), and its one approval publishes them all; a member added or changed after a
   publish makes a new card whose one comment covers the net change. An id on an open PR changes only by a card.
-  A PR that others replace is closed by a card, its one comment listing them, once each of them is ready for its own card.
+  A PR that others replace is closed by a card, its one comment listing them, once the PR of each that builds on
+  no other of them is open or merged.
 - **A2** `hd approve <feature> <head>` is the user's alone: their own `!` command, or, in a remote session where `!` cannot be
   sent, their word "approve" in the driver's chat, which the driver runs for that card; it copies the card into the approval. The publish
   executes the approval's steps with its texts, logging each, resuming from the first not done, and nothing else. A

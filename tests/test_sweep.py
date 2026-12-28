@@ -307,6 +307,16 @@ class Sweep(Sandbox):
         self.trees()
         self.assertEqual(set(), self.made())
 
+    def test_a_refused_packages_worktree_goes_once_no_open_change_makes_it(self):
+        self.change("x", feature="feat/x")
+        self.commit("pr-feat-x-server", branch="feat/x", BAD="1\n")
+        self.land("pr-feat-x-server", "--check", ok=1)
+        self.trees()
+        self.assertEqual({"check-pr-feat-x-server"}, self.made())   # its dev reads the logs there
+        self.hd("close", "x", "not wanted")
+        self.trees()
+        self.assertEqual(set(), self.made())
+
     def test_a_refused_librarys_landing_goes_in_the_servers_repo_too(self):
         self.cfg["drives"].append("library")
         (self.d / "hd.yaml").write_text(json.dumps(self.cfg))

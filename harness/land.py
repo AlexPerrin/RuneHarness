@@ -33,7 +33,8 @@ from facts import git  # noqa: E402
 from room import CouldNotRun  # noqa: E402
 from store import ROOT, STATE  # noqa: E402
 
-RERERE = ("-c", "rerere.enabled=true", "-c", "rerere.autoupdate=true")
+EDITS = "refs/land/"   # + a change: a commit of the merge as its dev left it, its parent the same merge as git made it, that one's the two sides
+MERGED, LEFT = "refs/worktree/merged", "refs/worktree/left"   # a worktree's own: the merge with those edits on it, and what a dev found there
 MADE_OF = "land.py: "   # a worktree's lock: then the changes it was made for, and <repo>:<commit> for what no change names
 FAIL = re.compile(r"^FAIL (?P<rule>\S+) (?P<note>.*)$", re.M)
 
@@ -62,22 +63,56 @@ def only_one(name: str):
 
 
 def worktree(repo, name: str, at: str, made_of: list) -> str:
-    """A detached worktree at a commit, made afresh. What a dev resolved in the last one is in git's rerere record. Git's own
+    """A detached worktree at a commit, made afresh once what a dev committed in the last one is kept. Git's own
     lock on it says from its first moment what it is made of: once all of that is landed or closed, stack/sweep.py drops it."""
     w = os.path.join(repo.path, ".worktrees", name)
     room.hold(w)   # no sweep takes it while this runs
+    keep(w)
     drop(repo, w)
     git(repo.path, "worktree", "add", "-q", "--lock", "--reason", MADE_OF + " ".join(made_of), "--detach", w, at)
     return w
 
 
 def drop(repo, w: str) -> None:
-    """Whatever it holds: it was made from commits, and a resolution typed there goes to rerere first."""
+    """Whatever it holds: it was made from commits, and what a dev commits there is theirs only until its change is over."""
     if os.path.exists(w):
-        subprocess.run(["git", "-C", w, *RERERE, "rerere"], capture_output=True)
         shutil.rmtree(w)
     git(repo.path, "worktree", "remove", "-f", "-f", w, ok=(0, 128))   # locked, so prune leaves it; 128: git knows of none
     git(repo.path, "worktree", "prune")
+
+
+def ref(w: str, name: str) -> str:
+    return git(w, "rev-parse", "-q", "--verify", f"{name}^{{commit}}", ok=(0, 1, 128))   # 128: a folder git does not know
+
+
+def tree_of(w: str, start="", changed="") -> str:
+    """A tree, with the worktree's own index untouched: its tracked files as they stand, a conflict's with its markers; or that
+    of a commit with the changed files of `git diff-tree` put on it."""
+    with tempfile.TemporaryDirectory() as d:
+        index = {"GIT_INDEX_FILE": os.path.join(d, "index")}
+        if start:
+            git(w, "read-tree", start, **index)
+            rows = [x.split("\t", 1) for x in changed.splitlines()]
+            git(w, "update-index", "--index-info", stdin="".join(f"{how.split()[1]} {how.split()[3]}\t{path}\n" for how, path in rows), **index)
+        else:
+            shutil.copy2(os.path.join(w, git(w, "rev-parse", "--git-path", "index")), index["GIT_INDEX_FILE"])
+            git(w, "add", "-u", **index)
+        return git(w, "write-tree", **index)
+
+
+def keep(w: str) -> None:
+    """What a dev committed in this worktree since land.py left it, kept as the change's edits of the merge, those of before with it:
+    a file they touched is as they have it, any other as the merge had it, before its custom ids were numbered."""
+    merged, left = (ref(w, x) for x in (MERGED, LEFT)) if os.path.isdir(w) else ("", "")
+    head = left and ref(w, "HEAD")
+    if not left or head == left:
+        return
+    if left == merged and head == ref(w, f"{merged}^^1"):   # refused at the merge, before anything was built there, and no commit since
+        if tree_of(w) != git(w, "rev-parse", f"{left}^{{tree}}"):
+            raise Refused([("land/uncommitted", f"what is typed in {w} is not committed -> git add and commit it there, or git checkout -f there to drop it")])
+        return
+    tree = tree_of(w, merged, git(w, "diff-tree", "-r", "--no-renames", left, head))
+    git(w, "update-ref", EDITS + git(w, "log", "-1", "--format=%B", merged), git(w, "commit-tree", tree, "-p", f"{merged}^", "-m", "The merge as its dev left it"))
 
 
 def commit(repo, w: str, message: str) -> None:
@@ -87,12 +122,15 @@ def commit(repo, w: str, message: str) -> None:
     at = git(w, "log", "-1", "--format=%cI")
     with_date = {"GIT_AUTHOR_DATE": at, "GIT_COMMITTER_DATE": at} if repo.locked_in else {}
     git(w, "commit", "-q", "--allow-empty", "--no-verify", "-m", message, **with_date)
+    if ref(w, MERGED):
+        git(w, "update-ref", LEFT, "HEAD")
 
 
-def merge(w: str, commit: str, gamevals=False) -> None:
-    """Merge without committing; a conflict git has seen resolved before is resolved the same way, and one in a file of
-    custom ids by name (ids.union), as is such a file git merged by itself into one with a name twice."""
-    git(w, *RERERE, "merge", "--no-ff", "--no-commit", commit, ok=(0, 1))
+def merge(w: str, commit: str, gamevals=False, key="") -> None:
+    """Merge without committing. A conflict in a file of custom ids is resolved by name (ids.union), as is such a file git merged by
+    itself into one with a name twice. Then what a dev committed on this merge before is put on it (key: the change)."""
+    git(w, "update-ref", "refs/worktree/theirs", commit)   # a conflict's markers name the sides: the same whatever the commits
+    git(w, "-c", "rerere.enabled=false", "-c", "merge.conflictStyle=merge", "merge", "--no-ff", "--no-commit", "refs/worktree/theirs", ok=(0, 1))
     for f in git(w, "diff", "--name-only", "--diff-filter=U").splitlines() if gamevals else ():
         if ids.is_ids(f):
             ids.union(w, f)
@@ -102,8 +140,37 @@ def merge(w: str, commit: str, gamevals=False) -> None:
         for f in sorted(ours & theirs):
             if ids.is_ids(f) and os.path.exists(os.path.join(w, f)) and ids.twice(w, f):
                 ids.union(w, f, sides)
-    if files := git(w, "diff", "--name-only", "--diff-filter=U"):
-        raise Refused([("land/conflict", f"{f} conflicts with live -> resolve it in {w}, git add and commit there, then land --check again") for f in files.splitlines()])
+    files = git(w, "diff", "--name-only", "--diff-filter=U").splitlines()
+    if key:
+        files = edited(w, commit, key, files)
+    if files:
+        there = f"resolve it in {w}, git add and commit there, then run it again" if key.startswith("ref-") or os.path.basename(w).startswith("check-") else f"land.py {key} --check makes this merge for you to resolve"
+        raise Refused([("land/conflict", f"{f} conflicts with live -> {there}") for f in files])
+
+
+def edited(w: str, commit: str, key: str, files: list) -> list:
+    """Put the dev's edits on the merge in the worktree, a merge of its own: from the merge they were made on to this one. Returns the
+    files still in conflict: one the edits do not answer, one that holds markers, one where the edits conflict with what is new."""
+    made = git(w, "commit-tree", tree_of(w), "-p", "HEAD", "-p", commit, "-m", "\n".join(["git's merge", "", *files]))
+    edits = ref(w, EDITS + key)
+    if edits and subprocess.run(["git", "-C", w, "merge-base", "--is-ancestor", f"{edits}^^2", "HEAD"]).returncode:   # 0: that merge has landed
+        tree, *clash = git(w, "merge-tree", "--write-tree", "--name-only", "--no-messages", f"--merge-base={edits}^", made, edits, ok=(0, 1)).splitlines()
+        git(w, "read-tree", "-u", "--reset", tree)
+        answered = git(w, "log", "-1", "--format=%b", f"{edits}^").splitlines()
+        files = clash + [f for f in files if f not in clash and (f not in answered or marked(os.path.join(w, f)))]
+        print(f"on the merge, what was committed on it before ({EDITS}{key}): {' '.join(git(w, 'diff', '--name-only', made, tree).split()) or 'nothing'}", file=sys.stderr)
+    merged = git(w, "commit-tree", tree_of(w), "-p", made, "-m", key)
+    git(w, "update-ref", MERGED, merged)
+    if files:
+        git(w, "update-ref", LEFT, merged)
+    return files
+
+
+def marked(path: str) -> bool:
+    if not os.path.isfile(path):
+        return False
+    with open(path, "rb") as f:
+        return any(line.startswith(b"<<<<<<< ") for line in f)
 
 
 def run(cmd: str, w: str, within=(), **env) -> str:
@@ -299,6 +366,7 @@ def scoped(w: str, c) -> None:
     if allowed := [g for x in c.criteria for g in x.get("paths", ())]:
         out = [f for f in git(w, "diff", "--name-only", "--cached", "HEAD").splitlines() if not any(fnmatch.fnmatch(f, g) for g in allowed)]
         if out:
+            git(w, "update-ref", LEFT, MERGED)   # what a dev committed on the merge is taken back there
             raise Refused([(f"scope/path", f"{c.slug}: {f} is outside what the criteria let this change touch ({', '.join(allowed)})") for f in out])
 
 
@@ -349,7 +417,7 @@ def land_change(cfg, c, check_only=False) -> str:
 
     def build(w):
         upstreams(w, c, at)
-        merge(w, at, c.repo.gamevals)
+        merge(w, at, c.repo.gamevals, c.slug)
         scoped(w, c)
         return f"{c.title}\n\nChange: {c.slug}"
     try:
@@ -376,7 +444,7 @@ def land_together(cfg, cs: list) -> str:
         nonlocal merging
         for n, merging in enumerate(cs):
             upstreams(w, merging, facts.tip(merging))
-            merge(w, facts.tip(merging), repo.gamevals)
+            merge(w, facts.tip(merging), repo.gamevals, merging.slug)
             scoped(w, merging)
             if n < len(cs) - 1:
                 commit(repo, w, f"{merging.title}\n\nChange: {merging.slug}")
@@ -431,13 +499,13 @@ def premise(cfg, cs: list) -> dict:
 
 def land_ref(cfg, repo, ref: str) -> str:
     """A pin or upstream main, with no run: its checks and every landed change's scenarios stand in for the verdict."""
-    at = git(repo.path, "rev-parse", "--verify", f"{ref}^{{commit}}")
+    at, name = git(repo.path, "rev-parse", "--verify", f"{ref}^{{commit}}"), "ref-" + re.sub(r"\W+", "-", ref)
 
     def build(w):
-        merge(w, at, repo.gamevals)
+        merge(w, at, repo.gamevals, name)
         return f"Merge {ref} {at[:9]}"
     server = cfg.repos.get(repo.locked_in)   # under a library, every landed change of the server too
-    return land(cfg, repo, "ref-" + re.sub(r"\W+", "-", ref), [f"{repo.key}:{at}"], build, lambda live: sorted({*facts.landings(repo, live), *(facts.landings(server, facts.live_commit(server)) if server else ())}))
+    return land(cfg, repo, name, [f"{repo.key}:{at}"], build, lambda live: sorted({*facts.landings(repo, live), *(facts.landings(server, facts.live_commit(server)) if server else ())}))
 
 
 def revert(cfg, c, why: str) -> str:

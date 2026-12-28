@@ -180,6 +180,106 @@ class Land(Sandbox):
         self.assertEqual(self.at_live("code.txt"), "one\nX and Y\nthree")
         self.assertEqual(self.git("server", "rev-parse", "dev/y"), head)   # the branch never took staging in
 
+    def on_the_merge(self, slug, commit=True, **files):
+        """What a dev does in the worktree of the check, committed there or not. Returns the worktree."""
+        w = self.d / f"server/.worktrees/check-{slug}"
+        for name, text in files.items():
+            (w / name.replace("_", ".")).write_text(text)
+        if commit:
+            sh(w, "git", "add", *(n.replace("_", ".") for n in files), env=self.env)
+            sh(w, "git", "commit", "-qm", "on the merge", env=self.env)
+        return w
+
+    def test_what_is_committed_on_a_merge_git_made_by_itself_is_in_the_landing(self):
+        """Live moves in the same file and the branch gets a commit meanwhile; the branch itself never holds the edit."""
+        lines = [f"l{n}\n" for n in range(20)]
+        self.passed("base", long_txt="".join(lines))
+        self.land("base")
+        self.change("y")
+        self.commit("y", BAD="1\n", a_txt="1\n")
+        self.assertIn("FAIL lint/bad", self.land("y", "--check", ok=1))
+        self.on_the_merge("y", long_txt="".join(lines).replace("l2\n", "mine\n"), new_txt="new\n")
+        sh(self.d / "server/.worktrees/y", "git", "rm", "-q", "BAD", env=self.env)
+        head = self.commit("y", b_txt="1\n")
+        self.passed("z", c_txt="1\n")
+        self.land("z")
+        self.assertIn("long.txt new.txt", self.land("y", "--check"))
+        self.assertIn("committed on its merge with live", self.hd("show", "y"))
+        self.hd("ready", "y")
+        self.judge("y")
+        self.land("y")
+        self.assertEqual(("".join(lines).replace("l2\n", "mine\n").strip(), "new", "1", "1"), tuple(map(self.at_live, ("long.txt", "new.txt", "b.txt", "c.txt"))))
+        self.assertEqual(head, self.git("server", "rev-parse", "dev/y"))
+        self.assertEqual(head, sh(self.d / "server-fork.git", "git", "rev-parse", "staging^2", env=self.env))
+
+    def test_a_resolution_and_an_edit_are_corrected_by_a_later_commit_on_the_merge(self):
+        self.passed("x", code_txt="one\nX\nthree\n")
+        self.land("x")
+        self.change("y")
+        self.commit("y", code_txt="one\nY\nthree\n", BAD="1\n")
+        self.land("y", "--check", ok=1)
+        self.on_the_merge("y", code_txt="one\nwrong\nthree\n", a_txt="1\n")
+        self.assertIn("FAIL lint/bad", self.land("y", "--check", ok=1))
+        self.on_the_merge("y", code_txt="one\nX and Y\nthree\n")
+        w = self.d / "server/.worktrees/check-y"
+        sh(w, "git", "rm", "-q", "BAD", env=self.env)
+        sh(w, "git", "commit", "-qm", "not wanted", env=self.env)
+        self.land("y", "--check")
+        self.hd("ready", "y")
+        self.judge("y")
+        self.land("y")
+        self.assertEqual(("one\nX and Y\nthree", "1"), (self.at_live("code.txt"), self.at_live("a.txt")))
+        with self.assertRaises(AssertionError):
+            self.at_live("BAD")
+
+    def test_an_edit_live_now_conflicts_with_is_refused_and_resolved_there(self):
+        self.change("y")
+        self.commit("y", BAD="1\n")
+        self.land("y", "--check", ok=1)
+        self.on_the_merge("y", code_txt="one\nY\nthree\n")
+        self.passed("x", code_txt="one\nX\nthree\n")
+        self.land("x")
+        for _ in range(2):   # nothing committed there: refused again
+            self.assertIn("FAIL land/conflict code.txt", self.land("y", "--check", ok=1))
+        w = self.on_the_merge("y", code_txt="one\nX and Y\nthree\n")
+        self.assertIn("FAIL lint/bad", self.land("y", "--check", ok=1))
+        self.assertEqual("one\nX and Y\nthree\n", (w / "code.txt").read_text())
+
+    def test_a_conflict_is_answered_by_a_commit_alone(self):
+        """What is typed and not committed is named and kept; one with its markers left, or a file one side removed, is not taken as resolved."""
+        self.passed("x", code_txt="one\nX\nthree\n", handlers_txt="one:op1\nx\n")
+        self.land("x")
+        self.change("y")
+        self.commit("y", code_txt="one\nY\nthree\n")
+        sh(self.d / "server/.worktrees/y", "git", "rm", "-q", "handlers.txt", env=self.env)
+        self.commit("y")
+        out = self.land("y", "--check", ok=1)
+        self.assertIn("FAIL land/conflict code.txt", out)
+        self.assertIn("FAIL land/conflict handlers.txt", out)
+        self.assertIn("FAIL land/conflict handlers.txt", self.land("y", "--check", ok=1))
+        w = self.on_the_merge("y", commit=False, code_txt="one\nX and Y\nthree\n")
+        for _ in range(2):
+            self.assertIn("FAIL land/uncommitted", self.land("y", "--check", ok=1))
+        self.assertEqual("one\nX and Y\nthree\n", (w / "code.txt").read_text())
+        kept = (w / "code.txt").read_text()
+        self.on_the_merge("y", code_txt="<<<<<<< HEAD\n" + kept, handlers_txt="one:op1\nx\n")
+        out = self.land("y", "--check", ok=1)
+        self.assertIn("FAIL land/conflict code.txt", out)
+        self.assertNotIn("handlers.txt conflicts", out)
+        self.on_the_merge("y", code_txt=kept)
+        self.land("y", "--check")
+
+    def test_what_a_commit_on_the_merge_touches_outside_the_scope_is_taken_back_there(self):
+        self.change("y", criteria=[{"id": "scope", "text": "t", "source": "s", "paths": ["a.txt", "BAD"]}])
+        self.commit("y", a_txt="1\n", BAD="1\n")
+        self.land("y", "--check", ok=1)
+        self.on_the_merge("y", b_txt="1\n")
+        self.assertIn("b.txt is outside", self.land("y", "--check", ok=1))
+        w = self.d / "server/.worktrees/check-y"
+        sh(w, "git", "rm", "-qf", "b.txt", env=self.env)
+        sh(w, "git", "commit", "-qm", "out", env=self.env)
+        self.assertIn("FAIL lint/bad", self.land("y", "--check", ok=1))
+
     def test_upstream_lands_with_no_run_and_a_revert_reopens_nothing(self):
         self.passed("x", a_txt="1\n")
         self.land("x")

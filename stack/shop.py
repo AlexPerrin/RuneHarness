@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A shop's criterion from the wiki's stock table: the scenario that opens it and reads every item and its stock.
+"""A shop's criterion from the wiki's stock table: the scenario that opens it and reads every item, its stock and the shop's title.
 
   stack/shop.py <shop page> --npc <npc> [--option Trade] [--file <wikitext>]
 Prints criteria as JSON, to write into the change's criteria.json. What the table does not hold as a reading (a price, a
@@ -53,23 +53,32 @@ def stock(text: str) -> list:
     return out
 
 
+def title(page: str, text: str) -> str:
+    """What the open shop is headed, as the wiki's infobox names it, else its page without the brackets that tell it from
+    another. The game's own may end in a full stop where the wiki's does not, or the reverse: it is read without one."""
+    m = re.search(r"\{\{Infobox Shop\b.*?\|\s*name1?\s*=\s*([^|\n}]+)", text, re.S | re.I)
+    return (m[1].strip() if m else re.sub(r" \([^()]*\)$", "", page)).rstrip(".")
+
+
 def criteria(page: str, npc: str, text: str, day: str, option: str = "Trade") -> list:
     items = stock(text)
     if not items:
         raise SystemExit(f"shop: {page} has no stock table")
-    return [{"id": "stock", "on": ["admin"], "text": f"{option} on {npc} opens the shop with {len(items)} items, each with the stock the table gives",
-             "source": f"https://oldschool.runescape.wiki/w/{page.replace(' ', '_')} (revision {day}), Stock",
+    return [{"id": "stock", "on": ["admin"], "text": f"{option} on {npc} opens the shop with {len(items)} items, each with the stock the table gives, under the title {title(page, text)!r}",
+             "source": f"https://oldschool.runescape.wiki/w/{page.replace(' ', '_')} (revision {day}), Stock and name",
              "steps": [{"tool": "interact_npc", "arguments": {"npcName": npc, "option": option}},
                        {"tool": "wait_for", "arguments": {"condition": "interface_open", "interfaceId": SHOP, "timeoutMs": 60000}},
-                       {"tool": "list_shop", "expect": {"items": items}}]}]
+                       {"tool": "list_shop", "expect": {"items": items}},
+                       # two shops can hold the same stock: the title says which is open, its case the search's to ignore
+                       {"tool": "search_interfaces", "arguments": {"text": title(page, text)}, "expect": {"matches": [{"interfaceId": SHOP, "hidden": False}]}}]}]
 
 
 def after(row: dict, page: str, text: str, day: str) -> dict:
     """A dialogue's scenario that ends by opening this shop, with the steps that read it: the line is continued, the shop
-    opens, its stock is the table's."""
+    opens, its stock is the table's and its title its own."""
     reads = criteria(page, "", text, day)[0]
     return {**{k: v for k, v in row.items() if k != "then"},
-            "text": row["text"].split("; then: ")[0] + f"; then: {page} opens with {len(reads['steps'][-1]['expect']['items'])} items, each with the stock the table gives",
+            "text": row["text"].split("; then: ")[0] + f"; then: {page} opens with {len(stock(text))} items, each with the stock the table gives, under the title {title(page, text)!r}",
             "source": row["source"] + "; " + reads["source"],
             "steps": row["steps"] + [{"tool": "continue_dialogue"}, *reads["steps"][1:]]}
 

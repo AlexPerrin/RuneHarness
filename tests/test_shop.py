@@ -19,10 +19,16 @@ class Shop(unittest.TestCase):
 
     def test_every_line_of_the_table_is_read_from_the_open_shop(self):
         c, = shop.criteria("Some Shop", "Valaine", TEXT, "2026-01-01")
-        self.assertEqual([c["id"], c["steps"][0]["arguments"], c["steps"][-1]], ["stock", {"npcName": "Valaine", "option": "Trade"},
+        self.assertEqual([c["id"], c["steps"][0]["arguments"], c["steps"][-2]], ["stock", {"npcName": "Valaine", "option": "Trade"},
                          {"tool": "list_shop", "expect": {"items": [{"name": "Blue cape", "stockQuantity": 2}, {"name": "Rune arrow"}]}}])
+        self.assertEqual(c["steps"][-1], {"tool": "search_interfaces", "arguments": {"text": "Some Shop"}, "expect": {"matches": [{"interfaceId": 300, "hidden": False}]}})
         with self.assertRaises(SystemExit):
             shop.criteria("Some Shop", "Valaine", "no table", "2026-01-01")
+
+    def test_the_title_is_the_infoboxs_name_without_its_full_stop(self):
+        box = "{{Infobox Shop\n|name = Crossbow Shop.\n|map = {{Map|name=Elsewhere}}\n}}\n"
+        self.assertEqual(shop.title("Crossbow Shop (Keldagrim)", box), "Crossbow Shop")
+        self.assertEqual(shop.title("Fur Merchant (Varrock)", TEXT), "Fur Merchant")   # no infobox: the page, without what tells it from another
 
 
 if __name__ == "__main__":

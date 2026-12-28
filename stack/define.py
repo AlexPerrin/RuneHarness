@@ -171,6 +171,8 @@ def main() -> int:
     out = []
     shops = members("Shops")
     pages = texts(shops)
+    owners = {p: [o.strip() for o in re.findall(r"\[\[([^\]|#]+)", (re.search(r"\|\s*owner\s*=\s*(.*)", pages.get(p, "")) or ["", ""])[1])] for p in shops}
+    keeper = {p: next(iter(o), "") for p, o in owners.items()}
     talks = members("NPC_dialogue")
     said = texts(talks)
     for title in talks:   # with what its generated scenarios leave for a run to complete
@@ -180,7 +182,7 @@ def main() -> int:
         starts = {o.lower(): o for s in able for o in options.get(s, {}) if o != "Talk-to"}   # a heading that is another of their options
         starts = {h: o for h, o in starts.items() if re.search(r"^=+\s*" + re.escape(h) + r"\s*=+\s*$", said.get(title, ""), re.I | re.M)}
         try:
-            ways, left = dialogue.stops(said.get(title, ""), set(shops), starts)
+            ways, left = dialogue.stops(said.get(title, ""), npc, keeper, starts)
         except Exception:
             ways, left = 0, {"unread": 1}
         if all_named and not able:
@@ -188,9 +190,8 @@ def main() -> int:
         out.append(unit("dialogue:" + npc, "dialogue", "wiki " + title, able or all_named, "Talk-to", options, seen, claimed, ways=ways,
                         **({"open": left} if left else {}), **({"starts": starts} if starts else {})))
     for page in shops:
-        owners = re.findall(r"\[\[([^\]|#]+)", (re.search(r"\|\s*owner\s*=\s*(.*)", pages.get(page, "")) or ["", ""])[1])
-        symbols = [s for o in owners for s in named.get(o.strip().lower(), [])]
-        out.append(unit("shop:" + page, "shop", "wiki " + page, symbols, "Trade", options, seen, claimed, **({"npc": owners[0].strip()} if owners else {})))
+        symbols = [s for o in owners[page] for s in named.get(o.lower(), [])]
+        out.append(unit("shop:" + page, "shop", "wiki " + page, symbols, "Trade", options, seen, claimed, **({"npc": keeper[page]} if keeper[page] else {})))
     for op, ids in sorted(seen.items()):   # an option no dialogue or shop accounts for: a unit of its own
         if op not in claimed:
             ids = sorted(ids, key=lambda s: (len(s), s))

@@ -8,7 +8,7 @@ click on the npc: how the player gets there and the state a section needs (a que
 author's. A way that returns is followed: to options the transcript has shown (previous, initial, other: they are read, not
 picked), on below (continues), or through the branch of the same option above or below. A scenario ends where the
 transcript does: at its end, or at the first thing it does that is not a line (a shop opens, an item is given). One item named by its own wiki page is read in the inventory. Any other the
-row carries as `then`: hd reads a shop of the definition with that shop's own steps;
+row carries as `then`: hd reads a shop of the definition that the npc runs with that shop's own steps;
 any other is named in the criterion's text for a reading step to check.
 """
 import json
@@ -280,13 +280,20 @@ def criteria(npc: str, text: str, day: str, option: str = "Talk-to", only=(), st
     return out
 
 
-def stops(text: str, shops=(), starts=None) -> tuple:
+def run_by(npc: str, opens: str, shops: dict) -> tuple:
+    """(the page of the definition's shop a transcript opens, whether the NPC runs it). shops: {page: its owner}. An editor
+    can name another NPC's shop of the same stock: only the shop's own page says who runs it."""
+    page = next((p for p in (opens, opens + ".") if p in shops), "")
+    return page, bool(page and npc) and (shops[page] or "").lower() == npc.lower()
+
+
+def stops(text: str, npc: str = "", shops=None, starts=None) -> tuple:
     """How many ways a transcript has, and what of them a run completes: kind -> how many. `state`: a section under a
     heading of its own (a subsection, overhead lines, any but the Standard dialogue or one without a name) starts from a state or an act its heading names, not from Talk-to, and a way past a menu with an option
     under a condition needs that condition held or not; `random`: the game picks the way, no
     option does, and its picks branch or say more than a line; `cases`: what is said depends on a condition, and a case
     says more than one line; the others are what a way ends in that no generated step
-    reads. A section whose heading is another option of the NPC (`starts`) is opened by it, and is no state."""
+    reads, a shop the NPC does not run (`shops`: {page: its owner}) among them. A section whose heading is another option of the NPC (`starts`) is opened by it, and is no state."""
     rows, out = criteria("", text, "", starts=starts), {}
     for r in rows:
         then, where = r.get("then", ""), r["source"].split(", section ", 1)[-1]
@@ -298,7 +305,7 @@ def stops(text: str, shops=(), starts=None) -> tuple:
             out[then] = out.get(then, 0) + 1
             continue
         m = re.match(r"(opens2?|receives|gives)=(.*)", then)
-        kind = ("" if not then or m and m[1] == "opens" and m[2].strip() in shops else "opens" if m and m[1].startswith("opens") else m[1] if m
+        kind = ("" if not then or m and m[1] == "opens" and run_by(npc, m[2].strip(), shops or {})[1] else "opens" if m and m[1].startswith("opens") else m[1] if m
                 else "returns" if then in RETURNS else "members" if then == "members" else "other")
         if kind:
             out[kind] = out.get(kind, 0) + 1

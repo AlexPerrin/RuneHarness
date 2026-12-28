@@ -80,17 +80,28 @@ class Loop(Sandbox):
         self.assertEqual(rows[1]["paths"], ["doom*.txt"])   # live places it
         (self.d / "wiki-shop").write_text(f"==Standard dialogue==\n* {b}Doomsayer:{b} Dooooom!\n* {{{{tact|opens=Doom Wares}}}}\n")
         (self.d / "stock").write_text("{{StoreLine|name=Bronze dagger|stock=10}}\n{{StoreLine|name=Cabbage|stock=3}}\n")
-        self.hd("define", "server", "--unit", "shop:Doom Wares", "--kind", "shop", "--source", "wiki Doom Wares")
+        units = self.d / "changes/definition/server.json"
+        units.write_text(json.dumps(json.loads(units.read_text()) + [{"id": f"shop:{who} Wares", "kind": "shop", "source": "wiki", "symbols": [], "npc": npc} for who, npc in (("Doom", "Doomsayer"), ("Gloom", "Gloomsayer"))]))
         self.hd("new", "wares", "--track", "server", "--title", "feat: doom and wares", "--unit", "dialogue:Doomsayer", "--wikitext", self.d / "wiki-shop", "--shoptext", self.d / "stock")
         self.assertNotIn("hold", (self.d / "changes/wares/change.md").read_text())
         log = sh(self.d / "changes", "git", "log", "--format=%s", "--", "wares", env=self.env).split("\n")
         self.assertEqual(log[-1], "wares: filed")   # held from its first commit until its criteria are there: no list between offers a run
         self.assertIn("hold: 'being filed", sh(self.d / "changes", "git", "show", "HEAD~2:./wares/change.md", env=self.env))
         row = json.loads((self.d / "changes/wares/criteria.json").read_text())[0]
-        self.assertEqual([s["tool"] for s in row["steps"][-3:]], ["continue_dialogue", "wait_for", "list_shop"])   # the way opens a shop: its stock is read
-        self.assertEqual(row["steps"][-1]["expect"], {"items": [{"name": "Bronze dagger", "stockQuantity": 10}, {"name": "Cabbage", "stockQuantity": 3}]})
+        self.assertEqual([s["tool"] for s in row["steps"][-4:]], ["continue_dialogue", "wait_for", "list_shop", "search_interfaces"])   # the way opens the npc's shop: its stock and title are read
+        self.assertEqual(row["steps"][-2]["expect"], {"items": [{"name": "Bronze dagger", "stockQuantity": 10}, {"name": "Cabbage", "stockQuantity": 3}]})
         self.assertIn("then: Doom Wares opens with 2 items", row["text"])
         self.assertIn("- shop:Doom Wares", (self.d / "changes/wares/change.md").read_text())   # and the shop is made true with the dialogue
+        (self.d / "wiki-shop").write_text((self.d / "wiki-shop").read_text().replace("Doom Wares", "Gloom Wares"))   # an editor's slip: another npc's shop
+        self.hd("new", "slip", "--track", "server", "--title", "feat: doom", "--unit", "dialogue:Doomsayer", "--wikitext", self.d / "wiki-shop", "--shoptext", self.d / "stock")
+        row = json.loads((self.d / "changes/slip/criteria.json").read_text())[0]
+        self.assertNotIn("list_shop", [s["tool"] for s in row["steps"]])
+        self.assertIn("names Gloomsayer as its owner, not Doomsayer", row["text"])
+        self.assertNotIn("shop:", (self.d / "changes/slip/change.md").read_text())
+        self.assertIn("slip does not name shop:Doom Wares; it names: dialogue:Doomsayer", self.hd("unit", "slip", "shop:Doom Wares", "--off", ok=1))
+        self.hd("unit", "slip", "shop:Gloom Wares")
+        self.hd("unit", "slip", "shop:Gloom Wares", "--off")
+        self.assertIn("units:\n- dialogue:Doomsayer\n---", (self.d / "changes/slip/change.md").read_text())
         self.assertIn("no spawn of live shows where Absent stands: --at", self.hd("new", "lost", "--track", "server", "--title", "feat: four", "--unit", "dialogue:Absent", "--wikitext", self.d / "wiki", ok=1))
         self.assertFalse((self.d / "changes/lost").exists())
         self.hd("new", "nowhere", "--track", "server", "--title", "feat: four", "--unit", "dialogue:Absent", "--wikitext", self.d / "wiki", "--paths", "four*.txt", "--at", "5,6,0")

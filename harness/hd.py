@@ -10,7 +10,8 @@ nothing. The other commands write one record each, for the actor named.
                                         dev, before any code: freeze criteria.json, with the scenarios its units produce
   hd define <track> [--unit <id> --kind --source [--symbol]... [--of <unit>]]   revise the definition of done: from the sources, or one unit
   hd measure <track> [--limit n]        file every unit live's code handles and a program writes whole: the premise measures them
-  hd unit <slug> <unit>...              name the units a filed change makes true      hd progress [track] [--gaps | --todo [gap]]
+  hd unit <slug> <unit>... [--off]      name the units a filed change makes true, or take off what it does not
+  hd progress [track] [--gaps | --todo [gap]]   how much of the definition is true, what is left and what stands before it
   hd ready <slug>                       dev: the branch's tip is done
   hd verdict <slug> <rows.json>         qa: [{id, ok, note}] for every judged criterion
   hd ask <slug> <text> --option id:text[:effect] ... [--recommend id]      hd answer <slug> <option> [words]
@@ -357,8 +358,14 @@ def measure(a) -> None:
 
 
 def unit(a) -> None:
-    """Name the units of the definition a change makes true: for one filed before its units were defined."""
+    """Name the units of the definition a change makes true: for one filed before its units were defined. --off takes off
+    those it does not: a landed change's are counted done."""
     cfg, _, c = get(a.slug)
+    if a.off:
+        if stray := [u for u in a.unit if u not in c.units]:
+            raise SystemExit(f"hd unit: {c.slug} does not name {stray[0]}; it names: {', '.join(c.units) or 'none'}")
+        edit(c, units=[u for u in c.units if u not in a.unit] or None)
+        return facts.save(c.dir, f"{c.slug}: does not make {', '.join(a.unit)}")
     if stray := [u for u in a.unit if u not in facts.definition(cfg, c.repo)]:
         raise SystemExit(f"hd unit: {c.repo.key}'s definition has no unit {stray[0]}")
     edit(c, units=sorted({*c.units, *a.unit}))
@@ -371,17 +378,19 @@ def generated(units: list, a, all: dict, also: list, repo) -> list:
     sys.path.insert(0, os.path.join(store.ROOT, "stack"))
     import dialogue
     import shop
-    out = []
+    out, shops = [], {k.split(":", 1)[1]: x.get("npc", "") for k, x in all.items() if x["kind"] == "shop"}
     for u in units:
         name = u["id"].split(":", 1)[1]
         if u["kind"] == "dialogue":
             text, day = (open(a.wikitext).read(), "file") if a.wikitext else dialogue.fetch(name)
             rows = dialogue.criteria(name, text, day, only=a.section or (), starts=u.get("starts"))
-            for i, row in enumerate(rows):   # a way that ends by opening a shop reads that shop: the shop's unit is made true with it
-                page = (re.fullmatch(r"opens=(.+)", row.get("then", "")) or ["", ""])[1].strip()
-                if shop_unit := next((all[k] for k in ("shop:" + page, "shop:" + page + ".") if page and k in all), None):
-                    rows[i] = shop.after(row, shop_unit["id"].split(":", 1)[1], *((open(a.shoptext).read(), "file") if a.shoptext else shop.fetch(shop_unit["id"].split(":", 1)[1])))
-                    also.append(shop_unit["id"])
+            for i, row in enumerate(rows):   # a way that ends by opening the NPC's own shop reads it: the shop's unit is made true with it
+                page, own = dialogue.run_by(name, (re.fullmatch(r"opens=(.+)", row.get("then", "")) or ["", ""])[1].strip(), shops)
+                if own:
+                    rows[i] = shop.after(row, page, *((open(a.shoptext).read(), "file") if a.shoptext else shop.fetch(page)))
+                    also.append("shop:" + page)
+                elif page:
+                    row["text"] += f"; the wiki's {page} names {shops[page] or 'no one'} as its owner, not {name}: find which shop opens"
         elif u["kind"] == "shop":
             if not (a.npc or u.get("npc")):
                 raise SystemExit(f"hd criteria: the wiki names no owner of {name}: --npc, who is traded with")
@@ -681,7 +690,7 @@ def main() -> None:
     cmd("new", new, one, ("--track", {"required": True}), ("--title", {"required": True}), ("--priority", {"default": "P2"}), ("--deps", {"nargs": "*", "default": []}),
         ("--feature", {"default": ""}), ("--goal", {"default": ""}), ("--body", {"default": ""}), ("--blocks", {"default": ""}), *gen)
     cmd("criteria", criteria, one, *gen)
-    cmd("unit", unit, one, ("unit", {"nargs": "+"}))
+    cmd("unit", unit, one, ("unit", {"nargs": "+"}), ("--off", {"action": "store_true"}))
     cmd("measure", measure, ("track", {}), ("--limit", {"type": int, "default": 0}), ("--priority", {"default": "P2"}), ("--wikitext", {}))
     cmd("ready", ready, one)
     cmd("verdict", verdict, one, ("rows", {}))

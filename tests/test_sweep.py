@@ -1,6 +1,7 @@
 """An image, a worktree or a branch exists only while something names it (REQUIREMENTS H7): the sweep over a docker that is one file."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -206,6 +207,7 @@ class Sweep(Sandbox):
         self.commit("open", b_txt="1\n")
         self.git("server", "push", "-q", "fork", "dev/open")
         self.git("server", "worktree", "add", "-q", "-b", "dev/mine", ".worktrees/mine", "main")   # no change's
+        self.git("server", "worktree", "lock", "--reason", "landed shut", ".worktrees/mine")
         (self.d / "server/.worktrees/landed/x.pyc").write_text("")
         (self.d / "server/.git/info/exclude").write_text("*.pyc\n")
         self.assertEqual(4, sum(x.startswith("swept ") for x in self.trees()))
@@ -221,14 +223,12 @@ class Sweep(Sandbox):
         (w / "untracked/new").write_text("mine\n")
         (w / "proof/evidence").mkdir()
         (w / "proof/evidence/a.txt").write_text("mine\n")
-        self.git("server", "worktree", "add", "-q", "--detach", w / "check-edited", "main")
-        self.git("server/.worktrees/check-edited", "commit", "-q", "--allow-empty", "-m", "a merge")
         for _ in range(2):   # every sweep names them
             lines = self.trees()
-            self.assertEqual(5, len(lines), lines)
-            for name, why in (("edited", "uncommitted: code.txt"), ("untracked", "uncommitted: new"), ("proof", "uncommitted: evidence/"), ("committed", "unpushed: "), ("check-edited", "unpushed: ")):
+            self.assertEqual(4, len(lines), lines)
+            for name, why in (("edited", "uncommitted: code.txt"), ("untracked", "uncommitted: new"), ("proof", "uncommitted: evidence/"), ("committed", "unpushed: ")):
                 self.assertTrue(any(x.startswith(f"kept     {w}/{name}: {why}") for x in lines), (name, lines))
-        self.assertEqual({"edited", "untracked", "proof", "committed", "check-edited"}, self.there())
+        self.assertEqual({"edited", "untracked", "proof", "committed"}, self.there())
         self.git("server", "worktree", "remove", w / "committed")
         self.trees()
         self.assertIn("committed", self.branches())   # its commit is nowhere else
@@ -254,3 +254,80 @@ class Sweep(Sandbox):
         self.passed("x", a_txt="1\n")
         self.land("x", "--check")
         self.assertEqual("False\n", (self.d / "free").read_text())
+
+    def made(self) -> set:
+        """The worktrees land.py made that are there."""
+        return {x for x in self.there() if x.startswith(("land-", "check-", "premise", "deploy"))}
+
+    def test_a_refused_landing_goes_once_its_change_is_closed_and_what_was_resolved_there_is_replayed(self):
+        self.passed("x", code_txt="one\nX\nthree\n")
+        self.land("x")
+        for slug, commits in (("typed", False), ("committed", True)):
+            text = f"one\n{slug}\nthree\n"
+            self.change(slug)
+            self.commit(slug, code_txt=text)
+            self.assertIn("FAIL land/conflict", self.land(slug, "--check", ok=1))
+            w = self.d / f"server/.worktrees/check-{slug}"
+            (w / "code.txt").write_text(f"one\nX and {slug}\nthree\n")
+            if commits:
+                self.git(w, "commit", "-qam", "resolved")
+            self.trees()
+            self.assertEqual({f"check-{slug}"}, self.made())   # its change is open
+            self.hd("close", slug, "not wanted")
+            self.trees()
+            self.assertEqual(set(), self.made())
+            again = slug + "-again"
+            self.change(again)
+            self.commit(again, code_txt=text)
+            self.land(again, "--check")   # the same conflict: refused, had the resolution gone with the worktree
+
+    def test_a_refused_landing_of_several_goes_once_each_is_landed_or_closed(self):
+        self.passed("a", BAD="1\n")
+        self.passed("b", b_txt="1\n")
+        self.land("a", "b", ok=0)   # b lands alone
+        self.assertEqual({"land-a-b", "land-a"}, self.made())
+        self.trees()
+        self.assertEqual({"land-a-b", "land-a"}, self.made())   # a is open
+        self.hd("close", "a", "not wanted")
+        self.trees("import os; store.start_run(store.connect(), 'b', 'dev', 'code', os.getpid(), 'a')")
+        self.assertEqual({"land-a-b"}, self.made())   # a live run of b
+        self.trees()
+        self.assertEqual(set(), self.made())
+
+    def test_a_refused_librarys_landing_goes_in_the_servers_repo_too(self):
+        self.cfg["drives"].append("library")
+        (self.d / "hd.yaml").write_text(json.dumps(self.cfg))
+        self.passed("x", "library", BADSERVER="1\n")
+        self.land("x", ok=1)
+        made = lambda: self.made() | {x for x in os.listdir(self.d / "library/.worktrees") if x != "x"}
+        self.trees()
+        self.assertEqual({"land-library-x", "land-x"}, made())
+        self.hd("close", "x", "not wanted")
+        self.trees()
+        self.assertEqual(set(), made())
+
+    def test_a_refused_ref_goes_once_live_holds_its_commit(self):
+        self.commit("up", BAD="1\n")
+        self.git("server", "push", "-q", "origin", "dev/up:main")
+        self.git("server", "fetch", "-q", "origin")
+        self.land("--from", "refs/remotes/origin/main", "--repo", "server", ok=1)
+        self.trees()
+        self.assertEqual({"land-ref-refs-remotes-origin-main"}, self.made())
+        self.git("server", "push", "-q", "fork", "dev/up:staging")
+        self.git("server", "fetch", "-q", "fork")
+        self.trees()
+        self.assertEqual(set(), self.made())
+
+    def test_a_killed_landing_goes_and_one_whose_folder_is_gone_is_made_again(self):
+        self.passed("x", a_txt="1\n")
+        kill = f"import os, signal, sys; sys.path.insert(0, {str(ROOT / 'harness')!r}); import land; land.merge = lambda *a: os.kill(os.getpid(), signal.SIGKILL); sys.argv = ['land.py', 'x']; land.main()"
+        dies = lambda: self.assertEqual(-9, subprocess.run([sys.executable, "-c", kill], env=self.env).returncode)
+        dies()
+        shutil.rmtree(self.d / "server/.worktrees/land-x")
+        dies()
+        self.trees()
+        self.assertEqual({"land-x"}, self.made())
+        self.hd("close", "x", "not wanted")
+        self.trees()
+        self.assertEqual(set(), self.made())
+        self.assertNotIn("land-x", self.git("server", "worktree", "list"))

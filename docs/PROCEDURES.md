@@ -64,7 +64,7 @@ the register when a row shows a redundancy.
 | R2 | The release APK used as released | dev runs the command | `stack/client_replay.py <server> --release`; `state/stack/release-replayed` | replay |
 | S1 | Is each live run moving toward its goal | orchestrator | `.claude/agents/orchestrator.md` | prose |
 | S2 | Internal questions answered | orchestrator | `hd answer`; `correct` after reading the cited source | prose |
-| S3 | What an agent may not do | hook | `hook.py`: approve, close, GitHub writes, a live push, another run's mobile or scratch folder, git in the harness checkout, a stack before its criteria | code (text patterns) |
+| S3 | What an agent may not do | hook | `hook.py`: approve, close, GitHub writes, a live push, another run's mobile or scratch folder, git in the harness checkout, a stack before its criteria; a hook that fails refuses the call | code (text patterns) |
 | S3a | The user's own RuneLite is out of reach | both start scripts | `apart.py`: an empty folder covers it for all a session starts; `hook.py` binds no run in a session that sees it | code |
 | S4 | A run's end | hook | one hand-back line, checked against the records (`hook.unrecorded`) | code |
 

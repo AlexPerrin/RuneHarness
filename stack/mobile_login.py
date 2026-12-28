@@ -3,8 +3,8 @@ sign-in (AppAuth's SharedPreferences AuthState) is written by run-as with Centra
 signs in at Central's form. Each step acts once on the screen it reads (the host's GameStateChanged and LoginIndex lines, the focused
 window, the view labels), then waits for the next. It waits (OWED) only while something that is seen at work owes the next screen: the
 system, the app, Chrome or the server. Any other screen it has no act for is read once more, as it may have been read halfway; the same
-again is Unknown, with the activity in front, as is a screen it cannot name or one that did not take its tap or text. A read that failed
-is no screen. A refused login, a lost session or the app's death fails.
+again is Unknown, with the activity in front, as is a screen it cannot name, one that did not take its tap or text, or a game that hangs
+(HUNG). A read that failed is no screen. A refused login, a lost session or the app's death fails.
 """
 import base64, collections, datetime, hashlib, http.client, json, os, re, subprocess, sys, time, urllib.parse
 from xml.sax.saxutils import escape
@@ -19,10 +19,16 @@ HOME = "com.android.settings"   # FallbackHome: the prepared AVD has no launcher
 OWED = {"focus": "the system gives the focus to the window of the activity it made the focused app; an activity whose process dies is no longer that",
         "process": "the system starts the process of the app's activity in front; one it cannot start is no longer in front",
         "host": "the app's plugin host starts: it logs that it is ready or what it threw",
-        "game": "the game starts, signs in, connects, loads or reconnects: it logs its next state or page, its error page among them; the server logs a session lost, or runs no more",
+        "game": "the game starts, signs in, connects, loads or reconnects: it logs its next state or page, its error page among them; the server logs a session lost, or runs no more; it hangs (HUNG)",
         "page": "Chrome draws its progress bar while a page loads: it ends with the page or with Chrome's own ERR_ page"}
 WAIT = {30, 37}   # LoginIndex: the browser's sign-in or a connection, the connection to the world
 STATES = {("UNKNOWN", 1), ("UNKNOWN", 2), ("UNKNOWN", 5), ("LOGGING_IN", 20), ("LOADING", 25), ("CONNECTION_LOST", 40)}
+# A game that hangs logs nothing more while its cycles go on (one that asks for the same again and again) or stand still in one. Its own cycles
+# are counted, 20 ms each, for as long as nothing it logs or draws of its loading moves. The client itself drops an update connection that is
+# silent for 30 s and asks again (243.3, ELF 0x85ef18), and draws each loading step and its percentage (0x41bd48): twice those 30 s is a hang.
+HUNG, BATCH, HELD = 3000, 50, 250   # cycles: a hang; those one read waits for; those a devtools call that timed out (BUSY, 5 s) stood for
+STARTING = {1, 2, 5}   # raw states that draw the loading bar: its text names the step and the percentage
+BAR = "f=/data/local/tmp/bar; screencap $f && for y in $(seq 500 4 540); do dd if=$f bs=4 skip=$((4 + y * 2400 + 1000)) count=400 2>/dev/null; done | md5sum; rm -f $f"   # on CANVAS's canvas, past screencap's 16 bytes
 # The app's native lines, all of its library's load logged before its window has the focus: without the hook and the host no state is ever logged
 HOST, READY = "osrsrl *: jni: starting plugin host", "osrsrl *: jni: plugin host ready"
 UNHOOKED = r"osrsrl *: (debug\.osrsrl\.off=1.*|game: (?:library or build id not found|unknown build id).*|client_thread: .*(?:not hooking|failed).*|jni: .*threw.*|jni: could not .*)"
@@ -31,7 +37,9 @@ TAB = "com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabActivi
 MARK = "hd-login"   # the log's first line of a start: while the log holds it, it holds every line of the app since
 REFUSED = 9           # "Unexpected server response", Try again: a login response without a page of its own, or a failed reconnect after a lost connection
 START_ERROR = 1000   # the app's start page "Error connecting to server": the host logs it as UNKNOWN (raw 1000), and nothing after it
-STATE = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_client_state", "arguments": {}}})
+CALL = lambda name, arguments: json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
+STATE = CALL("get_client_state", {})
+CYCLES = CALL("run_batch", {"steps": [{"tool": "get_client_state"}] * BATCH})   # one after another, each answered at the end of a cycle of its own
 BUSY = "Timed out waiting for the client thread"   # the devtools' answer while one cycle of the game takes over 5 s
 FORM = ("Username", "Password", "Sign in")   # Central's sign-in form (no dev account): each mobile its slug's own account, never one shared (a second login of one account is refused Duplicate)
 # Chrome's message before it opens the app for a redirect it no longer counts as the user's (the post's answer came more than 15 s after
@@ -80,8 +88,8 @@ class Unknown(Failed):
 # state, raw, index: the app's last GameStateChanged and LoginIndex. window, front: the focused window and the focused app's activity.
 # shown: the labels of a window not the app's {text: centre}, without Chrome's toolbar; fields: its text fields; loading: Chrome's progress
 # bar is drawn; unread: why they could not be read. asked_out: Chrome's message removed by its timer. whole: the log still holds the start's
-# first line. host: the plugin host's start as the app logged it: "", HOST, READY, or the line that says it never will.
-Screen = collections.namedtuple("Screen", "state raw index window front shown fields loading unread asked_out whole host", defaults=("", None, -1, "", "", {}, {}, False, "", False, True, ""))
+# first line. moves: how many states and pages were logged. host: the plugin host's start as the app logged it: "", HOST, READY, or the line that says it never will.
+Screen = collections.namedtuple("Screen", "state raw index window front shown fields loading unread asked_out whole host moves", defaults=("", None, -1, "", "", {}, {}, False, "", False, True, "", 0))
 
 
 def device(serial):
@@ -95,18 +103,28 @@ def device(serial):
     return adb
 
 
+def devtools(adb, body, times=1):
+    """What the game's devtools answer to that call, made so many times one after another; '' when they do not."""
+    auth = re.findall(r"httpserver token (\w+) port (\d+)", adb("logcat", "-d", "-s", "osrsrl-host:I"))
+    if not auth:
+        return ""
+    token, port = auth[-1]
+    head = "\\r\\n".join(("POST /mcp HTTP/1.1", f"Host: 127.0.0.1:{port}", "Content-Type: application/json", "Accept: application/json, text/event-stream",
+                          f"Authorization: Bearer {token}", f"Content-Length: {len(body)}", "Connection: close", "", ""))
+    return adb("shell", "; ".join([f"printf '{head}%s' '{body}' | nc 127.0.0.1 {port}"] * times))
+
+
 def cycled(adb):
     """Whether the game ran a whole cycle since the call: True, None while it is busy in one, False when its devtools do not answer. The
     devtools answer at the end of a cycle, after the host logged its page: the first answer's cycle may have begun before the call, the second's did not."""
-    auth = re.findall(r"httpserver token (\w+) port (\d+)", adb("logcat", "-d", "-s", "osrsrl-host:I"))
-    if not auth:
-        return False
-    token, port = auth[-1]
-    head = "\\r\\n".join(("POST /mcp HTTP/1.1", f"Host: 127.0.0.1:{port}", "Content-Type: application/json", "Accept: application/json, text/event-stream",
-                          f"Authorization: Bearer {token}", f"Content-Length: {len(STATE)}", "Connection: close", "", ""))
-    call = f"printf '{head}%s' '{STATE}' | nc 127.0.0.1 {port}"
-    said = adb("shell", f"{call}; {call}")
+    said = devtools(adb, STATE, 2)
     return True if said.count("gameState") == 2 else None if BUSY in said else False
+
+
+def cycles(adb):
+    """How many cycles the game ran for this call, one it is busy in counted by how long it took; 0 when its devtools do not answer."""
+    said = devtools(adb, CYCLES)
+    return said.count("gameState") + HELD * (BUSY in said)
 
 
 def views(xml):
@@ -142,7 +160,7 @@ def screen(adb, pids):
     window, front = window[1] if window else "", front[1] if front else ""
     pkg, _, name = front.partition("/")
     return Screen(st[-1][0] if st else "", int(st[-1][1]) if st and st[-1][1] else None, int(ix[-1]) if ix else -1, window, f"{pkg}/{pkg}{name}" if name.startswith(".") else front,
-                  *(({}, {}, False, "") if window.startswith(PKG + "/") or not window else labels(adb)), bool(re.search(ASKED_OUT, log)), MARK in log, host)
+                  *(({}, {}, False, "") if window.startswith(PKG + "/") or not window else labels(adb)), bool(re.search(ASKED_OUT, log)), MARK in log, host, len(st) + len(ix))
 
 
 def form(lab, fields, name, posted, asked_out=False, loading=False):
@@ -265,6 +283,11 @@ class Login:
         if self.adb("shell", f"cat {d}/shared_prefs/AuthState.xml") != xml:
             raise Refused("neither run-as nor root wrote the app's saved sign-in")
 
+    def stopped(self, s, why):
+        """The line that ends a start: what is in front, and why the sign-in cannot go on from it."""
+        return (f"the sign-in cannot go on from its screen: {s.window or s.front or 'no window'} in front (activity {s.front or 'none'}), the app {s.state or 'silent'}"
+                f"{'' if s.raw is None else f' (raw {s.raw})'} LoginIndex {s.index}: {why}{': ' * bool(s.shown)}{', '.join(s.shown)}")
+
     def run(self, browser=False):
         """LOGGED_IN, or FAILED: why; Unknown on a screen it cannot name."""
         adb, now = self.adb, lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
@@ -285,7 +308,8 @@ class Login:
         if "Status: ok" not in r and "Status: timeout" not in r:   # timeout: started, its first frame slower than -W waits
             return "FAILED: the app did not start: " + r.strip()
         # done: the acts of this start. asked: the screens read once more since the last act or wait, with what cycled said
-        done, asked, posted, since, ran, waits = set(), {}, False, None, False, ""
+        # still: what the game waits in, and for how many of its cycles nothing of it moved
+        done, asked, posted, since, ran, waits, still = set(), {}, False, None, False, "", (None, 0)
         while True:
             pids = adb("shell", f"pidof {PKG} || echo none").split()
             if not pids or pids != ["none"] and not all(p.isdigit() for p in pids):
@@ -314,8 +338,22 @@ class Login:
             if act[0] == "fail":
                 return "FAILED: " + act[1]
             if act[0] == "unknown":
-                raise Unknown(f"the sign-in cannot go on from its screen: {s.window or s.front or 'no window'} in front (activity {s.front or 'none'}), the app {s.state or 'silent'}"
-                              f"{'' if s.raw is None else f' (raw {s.raw})'} LoginIndex {s.index}: {act[1]}{': ' * bool(s.shown)}{', '.join(s.shown)}")
+                raise Unknown(self.stopped(s, act[1]))
+            if act == ("wait", "game"):
+                at = (s.state, s.raw, s.index, s.moves, adb("shell", BAR) if s.raw in STARTING else "")
+                n = cycles(adb)
+                if not n:   # they are up before the host is ready, and it logs no state before that: asked once more
+                    if "cycles" in asked:
+                        raise Unknown(self.stopped(s, "the game's devtools do not say that it runs"))
+                    asked["cycles"] = n
+                    time.sleep(1)
+                    continue
+                still = (at, n + (still[1] if still[0] == at else 0))
+                if still[1] >= HUNG:
+                    raise Unknown(self.stopped(s, f"the game hangs: {still[1]} of its cycles went by and it logged no other state or page"
+                                                  f"{', its loading text the same' * (s.raw in STARTING)}"))
+            else:
+                still = (None, 0)
             asked = {}
             if act[0] == "wait" and act[1] != waits:
                 waits = act[1]

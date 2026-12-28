@@ -21,6 +21,7 @@ LOADING = '<node class="android.widget.ProgressBar" text="" resource-id="com.and
 UNREAD = "ERROR: could not get idle state."   # what uiautomator says in place of a dump
 TOKEN = "I osrsrl-host: httpserver token 0a1b port 7780\n"
 CYCLED = 2 * 'HTTP/1.1 200 OK {"result":{"content":[{"text":"{\\"gameState\\":\\"LOGIN_SCREEN\\"}"}]}}'
+BATCH = ml.BATCH * '{\\"gameState\\":\\"UNKNOWN\\"}'   # the devtools' answer to a batch: each call in a cycle of its own
 node = lambda cls, text, rid="", hint="", focused="false": f'<node class="{cls}" text="{text}" resource-id="{rid}" hint="{hint}" focused="{focused}" bounds="[0,100][200,200]" />'
 BAR = node("android.webkit.WebView", "Sign in") + node("android.widget.TextView", "127.0.0.1:8443", "com.android.chrome:id/url_bar")
 
@@ -39,6 +40,7 @@ class Mobile:
     """adb on a mobile that shows one screen after another: (the log, the focused window, its dump, the focused app when another); a dump that is None failed. Read past the last, it fails the test: the start waited."""
     def __init__(self, *screens):
         self.screens, self.now, self.sent, self.devtools = list(screens), None, [], [CYCLED]
+        self.batch, self.bar = BATCH, lambda: "the same text"
 
     def __call__(self, *a):
         cmd = " ".join(a)
@@ -50,6 +52,10 @@ class Mobile:
         self.sent.append(cmd)
         if "am start" in cmd:
             return "Status: ok"
+        if "screencap" in cmd:
+            return self.bar()
+        if "run_batch" in cmd:
+            return self.batch
         if "nc 127.0.0.1 7780" in cmd:
             return self.devtools.pop(0)
         if cmd == "logcat -d -s osrsrl-host:I":
@@ -67,8 +73,9 @@ class Mobile:
 
 
 class SignIn(unittest.TestCase):
-    def run_on(self, *screens, browser=True, lost=False, devtools=None):
+    def run_on(self, *screens, browser=True, lost=False, devtools=None, batch=BATCH, bar=None):
         self.adb = Mobile(*screens)
+        self.adb.batch, self.adb.bar = batch, bar or self.adb.bar
         self.adb.devtools = devtools or self.adb.devtools
         login = ml.Login(self.adb, "x", "1", "server-of-x")
         self.name = login.name
@@ -156,6 +163,26 @@ class SignIn(unittest.TestCase):
                 for read in (login.lost, login.left):
                     with self.assertRaisesRegex(ml.Failed, "server-of-x does not run"):
                         read("2026-12-26T10:00:00")
+
+    def test_a_game_that_hangs_in_any_state_ends_the_start(self):
+        reads, held = ml.HUNG // ml.BATCH, ml.HUNG // ml.HELD
+        for log in [MARK + READY + f"12-26 10:00:01.000  100  101 I osrsrl-host: GameStateChanged {n} (raw {r}, local player false)\n" for n, r in sorted(ml.STATES)] + [
+                MARK + READY + state(10, -i) for i in sorted(ml.WAIT)]:
+            with self.subTest(log=log.splitlines()[-1]):
+                said = self.unknown(*[(log, GAME, "")] * reads)
+                self.assertIn("the game hangs", said)
+                self.assertIn(f"(activity {GAME})", said)
+                self.assertEqual(self.adb.screens, [])   # not one read sooner
+                self.assertIn("the game hangs", self.unknown(*[(log, GAME, "")] * held, batch=ml.BUSY))   # in one cycle that never ends
+        said = self.unknown(*[(MARK + READY + state(5), GAME, "")] * 2, batch="")
+        self.assertIn("devtools do not say that it runs", said)
+
+    def test_a_game_that_still_moves_is_waited_for(self):
+        reads, loading, texts = ml.HUNG // ml.BATCH, (MARK + READY + state(5), GAME, ""), iter(range(10**6))
+        end = (MARK + READY + state(5, 30), GAME, "")
+        self.assertEqual(self.run_on(*[loading] * 3 * reads, end, bar=lambda: str(next(texts) // (reads - 1))), "LOGGED_IN")   # its text changed just in time
+        again = [(MARK + READY + state(*[20, 25] * n), GAME, "") for n in (1, 2, 3)]   # the same state, entered anew
+        self.assertEqual(self.run_on(*[s for s in again for _ in range(reads - 1)], end), "LOGGED_IN")
 
     def test_every_wait_names_who_owes_the_next_screen(self):
         source = Path(ml.__file__).read_text()

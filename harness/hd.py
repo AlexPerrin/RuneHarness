@@ -34,6 +34,7 @@ import yaml  # noqa: E402
 
 import facts  # noqa: E402
 import publish  # noqa: E402
+import room  # noqa: E402
 import store  # noqa: E402
 
 LAND = f"python3 {store.ROOT}/harness/land.py"
@@ -112,9 +113,8 @@ def lines(cfg=None) -> list:
                 rest.append(f"land     {LAND} --from {ref} --repo {repo.key}   not on {repo.live} yet")
         if repo.running and (now := facts.running(repo)) != here:
             rest.append(f"deploy   {LAND} --deploy {repo.key}   runs {now[:9] or 'nothing'}, live is {here[:9]}")
-        st = os.statvfs(repo.path)
-        if cfg.free and st.f_bavail * st.f_frsize < cfg.free * 10**9:
-            rest.append(f"disk     {st.f_bavail * st.f_frsize // 10**9} GB free at {repo.path}, below {cfg.free}: start no build; compaction is due")
+    if why := room.low(cfg):
+        rest.append(f"disk     {why}" + (f". On it: {there}; compaction is due" if (there := room.held(cfg)) else ""))
     for slug, r in live.items():
         runs.append(f"live     {slug}  {r['role']} {r['mode']}  runs {count[slug]}  agent {r['agent_id']}  {r['transcript']}")
     return runs + rest + feature_lines(cfg, db, steps)

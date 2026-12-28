@@ -70,6 +70,8 @@ class Config:
     builds: int
     hold: str
     free: int
+    disk: str            # where what the builds write ends up: `free` is read there
+    holds: dict          # the virtual disks that are files on it, each with the `df` that shows its inside
     context_limit: int
     clients: dict
     changes: str
@@ -84,7 +86,7 @@ def config(path: str = "") -> Config:
     repos = {k: Repo(key=k, drives=k in raw["drives"], **{**v, "path": place(v["path"]), "pins": tuple(v.get("pins", ())), "built": tuple(v.get("built", ()))}) for k, v in raw["repos"].items()}
     if stray := set(raw["drives"]) - set(repos):
         raise SystemExit(f"hd.yaml: drives names no repo: {', '.join(sorted(stray))}")
-    return Config(repos, raw["agents"], raw.get("builds", 0), raw["hold"], raw.get("free", 0), raw["context_limit"], raw.get("clients", {}),
+    return Config(repos, raw["agents"], raw.get("builds", 0), raw["hold"], raw.get("free", 0), place(raw.get("disk", "/")), raw.get("holds", {}), raw["context_limit"], raw.get("clients", {}),
                   place(raw.get("changes", "changes")), tuple(raw.get("bots", ())), place(raw["recordings"]) if raw.get("recordings") else "")
 
 

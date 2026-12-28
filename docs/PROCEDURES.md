@@ -58,7 +58,7 @@ the register when a row shows a redundancy.
 | U3 | The card: every act and exact text | driver or orchestrator | `publish.card`; for a release `release_name` and the replayed APK's sha256 | code |
 | U4 | Approval | the user | `hd approve <feature> <head>`; the hook refuses it to agents | code |
 | U5 | Publish: push, PR, upstream's checks, one comment, ready; or tag, draft, files, release | `hd publish` | `publish.py`, each step logged, resumed from the first not done | code |
-| U6 | A maintainer's comment becomes a change | `hd triage` | `hd.py triage` | code |
+| U6 | A comment on our PR, a maintainer's or a review bot's, becomes a change | `hd triage` | `hd.py triage` | code |
 | U7 | A PR that others replace: one comment that lists them, then the close | `hd replaced`, then U3 to U5 | `facts.next_step`, `publish.replacement` | code |
 | R1 | Release files built | dev run | `./check --release` in a worktree at live | check |
 | R2 | The release APK used as released | dev runs the command | `stack/client_replay.py <server> --release`; `state/stack/release-replayed` | replay |
@@ -245,7 +245,7 @@ scenarios); Allanna landed with one word changed, its greeting's expression, rea
 
 ### Not yet logged
 
-P1 (planning a goal), U5 and U6 on a real upstream (the lab has run U5; `hd triage` has never run), a FileStore change, a revert.
+P1 (planning a goal), U5 on a real upstream (the lab has run it), a FileStore change, a revert.
 
 ## 4. Redundancy register
 

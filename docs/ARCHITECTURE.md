@@ -432,7 +432,8 @@ once, a changed never-list the next orchestrator.
 
 `hd card <feature>` records the acts and exact texts, one card for the feature's packages; `hd approve` is the user's;
 `hd publish` executes the card's steps in order, each logged, and run again goes on from the first not done. A refused
-write spends the approval, and the next card names it. `hd triage` turns a maintainer's comment into a change. A comment
+write spends the approval, and the next card names it. `hd` lists each comment by another on a feature's PR that no triage
+recorded, whatever the package's step (`bots` in hd.yaml: the logins left out), and `hd triage` turns one into a change. A comment
 that a card at the same head already posted, word for word, is read back and not posted again.
 
 `hd replaced <feature> <feature>...` marks a feature as replaced (`replaced:`) and voids what was approved of it. Once the PR of

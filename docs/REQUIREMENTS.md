@@ -132,7 +132,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   executes the approval's steps with its texts, logging each, resuming from the first not done, and nothing else. A
   new head or text makes a new card. `hd hold` hides a card; `hd close` ends a change. Agents cannot run approve or
   close.
-- **A3** A maintainer's word is triaged by the driver as a finding, an ask of the user, or an acknowledgement;
+- **A3** What another writes on an open PR of ours, a maintainer or a bot that reviews, is listed whatever its package waits for, but for
+  the logins `hd.yaml` names, which only report; the driver triages it as a finding, an ask of the user, or an acknowledgement;
   a finding is a new change of the PR's feature carrying it as a criterion, which lands on staging before the PR is
   packaged again; one comment per published head answers every finding; CI is never re-run at a head but by the
   user's word.

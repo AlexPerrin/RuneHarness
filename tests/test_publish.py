@@ -45,9 +45,9 @@ if url.endswith("/pulls/7"): out(200, s["pr"])
 if url.endswith("/issues/7/comments") and method == "POST":
     s["comments"].append({"id": 100 + len(s["comments"]), "body": data["body"], "user": {"login": "AlexPerrin", "type": "User"}, "created_at": f"2026-12-25T0{len(s['comments'])}", "html_url": "u"})
     out(201, s["comments"][-1])
-if url.endswith("/issues/7/comments"): out(200, s["comments"])
+if "/issues/7/comments?per_page=100&page=" in url: n = 100 * int(url.rsplit("=", 1)[1]); out(200, s["comments"][n - 100:n])
 if "/issues/7/comments?per_page=100&since=" in url: out(200, s["comments"])
-if url.endswith("/pulls/7/comments"): out(200, [])
+if "/pulls/7/comments?" in url: out(200, [])
 if "/check-runs" in url: out(200, {"check_runs": [{"name": "build", "status": "completed", "conclusion": s["check"]}]})
 if url.endswith("/status"): out(200, {"statuses": []})
 if url == "graphql": s["pr"]["draft"] = False; out(200, {"data": {}})
@@ -507,6 +507,23 @@ class Publish(Sandbox):
         self.hd("triage", "900", "finding")
         self.assertIn("> Why two?", (self.d / "changes/server-7-c900/change.md").read_text())
         self.assertIn("members not landed: server-7-c900", self.next("pr-feat-x-server"))
+        self.assertNotIn("triage", self.hd())
+
+    def test_a_bots_review_is_triaged_whatever_the_package_waits_for_and_a_reporters_never(self):
+        head = self.package()
+        self.hd("card", "feat/x")
+        self.hd("approve", "feat/x", head[:7])
+        self.hd("publish", "feat/x")
+        self.change("x2", feature="feat/x")
+        self.assertIn("members not landed: x2", self.next("pr-feat-x-server"))   # the package waits, as after a first finding
+        (self.d / "hd.yaml").write_text(json.dumps({**self.cfg, "bots": ["ci[bot]"]}))
+        g = self.github()
+        says = lambda id, login, body: {"id": id, "body": body, "user": {"login": login, "type": "Bot"}, "created_at": "2026-12-26", "html_url": f"https://x/{id}"}
+        g["comments"] += [says(1000 + n, "ci[bot]", "Check failed") for n in range(120)] + [says(900, "review[bot]", "Required changes")]   # past GitHub's first page
+        (self.d / "github.json").write_text(json.dumps(g))
+        for listed in (self.hd(), self.hd("--fetch")):   # --fetch: one pass of --follow
+            self.assertEqual([l.split()[:4] for l in listed.splitlines() if l.startswith("triage")], [["triage", "900", "#7", "review[bot]:"]])
+        self.hd("triage", "900", "ack")
         self.assertNotIn("triage", self.hd())
 
 

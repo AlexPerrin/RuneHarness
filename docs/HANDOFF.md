@@ -110,11 +110,13 @@ What is left, in order. Read the facts first: `python3 harness/hd.py` from `~/Ru
 2. **The first library landing** is done: `central-sign-in-survives-restart` is live through `stack.lock` (Central 18a83e59d, server
    68dfaf56d). Its judge saw a mobile and a desktop log in with Play Now alone after a restart. An app signed in before that landing signs
    in once more, its data cleared if it stays on LoginIndex 30.
-3. **The login crash.** `client-login-loading-double-free` (P1, the user's word) is with its dev, its criteria frozen. One start in nine of the resumed phone
+3. **The login crash.** `client-login-loading-double-free` (P1, the user's word) passed its judge at 7ffbcc9 (50 starts of the fixed APK, no crash; one in ten of the unfixed) and waits to land. One start in nine of the resumed phone
    died there too, its log not kept.
-4. **Upstream main** is refused on the merge by three of its own new tests that pass alone: `fork-staging-merges-main-643` (P2).
-5. **The definition on the real repos.** Both are written: the client's 1,607 of 1,730, the server's 39 of 8,373 at the last count. Play a small batch of
-   what live already handles (`hd progress fork --gaps`: 27 units): `hd measure fork --limit <n>`; on the copy about half passed with no run.
+4. **Upstream main** is done: fe87af638 is live, server 46a1aac88, through `fork-staging-merges-main-643`. Its fix (a list and the cache's
+   tables shared between threads) is upstream's bug too; it goes upstream only as a card, on the user's word.
+5. **The definition on the real repos.** Both are written: the client's 1,607 of 1,730, the server's 39 of 8,373 at the last count. The first batch
+   of 8 of the 27 units live already handles (`hd progress fork --gaps`) is filed with `hd measure fork --limit 8`: its `premise` plays them. The
+   step ends when each is closed as passed or with a dev; on the copy about half passed with no run.
 6. **The orchestrator's supervisor** still runs the `orchestrator.sh` it started with, which puts a restarted session under a 3 GB limit that the
    user does not want: started again from the script once `hd` shows no live run and the user agrees.
 7. **The end.** Each item of "Not built" becomes a change of the harness track or goes, the page is revised from the docs, this file is removed.

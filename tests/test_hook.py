@@ -122,6 +122,10 @@ class Hook(Sandbox):
             d = self.d / "stack/try" / f"mobile-{who}"
             d.mkdir(parents=True)
             (d / "serial").write_text(serial + "\n")
+        for name in ("a.lock", "try.lock", "z.turn", "try/mobile.log"):   # what else lies there
+            (self.d / "stack" / name).write_text("emulator-5554\n")
+        (self.d / "stack/try/mobile-gone").mkdir()
+        (self.d / "stack/try/mobile-gone/serial").symlink_to("removed")   # listed, and not there when it is read
         self.assertEqual(self.bash("adb -s emulator-5554 shell ls; adb -s emulator-5556 logcat -d"), "")
         self.assertIn("emulator-5558 is the mobile of y", self.bash("adb -s emulator-5558 shell ls"))
         out = self.hook("PreToolUse", tool_name="mcp__osrs-devtools-mobile__observe", tool_input={"serial": "emulator-5558"})
@@ -200,12 +204,31 @@ class Hook(Sandbox):
             with self.subTest(how):
                 self.assertEqual(refused, "admin] as x" in self.bash(f"python3 stack/desktop.py {how}"))
 
+    def test_a_hook_that_fails_refuses_the_call(self):   # Claude Code lets a call through on any other failure than one it is told to block on
+        self.change("x")
+        self.bash("hd show x code")
+        self.env["HD_STATE"] = str(self.d / "hd.yaml" / "state")
+        r = subprocess.run([sys.executable, str(ROOT / "harness/hook.py")], input=json.dumps({"hook_event_name": "PreToolUse", "agent_id": "a1", "tool_name": "Bash", "tool_input": {"command": "ls"}}),
+                           capture_output=True, text=True, env=self.env)
+        self.assertEqual((r.returncode, r.stdout), (1, ""))   # a failure, not an answer
+        self.assertIn("NotADirectoryError", r.stderr)
+        for entry in json.loads((ROOT / ".claude/settings.json").read_text())["hooks"]["PreToolUse"]:
+            self.assertEqual([h.get("onFailure") for h in entry["hooks"]], ["block"] * len(entry["hooks"]))
+
     def test_an_idle_agent_is_asked_once_then_lost(self):
         self.change("x")
         self.bash("hd show x code")
-        self.assertEqual(self.hook("SubagentStop", last_assistant_message="waiting", background_tasks=[{"id": 1}]), {})
-        self.assertEqual(self.hook("SubagentStop", last_assistant_message="hm")["decision"], "block")
-        self.hook("SubagentStop", last_assistant_message="hm", stop_hook_active=True)
+        t = self.d / "agent-a1.jsonl"
+        t.write_text("".join(json.dumps(r) + "\n" for r in (
+            {"agentId": "a1", "toolUseResult": "Error: no"}, {"agentId": "a1", "toolUseResult": {"backgroundTaskId": "b1"}}, {"agentId": "a1", "toolUseResult": {"taskId": "m1"}},
+            {"agentId": "a1", "toolUseResult": {"isAsync": True, "agentId": "r1"}}, {"agentId": "a1", "toolUseResult": {"stdout": "live y agent a2, its task b9"}})))
+        stop = lambda *running, **kw: self.hook("SubagentStop", agent_transcript_path=str(t), last_assistant_message="hm", background_tasks=[{"id": i} for i in running], **kw)
+        others = ("a1", "a2", "b9")   # Claude Code lists the session's: the agent that stops, another run, that run's command
+        for own in ("b1", "m1", "r1"):
+            self.assertEqual(stop(*others, own), {}, own)
+        self.assertEqual(stop(*others)["decision"], "block")
+        self.assertIn("live x dev", self.next("x"))
+        stop(*others, stop_hook_active=True)
         self.assertIn("Agent(dev", self.next("x"))
 
     def test_a_stopped_run_and_a_dead_session_free_the_change(self):
@@ -237,7 +260,8 @@ class Hook(Sandbox):
                 time.sleep(0.05)
         (self.d / "changes/x/handoff.md").write_text("what is left")
         ends(1, lambda a: self.assertEqual("", self.back("x: handoff", agent=a)))
-        ends(2, lambda a: self.hook("SubagentStop", a, last_assistant_message="hm", stop_hook_active=True))
+        (self.d / "t.jsonl").write_text("")
+        ends(2, lambda a: self.hook("SubagentStop", a, agent_transcript_path=str(self.d / "t.jsonl"), last_assistant_message="hm", stop_hook_active=True))
         ends(3, lambda a: self.hd("stop", "x"))
 
     def test_past_the_limit_a_run_is_told_to_hand_off(self):

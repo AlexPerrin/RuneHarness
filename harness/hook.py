@@ -1,5 +1,7 @@
 """Claude Code hooks: bind a run to its agent, deny what is not an agent's to do, end a run on its hand-back line, say
-when a context is past the limit. stdin: the hook's JSON; stdout: the answer. Wired in .claude/settings.json."""
+when a context is past the limit. stdin: the hook's JSON; stdout: the answer. Wired in .claude/settings.json, where
+`onFailure: block` refuses a call whose PreToolUse hook fails."""
+import glob
 import json
 import os
 import re
@@ -67,6 +69,17 @@ def context_tokens(path: str) -> int:
     return 0
 
 
+def waits(e: dict) -> bool:
+    """A background task the stopping agent started still runs. The event lists the whole session's, the agent itself among them;
+    what the agent started is in its own transcript."""
+    started = set()
+    with open(transcript(e)) as f:
+        for line in f:
+            if '"toolUseResult"' in line and isinstance(r := json.loads(line).get("toolUseResult"), dict):
+                started |= {r.get("backgroundTaskId"), r.get("taskId"), r.get("agentId")}   # a command, a monitor, an agent
+    return any(t["id"] in started for t in e.get("background_tasks") or ())
+
+
 def live_push(cmd: str) -> bool:
     """A push that names a live branch of any repo, or every branch."""
     pushes = PUSH.findall(cmd)
@@ -76,12 +89,16 @@ def live_push(cmd: str) -> bool:
 
 def anothers_mobile(text: str, slug: str) -> str:
     """The mobile a call names when it is another change's: each mobile's directory, mobile-<who>, holds its serial."""
-    for serial in set(SERIAL.findall(text)):
-        for server in os.listdir(STACKS) if os.path.isdir(STACKS) else ():
-            for d in os.listdir(os.path.join(STACKS, server)):
-                f = os.path.join(STACKS, server, d, "serial")
-                if d.startswith("mobile-") and os.path.exists(f) and open(f).read().strip() == serial and d[7:] not in (slug, f"check-{slug}", f"land-{slug}"):
-                    return f"{serial} is the mobile of {d[7:]}, not this run's: start your own (stack/mobile.py start <server> as {slug})"
+    named = set(SERIAL.findall(text))
+    for f in glob.glob("*/mobile-*/serial", root_dir=STACKS) if named else ():
+        who = f.split(os.sep)[1][len("mobile-"):]
+        try:
+            with open(os.path.join(STACKS, f)) as up:
+                serial = up.read().strip()
+        except FileNotFoundError:   # stopped since it was listed
+            continue
+        if serial in named and who not in (slug, f"check-{slug}", f"land-{slug}"):
+            return f"{serial} is the mobile of {who}, not this run's: start your own (stack/mobile.py start <server> as {slug})"
     return ""
 
 
@@ -193,7 +210,7 @@ def post_tool_use(e: dict) -> dict:
 
 
 def subagent_stop(e: dict) -> dict:
-    """A run ends on its line. One waiting on a background task is left alone; an idle one is asked once, then it is lost."""
+    """A run ends on its line. One waiting on a background task of its own is left alone; an idle one is asked once, then it is lost."""
     db = store.connect()
     r = run_of(db, e.get("agent_id"))
     if not r or r["ended_at"]:
@@ -202,7 +219,7 @@ def subagent_stop(e: dict) -> dict:
     why = unrecorded(r, line)
     if not why:
         end(db, r, line)
-    elif not e.get("background_tasks"):
+    elif not waits(e):
         if not e.get("stop_hook_active"):
             return {"decision": "block", "reason": why}
         store.end_run(db, r["id"], "lost", line[:200])

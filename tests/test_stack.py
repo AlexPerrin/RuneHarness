@@ -421,6 +421,23 @@ class Stack(unittest.TestCase):
         self.assertIn("wait_for container does not read amount", unread(condition="container", itemId=1931, amount=1))
         self.assertIn("wait_for stat does not read value", unread(condition="stat", skill="ATTACK", value=1))
 
+    def test_a_batch_says_only_what_its_steps_read(self):   # the client's run_batch drops the rest and plays on
+        listed = json.load(open(os.path.join(verify.ROOT, "mcp", "devtools-snapshot.json")))
+        for t in listed["tools"]:   # as the bridge lists them
+            t["inputSchema"].setdefault("properties", {})["serial"] = {"type": "string"}
+        client = verify.Client.__new__(verify.Client)
+        client.ask = lambda method, params: listed
+
+        def unread(tool, **given):
+            return client.unread([{"tool": "get_status"}, {"tool": "run_batch", "arguments": {"stopOnError": False, "steps": [{"tool": "get_status"}, {"tool": tool, "arguments": given}]}}])
+        self.assertEqual("", unread("wait_for", condition="container", itemId=1931, value=2, timeoutMs=2000))
+        self.assertIn("step 2.2: wait_for container does not read amount", unread("wait_for", condition="container", itemId=1931, amount=2))
+        self.assertIn("step 2.2: walk_to does not read range", unread("walk_to", x=1, y=2, range=1))
+        self.assertIn("step 2.2: walk_to does not read serial", unread("walk_to", x=1, y=2, serial="a"))
+        self.assertEqual("step 2.2: walk_to needs y", unread("walk_to", x=1))
+        self.assertEqual("step 2.2: the client has no tool fly_to", unread("fly_to"))
+        self.assertIn("step 2.2.1: walk_to does not read range", unread("run_batch", steps=[{"tool": "walk_to", "arguments": {"x": 1, "y": 2, "range": 1}}]))
+
     def test_a_scenario_is_played_on_the_clients_of_its_run_alone(self):
         change, played = SimpleNamespace(criteria=[{"id": "a", "source": "s", "on": ["mobile", "mobile_admin"], "steps": [{}]}]), []
 

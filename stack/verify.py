@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(ROOT, "harness"))
 import facts  # noqa: E402
 
 
-# What each wait_for condition reads (OpenRune-Developer-Tools de754c1, McpTools.checkCondition); a condition not named reads nothing.
+# What each wait_for condition reads (McpTools.checkCondition, with the client's host/plugins/devtools patches); a condition not named reads nothing.
 NPC = {"npcIndex", "npcName", "actorName"}
 READS = {"at_tile": {"x", "y", "range"}, "npc_dead": NPC, "interface_open": {"interfaceId"}, "interface_closed": {"interfaceId"},
          "chat_message": {"textContains"}, "hitsplat": {"actorName"}, "projectile": {"projectileId"}, "animation": NPC | {"animationId"},
@@ -26,7 +26,7 @@ READS = {"at_tile": {"x", "y", "range"}, "npc_dead": NPC, "interface_open": {"in
          "object_spawn": {"objectId", "objectName"}, "object_despawn": {"objectId", "objectName"}, "interacting": {"source", "target"},
          "gfx": {"gfxId"}, "prayer": {"prayer", "on"}, "ticks": {"value"}, "spawn": {"npcName", "actorName"}, "despawn": {"npcName", "actorName"},
          "transform": {"npcName", "actorName"}, "loot": {"actorName"}, "overhead": {"actorName", "textContains"}, "xp": {"skill", "amount"},
-         "container": {"containerId", "itemId"}, "action": {"filter"}}
+         "container": {"containerId", "itemId", "value"}, "action": {"filter"}}
 
 
 WHERE = {"port", "serial"}   # what names the change's own client: given at the replay, never by a step

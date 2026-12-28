@@ -1,6 +1,7 @@
 """The server's bring-up, where it needs no docker (REQUIREMENTS H5, H8)."""
 import contextlib
 import io
+import re
 import shutil
 import subprocess
 import os
@@ -23,10 +24,22 @@ import server  # noqa: E402
 
 class Stack(unittest.TestCase):
     def test_the_clients_config_names_this_machine_alone_and_leaves_no_placeholder(self):
-        got = server.jav_config("243", 41000)
+        got = server.jav_config("243", 41000, 42000)
         self.assertEqual([], javcheck.foreign(got))
         self.assertNotIn("{{", got)
-        self.assertIn("param=17=https://127.0.0.1:41000/worldslist.ws", got)
+
+    def test_a_mobile_reaches_the_world_list_its_config_names(self):   # it asked for it over TLS on a port that answers plain: a start with a world picked had no end
+        on, reversed_ = {"hd.game": "40000", "hd.https": "41000", "hd.http": "42000"}, {}
+
+        def adb(*a):
+            if a[0] == "reverse" and a[1] != "--list":
+                reversed_[a[1]] = a[2]
+            return "Success" if a[0] == "install" else "\n".join(f"{k} {v}" for k, v in reversed_.items())
+        with mock.patch.object(mobile, "win", str), mock.patch.object(mobile, "plugins"):
+            mobile.install(adb, "client.apk", on)
+        scheme, port = re.search(r"(?m)^param=17=(\w+)://127\.0\.0\.1:(\d+)/worldslist\.ws$", server.jav_config("243", 41000, 42000)).groups()
+        self.assertEqual(("http", "tcp:42000"), (scheme, reversed_.get(f"tcp:{port}")))
+        self.assertEqual("42000", port)   # a desktop has no reverse: the port is the one the server publishes its plain http on
 
     def test_a_server_has_one_key_pair_until_its_state_goes(self):
         with tempfile.TemporaryDirectory() as d:

@@ -175,14 +175,15 @@ def game_yml(tree: str, quests: str, token: str) -> str:
     return y + "\n" + token + "\n"
 
 
-def jav_config(rev: str, https: int) -> str:
-    """Every client's, served by the game's own Central. A desktop takes params 11 and 22 to https, the APK as written."""
+def jav_config(rev: str, https: int, http: int) -> str:
+    """Every client's, served by the game's own Central. A desktop takes params 11 and 22 to https, the APK as written; the world
+    list (17) every client takes as written, and a mobile reaches no TLS: it is on the plain port, the same on every client."""
     base, plain = f"https://127.0.0.1:{https}", f"http://127.0.0.1:{https}/"
     text = open(os.path.join(HERE, "jav_config.ws.template")).read()
     for k, v in {"HTTP_BASE": base, "REVISION": rev, "WORLD_HOST": "127.0.0.1", "WORLD_ID": "255", "WORLD_FLAGS": "1", "MEMBERS_WORLD": "true"}.items():
         text = text.replace("{{%s}}" % k, v)
     text = re.sub(r"(?m)^param=(11|20|22|28)=.*$", rf"param=\1={plain}", text)
-    return re.sub(r"(?m)^param=17=.*$", f"param=17={base}/worldslist.ws", text)
+    return re.sub(r"(?m)^param=17=.*$", f"param=17=http://127.0.0.1:{http}/worldslist.ws", text)
 
 
 def keys(d: str) -> None:
@@ -219,7 +220,7 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
     rev = re.search(r"(?m)^revision: *(\d+)", yml)[1]
     game, https, http = ports or free_ports(3)
     at = "" if ports else "127.0.0.1:"
-    jav = jav_config(rev, https)
+    jav = jav_config(rev, https, http)
     foreign = javcheck.foreign(jav)
     if foreign:
         raise Failed(f"jav_config names {', '.join(foreign)}: no client is pointed at a foreign host")

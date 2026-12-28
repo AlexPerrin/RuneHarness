@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yaml  # noqa: E402
 
 import facts  # noqa: E402
+import ids  # noqa: E402
 import publish  # noqa: E402
 import room  # noqa: E402
 import store  # noqa: E402
@@ -475,6 +476,9 @@ def ready(a) -> None:
         was = {y["id"]: y for y in facts.agreed(c)}.get(x["id"], {})
         if not facts.judged(c) and x.get("steps") and [s for s in x["steps"] if s not in was.get("steps", []) and not route(s)]:
             raise SystemExit(f"hd ready: {x['id']}: with nothing judged, a step added after the criteria were frozen only gets there ({', '.join(sorted(ROUTE))}, ::tele); another is hd ask with --propose")
+    if c.members and c.repo.gamevals:
+        for (table, name), (old, new) in ids.as_live(c.repo, c.slug, c.branch, facts.live_commit(c.repo)).items():
+            print(f"{table}.{name}: {old} -> {new}, as live has it")
     print(f"{c.slug}: ready {facts.set_ready(c).commit}")
 
 

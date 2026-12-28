@@ -145,6 +145,44 @@ val h = "A message of $n" + "obj.whole".takeIf { it.startsWith("obj.") }
         self.put(self.server / ".worktrees/second", {GAMEVALS: f"[gamevals.obj]\nold = -1\nmine = {number}\nnew = -1\n"})
         self.land("second", "--check")
 
+    def package(self):
+        """A landed member, and its package's branch as a dev picks it: the new name still -1. Returns live's number."""
+        self.branch("first", {GAMEVALS: "[gamevals.obj]\nold = -1\nmine = -1\n"})
+        self.land("first", "--check")
+        self.hd("ready", "first")
+        self.land("first")
+        self.git("server", "worktree", "add", "-q", "-b", "feat/first", ".worktrees/pr-feat-first-server", "dev/first")
+        return re.search(r"mine = (\d+)", self.at_live(GAMEVALS))[1]
+
+    def test_a_packages_names_are_numbered_as_live_has_them_when_it_is_marked(self):
+        number, w = self.package(), self.server / ".worktrees/pr-feat-first-server"
+        (w / GAMEVALS).write_text("[gamevals.obj]\nold = -1\nmine = 7\n")
+        self.assertIn("holds what is not committed", self.hd("ready", "pr-feat-first-server", ok=1))
+        self.git("server", "-C", w, "checkout", "-q", ".")
+        out = self.hd("ready", "pr-feat-first-server")
+        self.assertIn(f"obj.mine: -1 -> {number}", out)
+        head = self.git("server", "rev-parse", "feat/first")
+        self.assertIn(f"ready {head}", out)
+        self.assertEqual(self.git("server", "show", f"{head}:{GAMEVALS}"), f"[gamevals.obj]\nold = -1\nmine = {number}")   # old is upstream's to number
+        self.assertEqual(self.git("server", "rev-list", "--count", "dev/first..feat/first"), "1")
+        self.assertIn(f"ready {head}", self.hd("ready", "pr-feat-first-server"))   # nothing left to write
+        self.put(w, {GAMEVALS: "[gamevals.obj]\nold = -1\nmine = 7\n"})
+        self.git("server", "worktree", "remove", w)
+        self.assertIn(f"obj.mine: 7 -> {number}", self.hd("ready", "pr-feat-first-server"))   # with no worktree of the branch too
+
+    def test_a_number_upstream_main_gave_to_another_name_is_not_written_on_a_package(self):
+        number = self.package()
+        self.put(self.server, {GAMEVALS: f"[gamevals.obj]\nold = -1\ntheirs = {number}\n"})
+        self.git("server", "push", "-q", "origin", "main")
+        self.git("server", "fetch", "-q", "origin")
+        at = self.git("server", "rev-parse", "feat/first")
+        self.assertIn(f"obj.mine {number}, which upstream main gives theirs", self.hd("ready", "pr-feat-first-server", ok=1))
+        self.assertEqual(self.git("server", "rev-parse", "feat/first"), at)
+        self.put(self.server / ".worktrees/pr-feat-first-server", {GAMEVALS: f"[gamevals.obj]\nold = -1\nmine = {number}\n"})
+        self.assertIn("which upstream main gives theirs", self.hd("ready", "pr-feat-first-server", ok=1))   # numbered before main took it
+        self.land("--from", "refs/remotes/origin/main", "--repo", "server")
+        self.assertRegex(self.hd("ready", "pr-feat-first-server"), rf"obj.mine: {number} -> (?!{number}\b)")
+
     def test_a_held_player_is_refused_but_in_an_allowed_form(self):
         self.branch("held", {SOURCE: TRAPS})
         self.assertEqual(self.refused("held"), [

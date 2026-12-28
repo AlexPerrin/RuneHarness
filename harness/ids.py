@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from facts import git
+
 LIMIT = 65534   # the client reads 65535 as none
 LIMITS = {"area": 32766}   # the engine's AreaIndex keeps an area id + 1 in a signed short
 SCRIPT = "tools/scripts/fix_gameval_conflicts.py"
@@ -124,3 +126,28 @@ def renumber(repo, w: str, live: str, CouldNotRun) -> dict:
         plan |= {k: p for k, p in tool.plan_reassignments({k: v for k, v in cleared.items() if k[0] == table}, reserved).items() if k in old}
     tool.apply_plan(root, cleared, plan, write=True)
     return {k: (old[k], plan[k][1]) for k in move}
+
+
+def as_live(repo, slug: str, branch: str, live: str) -> dict:
+    """Commit live's numbers on a package's branch, in the branch's worktree, for the names it adds to upstream main or numbers
+    otherwise. Returns {(table, name): (old, new)}, {} when it holds them already."""
+    trees = subprocess.run(["git", "-C", repo.path, "worktree", "list", "--porcelain"], capture_output=True, text=True, check=True).stdout.split("\n\n")
+    w = next((t.split("\n")[0].removeprefix("worktree ") for t in trees if f"branch refs/heads/{branch}" in t.split("\n")), "")
+    if not w:
+        w = os.path.join(repo.path, ".worktrees", slug)
+        git(repo.path, "worktree", "add", "-q", w, branch)
+    tool = upstream_tool(w)
+    numbers = lambda ref: {k: tool.preferred_value(e) for k, e in names_at(repo.path, ref, tool).items()}
+    head, started, main, there = map(numbers, (branch, git(repo.path, "merge-base", repo.base, branch), repo.base, live))
+    ours = {k: there[k] for k, v in head.items() if started.get(k) != v and there.get(k, -1) != -1}
+    taken = {(table, v): name for (table, name), v in main.items()}
+    if clash := [f"{t}.{n} {new}, which upstream main gives {taken[t, new]}" for (t, n), new in sorted(ours.items()) if taken.get((t, new), n) != n]:
+        raise SystemExit(f"live has {'; '.join(clash)}: land.py --from {repo.base} --repo {repo.key} moves live's first")
+    plan = {k: (head[k], new, "live") for k, new in ours.items() if head[k] != new}
+    if not plan:
+        return {}
+    if git(w, "status", "--porcelain"):
+        raise SystemExit(f"{w} holds what is not committed: commit it or take it out, its new names are numbered there")
+    tool.apply_plan(Path(w), tool.collect_entries(Path(w)), plan, write=True)
+    git(w, "commit", "-q", "-a", "--no-verify", "-m", "feat: number the new gamevals")
+    return {k: (old, new) for k, (old, new, _) in plan.items()}

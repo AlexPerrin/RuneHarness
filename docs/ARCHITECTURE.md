@@ -145,7 +145,8 @@ flowchart LR
   id, upstream main's keeps it, else the live one. Each id given is a free one from upstream's own `fix_gameval_conflicts.py`,
   at most 65534, an area's at most 32766 (the engine's limit). A `gamevals.toml` or `.rscm` both sides changed is merged by name
   within each section, so it never conflicts and a name is one line: where both changed it, live's, whose number is in use. A number
-  upstream main gave is upstream's only while the name has it. Saves key ids by name.
+  upstream main gave is upstream's only while the name has it. Saves key ids by name. A package never meets that merge:
+  `hd ready` commits live's numbers on its branch (`ids.as_live`) before it marks it, and refuses one upstream main gives to another name.
 
 ## Stack
 

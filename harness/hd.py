@@ -291,11 +291,16 @@ def progress(a) -> None:
 
 
 def new(a) -> None:
-    cfg, all, _ = load()
+    cfg, all, both = load()
     if a.slug in all or not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", a.slug):
         raise SystemExit(f"hd new: {a.slug} exists or is no slug")
-    if a.blocks and a.blocks not in all:
+    if a.blocks and a.blocks not in both:
         raise SystemExit(f"hd new: --blocks names no change: {a.blocks}")
+    package = both[a.blocks] if a.blocks and both[a.blocks].members else None
+    if package:   # it waits for its members, so what it lacks is one
+        if a.track != package.repo.key or a.feature not in ("", package.feature):
+            raise SystemExit(f"hd new: what {a.blocks} lacks is a member of it: --track {package.repo.key}, feature {package.feature}. What that member needs elsewhere --blocks the member")
+        a.feature = package.feature
     f = {"track": a.track, "priority": a.priority, "deps": a.deps, "feature": a.feature, "goal": a.goal, "units": a.unit}
     repo = cfg.repos.get(a.track)
     for u in a.unit if repo else ():   # a unit of the definition of done, never a guess
@@ -315,7 +320,7 @@ def new(a) -> None:
         os.rmdir(d)
         raise
     facts.save(d, f"{a.slug}: filed")
-    if a.blocks:   # the change that met the blocker waits for it
+    if a.blocks and not package:   # the change that met the blocker waits for it
         edit(all[a.blocks], deps=[*all[a.blocks].deps, a.slug])
         facts.save(all[a.blocks].dir, f"{a.blocks}: waits for {a.slug}")
     print(f"filed {a.slug}" + (f": {a.blocks} waits for it, hand back `{a.blocks}: filed {a.slug}`" if a.blocks else ": nothing waits for it, go on with your own change"))

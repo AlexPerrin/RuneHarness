@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 340" role="img" aria-label="An inverted pyramid of four layers, widest at the top: code, check, replay, prose.">
+  <rect width="900" height="340" rx="10" fill="#ffffff"/>
+  <g stroke-width="1.5">
+    <polygon points="40,20 860,20 790,90 110,90" fill="#e3ecf8" stroke="#1d4f91"/>
+    <polygon points="118,98 782,98 712,168 188,168" fill="#dcf1ee" stroke="#0f766e"/>
+    <polygon points="196,176 704,176 634,246 266,246" fill="#f8ead6" stroke="#a35a00"/>
+    <polygon points="274,254 626,254 556,324 344,324" fill="#f7e1e7" stroke="#a3324e"/>
+  </g>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#16202b">
+    <g font-size="17" font-weight="600">
+      <text x="450" y="50">Code: the mistake cannot be made</text>
+      <text x="450" y="128">Check: a program refuses it</text>
+      <text x="450" y="206">Replay: the built thing is played</text>
+      <text x="450" y="284">Prose: an agent judges</text>
+    </g>
+    <g font-size="13">
+      <text x="450" y="73">the next step is derived · ids are numbered at the merge</text>
+      <text x="450" y="151">lint, build, tests, boot · scope of the change</text>
+      <text x="450" y="229">scenarios on a real server and client</text>
+      <text x="450" y="306">what no program can show</text>
+    </g>
+  </g>
+</svg>

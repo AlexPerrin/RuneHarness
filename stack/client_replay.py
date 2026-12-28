@@ -119,6 +119,12 @@ def probe(checkout: str, serial: str, who: str) -> list:
 
 
 def main(name: str, slugs: list) -> int:
+    import server
+    with server.used(name):   # no deploy replaces it under the replay; what is read of the server is read after the wait
+        return play(name, slugs)
+
+
+def play(name: str, slugs: list) -> int:
     release = slugs == ["--release"]
     slugs = [] if release else slugs
     checkout = os.getcwd()

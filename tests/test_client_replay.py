@@ -1,5 +1,8 @@
 """What a client replay refuses in the device's log."""
+import select
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -40,6 +43,85 @@ class Released(unittest.TestCase):
         self.assertEqual(client_replay.as_released(adb(""), Login(["LOGGED_IN", "LOGGED_IN"]), "a.apk"), [])
         said = client_replay.as_released(adb(LOG, "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]"), Login(["FAILED: the app died"]), "a.apk")
         self.assertEqual([l.split(" ", 2)[1] for l in said], ["client/restart", "client/upgrade", "client/exception"])
+
+
+# A client replay and a deploy as processes of their own, on a server of `state` whose docker only answers. Each says when it is
+# on the server and leaves it at a line of its input.
+ACTOR = """
+import os, sys, types
+sys.path.insert(0, sys.argv[1])
+import server
+who, server.STATE = sys.argv[2], sys.argv[3]
+def on(*a, **k):
+    print("on", flush=True)
+    sys.stdin.readline()
+if who == "replay":
+    import client_replay
+    def start(*a, **k):
+        on()
+        raise server.Failed("played")
+    sys.modules["mobile"] = types.SimpleNamespace(start=start, stop=lambda *a, **k: None)
+    os.chdir(server.STATE)
+    client_replay.main("live", [])
+else:
+    server.sh = lambda *a, **k: ""
+    server.built = lambda *a: print("built", flush=True) or "tree"
+    server.up = on
+    server.deploy("live", server.STATE, "c1", [1, 2, 3])
+"""
+
+
+class OneAtATime(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.state = d.name
+
+    def actor(self, who):
+        p = subprocess.Popen([sys.executable, "-c", ACTOR, str(Path(client_replay.__file__).parent), who, self.state], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (p.kill(), p.communicate()))
+        if who == "deploy":
+            self.assertEqual("built\n", p.stdout.readline())   # whoever plays, it has built
+        return p
+
+    def waits(self, p):
+        """Until the kernel says the process is blocked on a lock; one that got on the server instead has said so and stands there."""
+        while not any(x.split()[1] == "->" and x.split()[5] == str(p.pid) for x in open("/proc/locks")):
+            self.assertIsNone(p.poll(), "it ended without waiting")
+            self.assertEqual([], select.select([p.stdout], [], [], 0.02)[0], "it is on the server beside the other")
+
+    def on(self, p):
+        self.assertEqual("on\n", p.stdout.readline())
+
+    def leaves(self, p):
+        p.stdin.write("\n")
+        p.stdin.flush()
+        p.wait()
+
+    def test_a_deploy_and_a_replay_each_wait_for_the_other_to_end_or_die(self):
+        for first, second in (("replay", "deploy"), ("deploy", "replay")):
+            for ends in (self.leaves, lambda p: (p.kill(), p.wait())):
+                with self.subTest(first=first):
+                    a = self.actor(first)
+                    self.on(a)
+                    b = self.actor(second)
+                    self.waits(b)
+                    ends(a)
+                    self.on(b)
+                    self.leaves(b)
+
+    def test_replays_play_side_by_side_and_one_that_comes_after_a_waiting_deploy_goes_after_it(self):
+        one, two = self.actor("replay"), self.actor("replay")
+        self.on(one), self.on(two)
+        deploy = self.actor("deploy")
+        self.waits(deploy)
+        late = self.actor("replay")
+        self.waits(late)
+        self.leaves(one), self.leaves(two)
+        self.on(deploy)
+        self.waits(late)
+        self.leaves(deploy)
+        self.on(late)
 
 
 if __name__ == "__main__":

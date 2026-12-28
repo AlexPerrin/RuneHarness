@@ -87,7 +87,8 @@ class Generated(unittest.TestCase):
         self.assertEqual(dialogue.stops(one), (7, {"cases": 1, "state": 2}))
         self.assertEqual(dialogue.stops(one.split("==Again==")[0]), (5, {"cases": 1}))
         self.assertEqual(dialogue.stops("==Standard dialogue==" + text.split("==Again==")[1]), (2, {"returns": 1, "opens": 1}))   # alone, its 'above' has nothing above
-        self.assertEqual(dialogue.stops("==Standard dialogue==" + text.split("==Again==")[1], {"Bob's Wares"}), (2, {"returns": 1}))   # a shop of the definition is read with the shop's steps
+        self.assertEqual(dialogue.stops("==Standard dialogue==" + text.split("==Again==")[1], "bob", {"Bob's Wares.": "Bob"}), (2, {"returns": 1}))   # his own shop is read with the shop's steps
+        self.assertEqual(dialogue.stops("==Standard dialogue==" + text.split("==Again==")[1], "Bob", {"Bob's Wares": "Alice"}), (2, {"returns": 1, "opens": 1}))   # another's is a run's to find out
 
     def test_a_way_the_game_picks_and_a_section_under_its_own_heading_are_not_whole(self):
         pick = "==Standard dialogue==\n* {{trandom}}\n* {{topt|Dialogue 1}}\n** '''Guard:''' Obey!\n** {{tact|end}}\n* {{topt|Dialogue 2}}\n** '''Guard:''' Move!\n** {{tact|end}}\n"

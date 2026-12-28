@@ -295,15 +295,17 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   (`re/`, which git does not hold): where the build was kept and `./check` never ran, the replay links it as `./check` does,
   what a build writes there staying the worktree's own; no store is exit 75.
 - **A change names its units** (`hd new --unit`, `hd criteria --unit`, `hd unit <slug> <unit>...`; refused when the definition
-  has none such). A unit of a kind a program can write (`dialogue`, `shop`) produces the change's scenarios from its source at
+  has none such; `hd unit ... --off` takes one off, of a landed change too, whose units are counted done). A unit of a kind a program can write (`dialogue`, `shop`) produces the change's scenarios from its source at
   that moment, each carrying the unit's `recorded` and starting on its `at` (or `--at`): a unit no recording places is
   not filed without one. Such a change is held from its first commit until its criteria are written, so no list between
   offers a run on it.
 - **A dialogue's scenarios** (`stack/dialogue.py`) are one for each way through each section of its transcript. A way that
   returns is followed: to options already shown (previous, initial, other: read, not picked), on below (continues), through
   the branch of the same option above or below (played once) or from the one other place its last line is said. A way that
-  opens a shop of the definition reads that shop's stock (`stack/shop.py`: each item under the name its own page's infobox
-  gives, where the table lists it by a page title such as 'Thorny hedge (bagged)'), and the change names the shop's unit too. One
+  opens a shop of the definition whose `npc` is the dialogue's reads that shop's stock and title (`stack/shop.py`: each item
+  under the name its own page's infobox gives, where the table lists it by a page title such as 'Thorny hedge (bagged)'; the
+  title is the shop's infobox's, read without regard to case or a closing full stop), and the change names the shop's unit too.
+  Another NPC's shop is left to the run, the criterion's text naming its owner. One
   received item the transcript names by its own page is read in the inventory. Any other end is named in the criterion's
   text for the run to complete. The unit carries `ways`, how many scenarios, and `open`, how many a run completes, by
   kind: those ends; `state`, a scenario of any section but the Standard dialogue or one without a name, which starts from a

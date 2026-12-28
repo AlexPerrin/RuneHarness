@@ -14,7 +14,7 @@ a = " ".join(sys.argv)
 if "categorymembers" in a:
     print(json.dumps({"query": {"categorymembers": [{"ns": 0, "title": "Hans's Shop"} if a.endswith(":Shops") else {"ns": 120, "title": "Transcript:Hans"}]}}))
 else:
-    text = "{{Infobox Shop\\n|owner = [[Hans]]\\n}}" if "titles=Hans's" in a else "==Standard dialogue==\\n* '''Hans:''' Hello.\\n* {{tact|end}}\\n"
+    text = "{{Infobox Shop\\n|owner = [[Hans]]\\n}}" if "titles=Hans's" in a else "==Standard dialogue==\\n* '''Hans:''' Hello.\\n* {{tact|opens=Hans's Shop}}\\n"
     print(json.dumps({"query": {"pages": {"1": {"title": a.split("titles=")[1], "revisions": [{"slots": {"main": {"*": text}}}]}}}}))
 """
 # osrs-mcp's answers: matches of a query counted whole and listed to 100 at most, its log on stdout and stderr both
@@ -66,6 +66,7 @@ class Define(unittest.TestCase):
         units = {u["id"]: u for u in map(json.loads, r.stdout.splitlines())}
         self.assertEqual({k for k in units if not k.startswith("quest:q")},
                          {"dialogue:Hans", "shop:Hans's Shop", "loc.door_a:op1", "quest:miniquest_m", "skill:attack", "boss:zulrah", "minigame:soul_wars"})
+        self.assertEqual((units["shop:Hans's Shop"]["npc"], units["dialogue:Hans"]["ways"], units["dialogue:Hans"].get("open")), ("Hans", 1, None))   # his own shop: the way is whole
         self.assertEqual(sum(k.startswith("quest:q") for k in units), 150)   # more rows than one answer of the lookups holds
         self.assertEqual(units["boss:zulrah"], {"id": "boss:zulrah", "kind": "boss", "source": "cache dbrow.hiscores_bosses_zulrah=301 dbtable.hiscores_bosses_info=81", "symbols": []})
 

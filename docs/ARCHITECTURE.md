@@ -123,7 +123,7 @@ flowchart LR
 ```
 
 - One landing per repo at a time, one `--check` per change (flock, freed with the process); a check holds one of the machine's
-  `builds` slots, and runs in a systemd scope named after its process, killed whole when it ends. A build whose process is gone is killed before the next takes its slot, so two never overlap; one that runs while the whole machine stalls for memory (`/proc/pressure/memory`) is killed and exits 75 (`harness/room.py`). The push is the commit point: git refuses it when live
+  `builds` slots, and runs in a systemd scope named after its process, killed whole when it ends. A build whose process is gone is killed before the next takes its slot, so two never overlap; one that runs while the whole machine stalls for memory (`/proc/pressure/memory`) is killed and exits 75 (`harness/room.py`). Each build's Kotlin daemons write their ports in a folder of its own, named after its scope and removed with it (`GRADLE_OPTS`, `kotlin.daemon.options`): a killed daemon leaves its file, and under WSL a connect to a port nothing listens on hangs. The push is the commit point: git refuses it when live
   moved, and the landing goes round again.
 - No build starts while the disk that holds them (hd.yaml's `disk`: C:, where the virtual disks of WSL and Docker are files) has
   less than `free` GB or is not mounted: exit 75, from every command that builds, as all take their slot from `room.build`. What is built

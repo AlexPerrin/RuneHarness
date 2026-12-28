@@ -6,6 +6,7 @@ import fcntl
 import glob
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -97,9 +98,18 @@ def slices() -> str:
     return f"/sys/fs/cgroup/user.slice/user-{me}.slice/user@{me}.service/app.slice"
 
 
+def slots() -> str:
+    return os.environ.get("HD_SLOTS") or os.path.expanduser("~/.cache/hd")
+
+
+def owned(pattern: str) -> dict:
+    """{path: (pid, start) of the owner} of what is named after a build."""
+    return {d: tuple(map(int, os.path.basename(d)[len(UNIT) + 1:].split("-")[:2])) for d in glob.glob(pattern)}
+
+
 def scopes() -> dict:
-    """The builds whose processes run: {cgroup: (pid, start) of the owner}."""
-    return {d: tuple(map(int, os.path.basename(d)[len(UNIT) + 1:].split("-")[:2])) for d in glob.glob(f"{slices()}/{UNIT}-*.scope")}
+    """The builds whose processes run, by cgroup."""
+    return owned(f"{slices()}/{UNIT}-*.scope")
 
 
 def kill(scope: str) -> bool:
@@ -113,8 +123,12 @@ def kill(scope: str) -> bool:
 
 
 def sweep() -> list:
-    """Kills the builds whose owner is gone: its slot is free, so another would start beside them."""
-    return [os.path.basename(d) for d, (pid, start) in scopes().items() if store.pid_start(pid) != start and kill(d)]
+    """Kills the builds whose owner is gone: its slot is free, so another would start beside them. Their folders go too."""
+    killed = [os.path.basename(d) for d, (pid, start) in scopes().items() if store.pid_start(pid) != start and kill(d)]
+    for d, (pid, start) in owned(f"{slots()}/{UNIT}-*.kotlin").items():
+        if store.pid_start(pid) != start:
+            shutil.rmtree(d, ignore_errors=True)
+    return killed
 
 
 def stalled() -> bool:
@@ -134,13 +148,14 @@ def recovers(scope: str, over: threading.Event) -> None:
 @contextlib.contextmanager
 def build(cfg):
     """One of the machine's `builds` slots, while the disk has room. Yields what its command starts with: a scope of its own,
-    killed with all it left."""
+    killed with all it left, and a folder of its own where its Kotlin daemons write their ports. A killed daemon leaves its file,
+    and a build that finds one connects to a port nothing listens on, which under WSL is not refused but hangs."""
     if not cfg.builds:
         if why := low(cfg):
             raise CouldNotRun(why)
         yield ()
         return
-    d = os.environ.get("HD_SLOTS") or os.path.expanduser("~/.cache/hd")
+    d = slots()
     os.makedirs(d, exist_ok=True)
     with contextlib.ExitStack() as files:
         fs = [files.enter_context(open(os.path.join(d, f"build.{i}.lock"), "a")) for i in range(1, cfg.builds + 1)]   # v9's builds lock them too
@@ -150,10 +165,14 @@ def build(cfg):
             raise CouldNotRun(why)
         sweep()
         unit, over = f"{UNIT}-{os.getpid()}-{store.pid_start(os.getpid())}-{time.monotonic_ns()}", threading.Event()
-        scope = f"{slices()}/{unit}.scope"
+        scope, ports = f"{slices()}/{unit}.scope", f"{d}/{unit}.kotlin"
+        os.mkdir(ports)
+        # Gradle's client hands its -D to its daemon, where the Kotlin plugin reads this one
+        opts = f"{os.environ.get('GRADLE_OPTS', '')} -Dkotlin.daemon.options=runFilesPath={ports}".strip()
         threading.Thread(target=recovers, args=(scope, over), daemon=True).start()
         try:
-            yield ("env", f"XDG_RUNTIME_DIR=/run/user/{os.getuid()}", "systemd-run", "--user", "--scope", "--collect", "-q", f"--unit={unit}", "--slice=app.slice")
+            yield ("env", f"XDG_RUNTIME_DIR=/run/user/{os.getuid()}", f"GRADLE_OPTS={opts}", "systemd-run", "--user", "--scope", "--collect", "-q", f"--unit={unit}", "--slice=app.slice")
         finally:
             over.set()
             kill(scope)
+            shutil.rmtree(ports, ignore_errors=True)

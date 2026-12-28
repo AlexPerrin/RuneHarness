@@ -29,11 +29,52 @@ def fetch(npc: str) -> tuple:
     return r["slots"]["main"]["*"], r["timestamp"][:10]
 
 
+NOTES = re.compile(r"<!--.*?-->|</?nowiki>|\{\{(?:sic|fact|\^|efn|anchor)(?:\|[^{}]*)?\}\}", re.I | re.S)   # what the wiki's editors say to its readers
+
+
 def plain(s: str) -> str:
-    s = re.sub(r"\{\{sic(\|[^}]*)?\}\}", "", s)   # the wiki's note that the game's own text is so
     s = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", s)
-    s = re.sub(r"\{\{(?:colou?r)\|[^|}]*\|([^}]*)\}\}", r"\1", s)
+    s = re.sub(r"\{\{(?:colou?r)\|[^|}]*\|([^}]*)\}\}", r"\1", s, flags=re.I)
     return re.sub(r"'{2,}", "", s).strip()
+
+
+def template(name: str, body: str) -> tuple:
+    """A line that is one of the wiki's templates: (its parameters without a name, those with one, what follows it), () for another line."""
+    m = re.match(r"\{\{" + name + r"\|((?:[^{}]|\{\{[^{}]*\}\})*)\}\}(.*)$", body, re.I)
+    if not m:
+        return ()
+    said, named = [], {}
+    for p in re.split(r"\|(?![^\[\]]*\]\])(?![^{}]*\}\})", m[1]):   # not the bar of a link or of a template inside
+        if n := re.match(r"\s*([a-z]\w*)\s*=(.*)$", p, re.I):
+            named[n[1].lower()] = plain(n[2])
+        else:
+            said.append(plain(p))
+    return said or [""], named, plain(m[2])
+
+
+def option(body: str) -> tuple:
+    """An option's (text, the condition it is shown under), () for another line: the condition is a parameter before or after
+    the text (cond, or the wiki's own slip cont), or a note after the template."""
+    if not (t := template("topt", body)):
+        return ()
+    said, named, after = t
+    return said[-1], " ".join(c for c in (named.get("cond"), named.get("cont"), *(p for p in said[:-1] if p != "cond"), after) if c)
+
+
+def shown(menu: list, pick: int = 0) -> tuple:
+    """The step of a menu of (text, condition), its option `pick` taken: ("options", what a run sets, [(number, text)], the
+    number to pick). An option under a condition is there for certain only when it is picked; after one that is not, a
+    number depends on the account and is None."""
+    out, state, sure, at = [], [], True, 0
+    for n, (text, cond) in enumerate(menu, 1):
+        if cond and pick:   # a menu returned to is only read
+            state.append(f"{text!r} is {'' if n == pick else 'not '}shown ({cond.rstrip(':.')})")
+        if cond and n != pick:
+            sure = False
+            continue
+        out.append((len(out) + 1 if sure else None, text))
+        at = len(out) if n == pick else at
+    return "options", state, out, at
 
 
 SHOWN = {"previous": 1, "previous2": 2, "previous3": 3, "initial": 0}   # the menu a way returns to: how many back, 0 the first
@@ -55,7 +96,7 @@ def same(rows: list) -> list:
                                               and not (j < i and rows[j][0] == key and all(r[1] > rows[j][1] for r in rows[j + 1:i]))):   # not the one it is under
                 j += step
             if 0 <= j < len(rows):
-                out[-1] = (*opt[:3], "same", opt[4])   # played once: its ways are the other option's own scenarios
+                out[-1] = (*opt[:3], (opt[3][0], True), opt[4])   # played once: its ways are the other option's own scenarios
                 k = j + 1
                 while k < len(rows) and rows[k][0] == rows[j][0] and rows[k][1] > rows[j][1]:
                     out.append((key, rows[k][1] - rows[j][1] + opt[1], *rows[k][2:]))
@@ -76,23 +117,24 @@ def same(rows: list) -> list:
 
 
 def sections(text: str) -> dict:
-    """heading path -> its lines as (depth, kind, speaker, text): kind line | option | box | act | end."""
+    """heading path -> its lines as (depth, kind, speaker, text): kind line | option | box | act | end.
+    An option's speaker is (the condition it is shown under or '', whether its branch is another option's)."""
     out, path, flat = {}, [], []
-    for raw in text.splitlines():
+    for raw in NOTES.sub("", text).splitlines():
         if m := re.match(r"(={2,})\s*(.*?)\s*=+\s*$", raw):
             path = path[:len(m[1]) - 2] + [plain(m[2])]
         elif m := re.match(r"(\*+)\s*(.*)$", raw):
             depth, body = len(m[1]), m[2].strip()
-            if o := re.match(r"\{\{topt\|(.*)\}\}$", body):
-                row = (depth, "option", "", plain(o[1]))
+            if o := option(body):
+                row = (depth, "option", (o[1], False), o[0])
             elif o := re.match(r"\{\{tact\|receives=(?:(?:an?|some|the|\d+)\s+)?\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\.?\}\}$", body):
                 row = (depth, "item", "", o[1].strip()[:1].upper() + o[1].strip()[1:])   # one item, named by its own page
             elif o := re.match(r"\{\{tact\|(.*)\}\}$", body):
                 row = (depth, "end" if o[1].strip() == "end" else "act", "", plain(o[1]))
-            elif o := re.match(r"\{\{tbox\|(.*)\}\}$", body):
-                row = (depth, "box", "", plain(o[1]))
+            elif o := template("tbox", body):
+                row = (depth, "box", "", o[0][-1])
             elif o := re.match(r"'''(.*?):'''\s*(.*)$", body):
-                if "{{overhead" in o[2]:
+                if "{{overhead" in o[2].lower():
                     continue
                 row = (depth, "line", plain(o[1]), plain(o[2]))
             elif body.startswith("{{tcond"):
@@ -111,8 +153,8 @@ def sections(text: str) -> dict:
 
 
 def ways(rows: list, i: int = 0, depth: int = 1, menus: tuple = ()) -> list:
-    """Every way through rows from i at this depth: a list of ways, each a list of (kind, speaker, text | [options], pick).
-    A way that returns to options the transcript has shown ends on them, pick 0: `menus` are those open on the way here,
+    """Every way through rows from i at this depth: a list of ways, each a list of (kind, speaker, text | [options], pick),
+    a menu's as `shown` has it. A way that returns to options the transcript has shown ends on them, pick 0: `menus` are those open on the way here,
     each (its options, the one picked). One that continues below goes on with what follows."""
     way = []
     while i < len(rows) and rows[i][0] >= depth:
@@ -125,9 +167,9 @@ def ways(rows: list, i: int = 0, depth: int = 1, menus: tuple = ()) -> list:
                 continue
             return [way + [("on", "", "", 0)]]
         if kind == "act" and text in SHOWN and len(menus) >= max(SHOWN[text], 1):
-            return [way + [("options", "", menus[-SHOWN[text]][0] if SHOWN[text] else menus[0][0], 0)]]
+            return [way + [shown(menus[-SHOWN[text]][0] if SHOWN[text] else menus[0][0])]]
         if kind == "act" and text == "other" and menus:
-            return [way + [("others", "", [t for n, t in enumerate(menus[-1][0], 1) if n != menus[-1][1]], 0)]]
+            return [way + [("others", *shown([o for n, o in enumerate(menus[-1][0], 1) if n != menus[-1][1]])[1:])]]
         if kind == "case":   # the cases side by side: one line each, any of them is said and the way goes on; more, a run writes it
             cases, j = [], i
             while j < len(rows) and (rows[j][0] > d or rows[j][0] == d and rows[j][1] == "case"):
@@ -158,32 +200,36 @@ def ways(rows: list, i: int = 0, depth: int = 1, menus: tuple = ()) -> list:
         menu, j = [], i   # the options of one menu: the option rows at this depth up to the next row that is not below one
         while j < len(rows) and rows[j][0] >= d and (rows[j][0] > d or rows[j][1] == "option"):   # d: a menu under a condition is deeper
             if rows[j][0] == d:
-                menu.append((rows[j][3], j))
+                menu.append(((rows[j][3], rows[j][2][0]), j))
             j += 1
         names, out = [t for t, _ in menu], []
-        for n, (t, at) in enumerate(menu, 1):
-            below = (ways(rows, at + 1, d + 1, menus + ((names, n),)) or [[]])[:1 if rows[at][2] == "same" else None]
+        for n, (_, at) in enumerate(menu, 1):
+            below = (ways(rows, at + 1, d + 1, menus + ((names, n),)) or [[]])[:1 if rows[at][2][1] else None]
             for b in below:
                 on = bool(b) and b[-1][0] == "on"
                 b = b[:-1] if on else b
                 rest = [] if b and (b[-1][0] in ("end", "act", "item", "others") or b[-1][0] == "options" and not b[-1][3]) else (ways(rows, j, depth, menus) or [[]])[0]
-                out.append(way + [("options", "", names, n)] + b + rest)
+                out.append(way + [shown(names, n)] + b + rest)
         return out
     return [way] if way else []
 
 
-def expect(kind: str, who: str, text) -> dict:
+def around(text: str):
+    """What a text says for certain: itself, or what surrounds its placeholders ([player name], [man/woman], a sum the wiki works out), in order."""
+    parts = [p.strip() for p in re.split(r"\[(?:[^\[\]]|\[[^\[\]]*\])*\]+|\{\{(?:[^{}]|\{\{[^{}]*\}\})*\}\}", text) if p.strip()]
+    return parts if len(parts) > 1 else "".join(parts)
+
+
+def expect(kind: str, who, text) -> dict:
     if kind == "line":
-        return {"type": "player", "text": text} if who == "Player" else {"type": "npc", "speaker": who, "text": text}
-    if kind == "options":
-        return {"type": "options", "options": [{"option": n, "text": t} for n, t in enumerate(text, 1)]}
-    if kind == "others":   # the options left: which numbers they take is the game's
-        return {"type": "options", "options": [{"text": t} for t in text]}
+        return {"type": "player", "text": around(text)} if who == "Player" else {"type": "npc", "speaker": around(who), "text": around(text)}
+    if kind in ("options", "others"):   # others, the options left: which numbers they take is the game's
+        return {"type": "options", "options": [{**({"option": n} if n and kind == "options" else {}), "text": around(t)} for n, t in text]}
     if kind == "any":   # the game's pick: one of these
         return {"any": [expect(k, w, t) for k, w, t in text]}
     if kind == "end":
         return {"type": "none"}
-    return {"text": text}
+    return {"text": around(text)}
 
 
 def steps(npc: str, option: str, way: list) -> tuple:
@@ -217,33 +263,35 @@ def criteria(npc: str, text: str, day: str, option: str = "Talk-to", only=(), st
             continue
         by = (starts or {}).get(name.split("/")[-1].lower(), option)
         for way in ways(rows):
-            picks = [t[pick - 1] for kind, _, t, pick in way if kind == "options" and pick]
+            picks = [t[pick - 1][1] for kind, _, t, pick in way if kind == "options" and pick]
             way = [r for r in way if r[0] != "on"]
             s, then = steps(npc, by, way)
+            state = list(dict.fromkeys(x for kind, who, *_ in way if kind in ("options", "others") for x in who))
             slug = re.sub(r"[^a-z0-9]+", "-", " ".join([name.split("/")[-1], *picks]).lower()).strip("-")[:60]
             if n := sum(o["id"] == slug or o["id"].startswith(slug[:57] + "-") and o["id"][58:].isdigit() for o in out):   # two ways of one name: each its own id
                 slug = f"{slug[:57]}-{n + 1}"
             out.append({"id": slug, "on": ["admin"],
                         "text": f"{by} on {npc}, {name}" + (f", picking {' then '.join(repr(p) for p in picks)}" if picks else "")
+                                + (f", where {', '.join(state)} (add the steps that set it)" if state else "")
                                 + ": every line, its speaker and its options as the transcript has them"
                                 + (f"; then: {then} (add the step that reads it)" if then else f"; then: {way[-1][2]} is in the inventory" if way and way[-1][0] == "item" else ", to its end"),
                         "source": f"https://oldschool.runescape.wiki/w/Transcript:{npc.replace(' ', '_')} (revision {day}), section {name}",
-                        "steps": s, **({"then": then} if then else {})})
+                        "steps": s, **({"then": then} if then else {}), **({"state": state} if state else {})})
     return out
 
 
 def stops(text: str, shops=(), starts=None) -> tuple:
     """How many ways a transcript has, and what of them a run completes: kind -> how many. `state`: a section under a
-    heading of its own (a subsection, overhead lines, or one that is neither the transcript's only section nor its Standard
-    dialogue) starts from a state or an act its heading names, not from Talk-to; `random`: the game picks the way, no
+    heading of its own (a subsection, overhead lines, any but the Standard dialogue or one without a name) starts from a state or an act its heading names, not from Talk-to, and a way past a menu with an option
+    under a condition needs that condition held or not; `random`: the game picks the way, no
     option does, and its picks branch or say more than a line; `cases`: what is said depends on a condition, and a case
     says more than one line; the others are what a way ends in that no generated step
     reads. A section whose heading is another option of the NPC (`starts`) is opened by it, and is no state."""
-    rows, out, only = criteria("", text, "", starts=starts), {}, len(sections(text)) == 1
+    rows, out = criteria("", text, "", starts=starts), {}
     for r in rows:
         then, where = r.get("then", ""), r["source"].split(", section ", 1)[-1]
         named = where.split("/")[-1].lower() in (starts or {})
-        if not named and ("/" in where or where.startswith("Overhead") or not only and where != "Standard dialogue"):   # the author's
+        if r.get("state") or not named and where not in ("", "Dialogue", "Standard dialogue"):   # the author's
             out["state"] = out.get("state", 0) + 1
             continue
         if then in ("random", "cases"):

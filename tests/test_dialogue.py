@@ -86,8 +86,8 @@ class Generated(unittest.TestCase):
         one = text.replace("==Talk==", "==Standard dialogue==")
         self.assertEqual(dialogue.stops(one), (7, {"cases": 1, "state": 2}))
         self.assertEqual(dialogue.stops(one.split("==Again==")[0]), (5, {"cases": 1}))
-        self.assertEqual(dialogue.stops("==Again==" + text.split("==Again==")[1]), (2, {"returns": 1, "opens": 1}))   # alone, its 'above' has nothing above
-        self.assertEqual(dialogue.stops("==Again==" + text.split("==Again==")[1], {"Bob's Wares"}), (2, {"returns": 1}))   # a shop of the definition is read with the shop's steps
+        self.assertEqual(dialogue.stops("==Standard dialogue==" + text.split("==Again==")[1]), (2, {"returns": 1, "opens": 1}))   # alone, its 'above' has nothing above
+        self.assertEqual(dialogue.stops("==Standard dialogue==" + text.split("==Again==")[1], {"Bob's Wares"}), (2, {"returns": 1}))   # a shop of the definition is read with the shop's steps
 
     def test_a_way_the_game_picks_and_a_section_under_its_own_heading_are_not_whole(self):
         pick = "==Standard dialogue==\n* {{trandom}}\n* {{topt|Dialogue 1}}\n** '''Guard:''' Obey!\n** {{tact|end}}\n* {{topt|Dialogue 2}}\n** '''Guard:''' Move!\n** {{tact|end}}\n"
@@ -128,6 +128,46 @@ class Generated(unittest.TestCase):
         self.assertEqual(read[2], {"type": "player", "text": "Ok."})
         longer = text.replace("** '''Captain:''' Go guard something!", "** '''Captain:''' Go guard something!\n** '''Player:''' Yes sir.")
         self.assertEqual(dialogue.stops(longer), (1, {"cases": 1}))
+
+    def test_an_options_condition_is_never_said_and_leaves_its_ways_to_a_run(self):
+        text = ("==Standard dialogue==\n* '''Bob:''' Yes?\n* {{topt|Bye.}}\n** {{tact|end}}\n"
+                "* {{topt|cond=If the player has a [[Rune axe|good axe]]:|Look!}}<!--seen-->\n** '''Bob:''' Nice.\n** {{tact|previous}}\n"
+                "* {{topt|Wares?}}\n** '''Bob:''' None.\n** {{tact|end}}\n")
+        bye, look, wares = rows = dialogue.criteria("Bob", text, "day")
+        for r in rows:
+            self.assertNotIn("good axe", str([s.get("expect") for s in r["steps"]]))
+        menus = [[s["expect"]["options"] for s in r["steps"] if "options" in s.get("expect", {})] for r in rows]
+        without = [{"option": 1, "text": "Bye."}, {"text": "Wares?"}]   # its number is 2 or 3: the account's state says
+        held = [{"option": 1, "text": "Bye."}, {"option": 2, "text": "Look!"}, {"option": 3, "text": "Wares?"}]
+        self.assertEqual(menus, [[without], [held, without], [without]])
+        self.assertEqual([s["arguments"]["option"] for r in rows for s in r["steps"] if s["tool"] == "select_option"], [1, 2, 2])
+        self.assertIn("where 'Look!' is shown (If the player has a good axe)", look["text"])
+        self.assertNotIn("not shown", look["text"])   # the menu it returns to is read, whatever it holds then
+        self.assertIn("where 'Look!' is not shown (If the player has a good axe)", bye["text"])
+        self.assertEqual(dialogue.stops(text), (3, {"state": 3}))
+        for form in ("{{Topt|Look!|cond=If rich:}}", "{{topt|cond|If rich:|Look!}}", "{{topt|cond=|If rich:|Look!}}", "{{topt|cont=If rich:|Look!}}", "{{topt|Look!}} {{Colour|blue|If rich:}}"):
+            self.assertEqual(dialogue.option(form), ("Look!", "If rich:"))
+        for form in ("{{topt|quest=no|Look!}}", "{{topt|[[Axe|Look!]]}}"):
+            self.assertEqual(dialogue.option(form), ("Look!", ""))
+
+    def test_a_placeholder_is_not_said_and_what_surrounds_it_is_in_order(self):
+        text = ("==Standard dialogue==\n* '''Bob:''' Run! [player name] grab a [[Axe|good axe]], [man/woman]!\n* '''Player:''' [number]\n* {{tbox|pic=Coins.png|Bob hands you [x] coins{{sic}}.}}{{^|seen}}\n"
+                "* {{topt|Thanks, [sir/madam]}}\n** {{tact|end}}\n")
+        line, number, box, menu = [s["expect"] for s in dialogue.criteria("Bob", text, "day")[0]["steps"] if "expect" in s][:4]
+        self.assertEqual(line, {"type": "npc", "speaker": "Bob", "text": ["Run!", "grab a good axe,", "!"]})
+        self.assertEqual(number, {"type": "player", "text": ""})
+        self.assertEqual(box, {"text": ["Bob hands you", "coins."]})
+        self.assertEqual(menu["options"], [{"option": 1, "text": "Thanks,"}])
+        said = {"type": "npc", "speaker": "Bob", "text": "Run! Zed grab a<br>good axe, man!"}
+        self.assertEqual(verify.differs(line, said), "")
+        self.assertIn("without", verify.differs(line, {**said, "text": "grab a good axe, man! Run!"}))
+        self.assertEqual(dialogue.stops(text), (1, {}))
+
+    def test_an_only_section_named_for_a_state_is_a_runs(self):
+        text = "==After Sheep Shearer==\n* '''Fred:''' What are you doing on my land?\n* {{tact|end}}\n"
+        self.assertEqual(dialogue.stops(text), (1, {"state": 1}))
+        for heading in ("==Standard dialogue<!--Before the quest-->==\n", "==Dialogue==\n", ""):
+            self.assertEqual(dialogue.stops(heading + text.split("\n", 1)[1]), (1, {}))
 
     def test_two_ways_of_one_name_have_each_their_own_id(self):
         long = "x" * 70

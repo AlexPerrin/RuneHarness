@@ -162,6 +162,10 @@ def worktrees(runs: list) -> list:
                         out.append(f"swept    {w}: " + ("all it was made of" if made_of else "its change") + " is landed or closed")
                 except (facts.GitError, OSError) as e:
                     out.append(f"kept     {w}: {e}")
+        for line in facts.git(repo.path, "for-each-ref", "--format=%(refname) %(objectname)", land.EDITS).splitlines():
+            ref, at = line.split()
+            if ref.removeprefix(land.EDITS) in done or facts.is_ancestor(repo, f"{at}^^2", repo.live_ref):
+                facts.git(repo.path, "update-ref", "-d", ref, at)   # what a dev committed on a merge that is live, or never will be
         used = set(re.findall(r"(?m)^branch refs/heads/(.*)$", facts.git(repo.path, "worktree", "list", "--porcelain")))
         for c in its:
             if c.branch in used or (c.feature and not c.closed) or not (at := facts.tip(c)) or unpushed(repo.path, at):

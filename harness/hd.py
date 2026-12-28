@@ -187,6 +187,8 @@ def show(a) -> None:
         print(f"\n## its head alone on upstream main, nothing of live in it\n{head}: " + (f"PASSED ({c.repo.alone or c.repo.check})" if facts.stood(c) else f"not passed; {LAND} {c.slug} --check runs it"))
     if v := (facts.verdicts(c) or [None])[-1]:
         print(f"\n## last verdict, at {v.commit[:7]}: {'PASS' if v.data['ok'] else 'FAIL'}\n" + "\n".join(f"- {x['id']}: {x['note']}" for x in v.data["rows"] if not x["ok"]))
+    if not c.members and (edits := facts.git(c.repo.path, "rev-parse", "-q", "--verify", f"refs/land/{c.slug}", ok=(0, 1))):
+        print(f"\n## committed on its merge with live, and not on its branch\ngit -C {c.repo.path} diff {edits[:9]}^ {edits[:9]}")
     for x in c.asks:
         print(f"\n## asked: {x['text']}\nanswer: {x.get('answer', 'none yet')} {x.get('words', '')}")
     past = store.connect().execute("SELECT * FROM run WHERE change=? AND ended_at IS NOT NULL ORDER BY id", (c.slug,)).fetchall()

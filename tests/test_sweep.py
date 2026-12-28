@@ -329,27 +329,22 @@ class Sweep(Sandbox):
         """The worktrees land.py made that are there."""
         return {x for x in self.there() if x.startswith(("land-", "check-", "premise", "deploy"))}
 
-    def test_a_refused_landing_goes_once_its_change_is_closed_and_what_was_resolved_there_is_replayed(self):
+    def test_a_refused_landing_goes_once_its_change_is_closed_with_what_was_committed_there(self):
         self.passed("x", code_txt="one\nX\nthree\n")
         self.land("x")
-        for slug, commits in (("typed", False), ("committed", True)):
-            text = f"one\n{slug}\nthree\n"
-            self.change(slug)
-            self.commit(slug, code_txt=text)
-            self.assertIn("FAIL land/conflict", self.land(slug, "--check", ok=1))
-            w = self.d / f"server/.worktrees/check-{slug}"
-            (w / "code.txt").write_text(f"one\nX and {slug}\nthree\n")
-            if commits:
-                self.git(w, "commit", "-qam", "resolved")
-            self.trees()
-            self.assertEqual({f"check-{slug}"}, self.made())   # its change is open
-            self.hd("close", slug, "not wanted")
-            self.trees()
-            self.assertEqual(set(), self.made())
-            again = slug + "-again"
-            self.change(again)
-            self.commit(again, code_txt=text)
-            self.land(again, "--check")   # the same conflict: refused, had the resolution gone with the worktree
+        self.change("y")
+        self.commit("y", code_txt="one\nY\nthree\n", BAD="1\n")
+        self.assertIn("FAIL land/conflict", self.land("y", "--check", ok=1))
+        w = self.d / "server/.worktrees/check-y"
+        (w / "code.txt").write_text("one\nX and Y\nthree\n")
+        self.git(w, "commit", "-qam", "resolved")
+        self.assertIn("FAIL lint/bad", self.land("y", "--check", ok=1))
+        edits = lambda: self.git("server", "for-each-ref", "--format=%(refname)", "refs/land")
+        self.trees()
+        self.assertEqual(({"check-y"}, "refs/land/y"), (self.made(), edits()))   # its change is open
+        self.hd("close", "y", "not wanted")
+        self.trees()
+        self.assertEqual((set(), ""), (self.made(), edits()))
 
     def test_a_refused_landing_of_several_goes_once_each_is_landed_or_closed(self):
         self.passed("a", BAD="1\n")

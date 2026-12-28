@@ -140,8 +140,12 @@ flowchart LR
   server's mobiles and desktops start from.
 - A refusal is a failed verdict carrying its lines. A host's fault records nothing.
 - Killed before the push: run it again. After it: `hd` lists `deploy` until what runs is live.
-- A conflict is resolved in the worktree of `land.py --check`, never by merging live into the branch; git's rerere
-  replays the resolution at the landing.
+- A conflict is resolved in the worktree of `land.py --check`, never by merging live into the branch. What a dev
+  commits there, a resolution or an edit of a file git merged by itself, is the change's edits of the merge: `refs/land/<slug>` in its repo, a
+  commit of the merge as the dev left it on the one git made. The next check and the landing put that difference on their own merge, three ways, and
+  name its files; a file in conflict is resolved once an edit answers it and no marker is left. A later commit in the worktree corrects it (`git
+  update-ref -d refs/land/<slug>` starts afresh), `hd show` prints how to read it, and a conflict typed there and not committed is refused
+  as `land/uncommitted`, the worktree kept. For a `--from` the name is `ref-<ref>`.
 - A library (`locked_in`: Central, FileStore) lands with the server built with it. Its merge passes its own check
   (`stack/library.py check`) and is left where the server's check reads libraries (`publish`); then the server's live with that
   commit in `stack.lock` is checked and plays the scenarios. Both pass, then the library is pushed and right after it the server;
@@ -197,8 +201,7 @@ packed again from its checkout, which is built first where nothing of it is left
 Last, in the repos this harness drives, a sweep removes the worktrees of each landed or closed change that has no live run. A dev's, `<repo>/.worktrees/<slug>`,
 stays while it has an uncommitted file, evidence, or a commit no remote-tracking ref holds, and each sweep names it in a `kept` line. One `land.py` made is
 locked by git with the reason `land.py: <what it is made of>`, written as it is made: its changes, or `<repo>:<commit>` for a ref or a deploy. A refusal or
-a kill leaves it there for its logs and its conflict; once each of those is landed or closed (a commit: on live) it goes with all it holds, as it is made from
-commits and a resolution typed in it is recorded in git's rerere first. One `land.py` is using is held and passed over. The change's local branch goes too once no worktree has it checked out and a remote holds its
+a kill leaves it there for its logs and its conflict; once each of those is landed or closed (a commit: on live) it goes with all it holds, and `refs/land/<slug>` with it. One `land.py` is using is held and passed over. The change's local branch goes too once no worktree has it checked out and a remote holds its
 tip, unless the change is a feature's member, whose package is made from it. A worktree or branch no change names is a person's, and is not looked at.
 
 The lookups (`gameval_search`, `cache_search`) answer from what the live server runs: `mcp/osrs-mcp.sh` starts `osrs-mcp:<tree>`

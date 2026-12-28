@@ -626,13 +626,19 @@ def unreplaced(cfg: Config, all: dict, c: Change) -> str:
     return f"no open PR yet of {', '.join(left)}" if left else ""
 
 
+def question(c) -> str:
+    """The open question of a change that is not closed, landed or not: whoever asked it waits for the answer."""
+    return "" if c.closed else next((a["text"] for a in c.asks if not a.get("answer")), "")
+
+
 def next_step(cfg: Config, all: dict, c: Change) -> Step:
-    if c.closed or (not c.members and landing(cfg, c)):
-        return Step("done", c.closed)
+    asked = (q := question(c)) and f"ask: {q}"
+    if c.closed or (not c.members and landing(cfg, c)):   # landed is done, whatever is asked of it since: `hd` lists the question by itself (question)
+        return Step("done", c.closed or asked)
     if c.replaced and not c.members:
         return Step("done", f"replaced by {', '.join(c.replaced)}")
-    if q := next((a for a in c.asks if not a.get("answer")), None):   # before all else it waits for: someone can act on it now, and its run may be waiting
-        return Step("wait", f"ask: {q['text']}")
+    if asked:   # before all else it waits for: someone can act on it now, and its run may be waiting
+        return Step("wait", asked)
     if c.members and not c.replaced and (left := [m for m in c.members if not landing(cfg, all[m])]):
         return Step("wait", f"members not landed: {', '.join(left)}")
     if why := c.hold and f"held: {c.hold}" or unmet(cfg, all, c):

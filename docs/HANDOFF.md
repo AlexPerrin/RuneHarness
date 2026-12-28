@@ -74,7 +74,9 @@ What is left, in order. Read the facts first: `python3 harness/hd.py` from `~/Ru
 main (fe87af638 in live), the first units of the definition (52 of the server's 8,373 done, the client's 1,607 of 1,730), and the orchestrator,
 which runs the current `orchestrator.sh` since 2026-12-27 22:11 with no memory limit and has the notes of the one before it. What they leave goes on as
 ordinary changes in `hd`; `hd measure fork --limit <n>` files more of the 19 units live already handles. No card carries the login crash's fix to a
-release: that is the user's word. One phone at a time is still a convention the orchestrator tells its runs (`flock state/phone.lock`), not code.
+release: that is the user's word. Its supervisor
+holds the script from before Remote Control: after an `hd restart` the successor needs `/remote-control` once, or the supervisor is started
+again while nothing runs (the user's yes first); a supervisor started from now on runs each successor from the script on disk. One phone at a time is still a convention the orchestrator tells its runs (`flock state/phone.lock`), not code.
 
 7. **The end.** The items of "Not built" are filed. What is left:
    - The page (slug c9f85c1d-dacd-4294-b285-1d2b1951f1ad) is revised with `edit_version`, its look kept: the line of its state (date, `main`, tests, what it drives); the

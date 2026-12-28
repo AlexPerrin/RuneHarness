@@ -18,6 +18,9 @@
 // GET /window/fixed on that port, under the same key, sets a logged-in client's window mode as a new client has it (RuneLite's
 // client.runScript of settings_client_mode): the login tells the server the mode, and a new account's first login makes it
 // resizable, so without this no second login of a client is given the gameframe of its first.
+// GET /chatbox/closed closes and unloads the chatbox of a client at its login screen. The client keeps the gameframe it had until
+// the next login replaces it, and runs its scripts there once more with the vars cleared: a chatbox left with a dialogue open, or
+// noted in another window mode, then sets the private chat filter to those vars' 0, which the server takes for the player's choice.
 //
 // A test desktop opens no URL (Privacy: no desktop contacts Jagex or RuneScape, not even through the user's browser): the
 // client's refusal pages have buttons that open secure.runescape.com, the game client through java.awt.Desktop.browse and
@@ -77,9 +80,39 @@ public final class DevtoolsOwner extends HttpServerProvider
 	static final int CLIENT_MODE = 3998, FIXED = 0;   // [clientscript,settings_client_mode](int $mode)
 	static Instrumentation instrumentation;
 
+	static final int CHATBOX = 162;
+
+	interface Act
+	{
+		void on(Class<?> api, Object client) throws Exception;   // net.runelite.api.Client and the one that runs
+	}
+
 	static void fixed(HttpExchange x) throws IOException
 	{
-		String said;
+		onClient(x, (api, client) -> api.getMethod("runScript", Object[].class).invoke(client, (Object) new Object[]{CLIENT_MODE, FIXED}));
+	}
+
+	static void closed(HttpExchange x) throws IOException
+	{
+		onClient(x, (api, client) ->
+		{
+			Class<?> node = api.getClassLoader().loadClass("net.runelite.api.WidgetNode");
+			Object chatbox = null;
+			for (Object n : (Iterable<?>) api.getMethod("getComponentTable").invoke(client))
+			{
+				chatbox = node.getMethod("getId").invoke(n).equals(CHATBOX) ? n : chatbox;
+			}
+			if (chatbox != null)   // none: the client was never logged in, or its chatbox is closed already
+			{
+				api.getMethod("closeInterface", node, boolean.class).invoke(client, chatbox, true);
+			}
+		});
+	}
+
+	/** Answers once the act has run on the client's thread: 200, or 500 and why not. */
+	static void onClient(HttpExchange x, Act act) throws IOException
+	{
+		String failed;
 		try
 		{
 			Class<?> runelite = null;
@@ -97,21 +130,21 @@ public final class DevtoolsOwner extends HttpServerProvider
 			{
 				try
 				{
-					api.getMethod("runScript", Object[].class).invoke(client, (Object) new Object[]{CLIENT_MODE, FIXED});
-					done.complete("fixed");
+					act.on(api, client);
+					done.complete("");
 				}
 				catch (Throwable e)
 				{
-					done.complete("not fixed: " + (e.getCause() == null ? e : e.getCause()));
+					done.complete("" + (e.getCause() == null ? e : e.getCause()));
 				}
 			});
-			said = done.get(WAIT, TimeUnit.MILLISECONDS);
+			failed = done.get(WAIT, TimeUnit.MILLISECONDS);
 		}
 		catch (Exception e)
 		{
-			said = "not fixed: " + e;
+			failed = "" + e;
 		}
-		answer(x, said.equals("fixed") ? 200 : 500, "text/plain", said.getBytes(StandardCharsets.UTF_8));
+		answer(x, failed.isEmpty() ? 200 : 500, "text/plain", (failed.isEmpty() ? "done" : "not done: " + failed).getBytes(StandardCharsets.UTF_8));
 	}
 
 	public static void premain(String args, Instrumentation inst) throws Exception
@@ -274,6 +307,7 @@ public final class DevtoolsOwner extends HttpServerProvider
 		if (OWNER.length == 2 && addr != null && addr.getPort() == Integer.parseInt(OWNER[0]))   // the one port GATE asks the key on
 		{
 			s.createContext("/window/fixed", DevtoolsOwner::fixed);
+			s.createContext("/chatbox/closed", DevtoolsOwner::closed);
 		}
 		return s;
 	}

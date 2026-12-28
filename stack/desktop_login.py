@@ -4,7 +4,7 @@
 login: Play alone, the token login its Jagex session variables start; prints LOGGED_IN once the inventory widget shows
 container 93, else FAILED: <reason>. logout: the client's window mode is put back to a new client's,
 then the logout tab's button, again while the server keeps the player in (it does for some seconds after a hit): an
-administrator's player leaves the fight first, by ::tele. It presses
+administrator's player leaves the fight first, by ::tele. At the login screen the chatbox it had is closed. It presses
 keys and clicks nothing on the login screen: a
 ban or lock page's top button opens runescape.com. <port> is as stack/desktop.py start printed it, <devtools port>-<key>: the
 endpoint answers that key alone, whose digest is in DESKTOP_DIR/run/<devtools port - 7779>/guard, so a port that went to
@@ -208,6 +208,13 @@ def tick(port):  # the game tick of the newest recorded event (a logged-in clien
 
 
 def logout(port):
+    got = out(port)
+    if got == "LOGIN_SCREEN":
+        ask(port, "/chatbox/closed")   # else its scripts send the next character's login a chat filter of their own (DevtoolsOwner.java)
+    return got
+
+
+def out(port):
     if state(port).get("gameState") == "LOGIN_SCREEN":
         return "LOGIN_SCREEN"
     ask(port, "/window/fixed")   # a new client's window mode, which its next login tells the server (DevtoolsOwner.java)

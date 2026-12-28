@@ -6,6 +6,8 @@ applies the same commits to upstream. Run commands from the harness's root.
 
 ## Work
 - Search with `git grep <pattern> -- ':!.data/raw-cache' ':!content/drops'`.
+- The official game's recordings, decoded to text: `~/osrs-plugins-reverse/re/ref/rsprox/txt/*.txt`. Its clientscripts, decompiled, one `.cs2`
+  each, our packs' among them: `build/check/data/OpenRune/cs2/script/` of a checked tree, `~/src/OpenRune-Server/.worktrees/land-*/`. No other folder is to be searched for them.
 - `./check` runs only through `harness/land.py <slug> --check`, on your branch merged with live: lint, cache, symbols, build, the
   touched modules' tests, boot, then the scenarios on real clients, about ten minutes on a new tree. `FAIL` lines name what to
   fix, the logs are in `build/check/` of the worktree it names. Never gradle in a clone.

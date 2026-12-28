@@ -35,6 +35,9 @@ class Loop(Sandbox):
         brief = self.hd("show", "doom", "judge")
         self.assertRegex(brief, r"## checked\ntree [0-9a-f]{40}: check passed, replay passed")   # the judge runs neither
         self.assertIn("## your run (harness/brief/judge.md)", brief)
+        for run in (brief, self.hd("show", "doom", "code")):   # neither run searches the disk for its sources
+            self.assertIn("re/ref/rsprox/txt/", run)
+            self.assertIn("cs2/script/", run)
         self.assertEqual(self.judge("doom").strip(), "doom: PASS")
         self.assertIn("land.py doom", self.next("doom"))
         self.land("doom")

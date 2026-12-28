@@ -5,10 +5,12 @@ another left; then, for a scenario whose unit has official recordings, what our 
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
 
   stack/replay.py <change>...
-A scenario that fails is played once more; one that then passes is unsteady. A premise (HD_PREMISE) stops at its first
-refused scenario and plays nothing again.
+The changes that fail are played once more, they alone; what then passes is unsteady. The first pass's FAIL lines are said, and kept
+in state/stack/<worktree>.failed until its next replay, as each change ends. A premise (HD_PREMISE) stops at its first refused scenario
+and plays nothing again.
 exit 0 all passed · 1 FAIL lines, twice · 75 no server, no client, or unsteady
 """
+import contextlib
 import json
 import os
 import re
@@ -51,14 +53,27 @@ def clients(name: str, on: set, up: dict) -> dict:
     return {f"HD_{c.upper()}": json.dumps({START[c][1]: v}) for c, v in named.items()}
 
 
+def fails(said: str) -> list:
+    return [x for x in said.splitlines() if x.startswith("FAIL ")]
+
+
 def main(slugs: list) -> int:
     checkout = os.getcwd()
     name, changes = os.path.basename(checkout), facts.changes(facts.config())
     on = sorted({c for s in slugs for c in plays_on(changes[s])})
-    def played() -> subprocess.CompletedProcess:
-        """The scenarios on a server and clients of their own, each change on clients at a first login. Those on the phone first, one after
-        another, then it is gone: another run may wait for it. The results are said in the order of the changes."""
-        r, up, said = subprocess.CompletedProcess([], 0, ""), {}, dict.fromkeys(slugs, "")
+    failed = os.path.join(server.STATE, f"{name}.failed")   # beside the server's folder, which the next server clears
+
+    def tell(lines: str) -> None:
+        """What the first pass refuses, before anything else is played: a replay stopped later leaves it. No line starts with FAIL, which land.py reads as the change's."""
+        if told := "".join(f"first pass: {x}\n" for x in fails(lines)):
+            with open(failed, "a") as f:
+                f.write(told)
+            print(told, end="", flush=True)
+
+    def played(slugs: list, tell=lambda lines: None) -> tuple:
+        """(exit, what each change said): their scenarios on a server and clients of their own, each change on clients at a first login. Those on the phone first, one after
+        another, then it is gone: another run may wait for it."""
+        code, up, said = 0, {}, dict.fromkeys(slugs, "")
         try:
             server.up(name, tree, owner=os.getpid())
             plays = [(s, part) for s in slugs for part in parts(plays_on(changes[s]))]
@@ -67,16 +82,21 @@ def main(slugs: list) -> int:
                 up |= clients(name, on, up)   # started when a change first needs it, as in that change's own check
                 one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, **up, "HD_ON": " ".join(on)}, stdout=subprocess.PIPE, text=True)
                 said[s] += one.stdout
-                r.returncode = one.returncode or r.returncode
-                if one.returncode == 1 and "FAIL " not in one.stdout:   # it ended on an error of its own: nothing was played
+                tell(one.stdout)
+                code = one.returncode or code
+                if one.returncode == 1 and not fails(one.stdout):   # it ended on an error of its own: nothing was played
                     raise server.Failed(f"verify.py could not play {s}")
                 if one.returncode not in (0, 1):   # what tells why goes with the clients, below
                     said[s] += f"kept: {desktop.unanswered(name, one.stdout)}\n"
                     break
                 if n == len(on_phone):
                     mobile.stop(name)
-            r.stdout = "".join(said.values())
-            return r if r.returncode else beside(r, [v["port"] for v in map(json.loads, up.values()) if "port" in v])
+            if not code:
+                for s, lines in beside(slugs, [v["port"] for v in map(json.loads, up.values()) if "port" in v]):
+                    said[s] += lines
+                    tell(lines)
+                    code = 1 if fails(lines) else code
+            return code, said
         except server.Failed:   # a client that could not sign in says only that: the server's log, gone with it, has the reason
             with open(os.path.join(server.STATE, name, "failed-server.log"), "w") as f:
                 f.write(server.logs(name))
@@ -86,8 +106,8 @@ def main(slugs: list) -> int:
             mobile.stop(name)
             server.down(name)
 
-    def beside(r: subprocess.CompletedProcess, ports: list) -> subprocess.CompletedProcess:
-        """The scenarios passed: what our server sent after each recorded option and the acts that follow it, against the official recordings."""
+    def beside(slugs: list, ports: list):
+        """(change, line) for each recorded option, its scenarios having passed: what our server sent after each recorded option and the acts that follow it, against the official recordings."""
         recorded = {(s, x["id"], op): ids for s in slugs for x in changes[s].criteria for op, ids in x.get("recorded", {}).items()}
         folder = os.environ.get("HD_RECORDINGS", "")
         ours = desktop.transcripts(name, *ports) if recorded and folder else []
@@ -98,16 +118,13 @@ def main(slugs: list) -> int:
                 compared[op] = *ab.compare(ours, (open(p, errors="replace").read() for p in files), op), ", ".join(os.path.basename(p)[:-4] for p in files)
             why, what, shown = compared[op]
             if why is None:
-                r.stdout += f"ok {s} {id}@recording not compared: rsprox {shown} shows {what}\n"
+                yield s, f"ok {s} {id}@recording not compared: rsprox {shown} shows {what}\n"
             elif why:
-                r.stdout += f"FAIL verify/{id}@recording {s}: after {op}, {'; '.join(why)} -> rsprox {shown}\n"
-                r.returncode = 1
+                yield s, f"FAIL verify/{id}@recording {s}: after {op}, {'; '.join(why)} -> rsprox {shown}\n"
             else:
-                r.stdout += f"ok {s} {id}@recording after {what}, as rsprox {shown}\n"
-        if recorded and folder and not ours:
-            r.stdout += "FAIL verify/recording@recording " + slugs[0] + ": no desktop of the replay left an RSProx recording that decodes -> stack/desktop.py transcripts\n"
-            r.returncode = 1
-        return r
+                yield s, f"ok {s} {id}@recording after {what}, as rsprox {shown}\n"
+        for s in dict.fromkeys(s for s, _, _ in recorded) if folder and not ours else ():
+            yield s, f"FAIL verify/recording@recording {s}: no desktop of the replay left an RSProx recording that decodes -> stack/desktop.py transcripts\n"
 
     try:
         if missing := [c for c in on if c not in START]:
@@ -115,15 +132,17 @@ def main(slugs: list) -> int:
         tree = server.built(checkout, os.environ["HD_LIVE"])
         if not on:
             return 0
-        first = played()
-        if first.returncode != 1 or os.environ.get("HD_PREMISE"):   # a premise's refusal starts a dev run, whose check plays it again
-            print(first.stdout, end="")
-            return first.returncode
-        again = played()   # a refusal is one that repeats
-        if again.returncode:
-            print(again.stdout, end="")
-            return again.returncode
-        print("unsteady, neither passed nor refused: failed once, then passed on fresh accounts\n" + first.stdout.replace("FAIL ", "first: "), end="")
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(failed)
+        code, said = played(slugs, tell)
+        if code != 1 or os.environ.get("HD_PREMISE"):   # a premise's refusal starts a dev run, whose check plays it again
+            print("".join(said.values()), end="")
+            return code
+        code, again = played([s for s in slugs if fails(said[s])])   # a refusal is one that repeats
+        print("".join(again.values()), end="")
+        if code:
+            return code
+        print(f"unsteady, neither passed nor refused: failed once, then passed on fresh accounts: {' '.join(again)}; what failed: {failed}")
         return 75
     except server.Failed as e:
         print(e)

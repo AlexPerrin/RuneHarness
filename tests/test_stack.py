@@ -408,20 +408,65 @@ class Stack(unittest.TestCase):
         self.assertEqual("static.runelite.net does not answer", phone(silent="static.runelite.net"))
         self.assertIn("were not tried", mobile.reachable(lambda *a: ""))   # adb that answers nothing proves nothing
 
-    def test_a_scenario_refuses_only_when_it_fails_twice(self):
-        change = SimpleNamespace(criteria=[{"id": "a", "steps": [{}]}])
-        for codes, want in (([0], 0), ([1, 1], 1), ([1, 0], 75), ([75], 75)):
-            left = [subprocess.CompletedProcess([], c, "FAIL verify/a said x -> s\n" if c == 1 else "ok a\n") for c in codes]
-            with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, down=mock.DEFAULT) as on, \
-                    mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), mock.patch.object(replay, "clients", return_value={}), \
-                    mock.patch.object(replay.desktop, "unanswered", return_value="/kept") as kept, \
-                    mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value={"x": change}), \
-                    mock.patch.object(replay.subprocess, "run", side_effect=left), mock.patch.dict(os.environ, HD_LIVE="l"), \
-                    contextlib.redirect_stdout(io.StringIO()) as said:
-                self.assertEqual(want, replay.main(["x"]))
-            self.assertEqual((len(codes), len(codes)), (on["up"].call_count, on["down"].call_count))
-            self.assertEqual((codes == [75], codes == [75]), (kept.called, "kept: /kept" in said.getvalue()))   # before the clients are gone
-            self.assertEqual(want == 1, "FAIL" in said.getvalue())   # land.py reads FAIL lines as the change's
+    def replayed(self, *passes, premise=False, transcripts=()):
+        """A replay of a, b and c, of which b and c have an official recording. passes: what verify.py exits with for each change played in each pass."""
+        changes = {s: SimpleNamespace(criteria=[{"id": s, "steps": [{}], **({"recorded": {"Talk-to": [1]}} if s != "a" else {})}]) for s in "abc"}
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        name, played, seen, said, kept = os.path.basename(os.getcwd()), [], [], io.StringIO(), os.path.join(t.name, f"{os.path.basename(os.getcwd())}.failed")
+        with open(kept, "w") as f:
+            f.write("of the replay before\n")
+
+        def look():
+            file = open(kept).read() if os.path.exists(kept) else ""
+            self.assertEqual(file, "".join(x for x in said.getvalue().splitlines(True) if x.startswith("first pass: ")))
+            return file.count("FAIL")
+
+        def up(*_, **__):
+            os.makedirs(os.path.join(t.name, name), exist_ok=True)
+            server.cleared(os.path.join(t.name, name))
+            played.append([])
+            seen.append(look())
+
+        def verify_run(argv, **_):
+            slug, = argv[2:]
+            seen.append(look())
+            played[-1].append(slug)
+            code = passes[len(played) - 1].get(slug, 0)
+            return subprocess.CompletedProcess([], code, f"FAIL verify/{slug}@desktop {slug}: x -> s\n" if code == 1 else f"ok {slug}\n")
+        with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=up, down=mock.DEFAULT, STATE=t.name) as on, \
+                mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), mock.patch.object(replay, "clients", return_value={}) as clients, \
+                mock.patch.object(replay.desktop, "unanswered", return_value="/kept") as unanswered, mock.patch.object(replay.desktop, "transcripts", side_effect=list(transcripts)), \
+                mock.patch.object(replay.ab, "recordings", return_value=[]), mock.patch.object(replay.ab, "compare", return_value=([], "Talk-to")), \
+                mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
+                mock.patch.object(replay.subprocess, "run", side_effect=verify_run), \
+                mock.patch.dict(os.environ, HD_LIVE="l", HD_RECORDINGS="/r" if transcripts else "", HD_PREMISE="1" if premise else ""), \
+                contextlib.redirect_stdout(said):
+            code = replay.main(["a", "b", "c"])
+        self.assertEqual(len(played), on["down"].call_count)
+        self.assertEqual([mock.call(name, mock.ANY, {})] * sum(map(len, played)), clients.call_args_list)
+        self.assertEqual(75 in passes[0].values(), unanswered.called)   # before the clients are gone
+        refused = [x.split()[1] for x in said.getvalue().splitlines() if x.startswith("FAIL ")]   # what land.py reads as the change's
+        return code, ["".join(p) for p in played], seen, refused, said.getvalue()
+
+    def test_a_scenario_refuses_only_when_it_fails_twice_and_only_what_failed_is_played_again(self):
+        self.assertEqual((0, ["abc"], [0, 0, 0, 0], []), self.replayed({})[:4])
+        # each failure is said, and in the file, before the next change is played and through the second pass's new server
+        self.assertEqual((1, ["abc", "ac"], [0, 0, 1, 1, 2, 2, 2], ["verify/c@desktop"]), self.replayed({"a": 1, "c": 1}, {"c": 1})[:4])
+        code, played, _, refused, said = self.replayed({"b": 1}, {})
+        self.assertEqual((75, ["abc", "b"], []), (code, played, refused))
+        self.assertIn("unsteady", said)
+        code, played, _, refused, said = self.replayed({"a": 1, "b": 75})   # a client that did not answer ends it
+        self.assertEqual((75, ["ab"]), (code, played))
+        self.assertIn("kept: /kept", said)
+        self.assertEqual((1, ["abc"], ["verify/b@desktop"]), (lambda r: (r[0], r[1], r[3]))(self.replayed({"b": 1}, premise=True)))
+
+    def test_a_comparison_that_fails_is_played_again_for_the_changes_compared(self):
+        code, played, _, refused, _ = self.replayed({}, {}, transcripts=([], []))
+        self.assertEqual((1, ["abc", "bc"], ["verify/recording@recording"] * 2), (code, played, refused))
+        code, played, _, refused, said = self.replayed({}, {}, transcripts=([], ["ours"]))
+        self.assertEqual((75, ["abc", "bc"], []), (code, played, refused))
+        self.assertEqual(2, said.count("first pass: FAIL verify/recording@recording"))
 
     def test_a_desktop_that_does_not_answer_leaves_what_tells_why(self):
         """Each of its JVMs' stacks, its logs and the host's facts; a program that does not answer either says so in its file."""

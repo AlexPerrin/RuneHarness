@@ -70,30 +70,44 @@ server's change of hands) and every track in `drives` on the user's yes. What st
 
 What is left, in order. Read the facts first: `python3 harness/hd.py` from `~/RuneHarness`, and
 `tmux capture-pane -p -t '=rune-orchestrator-RuneHarness:'` for what the orchestrator is at.
-1. **The fork's step** is done: its last five changes are live, server c4de67ae0. shop-gaius-two-handed-shop and
-   fork-lumbridge-guide-monster-advice-crash, refused at the landing for a conflict, wait for a dev run like any change.
-2. **The first library landing** is done: `central-sign-in-survives-restart` is live through `stack.lock` (Central 18a83e59d, server
-   68dfaf56d). Its judge saw a mobile and a desktop log in with Play Now alone after a restart. An app signed in before that landing signs
-   in once more, its data cleared if it stays on LoginIndex 30.
-3. **The login crash** is done: `client-login-loading-double-free` is live, client 95dad2f. The game's OpenSSL had no locks, so two requests
-   ending together freed the same table twice; the app gives it them at load. 50 starts of the fixed APK had no crash, the unfixed one crashed
-   once in ten. No card carries it to a release: that is the user's word.
-4. **Upstream main** is done: fe87af638 is live, server 46a1aac88, through `fork-staging-merges-main-643`. Its fix (a list and the cache's
-   tables shared between threads) is upstream's bug too; it goes upstream only as a card, on the user's word.
-5. **The definition on the real repos.** Both are written: the client's 1,607 of 1,730, the server's 51 of 8,373 at the last count. The step
-   is done: of a first batch of 8 of the units live already handles, 6 closed with no run, dialogue-fred-the-farmer passes on live and waits
-   for the user's close, dialogue-goblin-cook is with its dev. `hd measure fork --limit <n>` files more of the 19 left.
-6. **The orchestrator's supervisor** still runs the `orchestrator.sh` it started with, which puts a restarted session under a 3 GB limit that the
-   user does not want: started again from the script once `hd` shows no live run and the user agrees.
-7. **The end.** The items of "Not built" are filed. What is left: the page is revised from the docs, this file is removed.
+1 to 5 are done: the fork's landings, the first library landing (a sign-in outlives a restart), the login crash (client 95dad2f), upstream
+main (fe87af638 in live) and the first units of the definition, 52 of the server's 8,373 done, the client's 1,607 of 1,730. What they leave goes
+on as ordinary changes in `hd`: shop-gaius-two-handed-shop waits for a dev run for its conflict, and `hd measure fork --limit <n>` files more of
+the 19 units live already handles. No card carries the login crash's fix to a release: that is the user's word.
 
-Waiting on the user: the card `content/lab-v10-notes` (a comment on pr-lab#5: approve, hold or close); a backup of the live
-server's database and keys, offered and not answered. RSProt's fork (`~/src/rsprot`) is not in `hd.yaml`: it has no check of ours yet.
+6. **The orchestrator's supervisor** (the user's yes: "restart", 2026-12-27). The supervisor that runs is an old copy of `orchestrator.sh`,
+   which puts the next session it starts under a 3 GB limit the user does not want. `hd restart` is not the way: the old copy would start the
+   successor. The orchestrator was asked to start nothing new and to let its runs end. Then, in this order:
+   - `python3 harness/hd.py` shows no `live` line and no `land.py` runs (`pgrep -af 'harness/land\.py'`).
+   - The supervisor is ended first (the bash of `harness/orchestrator.sh` that is the pane of tmux `rune-orchestrator-RuneHarness`; on 2026-12-27
+     pid 2122971), then its claude (2122988). Read both again before: `tmux list-panes -t '=rune-orchestrator-RuneHarness:' -F '#{pane_pid}'`.
+   - `tmux new-session -d -s rune-orchestrator-RuneHarness -c ~/RuneHarness ~/RuneHarness/harness/orchestrator.sh`
+   - The step ends when the new session acts on `hd`'s list, `/proc/<supervisor>/fd/255` is not a deleted file, and `memory.max` of the claude's
+     cgroup and of those above it is `max`.
+   - The new orchestrator is told what `hd` does not show: every run that starts a mobile, and every client landing or `--check`, goes under
+     `flock state/phone.lock`, then `flock -s state/stack/live.lock` inside it, and each client run is told so, as two phones
+     leave Windows about 4 GB; the next judge of server-npc-customisation starts from evidence/server-npc-customisation/rules.md (it failed three
+     judges on `body-model`); client-varp6240-ops-visible-live waits for the user with the driver (close, recommended, or more);
+     h-mobile-world-switcher-loading and h-mobile-picked-world-start-hang share one cause; dialogue-goblin-cook is answered (the recording) and
+     has its `premise` to play.
+7. **The end.** The items of "Not built" are filed. What is left, once step 6 is done:
+   - The page (slug c9f85c1d-dacd-4294-b285-1d2b1951f1ad) is revised with `edit_version`, its look kept: the line of its state (date, `main`, tests, what it drives); the
+     register's mobile sign-in item (closed) and, in section 2, `./check` failures found; section 3's gap table (`hd progress fork --gaps`), the disk
+     and emulator hygiene of ARCHITECTURE "Stack"; section 5's "running from main today", lines of code (`wc -l harness/*.py stack/*.py`) and the
+     rows "not yet measured" (`harness/kpi.py`); section 6, where the cutover's steps are done and "v10 has never driven a real repository" goes.
+   - This file is removed, with what names it: CLAUDE.md, README.md, the other docs. What must outlive it goes to its owner first (the way to work
+     on this machine, the keys with no copy, v9's container and volume, the clans' hold).
+
+Waiting on the user, none of it blocking: the card `content/lab-v10-notes` (a comment on pr-lab#5: approve, hold or close); a backup of the
+live server's database and keys, offered and not answered; whether the fix of fork-staging-merges-main-643 (an engine list shared by every
+inventory, which could delete another item) goes to OpenRune as a card. The user does not operate the clients: an agent does any client step.
+RSProt's fork (`~/src/rsprot`) is not in `hd.yaml`: it has no check of ours yet.
 
 How to work here: v10's branch and `main` are pushed together (`git push origin v10:main v10`) once `./check` passes, then
 `python3 harness/land.py --deploy harness` from `~/RuneHarness`, whose checkout also holds the local commits of `changes/`. The machine is
 remote and the user away: no build outside `land.py` or `room.build`, one trial phone at a time and none with Windows near 1 GB free, no memory limits, and WSL, Docker and tailscaled are
-never restarted. The orchestrator's session and the driver's are not ours to stop; what they should know goes by message.
+never restarted. The driver's session is not ours to stop, nor the orchestrator's but for
+step 6; what they should know goes by message.
 
 Clans and friends chat go on, on the fork alone: neither has a `feature:`, so neither has a card, until the user's word.
 

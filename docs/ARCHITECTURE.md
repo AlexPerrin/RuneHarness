@@ -51,7 +51,7 @@ copy's card `pr-release-243.3-v0.1.3-client` is a trial and is never published.
 | fact | stored as | written by |
 |---|---|---|
 | what is wanted | `change.md`: front matter `track priority deps feature goal hold closed units replaced`, title, body | the user, a plan run, `hd new` |
-| what done means | `criteria.json`: `{id, text, source, on?, steps?, paths?}`: `steps` are replayed, `paths` are all the landing lets the change touch, a criterion with neither says why in `judged`. Agreed as the last commit `<slug>: criteria` of this checkout, or an answer after it, holds them; a package's are standing (`facts.STANDING`) | `hd criteria`, before the code: the generators at filing, or the dev's own run |
+| what done means | `criteria.json`: `{id, text, source, on?, steps?, paths?}`: `steps` are replayed, `paths` are all the landing lets the change's own commits and edits on the merge touch, a criterion with neither says why in `judged`. Agreed as the last commit `<slug>: criteria` of this checkout, or an answer after it, holds them; a package's are standing (`facts.STANDING`) | `hd criteria`, before the code: the generators at filing, or the dev's own run |
 | a question, its answer | `ask.yaml`: `{text, options: [{id, text, effect?}], recommend?, propose?, answer?, words?}`; effects `dep`, `waive`, `add`, `correct` (the criteria in `propose` replace their ids), `accept-difference`, `close`; the asking run waits in `hd answered` unless the question is the user's | `hd ask`, `hd answer` |
 | the code | the branch `<prefix>/<slug>`; a package's is its feature | dev |
 | the dev says it is done | `refs/hd/<slug>/ready` | `hd ready` |

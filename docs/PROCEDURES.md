@@ -38,7 +38,7 @@ the register when a row shows a redundancy.
 | D3 | The branch merged with live, in a worktree | dev runs the command | `land.py --check`: `merge`, `worktree` | code |
 | D4 | Custom ids numbered, id files merged by name | `land.py` | `ids.renumber`, `ids.union` | code |
 | D5 | The repo's check | `land.py` | `land.check` runs `./check --base <live>`; cached per tree in `state/ok/` | check |
-| D6 | Scope: only the criteria's paths are touched | `land.py` | `land.scoped` | check |
+| D6 | Scope: the change's own commits, and its edits on the merge, touch only the criteria's paths; what else upstream main brings is not the change's | `land.py` | `land.scoped` | check |
 | D7 | The scenarios replayed on a server and clients of their own | `land.py` | `land.verify` runs `stack/replay.py` or `stack/client_replay.py`, which run `stack/verify.py`; cached per tree and scenario set | replay |
 | D8 | Client only: the device log holds no exception; the network holds only allowed hosts | replay | `client_replay.thrown`; `stack/network.py`, when the network inputs changed | replay |
 | D9 | Marked ready | dev | `hd.py ready`: mark `refs/hd/<slug>/ready`; refuses added non-route steps when nothing is judged | code |

@@ -439,6 +439,28 @@ def has_code(c: Change) -> bool:
     return bool(at) and git(c.repo.path, "rev-list", "--count", f"{c.repo.base}..{at}") != "0"
 
 
+@functools.lru_cache(maxsize=None)
+def unpicked(repo: Repo, landed: str, head: str) -> tuple:
+    """The commits a landing brought to live, but upstream main's, that a head lacks, each as `<sha> <subject>`. A pick has another id, so a
+    commit is held where the head's history has its author, author date and subject, committed no earlier than it (a pick keeps
+    them, adapted or not; a commit amended since is another), or where applying it to the head changes nothing."""
+    log = lambda *revs: [x.split("\x1f") for x in git(repo.path, "log", "--reverse", "--no-merges", "--format=%H%x1f%ct%x1f%ae %at %s%x1f%h %s", *revs).splitlines()]
+    new = log(landed, f"^{landed}^1", f"^{repo.base}", f"^{head}")
+    picks = {}
+    for _, at, who, _ in log(head) if new else ():
+        picks[who] = max(int(at), picks.get(who, 0))
+    tree = git(repo.path, "rev-parse", f"{head}^{{tree}}")
+    there = lambda sha: git(repo.path, "merge-tree", "--write-tree", f"--merge-base={sha}^", head, sha, ok=(0, 1)).split("\n")[0] == tree
+    return tuple(name for sha, at, who, name in new if picks.get(who, -1) < int(at) and not there(sha))
+
+
+def lacks(cfg: Config, all: dict, c: Change) -> str:
+    """What a package's head lacks of its landed members, or ''."""
+    head = tip(c)
+    left = {m: unpicked(c.repo, sha, head) for m in c.members if head and (sha := landing(cfg, all[m]))}
+    return "; ".join(f"{m} ({', '.join(names)})" for m, names in left.items() if names)
+
+
 def is_ancestor(repo: Repo, a: str, b: str) -> bool:
     r = subprocess.run(["git", "-C", repo.path, "merge-base", "--is-ancestor", a, b], capture_output=True)
     return r.returncode == 0   # 128: a commit this clone does not have is no ancestor
@@ -604,6 +626,8 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
         return Step("wait", f"upstream main already names {theirs}: `land.py --from {c.repo.base}` lands it, then its scenarios are played there")
     if not at or not r or r.commit != at:
         return Step("run", f"{c.branch} is not marked ready" if at else "no code", "dev", "code")
+    if left := lacks(cfg, all, c):   # a member landed since the mark: no build, judge or card of a head without it
+        return Step("run", f"{at[:7]} lacks {left}", "dev", "code")
     v = current_verdict(c)
     if c.members and not c.repo.releases and not (v and not v.data["ok"]) and not stood(c):   # before its judge, who reads its texts by it
         return Step("check", f"ready at {at[:7]}: that head has not passed alone on upstream main")

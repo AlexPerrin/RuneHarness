@@ -73,7 +73,8 @@ flowchart TD
   A -->|no| W{held, a dep not live, an open ask?} -->|yes| X([wait])
   W -->|no| C{agreed criteria?} -->|no| Q1[dev: criteria, then code]
   C -->|yes| R{ready mark at the tip?} -->|no| V1[dev]
-  R -->|yes| P{a PR's package whose head has not passed alone?} -->|yes| K0[land.py --check]
+  R -->|yes| M{a package whose head lacks a member's commit?} -->|yes| V1
+  M -->|no| P{a PR's package whose head has not passed alone?} -->|yes| K0[land.py --check]
   K0 -->|refused| V1
   P -->|no| N{a judged criterion?} -->|no| L0[land.py]
   N -->|yes| J{a current verdict?} -->|no| Q2[qa judge]
@@ -84,7 +85,9 @@ flowchart TD
 
 A dependency is met once it landed; for a change off the server, once the test server runs it. A library's change is live
 once staging's `stack.lock` holds it. A package is derived: the changes of one `feature:` on one repo, in dependency
-order; it waits for its members to land, and code it lacks is a new member (`hd new --blocks <package>` gives it the feature). Where a member depends on a change of another
+order; it waits for its members to land, and code it lacks is a new member (`hd new --blocks <package>` gives it the feature).
+A head that lacks a commit a landed member brought to live is its dev's, and `hd ready` refuses it (`facts.unpicked`): the head holds a commit when
+its history has the pick (same author, author date and subject, committed no earlier) or applying the commit to it changes nothing. Where a member depends on a change of another
 feature, a PR's package then waits until upstream `main` holds that feature's PR: the commit GitHub names as its merge, or its squash, is in the clone's. A replaced feature's package waits for the first PRs that take its place (Publish), and has no dev or qa run.
 
 ## Check

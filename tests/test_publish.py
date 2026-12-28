@@ -128,6 +128,40 @@ class Publish(Sandbox):
         self.hd("card", "feat/x", ok=1)
         self.land(slug, ok=2)   # and it never lands
 
+    def test_a_head_without_a_landed_members_commit_is_its_devs_run_and_never_a_check_a_judge_or_a_card(self):
+        slug, w = "pr-feat-x-server", self.d / "server/.worktrees/pr-feat-x-server"
+        lacks = lambda sha, member: (self.assertIn(f'Agent(dev, "hd show {slug} code")', self.next(slug)), self.assertIn(f"lacks {member} ({sha[:7]}", self.next(slug)),
+                                     self.assertIn(f"lacks {member}", self.hd("card", "feat/x", ok=1)), self.assertIn(f"lacks {member}", self.hd("ready", slug, ok=1)))
+        def member(name, code):   # on live, off what live has
+            self.change(name, feature="feat/x", deps="x")
+            self.git("server", "worktree", "add", "-q", "-b", f"dev/{name}", f".worktrees/{name}", "fork/staging")
+            sha = self.commit(name, code_txt=code)
+            self.hd("ready", name)
+            self.judge(name)
+            self.land(name)
+            return sha
+        pick = lambda sha: sh(w, "git", "cherry-pick", sha, env=self.env)
+        self.package()
+        self.assertIn("card feat/x", self.next("feat/x"))
+        y = member("y", "one\ntwo\nY\n")   # after the mark and the verdict
+        lacks(y, "y")
+        pick(y)
+        self.hd("ready", slug)
+        self.assertTrue(self.next(slug).startswith("check "), self.next(slug))   # held under another id
+        z = member("z", "one\ntwo\nZ\n")   # the same line: y applied to the head no longer changes nothing
+        lacks(z, "z")
+        (w / "code.txt").write_text("one\ntwo\nadapted\n")
+        sh(w, "git", "commit", "-qa", "-C", z, env=self.env)   # as a pick whose conflict was resolved
+        self.hd("ready", slug)
+        self.assertTrue(self.next(slug).startswith("check "), self.next(slug))
+        sh(w, "git", "reset", "-q", "--hard", "HEAD~1", env=self.env)
+        self.commit(slug, code_txt="one\ntwo\nZ\n")   # the whole of z, in a commit of another name
+        self.hd("ready", slug)
+        self.assertTrue(self.next(slug).startswith("check "), self.next(slug))
+        sh(w, "git", "reset", "-q", "--hard", "HEAD~1", env=self.env)
+        sh(w, "git", "commit", "-q", "--allow-empty", "-C", z, env={**self.env, "GIT_COMMITTER_DATE": "2020-01-01T00:00:00Z"})   # picked before z was amended into what landed
+        self.assertIn(f"lacks z ({z[:7]}", self.hd("ready", slug, ok=1))
+
     def test_nothing_is_written_before_the_approval_and_only_the_card_after(self):
         head = self.package()
         self.assertIn(f"card feat/x @{head[:7]} is ready to draw", self.next("feat/x"))

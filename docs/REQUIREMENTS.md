@@ -104,7 +104,7 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   marking the same commit ready again when an environment fact it failed on is fixed. A failure in a text alone is
   fixed in place, without a dev run.
 - **G4** An upstream PR is a feature's package, self-contained: upstream main (or the PR's published head) plus its
-  member changes' commits in dependency order, not squashed, no commit of another PR, a pin or a fork-only change;
+  member changes' commits in dependency order, none missing, not squashed, no commit of another PR, a pin or a fork-only change;
   upstream's own jobs, its nightly build and boot included, pass on that head alone before its card, its texts are judged against
   its net diff. A member depending on another feature's change holds only the package until that PR merges, never the
   dev work; a conflict applying a member is the package's dev step.

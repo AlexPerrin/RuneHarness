@@ -105,9 +105,8 @@ server's change of hands) and every track in `drives` on the user's yes. What st
 
 What is left, in order. Read the facts first: `python3 harness/hd.py` from `~/RuneHarness`, and
 `tmux capture-pane -p -t '=rune-orchestrator-RuneHarness:'` for what the orchestrator is at.
-1. **The fork's step.** Three changes are left to land: fork-mobile-run-orb, varrock-thessalia-makeover, zanaris-fairy-chef-talk; the
-   orchestrator lands them, and a batch no longer shares its accounts. shop-gaius-two-handed-shop and
-   fork-lumbridge-guide-monster-advice-crash wait for a dev run for their conflicts. The step ends when the three are live or with a dev.
+1. **The fork's step** is done: its last five changes are live, server c4de67ae0. shop-gaius-two-handed-shop and
+   fork-lumbridge-guide-monster-advice-crash, refused at the landing for a conflict, wait for a dev run like any change.
 2. **The first library landing** is done: `central-sign-in-survives-restart` is live through `stack.lock` (Central 18a83e59d, server
    68dfaf56d). Its judge saw a mobile and a desktop log in with Play Now alone after a restart. An app signed in before that landing signs
    in once more, its data cleared if it stays on LoginIndex 30.

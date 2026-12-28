@@ -36,6 +36,9 @@ if url.endswith("/pulls") and method == "POST":
     s["pr"] = {"number": 7, "state": "open", "draft": True, "title": data["title"], "body": data["body"], "merged_at": None, "node_id": "N7",
                "head": {"sha": os.popen(f"git -C {d}/server-fork.git rev-parse " + data["head"].split(":")[1]).read().strip()}}
     out(201, s["pr"])
+for branch, pr in s.get("parts", {}).items():   # the PRs of the features that replace feat/x
+    if f"/pulls?head=AlexPerrin:{branch}&" in url: out(200, [pr])
+    if url.endswith(f"/pulls/{pr['number']}"): out(200, pr)
 if "/pulls?" in url: out(200, [s["pr"]] if s["pr"] and ("/server/" not in url or ":feat/x&" in url) else [])
 if url.endswith("/pulls/7") and method == "PATCH": s["pr"].update(data); out(200, s["pr"])
 if url.endswith("/pulls/7"): out(200, s["pr"])
@@ -180,8 +183,23 @@ class Publish(Sandbox):
         self.hd("approve", "feat/x", head[:7])
         self.hd("publish", "feat/x")
 
-    def part(self, name, ready=True):
-        """A feature that replaces another: landed, its package passed when ready."""
+    def pr(self, name, number=8, **kw):
+        """The PR of a feature that replaces another, as GitHub has it."""
+        g = self.github()
+        g.setdefault("parts", {})[f"feat/{name}"] = {"number": number, "state": "open", "draft": False, "title": f"feat: part {name}", "body": "", "node_id": "N",
+                                                     "head": {"sha": "0" * 40}, "merged_at": None, "merge_commit_sha": None, **kw}
+        (self.d / "github.json").write_text(json.dumps(g))
+
+    def first(self):
+        """feat/x replaced by feat/y, whose PR is open, and feat/z, which builds on it and has neither PR nor text."""
+        self.published()
+        self.part("y")
+        self.change("z", feature="feat/z", deps="y")
+        self.hd("replaced", "feat/x", "feat/y", "feat/z")
+        self.pr("y")
+
+    def part(self, name):
+        """A feature that replaces another: landed, its package passed."""
         self.change(name, feature=f"feat/{name}")
         self.commit(name, **{f"{name}_txt": "1\n"})
         self.hd("ready", name)
@@ -194,25 +212,39 @@ class Publish(Sandbox):
         (d / "pr-title.txt").write_text(f"feat: part {name}\n")
         self.commit(slug, branch=f"feat/{name}", **{f"{name}_txt": "1\n"})
         self.hd("ready", slug)
-        if ready:
-            self.judge(slug)
+        self.judge(slug)
 
-    COMMENT = "Closing this PR, replaced by:\n\n- feat: part y\n- feat: part z"
+    COMMENT = "Closing this PR, replaced by:\n\n- feat: part y (#8)\n- feat: z"
 
     def closing(self) -> str:
         """The closing card drawn: what an approval of it names."""
         return self.hd("card", "feat/x").split("@")[1][:7]
 
-    def test_a_replaced_feature_waits_for_the_cards_of_its_parts_then_comments_and_closes(self):
+    def test_a_replaced_feature_waits_for_the_pr_of_its_first_part_then_comments_and_closes(self):
         self.published()
         self.part("y")
-        self.part("z", ready=False)
+        self.change("z", feature="feat/z", deps="y")
         writes = len(self.github()["writes"])
         self.hd("replaced", "feat/x", "feat/y", "feat/z")
-        self.assertIn("no card yet of feat/z", self.next("pr-feat-x-server"))
-        self.assertEqual(self.next("feat/x"), "")
-        self.hd("card", "feat/x", ok=1)
-        self.judge("pr-feat-z-server")
+
+        def waits(why="no open PR yet of feat/y"):
+            self.assertTrue(self.next("pr-feat-x-server").rstrip().endswith(why), self.next("pr-feat-x-server"))
+            self.assertEqual(self.next("feat/x"), "")
+            self.hd("card", "feat/x", ok=1)
+        self.assertIn("is ready to draw: hd card feat/y", self.hd())
+        waits()
+        self.hd("approve", "feat/y", self.hd("card", "feat/y").split("@")[1][:7])
+        self.assertIn("steps left: hd publish feat/y", self.hd())
+        waits()
+        self.pr("y", state="closed")
+        waits()
+        gh = (self.d / "bin/gh").read_text()
+        (self.d / "bin/gh").write_text("#!/bin/sh\nexit 1\n")
+        waits("the PR of feat/y: GitHub did not answer")
+        (self.d / "bin/gh").write_text(gh)
+        self.pr("y", state="closed", merged_at="then")
+        self.assertIn("is ready to draw", self.next("feat/x"))
+        self.pr("y")
         self.assertIn("is ready to draw", self.next("feat/x"))
         card = self.hd("card", "feat/x")
         self.assertIn(f"1 Up/server: comment   ── text ──\n{self.COMMENT}\n  2 Up/server: close the PR\n  yes:", card)
@@ -226,9 +258,7 @@ class Publish(Sandbox):
         self.assertIn("no open PR left", self.hd("card", "feat/x", ok=1))
 
     def test_a_close_killed_around_either_write_goes_on_with_one_comment(self):
-        self.published()
-        self.part("y")
-        self.part("z")
+        self.first()
         kept = (self.d / "github.json").read_text()
         for when in ("before POST", "after POST", "before PATCH", "after PATCH"):
             with self.subTest(when):
@@ -249,10 +279,7 @@ class Publish(Sandbox):
                 self.assertEqual(([c["body"] for c in g["comments"]], g["pr"]["state"]), (["Did x.", self.COMMENT], "closed"))
 
     def test_a_refused_close_is_drawn_again_and_its_comment_is_not_posted_twice(self):
-        self.published()
-        self.part("y")
-        self.part("z")
-        self.hd("replaced", "feat/x", "feat/y", "feat/z")
+        self.first()
         self.hd("approve", "feat/x", self.closing())
         (self.d / "kill").write_text("before PATCH")
         self.hd("publish", "feat/x", ok=-9)
@@ -283,12 +310,12 @@ class Publish(Sandbox):
         from unittest import mock
 
         import publish
-        part = lambda f, up="Up/server": types.SimpleNamespace(feature=f, repo=types.SimpleNamespace(upstream=up), read=lambda n: f"feat: {f}\n")
+        part = lambda f, up="Up/server", text="feat: {}\n": types.SimpleNamespace(feature=f, title=f"feat: the members of {f}", repo=types.SimpleNamespace(upstream=up), read=lambda n: text.format(f))
         prs = {"a": {"number": 8, "state": "open", "merged_at": None, "title": "feat: a, live"}, "b": {}, "c": {"number": 9, "state": "closed", "merged_at": None, "title": "old"},
                "d": {"number": 3, "state": "closed", "merged_at": "then", "title": "feat: d"}, "e": None}
         with mock.patch.object(publish, "pr_of", lambda p: prs[p.feature]):
-            self.assertEqual(publish.replacement(part("x"), [part("a"), part("b"), part("c"), part("d", "Up/central")]).splitlines()[2:],
-                             ["- feat: a, live (#8)", "- feat: b", "- feat: c", "- feat: d (Up/central#3)"])
+            self.assertEqual(publish.replacement(part("x"), [part("a"), part("b"), part("c", text=""), part("d", "Up/central")]).splitlines()[2:],
+                             ["- feat: a, live (#8)", "- feat: b", "- feat: the members of c", "- feat: d (Up/central#3)"])
             self.assertIsNone(publish.replacement(part("x"), [part("e")]))
 
     def test_a_package_waits_until_upstream_main_holds_the_feature_a_member_builds_on(self):
@@ -346,6 +373,28 @@ class Publish(Sandbox):
         self.assertEqual(waits(y, c("x")), "")   # fork-only: no PR will bring it
         self.assertEqual(waits(y, c("x", feature="feat/x", closed="dropped")), "")
         self.assertEqual(waits(c("v", client, feature="release/1", deps=("x",)), c("x", feature="feat/x")), "")   # a release stands on live
+
+    def test_the_first_parts_are_those_that_build_on_no_other_named_one(self):
+        import types
+        from unittest import mock
+
+        import facts
+        server = facts.Repo("server", "/", "origin", "main", "refs/remotes/origin/main", upstream="Up/server")
+        cfg = types.SimpleNamespace(changes="/none", repos={"server": server})
+        there = {"state": "open", "merged_at": None}
+
+        def waits(prs, *cs):
+            all = {c.slug: c for c in cs}
+            with mock.patch.object(facts, "pull", lambda p: prs.get(p.feature, {})):
+                return facts.unreplaced(cfg, all, facts.packages(cfg, all)["pr-feat-x-server"])
+        c = lambda slug, *deps, f="", **kw: facts.Change(slug, server, "/none", slug, feature=f or f"feat/{slug}", deps=deps, **kw)
+        x = c("x", replaced=("feat/a", "feat/b"))
+        self.assertEqual(waits({"feat/a": there}, x, c("a"), c("b", "a")), "")
+        self.assertEqual(waits({"feat/b": there}, x, c("a"), c("b", "a")), "no open PR yet of feat/a")
+        self.assertEqual(waits({"feat/a": there}, x, c("a"), c("b")), "no open PR yet of feat/b")   # neither builds on the other: both are first
+        self.assertEqual(waits({"feat/a": there}, x, c("a", "w"), c("w"), c("b", "a")), "")   # what it builds on takes no part in the replacement
+        self.assertEqual(waits({"feat/a": there}, x, c("a"), c("a2", "b", f="feat/a"), c("b", "a")), "no open PR yet of feat/b")   # each builds on the other
+        self.assertEqual(waits({"feat/a": there}, x, c("a"), c("b", closed="dropped")), "no open PR yet of feat/b")   # nothing is left of it
 
     def test_a_held_feature_has_no_card(self):
         self.package()

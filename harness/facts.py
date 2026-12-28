@@ -182,7 +182,7 @@ def packages(cfg: Config, all: dict) -> dict:
         for m in members:
             visit(m.slug)
         slug = f"pr-{feature.replace('/', '-')}-{key}"
-        out[slug] = Change(slug, cfg.repos[key], os.path.join(cfg.changes, slug), feature, min(m.priority for m in members),
+        out[slug] = Change(slug, cfg.repos[key], os.path.join(cfg.changes, slug), "; ".join(all[s].title for s in order), min(m.priority for m in members),
                            feature=feature, members=tuple(order), hold=next((m.hold for m in members if m.hold), ""),
                            replaced=tuple(dict.fromkeys(f for m in members for f in m.replaced)))
     return out
@@ -494,21 +494,37 @@ def unmet(cfg: Config, all: dict, c: Change) -> str:
 
 
 @functools.lru_cache(maxsize=None)   # many packages build on one: asked once a list
+def pull(p: Change) -> dict | None:
+    """The package's PR as GitHub has it: {} when there is none, None when GitHub did not answer."""
+    import publish   # it reads GitHub, and imports this module
+    return publish.pr_of(p)
+
+
+def stands(pr: dict) -> bool:
+    """The PR is open or was merged: it is there to be named."""
+    return bool(pr) and bool(pr["state"] == "open" or pr["merged_at"])
+
+
 def merged(p: Change) -> bool | None:
     """Upstream main, as this clone has it, holds the commit the package's PR was merged as: GitHub names it, a merge's or a
     squash's. None when GitHub did not answer."""
-    import publish   # it reads GitHub, and imports this module
-    pr = publish.pr_of(p)
+    pr = pull(p)
     return pr if pr is None else bool(pr.get("merged_at")) and is_ancestor(p.repo, pr["merge"], p.repo.base)
 
 
+def builds_on(all: dict, c: Change) -> set:
+    """The other features a package's members depend on, each with the repo of the change they need: of a replaced feature,
+    those that take its place."""
+    deps = [all[d] for m in c.members for d in all[m].deps if d in all and not all[d].closed and all[d].feature]
+    return {(f, d.repo.key) for d in deps for f in d.replaced or (d.feature,) if f != c.feature}
+
+
 def unmerged(cfg: Config, all: dict, c: Change) -> str:
-    """Why a PR's package cannot be built on upstream main yet: a member depends on a change of another feature whose PR it
-    does not hold (of a replaced feature, those that take its place). A release is built on live, which holds every member."""
-    deps = [] if c.repo.releases else [all[d] for m in c.members for d in all[m].deps if d in all and not all[d].closed and all[d].feature]
-    on = {(f, d.repo.key) for d in deps for f in d.replaced or (d.feature,)}
+    """Why a PR's package cannot be built on upstream main yet: it builds on a feature whose PR main does not hold. A release
+    is built on live, which holds every member."""
+    on = set() if c.repo.releases else builds_on(all, c)
     for p in packages(cfg, all).values() if on else ():
-        if (p.feature, p.repo.key) in on and p.feature != c.feature and not p.repo.releases and not (held := merged(p)):
+        if (p.feature, p.repo.key) in on and not p.repo.releases and not (held := merged(p)):
             return f"members build on {p.feature}: " + ("GitHub did not answer" if held is None else f"its PR is not in {p.repo.upstream}'s main yet")
     return ""
 
@@ -523,6 +539,18 @@ def parts(cfg: Config, all: dict, feature: str) -> list:
     return [p for p in packages(cfg, all).values() if p.feature == feature]
 
 
+def unreplaced(cfg: Config, all: dict, c: Change) -> str:
+    """Why a replaced PR cannot be closed yet: a feature that takes its place and builds on no other that does has a PR
+    neither open nor merged. Where each builds on another, none is first and all are waited for."""
+    named = {f: parts(cfg, all, f) for f in c.replaced}
+    first = [f for f, ps in named.items() if not any(on in named for p in ps for on, _ in builds_on(all, p))] or list(named)
+    prs = {f: [pull(p) for p in named[f]] for f in first}
+    if silent := [f for f in first if None in prs[f]]:
+        return f"the PR of {', '.join(silent)}: GitHub did not answer"
+    left = [f for f in first if not prs[f] or any(not stands(pr) for pr in prs[f])]
+    return f"no open PR yet of {', '.join(left)}" if left else ""
+
+
 def next_step(cfg: Config, all: dict, c: Change) -> Step:
     if c.closed or (not c.members and landing(cfg, c)):
         return Step("done", c.closed)
@@ -533,8 +561,8 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
     if why := c.hold and f"held: {c.hold}" or unmet(cfg, all, c) or next((f"ask: {a['text']}" for a in c.asks if not a.get("answer")), ""):
         return Step("wait", why)
     if c.replaced:   # nothing to build or judge: its card is the comment, written from the parts, and the close
-        left = [f for f in c.replaced if not (ps := parts(cfg, all, f)) or any(next_step(cfg, all, p).kind != "card" for p in ps)]
-        return Step("wait", f"no card yet of {', '.join(left)}") if left else Step("card", f"replaced by {', '.join(c.replaced)}")
+        why = unreplaced(cfg, all, c)
+        return Step("wait", why) if why else Step("card", f"replaced by {', '.join(c.replaced)}")
     if c.members and (why := unmerged(cfg, all, c)):
         return Step("wait", why)
     if not c.members and not agreed(c):   # written first, from the sources, by the run that then builds to them

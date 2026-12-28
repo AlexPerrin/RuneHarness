@@ -81,7 +81,7 @@ flowchart TD
 A dependency is met once it landed; for a change off the server, once the test server runs it. A library's change is live
 once staging's `stack.lock` holds it. A package is derived: the changes of one `feature:` on one repo, in dependency
 order; it waits for its members to land, and code it lacks is a new member (`hd new --blocks <package>` gives it the feature). Where a member depends on a change of another
-feature, a PR's package then waits until upstream `main` holds that feature's PR: the commit GitHub names as its merge, or its squash, is in the clone's. Of a replaced feature it waits for the card of each feature named, and has no dev or qa run.
+feature, a PR's package then waits until upstream `main` holds that feature's PR: the commit GitHub names as its merge, or its squash, is in the clone's. A replaced feature's package waits for the first PRs that take its place (Publish), and has no dev or qa run.
 
 ## Check
 
@@ -345,9 +345,10 @@ once, a changed never-list the next orchestrator.
 write spends the approval, and the next card names it. `hd triage` turns a maintainer's comment into a change. A comment
 that a card at the same head already posted, word for word, is read back and not posted again.
 
-`hd replaced <feature> <feature>...` marks a feature as replaced (`replaced:`) and voids what was approved of it. Once every package of the features
-named is ready for its own card, its card is, for each of its PRs, one comment, written by the code from the parts (each title, with
-its PR's number where that is open or merged), then the close. A part's PR that opens later makes another text, so another card.
+`hd replaced <feature> <feature>...` marks a feature as replaced (`replaced:`) and voids what was approved of it. Once the PR of
+each feature named that builds on no other named one is open or merged (of all of them, where each builds on another), its card is,
+for each of its PRs, one comment, written by the code from the parts, then the close. A part is its PR's title and number where that
+is open or merged, else as text the title in its `pr-title.txt`, or its members' titles while it has none. A part's PR that opens later makes another text, so another card.
 
 A release's APK is replayed as it is used (`stack/client_replay.py <server> --release`: a new install, a start after a force-stop,
 an install over itself, its network sampled, its log clean) and its sha256 recorded; `hd card` refuses an APK with no record.

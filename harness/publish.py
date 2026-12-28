@@ -114,14 +114,14 @@ def takes(c, pr: dict) -> bool:
 
 def replacement(c, parts: list) -> str | None:
     """The one comment a replaced PR is closed with: each part's title, with its PR where that is open or merged and as plain
-    text where it is not; None when GitHub did not answer."""
+    text where it is not (its members' titles while it has no text of its own); None when GitHub did not answer."""
     out = []
     for p in parts:
         pr = pr_of(p)
         if pr is None:
             return None
-        there = pr and (pr["state"] == "open" or pr["merged_at"])
-        out.append("- " + ((pr["title"] if there else p.read("pr-title.txt").strip()) or p.feature)
+        there = facts.stands(pr)
+        out.append("- " + ((pr["title"] if there else p.read("pr-title.txt").strip()) or p.title)
                    + (f" ({'' if p.repo.upstream == c.repo.upstream else p.repo.upstream}#{pr['number']})" if there else ""))
     return "Closing this PR, replaced by:\n\n" + "\n".join(out)
 

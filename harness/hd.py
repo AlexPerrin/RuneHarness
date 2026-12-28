@@ -15,7 +15,7 @@ nothing. The other commands write one record each, for the actor named.
   hd verdict <slug> <rows.json>         qa: [{id, ok, note}] for every judged criterion
   hd ask <slug> <text> --option id:text[:effect] ... [--recommend id]      hd answer <slug> <option> [words]
   hd hold <slug|feature> [why] [--lift]        hd stop <slug>        hd restart
-  hd replaced <feature> [<feature>...]  its PR is closed by a card, once each named feature has its own; none named: no longer
+  hd replaced <feature> [<feature>...]  its PR is closed by a card, once the first of them has its own open; none named: no longer
   hd triage <comment id> finding|ask|ack [slug]
   hd approve <feature> <head>           hd close <slug|feature> <why>      the user's own
   hd publish <feature>                  carry out the approved card, from its first step not done

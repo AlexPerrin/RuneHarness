@@ -5,7 +5,7 @@
   stack/sweep.py <pid> <start>   the same once that process has ended; nothing when another waits for it already
   stack/sweep.py stalled         the same, the machine being stalled for memory
 Builds whose process is gone; test servers, their clients and databases, and mobiles whose process or run is gone; lookups whose session
-is gone; the scratch folders of runs that ended; the images of trees nothing names; the worktrees and branches of landed and closed changes,
+is gone; the scratch folders of runs that ended; the images and clientscripts of trees nothing names; the worktrees and branches of landed and closed changes,
 a dev's with work no remote has being named and kept. A deployed server is never one. When the machine stalls for memory with no build to end, the newest test server goes.
 """
 import contextlib
@@ -64,7 +64,7 @@ def phones(runs: list) -> dict:
 
 
 def named(runs: list) -> set:
-    """The trees whose images something may still ask for: a container's, running or not; live's; the last one checked of each
+    """The trees whose images and clientscripts something may still ask for: a container's, running or not; live's; the last one checked of each
     change that is open or has a live run, a library's being the server's that was built with it. A process that uses one holds it (room.hold)."""
     cfg = facts.config()
     servers = [r for r in cfg.repos.values() if r.server and not r.locked_in]
@@ -83,8 +83,9 @@ def named(runs: list) -> set:
 
 
 def unnamed(runs: list) -> dict:
-    """{tree: its images} of the trees nothing names. The images are listed first: one made after that is not looked at."""
-    have = {}
+    """{tree: its images} of the trees nothing names, one with clientscripts alone too. Both are listed first: what is made after that is not looked at."""
+    kept = server.scripts("")
+    have = {x: [] for x in (os.listdir(kept) if os.path.isdir(kept) else ()) if re.fullmatch("[0-9a-f]{40}", x)}   # the rest are links of deployed servers
     for x in server.sh("docker", "images", "--format", "{{.Repository}}:{{.Tag}}").splitlines():
         if m := re.fullmatch(r"(?:server|osrs-mcp):([0-9a-f]{40})", x):
             have.setdefault(m[1], []).append(x)
@@ -93,12 +94,17 @@ def unnamed(runs: list) -> dict:
 
 
 def images(runs: list) -> int:
-    """How many went. Never forced: docker itself keeps one a container made meanwhile uses."""
+    """How many images went; the clientscripts of their trees go too. Never forced: docker itself keeps one a container made meanwhile uses."""
     n = 0
     for tree, tags in unnamed(runs).items():
         with room.unheld(tree) as free:
             for tag in tags if free else ():
                 n += bool(server.sh("docker", "rmi", tag, check=False))
+            if free and os.path.isdir(server.scripts(tree)):   # gone in one step: a sweep killed here leaves no tree half its scripts
+                gone = server.scripts("gone")
+                shutil.rmtree(gone, ignore_errors=True)
+                os.rename(server.scripts(tree), gone)
+                shutil.rmtree(gone)
     return n
 
 

@@ -2,14 +2,16 @@
 """A test server of one checked tree (docs/ARCHITECTURE.md "Stack").
 
   stack/server.py image <checkout>            server:<tree> from what ./check built there, as upstream's release bundle, and
-                                              osrs-mcp:<tree>, that tree's lookups on the same data (mcp/osrs-mcp.sh)
+                                              osrs-mcp:<tree>, that tree's lookups on the same data (mcp/osrs-mcp.sh);
+                                              its clientscripts, decompiled, in state/clientscripts/<tree>/
   stack/server.py up <name> <tree> [quests]   server-of-<name> on free ports; quests: respect-progress (default) or assume-completed
   stack/server.py resume <name>               the same again on its database
   stack/server.py down <name>                 gone, its database too
   stack/server.py log <name> [regex]
   stack/server.py deploy <name> <repo> <commit> <game> <https> <http>   that commit's server on those ports, on <name>'s database
-                                              as it is, once no client replay plays on it; what ran before is put back when it does not get ready
-  stack/server.py running <name>              the commit a deploy left running, and whether what it is given has changed since
+                                              as it is, once no client replay plays on it; what ran before is put back when it does not get ready;
+                                              state/clientscripts/<name> is then its tree's
+  stack/server.py running <name>              the commit a deploy left running, and what else a deploy would change
 The container's labels are the only record of what runs. exit 0 done · 75 the host's fault or the server's: the last line says
 """
 import contextlib
@@ -23,6 +25,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
@@ -50,9 +53,51 @@ def sh(*a, check=True, **k) -> str:
 
 
 def imaged(tree: str) -> bool:
-    """Both are there, and stay while this process lives."""
+    """All made of it is there, and stays while this process lives."""
     room.hold(tree)
-    return all(sh("docker", "images", "-q", f"{name}:{tree}") for name in ("server", "osrs-mcp"))
+    return os.path.isdir(scripts(tree)) and all(sh("docker", "images", "-q", f"{name}:{tree}") for name in ("server", "osrs-mcp"))
+
+
+def scripts(of: str) -> str:
+    """A tree's clientscripts, decompiled; of a deployed server's name, a link to its tree's."""
+    return os.path.join(store.STATE, "clientscripts", of)
+
+
+def keep_scripts(checkout: str, tree: str) -> None:
+    """All the packer compiled, in one folder: the stock scripts it unpacked less those our packs replace, and the packs' own,
+    which it reads where they are."""
+    if os.path.isdir(scripts(tree)):
+        return
+    packer, new = os.path.join(checkout, "build/check/data/OpenRune/cs2"), os.path.join(checkout, "build", "clientscripts")
+    try:
+        with open(os.path.join(packer, "neptune.toml"), "rb") as f:
+            sources = tomllib.load(f)["sources"]
+    except FileNotFoundError:
+        raise Failed(f"no clientscripts in {packer}: ./check packs them")
+    shutil.rmtree(new, ignore_errors=True)
+    os.makedirs(new)
+    for at in (os.path.join(packer, x) for x in sources if x != ".prelude/"):   # the prelude declares the commands: no script
+        shutil.copytree(at, new, dirs_exist_ok=True) if os.path.isdir(at) else shutil.copy2(at, new)
+    os.makedirs(os.path.dirname(scripts(tree)), exist_ok=True)
+    try:
+        os.rename(new, scripts(tree))
+    except OSError:   # another checkout of the same tree kept its own meanwhile
+        if not os.path.isdir(scripts(tree)):
+            raise
+        shutil.rmtree(new)
+
+
+def linked(name: str, tree: str) -> bool:
+    return os.path.isdir(scripts(tree)) and os.path.realpath(scripts(name)) == os.path.realpath(scripts(tree))
+
+
+def link(name: str, tree: str) -> None:
+    """In one step: a reader finds the scripts of the tree before or of this one."""
+    new = scripts(f"{name}.new")
+    if os.path.lexists(new):
+        os.remove(new)
+    os.symlink(tree, new)
+    os.replace(new, scripts(name))
 
 
 def image(checkout: str) -> str:
@@ -60,6 +105,8 @@ def image(checkout: str) -> str:
     if sh("git", "-C", checkout, "status", "--porcelain", "--untracked-files=no", "--", ".", ":!.data"):
         raise Failed(f"{checkout} has changes no tree holds")
     tree = sh("git", "-C", checkout, "rev-parse", "HEAD^{tree}")
+    room.hold(tree)   # before anything of it is there for a sweep to take
+    keep_scripts(checkout, tree)
     if imaged(tree):
         return tree
     jar = os.path.join(checkout, "server/app/build/libs/server.jar")
@@ -87,7 +134,7 @@ def image(checkout: str) -> str:
 
 
 def built(checkout: str, base: str) -> str:
-    """The tree's images, its server built here when no check of this checkout has."""
+    """The tree's images and clientscripts, its server built here when no check of this checkout has."""
     tree = sh("git", "-C", checkout, "rev-parse", "HEAD^{tree}")
     if not imaged(tree) and not os.path.exists(os.path.join(checkout, "server/app/build/libs/server.jar")):
         with room.build(facts.config()) as scope:
@@ -314,7 +361,7 @@ def deploy(name: str, repo: str, commit: str, ports: list) -> None:
     if cut_short(name):
         with used(name, alone=True):
             put_back(name)
-    if running(name) == commit and not outdated(name):
+    if running(name) == commit and not behind(name):
         return
     repo = os.path.expanduser(repo)
     w = os.path.join(repo, ".worktrees", f"deploy-{name}")
@@ -322,8 +369,10 @@ def deploy(name: str, repo: str, commit: str, ports: list) -> None:
     sh("git", "-C", repo, "worktree", "add", "-q", "--detach", w, commit)
     tree = built(w, commit)
     sh("git", "-C", repo, "worktree", "remove", "--force", w)
-    with used(name, alone=True):   # only the restart waits for the replays on it: what it starts is built
-        replace(name, tree, commit, ports)
+    if running(name) != commit or outdated(name):
+        with used(name, alone=True):   # only the restart waits for the replays on it: what it starts is built
+            replace(name, tree, commit, ports)
+    link(name, tree)
 
 
 def replace(name: str, tree: str, commit: str, ports: list) -> None:
@@ -354,6 +403,11 @@ def outdated(name: str) -> bool:
     return "hd.given" not in was or was["hd.given"] != given(name, was["hd.game.yml"], was["hd.quests"], was["hd.commit"], was["hd.game"], was["hd.https"], was["hd.http"])[-1]
 
 
+def behind(name: str) -> str:
+    """What a deploy of the commit that runs would change, '' for nothing."""
+    return "on an older config" if outdated(name) else "" if linked(name, labels(name)["hd.tree"]) else "without its clientscripts"
+
+
 def main(a: list) -> int:
     try:
         if a[:1] == ["image"] and len(a) == 2:
@@ -375,7 +429,7 @@ def main(a: list) -> int:
             print(f"{a[1]} runs {a[3][:9]}")
         elif a[:1] == ["running"] and len(a) == 2:
             commit = running(a[1])
-            print(commit + (" on an older config" if commit and outdated(a[1]) else ""))
+            print(f"{commit} {behind(a[1])}".strip() if commit else "")
         elif a[:1] == ["log"] and len(a) in (2, 3):
             print("\n".join(x for x in logs(a[1]).splitlines() if len(a) == 2 or re.search(a[2], x)))
         else:

@@ -19,7 +19,7 @@ harness/brief/      a run's procedure by mode (code, judge), printed by `hd show
 harness/kpi.py      each run's minutes, tokens and validation calls; each change's failures by the layer that found them
 stack/verify.py     replays scenarios on running clients
 stack/server.py     a test server of one checked tree
-stack/sweep.py     removes what outlived its process, session or run, the images of trees nothing names, and the worktrees and branches of landed and closed changes
+stack/sweep.py     removes what outlived its process, session or run, the images and clientscripts of trees nothing names, and the worktrees and branches of landed and closed changes
 stack/desktop.py    its desktops: RuneLite through RSProx on Windows
 stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario for each way through, each line an expect
 stack/network.py    what the app asked the network for during a client replay
@@ -29,7 +29,7 @@ stack/client_replay.py  a client tree's APK on a mobile of its own, on the test 
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
 hd.yaml             the repos, `drives`, the clients, agents, hold, free, disk, holds, builds, context_limit
-state/              hd.db  ok/<repo>/<tree>  built/<repo>/<tree>/  steps.jsonl  gh/  scratch/<slug>-<run>/  *.lock   (git-ignored; all but hd.db can be deleted)
+state/              hd.db  ok/<repo>/<tree>  built/<repo>/<tree>/  clientscripts/<tree>/  steps.jsonl  gh/  scratch/<slug>-<run>/  *.lock   (git-ignored; all but hd.db can be deleted)
 ```
 
 In a product repo: `./check` (the client's stages: lint, build, privacy, apk); on the server's staging alone, the pin `local/checks` (`./check`, `api/checks`) and
@@ -143,7 +143,8 @@ flowchart LR
 
 `stack/server.py image` packs `server:<tree>` from the checkout `./check` built, as upstream's release bundle; nothing is
 built twice. Beside it, `osrs-mcp:<tree>` is that image with the tree's own osrs-mcp, which the check's build also made
-(`stack/Dockerfile.osrs-mcp`). `up <name> <tree>` runs it as `server-of-<name>` on free ports of 127.0.0.1, with its own key pair, database
+(`stack/Dockerfile.osrs-mcp`), and `state/clientscripts/<tree>/` is every clientscript the check's packer compiled, decompiled: the
+stock ones less those our packs replace, and the packs' own. `up <name> <tree>` runs it as `server-of-<name>` on free ports of 127.0.0.1, with its own key pair, database
 and sign-in; the container's labels are the only record. It refuses a client config that names another host. `down` stops
 it and removes its database; `resume` starts the same tree on the same database. Its files are copied into the container and
 its database is a docker volume: Docker Desktop's bind mounts do not outlive a WSL restart.
@@ -163,7 +164,7 @@ A stall has no owner whose end could be waited for: `hd --follow` reads the kern
 Sweeps run one at a time. A server or a mobile that a process holds is being made or played on, so it is passed over and looked at when
 that process ends; one not held is asked again who owns it, under the lock, before it goes.
 
-A sweep also removes `server:<tree>` and `osrs-mcp:<tree>` of each tree that nothing names: no container, running or stopped; not live's
+A sweep also removes `server:<tree>`, `osrs-mcp:<tree>` and `state/clientscripts/<tree>/` of each tree that nothing names: no container, running or stopped; not live's
 tree; not the last tree `land.py --check` made of a change that is open or has a live run (`state/steps.jsonl`). It removes no other image and no volume, and
 nothing when one of those cannot be read. A process holds the trees it uses until it ends (`room.hold`: a landing from its check to its
 deploy, `stack/server.py` before it looks for an image), and the sweep passes over a tree that is held; one it is removing is waited for, found gone, and
@@ -241,7 +242,9 @@ by putting both back. A client replay and that replacement of the server it play
 waits. `running` reads the commit from the label of a running container, and says `on an older config` after it when the harness
 would now give that server other files or container options than it was given (`server.given`: the label `hd.given` is their
 digest, `hd.game.yml` the image's own file they are made from). `hd` then lists the deploy, which replaces the server the same
-way on the same commit; one with nothing changed restarts nothing.
+way on the same commit; one with nothing changed restarts nothing. Once its server is ready, a deploy links
+`state/clientscripts/<name>` to its tree's scripts: `state/clientscripts/live/` is where agents read them. While the link does not name the
+tree that runs, `running` says `without its clientscripts`, and the deploy that answers makes the link and restarts nothing.
 
 What is kept by hand, and nothing removes:
 

@@ -118,6 +118,28 @@ def differs(want, got, at="") -> str:
     return "" if want == got else f"{at or 'answer'} is {got!r}, not {want!r}"
 
 
+def unmet(tool: str, asked: dict, got, expect=None) -> str:
+    """'' unless a wait of this call ended without what it waited for. A run_batch counts such a wait done: each of its own is
+    refused too, but one that an item of expect's steps names as not met, and it alone: the item would not hold had that wait been met."""
+    if not isinstance(got, dict):
+        return ""
+    if tool != "run_batch":
+        return f"never happened: {json.dumps(asked)}" if got.get("met") is False else ""
+    rows, wanted, never = got.get("steps") or [], expect.get("steps") if isinstance(expect, dict) else None, []
+    for n, (s, r) in enumerate(zip(asked.get("steps", []), rows)):
+        try:
+            text = r["result"]["content"][0]["text"]
+            why = unmet(s["tool"], s.get("arguments", {}), json.loads(text))
+        except (KeyError, IndexError, TypeError, ValueError):   # the step failed, or its answer is not JSON
+            continue
+        if why:
+            met = {**r, "result": {**r["result"], "content": [{**r["result"]["content"][0], "text": re.sub(r'("met"\s*:\s*)false', r"\1true", text)}]}}
+            others = [*rows[:n], met, *rows[n + 1:]]
+            if not any(not differs([w], rows) and differs([w], others) for w in (wanted if isinstance(wanted, list) else [])):
+                never.append(f"its step {n + 1} {s['tool']}: {why}")
+    return "; ".join(never)
+
+
 def replay(client: Client, where: dict, steps: list) -> str:
     """'' when every step holds, else the first that does not. where: the arguments naming this change's own client."""
     for n, s in enumerate(steps, 1):
@@ -129,9 +151,7 @@ def replay(client: Client, where: dict, steps: list) -> str:
                 ok, got = False, said   # the walk's own words name where it stopped
         if not ok:
             why = str(got)[:200]
-        elif isinstance(got, dict) and got.get("met") is False:
-            why = f"never happened: {json.dumps(s.get('arguments', {}))}"
-        else:
+        elif not (why := unmet(s["tool"], s.get("arguments", {}), got, s.get("expect"))):
             why = differs(s["expect"], got) if "expect" in s else ""
         if why:
             return f"step {n} {s['tool']}: {why}"

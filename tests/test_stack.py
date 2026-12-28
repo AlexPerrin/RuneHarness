@@ -550,6 +550,37 @@ class Stack(unittest.TestCase):
         self.assertIn("without 'the Doomsayers'", verify.differs({"text": "the Doomsayers"}, said))
         self.assertIn("options has no", verify.differs({"options": [{"text": "Maybe."}]}, said))
 
+    def test_a_wait_that_never_came_inside_a_batch_is_named_not_read_past(self):
+        wait = {"tool": "wait_for", "arguments": {"condition": "at_tile", "x": 3226, "y": 3218}}
+        steps = [{"tool": "run_batch", "arguments": {"steps": [{"tool": "walk_to"}, wait, {"tool": "get_status"}]}, "expect": {"failed": 0, "steps": [{"result": {"content": [{"text": "3228"}]}}]}}]
+        for met, tile, want in ((False, 3222, "step 1 run_batch: its step 2 wait_for: never happened"), (True, 3222, "step 1 run_batch: steps has no"), (True, 3228, "")):
+            said = [{"ok": True, "result": {"content": [{"type": "text", "text": t}]}} for t in ("Clicked viewport", json.dumps({"met": met}), json.dumps({"worldX": tile}))]
+            client = mock.Mock(call=mock.Mock(return_value=(True, {"failed": 0, "steps": said})))
+            why = verify.replay(client, {}, steps)
+            self.assertTrue(why.startswith(want) if want else why == "", why)
+
+    def test_a_batched_wait_expected_not_to_come_passes_and_no_other_does(self):
+        def played(expect, *mets):
+            waits = [{"tool": "wait_for", "arguments": {"condition": "container", "itemId": 1931 + n, "value": 2}} for n in range(len(mets))]
+            said = [{"step": n, "tool": "wait_for", "ok": True, "result": {"content": [{"type": "text", "text": json.dumps({"condition": "container", "met": met, "waitedMs": 2000}, indent=1)}]}}
+                    for n, met in enumerate(mets)]
+            client = mock.Mock(call=mock.Mock(return_value=(True, {"stepsRun": len(mets), "failed": 0, "steps": said})))
+            return verify.replay(client, {}, [{"tool": "run_batch", "arguments": {"steps": waits}, "expect": {"steps": expect}}])
+
+        def wait(met, **named):
+            return {"tool": "wait_for", "ok": True, "result": {"content": [{"text": ['"met"', met]}]}, **named}
+        self.assertEqual(played([wait("false")], False), "")   # as client-devtools-wait-container-already-held asks it
+        self.assertEqual(played([wait("false")], True, False), "")
+        self.assertEqual(played([wait("false", step=0), wait("false", step=1)], False, False), "")
+        self.assertIn("steps has no", played([wait("false")], True))   # expected not to come, and it came
+        for expect in ([], [wait("true")], [{"tool": "wait_for", "ok": True}]):   # none of these says the wait is not met
+            self.assertIn("its step 1 wait_for: never happened", played(expect, False))
+        for named, other in ((0, 2), (1, 1)):   # the one expected excuses no other of its batch
+            why = played([wait("false", step=named)], False, False)
+            self.assertIn(f"its step {other} wait_for: never happened", why)
+            self.assertNotIn(f"its step {named + 1} ", why)
+        self.assertIn("its step 2 wait_for", played([wait("false")], False, False))   # one item, two waits: it names neither
+
 
 if __name__ == "__main__":
     unittest.main()

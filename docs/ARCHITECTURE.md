@@ -288,7 +288,7 @@ What is kept by hand, and nothing removes:
 A repo's `replay` command runs on the merged tree with the changes to replay; the default is `stack/verify.py` on the clients
 that run. `stack/verify.py <slug>...` runs each criterion that has `steps` on every client it names: one devtools call after another
 over that client's MCP server. A server change's scenario that fails is played once more on a new server; one that then passes is
-unsteady, exit 75, neither a pass nor the dev's failure. A step fails on a tool error, a `wait_for` answered `met: false`, or an answer without what
+unsteady, exit 75, neither a pass nor the dev's failure. A step fails on a tool error, a `wait_for` answered `met: false` (one inside a `run_batch` too, unless an item of the step's `expect` names that wait alone as `met` false: its `step`, from 0, tells it from another), or an answer without what
 `expect` names (an object: those keys; a string: contained, or a list of its parts, in order; a list: each item is among those there). A step with an argument its
 tool does not read, inside a `run_batch` too, is refused unplayed, for the tool would ignore it, and a `walk_to` ends on arrival. The bridge asks a
 busy client again (a read, a walk's click), as while it loads a map region. A client that never answers is exit 75.

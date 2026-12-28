@@ -17,11 +17,11 @@ The last line of a `--check` that passed names the tree; one its scenarios refus
   restarts it on its database; `down <slug>`. Quests are `respect-progress`; `assume-completed` as a third argument skips them.
 - `python3 stack/desktop.py start <slug> [admin]`: one more desktop, logged in; it prints the `port` every
   `osrs-devtools-desktop` call takes. A member, or an administrator who can use commands (`::tele`, `::item`). `stop <slug>`: all.
-- `python3 stack/mobile.py start <slug>`: our Android app; its `serial` goes to `osrs-devtools-mobile`. `stop <slug>`.
+- `python3 stack/mobile.py start <slug> [admin]`: our Android app, a player or an administrator; its `serial` goes to `osrs-devtools-mobile`. `stop <slug>`.
 - Read state with the devtools' data tools; a screenshot only for how something is drawn. Take down what you brought up.
 
 ## Scenarios
-A scenario proves what the change adds, once, by the shortest way to it: `on` admin, `::tele` beside the target, wait for the tile,
+A scenario proves what the change adds, once, by the shortest way to it: `on` admin (`mobile_admin` on a phone), `::tele` beside the target, wait for the tile,
 act. No scenario travels, unless travel is the change, and no two prove the same thing. Steps are devtools calls played in order on
 a new account at its first login, in Lumbridge. `interact_npc` finds only what is loaded, on mobile only what is on screen; prefer a target that stands still; `wait_for` the state, then a reading
 step (`get_dialogue`, `get_inventory`, `get_var`) whose `expect` holds what is said or held. The text is the source's, its line

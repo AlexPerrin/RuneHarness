@@ -181,7 +181,7 @@ emulator writes, gigabytes, is in a directory of its own named after its port (`
 deletes none of it: it goes at the `stop`, and before the next start on that port.
 
 `stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
-tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`), each when a change first
+tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`, a player; `mobile_admin`, an administrator), each when a change first
 needs it, runs `stack/verify.py` on them, one change after another, and leaves nothing up but the tree's image: `stack/server.py up <slug> <tree>` plays it by hand.
 
 **Each change starts at a first login**, so in a batch it reads what it reads in its own check and nothing another left. Before a
@@ -192,7 +192,8 @@ change plays on a client an earlier one played on:
   rights; all else the server holds of a player goes with the character) and logs it in to a new one: 10 s, where a start is 45.
   What the client shows then is compared with what it showed at its first login (`first` in its directory: window mode, camera,
   interfaces, tile). One that differs, or could not log out, ends with its recordings kept, and another desktop starts.
-- `stack/mobile.py again <name>` clears the app's data, puts the plugins back and signs in with a new account; the emulator stays up.
+- `stack/mobile.py again <name>` clears the app's data, puts the plugins back and signs in with a new account, an administrator's with `admin`; the emulator
+  stays up. `mobile` and `mobile_admin` are one phone: a change that names both is played on one, then on the other.
 
 What is of the world and of no player (a shop's stock, an item on the ground) stays as the change before left it.
 

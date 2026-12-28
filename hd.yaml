@@ -45,7 +45,8 @@ repos:
 clients:                    # the MCP server a scenario's calls go to
   desktop: [mcp/serve.py, osrs-devtools-desktop]   # a member
   admin: [mcp/serve.py, osrs-devtools-desktop]     # the same with administrator rights, for a scenario set up by commands
-  mobile: [mcp/serve.py, osrs-devtools-mobile]
+  mobile: [mcp/serve.py, osrs-devtools-mobile]     # an ordinary player
+  mobile_admin: [mcp/serve.py, osrs-devtools-mobile]   # the same phone with administrator rights
 
 bots: []                    # upstream logins whose comments are never triaged, besides those GitHub marks as bots
 free: 100                   # GB below which no build starts, read on `disk`

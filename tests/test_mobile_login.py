@@ -259,6 +259,32 @@ class SignIn(unittest.TestCase):
             self.assertEqual(Path(d, "failed.logcat").read_text(), "the log")
         self.assertIn(FIRST_RUN, out.getvalue())
 
+    def test_an_administrators_mobile_is_one_before_its_login_and_an_ordinary_one_never_is(self):
+        rights, logins = {}, []   # Central's accounts, and what each login read of them
+
+        def sql(_, statement):
+            name = statement.split("lower(account_name) = '")[1].split("'")[0]
+            if name in rights:
+                rights[name] = "ADMINISTRATOR"
+            return "1" if name in rights else ""
+
+        def run(login, browser=False):
+            with contextlib.suppress(ml.Refused):   # this phone keeps nothing written to it
+                login.seed()
+            logins.append(rights[login.name])
+            return "LOGGED_IN"
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out, \
+                mock.patch.multiple(mobile, directory=lambda *a: d, checked=mock.DEFAULT, boot=mock.DEFAULT, install=mock.DEFAULT, stop=mock.DEFAULT, plugins=mock.DEFAULT), \
+                mock.patch.multiple(mobile.server, labels=lambda name: {"hd.revision": "243", "hd.http": "1"}, sql=sql), \
+                mock.patch.object(ml, "device", return_value=lambda *a: "Success"), mock.patch.object(ml.Login, "run", run), \
+                mock.patch.object(ml, "auth_state", lambda port, name: rights.setdefault(name, "PLAYER")):
+            Path(d, "serial").write_text("emulator-5560")
+            for words in (["start", "x", "admin"], ["start", "x"], ["again", "x", "admin"], ["again", "x"], ["start", "x", "admin", "as", "y"]):
+                self.assertEqual(0, mobile.main(words), out.getvalue())
+            self.assertEqual(["ADMINISTRATOR", "PLAYER", "ADMINISTRATOR", "PLAYER", "ADMINISTRATOR"], logins)
+            with mock.patch.object(mobile.server, "sql", return_value=""):   # an account Central does not hold is no administrator
+                self.assertEqual(75, mobile.main(["start", "x", "admin"]))
+
 
 if __name__ == "__main__":
     unittest.main()

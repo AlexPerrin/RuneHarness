@@ -174,24 +174,27 @@ class Stack(unittest.TestCase):
     def test_a_change_reads_nothing_the_one_before_it_left(self):   # 35 together refused what each alone passed
         """Each client's account holds what was played on it: a change passes when its own scenario is all it finds there."""
         held, played, changes = {}, [], {s: SimpleNamespace(criteria=[{"id": s, "on": on, "steps": [{}]}]) for s, on in
-                                         {"a": ["admin", "mobile"], "b": ["admin"], "c": ["desktop"], "d": ["admin", "mobile"]}.items()}
+                                         {"a": ["admin", "mobile"], "b": ["admin"], "c": ["desktop"], "d": ["admin", "mobile"], "e": ["mobile_admin"], "f": ["mobile", "mobile_admin"]}.items()}
 
         class Started:
             def __init__(self, argv, **_):
                 script, verb, name, *more = argv[1:]
-                client = "mobile" if script.endswith("mobile.py") else "admin" if more[-1:] == ["admin"] else "desktop"
-                if verb == "again" and client != "mobile":
+                phone, rights = script.endswith("mobile.py"), "admin" if more[-1:] == ["admin"] else ""
+                client = "mobile" + "_admin" * bool(rights) if phone else "admin" if more[-1:] == ["admin"] else "desktop"
+                if phone:   # one emulator: it is no longer the player it was
+                    held.pop("mobile", None), held.pop("mobile_admin", None)
+                elif verb == "again":
                     assert more[0] == "7780", more   # the desktop it is, named by its port
                 held[client], self.returncode = [], 0
                 played.append((verb, client))
-                self.said = "serial mobile-1" if client == "mobile" else f"devtools port {7780 if client == 'admin' else 7781}"
+                self.said = "serial mobile-1" if phone else f"devtools port {7780 if client == 'admin' else 7781}"
 
             def communicate(self):
                 return self.said, None
 
         def verify_run(argv, env, **_):
             slug, = argv[2:]
-            on = changes[slug].criteria[0]["on"]
+            on = env["HD_ON"].split()
             for c in on:
                 self.assertIn(f"HD_{c.upper()}", env)
                 held[c].append(slug)
@@ -203,8 +206,30 @@ class Stack(unittest.TestCase):
                 mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
                 mock.patch.object(replay.subprocess, "Popen", Started), mock.patch.object(replay.subprocess, "run", side_effect=verify_run), \
                 mock.patch.dict(os.environ, HD_LIVE="l"), contextlib.redirect_stdout(io.StringIO()) as said:
-            self.assertEqual(0, replay.main(["a", "b", "c", "d"]), said.getvalue())
-        self.assertEqual([("start", "admin"), ("start", "mobile"), "a", ("again", "admin"), "b", ("start", "desktop"), "c", ("again", "admin"), ("again", "mobile"), "d"], played)
+            self.assertEqual(0, replay.main(["a", "b", "c", "d", "e", "f"]), said.getvalue())
+        self.assertEqual([("start", "admin"), ("start", "mobile"), "a", ("again", "admin"), "b", ("start", "desktop"), "c", ("again", "admin"), ("again", "mobile"), "d",
+                          ("again", "mobile_admin"), "e", ("again", "mobile"), "f", ("again", "mobile_admin"), "f"], played)
+
+    def test_a_scenario_is_played_on_the_clients_of_its_run_alone(self):
+        change, played = SimpleNamespace(criteria=[{"id": "a", "source": "s", "on": ["mobile", "mobile_admin"], "steps": [{}]}]), []
+
+        class Client:
+            tools = ()
+
+            def __init__(self, name, argv):
+                self.name = name
+
+            def unread(self, steps):
+                return ""
+
+            def close(self):
+                pass
+        cfg = SimpleNamespace(clients={"mobile": [], "mobile_admin": []})
+        with mock.patch.object(verify.facts, "config", return_value=cfg), mock.patch.object(verify.facts, "changes", return_value={"x": change}), \
+                mock.patch.object(verify, "Client", Client), mock.patch.object(verify, "replay", lambda c, where, steps: played.append(c.name) or ""), \
+                mock.patch.dict(os.environ, HD_ON="mobile_admin"), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, verify.main(["x"]))
+        self.assertEqual(["mobile_admin"], played)
 
     def test_a_scenario_player_that_ends_on_its_own_error_refuses_no_change(self):   # it read a newer hd.yaml: 34 changes were "played" in 15 min
         changes = {s: SimpleNamespace(criteria=[{"id": s, "steps": [{}]}]) for s in "ab"}

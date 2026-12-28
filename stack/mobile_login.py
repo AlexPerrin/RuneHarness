@@ -252,8 +252,8 @@ def chrome(s, name, posted):
 
 
 class Login:
-    def __init__(self, adb, server_name, port, container):
-        self.adb, self.port, self.container = adb, port, container
+    def __init__(self, adb, server_name, port, container, registered=None):   # registered: called with the account's name between its sign-in and the app's start
+        self.adb, self.port, self.container, self.registered = adb, port, container, registered
         self.name = f"h{int(hashlib.sha1(server_name.encode()).hexdigest(), 16) % 10**9:09d}m"   # a login name takes 12; digits only, as stack/desktop.py's
 
     def said(self, since):
@@ -274,6 +274,8 @@ class Login:
 
     def seed(self):
         xml = auth_state(self.port, self.name)
+        if self.registered:
+            self.registered(self.name)
         self.adb("shell", f"run-as {PKG} sh -c 'mkdir -p shared_prefs && echo {base64.b64encode(xml.encode()).decode()} | base64 -d > shared_prefs/AuthState.xml'")
         if self.adb("shell", f"run-as {PKG} cat shared_prefs/AuthState.xml") == xml:
             return

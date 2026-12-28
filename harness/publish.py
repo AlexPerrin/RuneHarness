@@ -64,7 +64,7 @@ def pr_of(c):
     if not ps:
         return ps if ps is None else {}
     p = gh(f"repos/{c.repo.upstream}/pulls/{next((p for p in ps if p['state'] == 'open'), ps[0])['number']}")
-    return p and {"number": p["number"], "head": p["head"]["sha"], "draft": p["draft"], "title": p["title"], "body": p["body"], "merged_at": p.get("merged_at"), "state": p["state"]}
+    return p and {"number": p["number"], "head": p["head"]["sha"], "draft": p["draft"], "title": p["title"], "body": p["body"], "merged_at": p.get("merged_at"), "merge": p.get("merge_commit_sha"), "state": p["state"]}
 
 
 def release_name(c) -> str:

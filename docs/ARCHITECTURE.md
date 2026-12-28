@@ -80,7 +80,8 @@ flowchart TD
 
 A dependency is met once it landed; for a change off the server, once the test server runs it. A library's change is live
 once staging's `stack.lock` holds it. A package is derived: the changes of one `feature:` on one repo, in dependency
-order; it waits for its members to land, and code it lacks is a new member (`hd new --blocks <package>` gives it the feature). Of a replaced feature it waits for the card of each feature named, and has no dev or qa run.
+order; it waits for its members to land, and code it lacks is a new member (`hd new --blocks <package>` gives it the feature). Where a member depends on a change of another
+feature, a PR's package then waits until upstream `main` holds that feature's PR: the commit GitHub names as its merge, or its squash, is in the clone's. Of a replaced feature it waits for the card of each feature named, and has no dev or qa run.
 
 ## Check
 

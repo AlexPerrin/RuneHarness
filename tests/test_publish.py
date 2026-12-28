@@ -291,6 +291,62 @@ class Publish(Sandbox):
                              ["- feat: a, live (#8)", "- feat: b", "- feat: c", "- feat: d (Up/central#3)"])
             self.assertIsNone(publish.replacement(part("x"), [part("e")]))
 
+    def test_a_package_waits_until_upstream_main_holds_the_feature_a_member_builds_on(self):
+        self.package()   # feat/x: x is on staging and its PR is not merged
+        self.change("y", feature="feat/y", deps="x")
+        self.assertIn('Agent(dev, "hd show y code")', self.next("y"))   # the member itself waits for no PR
+        self.commit("y", b_txt="1\n")
+        self.hd("ready", "y")
+        self.judge("y")
+        self.land("y")
+        waits = "wait pr-feat-y-server server P2 runs 0 members build on feat/x: its PR is not in Up/server's main yet"
+        built = 'Agent(dev, "hd show pr-feat-y-server code")'
+        self.assertIn(waits, self.next("pr-feat-y-server"))   # no PR at all
+        main = self.git("server", "rev-parse", "refs/remotes/origin/main")
+
+        def pr(**kw):
+            (self.d / "github.json").write_text(json.dumps({"comments": [], "writes": [], "check": "success", "releases": [], "pr": {
+                "number": 7, "state": "closed", "draft": False, "title": "feat: x", "body": "", "node_id": "N7", "head": {"sha": "0" * 40}, "merged_at": None, "merge_commit_sha": None, **kw}}))
+        pr(state="open", merge_commit_sha=main)   # GitHub's trial merge of an open PR is no merge
+        self.assertIn(waits, self.next("pr-feat-y-server"))
+        pr()   # closed, not merged
+        self.assertIn(waits, self.next("pr-feat-y-server"))
+        for how in (["--squash"], ["--no-ff", "-m", "Merge feat/x"]):
+            self.git("server", "checkout", "-q", "--detach", main)
+            self.git("server", "merge", "-q", *how, "feat/x")
+            if how == ["--squash"]:
+                self.git("server", "commit", "-qm", "feat: x (#7)")
+            merge = self.git("server", "rev-parse", "HEAD")
+            pr(merged_at="then", merge_commit_sha=merge)
+            self.git("server", "update-ref", "refs/remotes/origin/main", main)
+            self.assertIn(waits, self.next("pr-feat-y-server"))   # merged, and this clone has not fetched it: nothing applies yet
+            self.git("server", "update-ref", "refs/remotes/origin/main", merge)
+            self.assertIn(built, self.next("pr-feat-y-server"))
+        (self.d / "bin/gh").write_text("#!/bin/sh\nexit 1\n")
+        self.assertIn("members build on feat/x: GitHub did not answer", self.next("pr-feat-y-server"))
+
+    def test_only_a_pr_of_another_feature_holds_a_package(self):
+        import types
+        from unittest import mock
+        import facts
+        repo = lambda key, **kw: facts.Repo(key, "/", "origin", "main", "refs/remotes/origin/main", upstream=f"Up/{key}", **kw)
+        server, client = repo("server"), repo("client", releases=True)
+        cfg = types.SimpleNamespace(changes="/none", repos={"server": server, "client": client})
+
+        def waits(member, *others):
+            all = {c.slug: c for c in (member, *others)}
+            package = next(p for p in facts.packages(cfg, all).values() if member.slug in p.members)
+            with mock.patch.object(facts, "merged", lambda p: False):
+                return facts.unmerged(cfg, all, package)
+        c = lambda slug, r=server, **kw: facts.Change(slug, r, "/none", slug, **kw)
+        y = c("y", feature="feat/y", deps=("x",))
+        self.assertIn("members build on feat/x", waits(y, c("x", feature="feat/x")))
+        self.assertIn("members build on feat/z", waits(y, c("x", feature="feat/x", replaced=("feat/z",)), c("z", feature="feat/z")))   # its own PR never merges
+        self.assertEqual(waits(y, c("x", feature="feat/y")), "")   # it is a member too
+        self.assertEqual(waits(y, c("x")), "")   # fork-only: no PR will bring it
+        self.assertEqual(waits(y, c("x", feature="feat/x", closed="dropped")), "")
+        self.assertEqual(waits(c("v", client, feature="release/1", deps=("x",)), c("x", feature="feat/x")), "")   # a release stands on live
+
     def test_a_held_feature_has_no_card(self):
         self.package()
         self.hd("hold", "feat/x", "later")

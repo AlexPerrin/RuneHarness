@@ -314,6 +314,14 @@ class Loop(Sandbox):
         self.assertIn("hd show old judge", lines[0])
         self.assertIn("hd show new code", lines[1])
 
+    def test_the_follower_sweeps_at_its_start_and_for_a_stall_and_never_by_the_clock(self):
+        import hd
+        with mock.patch.object(hd, "followed", return_value=set()), mock.patch.object(hd.store, "sweep") as sweep, mock.patch.object(hd.subprocess, "run") as run, \
+                mock.patch.object(hd.room, "stalled", side_effect=[False, False, True, False]), mock.patch.object(hd.time, "sleep", side_effect=[None, None, None, KeyboardInterrupt]):
+            self.assertRaises(KeyboardInterrupt, hd.follow)
+        sweep.assert_called_once_with()
+        self.assertEqual(["stalled"], [c.args[0][-1] for c in run.call_args_list])
+
     def test_the_follower_outlives_a_deploy_of_the_harness_that_changes_its_config(self):
         import hd
         self.change("x")

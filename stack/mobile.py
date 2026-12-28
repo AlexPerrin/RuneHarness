@@ -157,10 +157,14 @@ def start(name: str, browser: bool = False, who: str = "", sample: bool = False,
         raise Failed(f"no server of {name}: stack/server.py up")
     apk = f"{BUILD}/client.apk"
     checked(apk, state, on["hd.revision"])
+    owner = os.getpid() if owner is None else owner
+    room.hold(d)
+    if owner:
+        store.sweep(owner)
     stop(name, who=who)
     os.makedirs(d, exist_ok=True)
     try:
-        boot(d, os.getpid() if owner is None else owner)
+        boot(d, owner)
         adb = mobile_login.device(read(d, "serial"))
         if sample:   # what the app asks the network for, from before it is installed: adbd as root, which drops its reverses, so first
             import network
@@ -383,7 +387,8 @@ def stop(name: str, keep: bool = False, who: str = "") -> None:
     end(d)
     for f in os.listdir(d) if os.path.isdir(d) else ():
         if not keep or f in ("serial", "emulator.pid", "relay.pid", "launcher", "owner"):
-            os.remove(f"{d}/{f}")
+            with contextlib.suppress(FileNotFoundError):   # another stop's
+                os.remove(f"{d}/{f}")
 
 
 def main(a: list) -> int:

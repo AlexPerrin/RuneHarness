@@ -379,6 +379,7 @@ def close(c: Change, why: str) -> None:
     with open(os.path.join(c.dir, "change.md"), "w") as f:
         f.write("---\n" + yaml.safe_dump({**(yaml.safe_load(front) or {}), "closed": why}, sort_keys=False) + "---\n" + body)
     save(c.dir, f"{c.slug}: closed")
+    store.sweep()   # its trees' images are named by nothing
 
 
 def set_ready(c: Change) -> Mark:

@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""What outlived its owner goes (docs/ARCHITECTURE.md "Stack"): `hd --follow` runs this every minute.
+"""What outlived its owner goes (docs/ARCHITECTURE.md "Stack"): store.sweep starts this when a run or a process that owns something ends.
 
-  stack/sweep.py   one line for each thing removed
+  stack/sweep.py                 one line for each thing removed
+  stack/sweep.py <pid> <start>   the same once that process has ended; nothing when another waits for it already
+  stack/sweep.py stalled         the same, the machine being stalled for memory
 Builds whose process is gone; test servers, their clients and databases, and mobiles whose process or run is gone; lookups whose session
 is gone; the scratch folders of runs that ended; the images of trees nothing names. A deployed server is never one. When the machine stalls for memory with no build to end, the newest test server goes.
 """
 import contextlib
+import fcntl
 import glob
 import json
 import os
 import re
+import select
 import shutil
 import sys
 
@@ -107,23 +111,48 @@ def scratch() -> list:
     return gone
 
 
-def main() -> int:
+def ended(pid: int, start: int, lock) -> bool:
+    """Waits for that process to end. False: another sweep waits for it already. A lock on the pid's byte says so."""
+    try:
+        fd = os.pidfd_open(pid)
+    except ProcessLookupError:
+        return True
+    if store.pid_start(pid) != start:
+        return True
+    try:
+        fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, pid)
+    except OSError:
+        return False
+    select.select([fd], [], [])
+    return True
+
+
+def recorded() -> list:
+    return store.connect().execute("SELECT * FROM run").fetchall()
+
+
+def main(stalled: bool = False) -> int:
     for x in scratch():
         print(f"swept    scratch of {x}: its run has ended")
     for unit in room.sweep():
         print(f"swept    {unit}: its process is gone")
     rows = server.sh("docker", "ps", "-a", "--filter", "label=hd.stack", "--format", '{{.Label "hd.stack"}}|{{.Label "hd.commit"}}|{{.Label "hd.owner"}}')   # newest first
     tests = [(name, owner) for name, commit, owner in (x.split("|") for x in rows.splitlines()) if not commit]
-    runs = store.connect().execute("SELECT * FROM run").fetchall()
-    gone = {name: why for name, owner in tests if (why := orphan(name, owner, runs))}
-    if not gone and tests and not room.scopes() and room.stalled():
-        gone = {tests[0][0]: "the machine stalled for memory"}
-    for name, why in gone.items():
-        remove(name)
-        print(f"swept    server-of-{name}: {why}")
-    for (name, who), why in phones(runs).items():
-        mobile.stop(name, who=who)
-        print(f"swept    the mobile of {name}{who and ' as ' + who}: {why}")
+    gone = 0
+    for name, _ in tests:
+        with room.unheld(server.container(name)) as free:   # one that is held is being made, or played on by what made it: its end is looked at
+            if free and (why := orphan(name, server.labels(name).get("hd.owner", ""), recorded())):   # as it is now: its name may be a new one's
+                remove(name)
+                gone += 1
+                print(f"swept    server-of-{name}: {why}")
+    if stalled and not gone and tests and not room.scopes():
+        remove(tests[0][0])
+        print(f"swept    server-of-{tests[0][0]}: the machine stalled for memory")
+    for name, who in phones(recorded()):
+        with room.unheld(mobile.directory(name, who)) as free:
+            if free and (why := phones(recorded()).get((name, who))):
+                mobile.stop(name, who=who)
+                print(f"swept    the mobile of {name}{who and ' as ' + who}: {why}")
     for row in server.sh("docker", "ps", "-a", "--filter", "label=osrs-mcp.client", "--format", '{{.Names}} {{.Label "osrs-mcp.client"}}').splitlines():
         name, pid = row.split()
         if not store.pid_start(int(pid)):
@@ -135,8 +164,16 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    os.makedirs(store.STATE, exist_ok=True)
+    with open(os.path.join(store.STATE, "sweep.lock"), "a") as waits:
+        if sys.argv[1:2] not in ([], ["stalled"]):
+            if ended(int(sys.argv[1]), int(sys.argv[2]), waits):
+                os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])   # as the harness is by now
+            sys.exit(0)
+    one = open(os.path.join(store.STATE, "sweep.lock"), "a")
+    fcntl.flock(one, fcntl.LOCK_EX)   # one at a time, and each looks after what called for it
     try:
-        sys.exit(main())
+        sys.exit(main(sys.argv[1:] == ["stalled"]))
     except (server.Failed, facts.GitError, OSError) as e:
         print(e)
         sys.exit(75)

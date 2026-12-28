@@ -2522,7 +2522,7 @@
      },
      "value": {
       "type": "integer",
-      "description": "var: value to wait for (exact match; omit to wait for ANY change from baseline)"
+      "description": "var/container: value or item count to wait for (exact match, met at once if it already holds; omit to wait for ANY change from baseline)"
      },
      "prayer": {
       "type": "string",
@@ -2546,7 +2546,7 @@
      },
      "itemId": {
       "type": "integer",
-      "description": "container: item id whose count change to wait for"
+      "description": "container: item id whose count to wait for (value: that count, 0 for none; no value: any change)"
      },
      "filter": {
       "type": "string",

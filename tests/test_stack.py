@@ -409,6 +409,18 @@ class Stack(unittest.TestCase):
         self.assertEqual([("start", "admin"), ("start", "mobile"), "a", ("again", "admin"), "b", ("start", "desktop"), "c", ("again", "admin"), ("again", "mobile"), "d",
                           ("again", "mobile_admin"), "e", ("again", "mobile"), "f", ("again", "mobile_admin"), "f"], played)
 
+    def test_a_wait_says_only_what_its_condition_reads(self):   # an item that came before the wait is no change: its count is what is waited for
+        listed = {"tools": json.load(open(os.path.join(verify.ROOT, "mcp", "devtools-snapshot.json")))["tools"]}
+        client = verify.Client.__new__(verify.Client)
+        client.ask = lambda method, params: listed
+
+        def unread(**given):
+            return client.unread([{"tool": "wait_for", "arguments": {"timeoutMs": 20000, **given}}])
+        self.assertEqual("", unread(condition="container", itemId=1931, value=1))
+        self.assertEqual("", unread(condition="container", containerId=93, itemId=1931))
+        self.assertIn("wait_for container does not read amount", unread(condition="container", itemId=1931, amount=1))
+        self.assertIn("wait_for stat does not read value", unread(condition="stat", skill="ATTACK", value=1))
+
     def test_a_scenario_is_played_on_the_clients_of_its_run_alone(self):
         change, played = SimpleNamespace(criteria=[{"id": "a", "source": "s", "on": ["mobile", "mobile_admin"], "steps": [{}]}]), []
 

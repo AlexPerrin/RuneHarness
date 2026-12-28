@@ -318,9 +318,41 @@ class Loop(Sandbox):
             for slug in why:
                 line = next(x for x in said.getvalue().splitlines() if f"ask: which, {slug}?" in x)
                 self.assertEqual("its run waits for the answer" in line, live)
-                self.assertIn(line, self.hd().splitlines())
+                self.assertEqual([x for x in self.hd().splitlines() if f"which, {slug}?" in x], [line])
                 self.hd("answer", slug, "a")
                 self.assertIn(f"next: wait   {why[slug]}", self.hd("show", slug))   # what it waited for is still there
+
+    def test_an_open_question_of_a_landed_change_is_listed_and_the_change_is_still_landed(self):
+        import hd
+        self.change("shut")
+        self.change("doom", criteria=TALK, feature="feat/x")
+        self.commit("doom", doom_txt="Dooooom!\n")
+        self.hd("ready", "doom")
+        self.judge("doom")
+        self.land("doom")
+        self.change("after", deps=["doom"])
+        package = next(x for x in self.hd().splitlines() if "feat-x" in x)
+        with mock.patch.dict(os.environ, self.env), contextlib.redirect_stdout(io.StringIO()) as said:
+            seen = hd.followed(set())
+            for slug in ("doom", "shut"):
+                self.hd("ask", slug, f"which, {slug}?", "--option", "a:this", "--option", "b:that", "--recommend", "a")
+            self.hd("close", "shut", "not wanted")
+            hd.followed(seen)
+        line = next(x for x in said.getvalue().splitlines() if "ask: which, doom?" in x)
+        listed = self.hd().splitlines()
+        self.assertEqual(listed.count(line), 1)
+        self.assertNotIn("which, shut?", said.getvalue() + "\n".join(listed))
+        self.assertIn(package, listed)   # its package waits for nothing more
+        self.assertIn("no code", self.next("after"))   # the dep is met
+        self.assertIn("live already", self.land("doom"))
+        (self.d / "played").unlink()
+        self.commit("up", up_txt="1\n")
+        self.git("server", "push", "-q", "origin", "dev/up:main")
+        self.git("server", "fetch", "-q", "origin")
+        self.land("--from", "refs/remotes/origin/main", "--repo", "server")
+        self.assertIn("Doomsayer", (self.d / "played").read_text())   # upstream main lands on the scenarios of what is live, its too
+        self.hd("answer", "doom", "a")
+        self.assertNotIn("which, doom?", self.hd())
 
     def test_an_options_text_keeps_its_colons_and_only_an_effect_ends_it(self):
         self.change("x")

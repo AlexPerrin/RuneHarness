@@ -92,8 +92,9 @@ def lines(cfg=None) -> list:
     for tier, c in facts.order(both):
         s = steps[c.slug][1]
         at = f"{c.slug}  {c.repo.key} {tier}  runs {count.get(c.slug, 0)}"
-        if c.slug in live and s.why.startswith("ask: "):
-            rest.append(f"wait     {at}  {s.why}   (its run waits for the answer)")
+        if (q := facts.question(c)) and (c.slug in live or c.repo.drives):   # whatever its step is, a landed change's too
+            rest.append(f"wait     {at}  ask: {q}" + ("   (its run waits for the answer)" if c.slug in live else "   (the change is done: who asked waits for the answer)" if s.kind == "done" else ""))
+            continue
         if c.slug in live or s.kind in ("done", "card") or tier > cfg.hold or not c.repo.drives:
             continue
         if s.kind == "run":

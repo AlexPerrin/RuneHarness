@@ -433,10 +433,18 @@ def tip(c: Change) -> str:
     return git(c.repo.path, "rev-parse", "-q", "--verify", f"refs/heads/{c.branch}^{{commit}}", ok=(0, 1))
 
 
-def has_code(c: Change) -> bool:
-    """The branch holds a commit its base does not."""
+def has_code(all: dict, c: Change) -> bool:
+    """The branch holds code of its own: a commit that neither its base nor a dep holds, but a merge that adds nothing to what it merges.
+    A dep is its branch and its ready mark, which is there still once a landed branch is swept."""
     at = tip(c)
-    return bool(at) and git(c.repo.path, "rev-list", "--count", f"{c.repo.base}..{at}") != "0"
+    if not at:
+        return False
+    deps = [all[d] for d in c.deps if d in all and all[d].repo == c.repo]
+    own = [at, f"^{c.repo.base}", *(f"^{x}" for d in deps for x in (tip(d), *(m.commit for m in read_marks(d.repo, f"refs/hd/{d.slug}/ready"))) if x)]
+    log = lambda *args: git(c.repo.path, "log", "--format=", *args, *own)
+    return (git(c.repo.path, "rev-list", "--count", "--no-merges", *own) != "0"
+            or bool(re.search(r"(?m)^diff --git .*$(?!\nremerge CONFLICT)", log("--merges", "--max-parents=2", "--remerge-diff")))   # a file the merge did not leave in conflict
+            or bool(log("--min-parents=3", "--cc")))   # git makes no merge of three with a conflict, and does not make one again
 
 
 def named(repo: Repo, *revs) -> list:

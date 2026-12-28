@@ -76,25 +76,8 @@ which runs the current `orchestrator.sh` since 2026-12-27 22:11 with no memory l
 ordinary changes in `hd`; `hd measure fork --limit <n>` files more of the 19 units live already handles. No card carries the login crash's fix to a
 release: that is the user's word. One phone at a time is still a convention the orchestrator tells its runs (`flock state/phone.lock`), not code.
 
-**The three sessions start again with Remote Control** (the user, 2026-12-27; both scripts have it since 81931945). The orchestrator was asked to
-start nothing new and to say when nothing of its runs. Where this stands is read, not assumed: a session whose `ps -o args` shows
-`--remote-control` is the new one.
-- Orchestrator: no `live` line in `hd`, no `land.py`. Its supervisor (the pane's pid of tmux `rune-orchestrator-RuneHarness`) is ended first, as it
-  holds the old script and would start the successor from it; then its claude. Then
-  `tmux new-session -d -s rune-orchestrator-RuneHarness -c ~/RuneHarness ~/RuneHarness/harness/orchestrator.sh`.
-- Driver: its claude is the pane's pid of `rune-driver-RuneHarness`, and is ended with nothing typed in its prompt. Then
-  `tmux new-session -d -s rune-driver-RuneHarness -c ~/RuneHarness ~/RuneHarness/harness/driver.sh`.
-- The cutover's session:
-  `tmux new-session -d -s rune-cutover -c ~/RuneHarness/.worktrees/v10 claude --remote-control "v10 cutover" "<the user's prompt for step 7>"`. The old one
-  is closed by the user; two never work at once.
-- What the new orchestrator is told, as `hd` does not show it: a run's mobile replay or `--check` goes under
-  `flock state/phone.lock flock -s state/stack/live.lock`, a fork landing whose scenarios use a phone under `flock state/phone.lock` alone, as its
-  deploy takes `live.lock` for itself and an outer shared hold would block it for ever (server-clan-channels: read `on` in its criteria.json
-  before its landing); the card of `fix/concurrent-transactions` is shown to the user and published only on their own approval;
-  server-clan-channels has no `feature:` and no card until the user's word, and its waits of 7 and 90 days (acc-15, acc-15a) and 501st member
-  (acc-18) were read from code, never played; no run searches from `/` or `/mnt` (h-search-crosses-windows). Due: the landing of
-  server-clan-channels (148e3d4) and the judge of pr-fix-concurrent-transactions-fork (b3a5ed6).
-- Each is done when it answers and its transcript holds `/remote-control is active`; the new orchestrator is given the notes of the one before it.
+The orchestrator, its supervisor and the driver were started again with Remote Control on 2026-12-27 at the user's word, and have the notes of
+the ones before them; the cutover's session runs in tmux `rune-cutover`. Only step 7 is left.
 
 7. **The end.** The items of "Not built" are filed. What is left:
    - The page (slug c9f85c1d-dacd-4294-b285-1d2b1951f1ad) is revised with `edit_version`, its look kept: the line of its state (date, `main`, tests, what it drives); the

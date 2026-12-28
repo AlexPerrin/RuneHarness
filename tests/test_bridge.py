@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -38,6 +39,19 @@ class Bridge(unittest.TestCase):
                 bridge.answer("desktop", ["http://x:1/"], {"id": 1, "method": "tools/call", "params": {"name": tool, "arguments": {"port": "7-k"}}})
             self.assertEqual(times, asked.call_count)
             self.assertTrue(said.call_args.kwargs["result"]["isError"])
+
+    def test_the_tools_are_asked_of_whichever_mobile_is_up(self):
+        for d in "mobile", "mobile-a-change":
+            with self.subTest(d), tempfile.TemporaryDirectory() as t, mock.patch.object(bridge, "STACKS", t), \
+                    mock.patch.object(bridge.subprocess, "run", return_value=mock.Mock(stdout='{"result": {"tools": []}}')) as ran:
+                os.makedirs(f"{t}/live/mobile-0-stopped")
+                os.symlink("removed", f"{t}/live/mobile-0-stopped/serial")   # listed, and not there when it is read
+                os.makedirs(f"{t}/try/{d}")
+                with open(f"{t}/try/{d}/serial", "w") as f:
+                    f.write("emulator-5560\n")
+                self.assertEqual(["emulator-5560"], bridge.mobiles())
+                bridge.request(["bridge"], "tools/list", {})
+                self.assertEqual("emulator-5560", ran.call_args.kwargs["env"]["ANDROID_SERIAL"])
 
 
 if __name__ == "__main__":

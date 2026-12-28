@@ -31,6 +31,7 @@ import urllib.request
 
 NETSTAT = os.environ.get("WINDOWS_SYSTEM32", "/mnt/c/Windows/System32") + "/netstat.exe"
 HERE = os.path.dirname(os.path.abspath(__file__))
+STACKS = os.path.join(os.path.dirname(HERE), "state", "stack")
 SNAPSHOT = json.load(open(os.path.join(HERE, "devtools-snapshot.json")))
 OUT = threading.Lock()
 
@@ -134,9 +135,15 @@ def patient(cmd, method, params):
 
 
 def mobiles():
-    """The serials of the ups' mobiles (stack/mobile.py)."""
-    return [s for f in sorted(glob.glob(os.path.join(os.path.dirname(HERE), "state", "stack", "*", "mobile", "serial")))
-            if (s := open(f).read().strip())]
+    """The serials of the ups' mobiles, each in its directory (stack/mobile.py): mobile, or mobile-<who> when started as one."""
+    up = []
+    for f in sorted(glob.glob(os.path.join(STACKS, "*", "mobile*", "serial"))):
+        try:
+            with open(f) as serial:
+                up.append(serial.read().strip())
+        except FileNotFoundError:   # stopped since it was listed
+            continue
+    return [s for s in up if s]
 
 
 STEP = 12   # tiles per click: inside the minimap circle (48 px from its centre) clear of its orbs

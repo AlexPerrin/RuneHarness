@@ -280,6 +280,24 @@ class Land(Sandbox):
         sh(w, "git", "commit", "-qm", "out", env=self.env)
         self.assertIn("FAIL lint/bad", self.land("y", "--check", ok=1))
 
+    def test_what_upstream_main_brings_is_not_the_changes_and_what_the_change_touches_is(self):
+        """The branch starts at an upstream main live has not merged, and live conflicts with a file of it."""
+        self.passed("x", code_txt="one\nX\nthree\n")
+        self.land("x")
+        self.commit("up", up_txt="1\n", more_txt="1\n", code_txt="one\nup\nthree\n")
+        self.git("server", "push", "-q", "origin", "dev/up:main")
+        self.git("server", "fetch", "-q", "origin")
+        self.change("y", criteria=[{"id": "scope", "text": "t", "source": "s", "paths": ["a.txt"]}])
+        self.commit("y", a_txt="1\n")
+        self.assertIn("FAIL land/conflict code.txt", self.land("y", "--check", ok=1))
+        self.on_the_merge("y", code_txt="one\nX and up\nthree\n")
+        self.land("y", "--check")
+        self.commit("y", up_txt="2\n")   # upstream's file, and now the change's
+        out = self.land("y", "--check", ok=1)
+        self.assertIn("up.txt is outside", out)
+        self.assertNotIn("more.txt is outside", out)
+        self.assertNotIn("code.txt is outside", out)
+
     def test_upstream_lands_with_no_run_and_a_revert_reopens_nothing(self):
         self.passed("x", a_txt="1\n")
         self.land("x")

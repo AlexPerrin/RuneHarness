@@ -361,10 +361,15 @@ def deploy(cfg, repo) -> None:
             run(repo.deploy, ROOT, HD_LIVE=live, HD_BUILT=keep)
 
 
-def scoped(w: str, c) -> None:
-    """A criterion's paths are all the change may touch: refused on the merge just made, before it is committed."""
+def scoped(w: str, c, at: str) -> None:
+    """A criterion's paths are all the change may touch: refused on the merge just made, before it is committed. The change's files
+    are those of its branch since upstream main and those its dev edited on the merge, but to resolve a conflict: what else of
+    upstream main the branch starts at, and live has not merged, is upstream's."""
     if allowed := [g for x in c.criteria for g in x.get("paths", ())]:
-        out = [f for f in git(w, "diff", "--name-only", "--cached", "HEAD").splitlines() if not any(fnmatch.fnmatch(f, g) for g in allowed)]
+        names = lambda *revs: set(git(w, "diff", "--name-only", "--no-renames", *revs).splitlines())
+        edits = names(f"{MERGED}^", MERGED) - set(git(w, "log", "-1", "--format=%b", f"{MERGED}^").splitlines())
+        own = names(f"{c.repo.base}...{at}") | edits
+        out = [f for f in sorted(names("--cached", "HEAD") & own) if not any(fnmatch.fnmatch(f, g) for g in allowed)]
         if out:
             git(w, "update-ref", LEFT, MERGED)   # what a dev committed on the merge is taken back there
             raise Refused([(f"scope/path", f"{c.slug}: {f} is outside what the criteria let this change touch ({', '.join(allowed)})") for f in out])
@@ -418,7 +423,7 @@ def land_change(cfg, c, check_only=False) -> str:
     def build(w):
         upstreams(w, c, at)
         merge(w, at, c.repo.gamevals, c.slug)
-        scoped(w, c)
+        scoped(w, c, at)
         return f"{c.title}\n\nChange: {c.slug}"
     try:
         return land(cfg, c.repo, c.slug, [c.slug], build, lambda live: [c.slug], check_only, of=[c])
@@ -445,7 +450,7 @@ def land_together(cfg, cs: list) -> str:
         for n, merging in enumerate(cs):
             upstreams(w, merging, facts.tip(merging))
             merge(w, facts.tip(merging), repo.gamevals, merging.slug)
-            scoped(w, merging)
+            scoped(w, merging, facts.tip(merging))
             if n < len(cs) - 1:
                 commit(repo, w, f"{merging.title}\n\nChange: {merging.slug}")
         merging = None

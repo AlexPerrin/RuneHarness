@@ -1,5 +1,6 @@
 """The server's bring-up, where it needs no docker (REQUIREMENTS H5, H8)."""
 import contextlib
+import glob
 import io
 import re
 import shutil
@@ -7,6 +8,8 @@ import subprocess
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -114,22 +117,23 @@ class Stack(unittest.TestCase):
             def copy(src, dst, *flags):
                 shutil.copytree(src, dst)
 
-            def emulator(d, dns, avd, *flags):
+            def emulator(d, dns, avd, lock, *flags):
                 made.append(avd)
                 open(f"{d}/emulator.log", "w").write(says[0])
                 open(f"{d}/emulator.pid", "w").write("77")
+                open(f"{d}/launcher", "w").close()
                 return lambda *a: ""
             with mock.patch.multiple(mobile, SDK=f"{t}/sdk", AVDS=f"{t}/avd", copy=copy, emulator=emulator, settled=lambda *a: None, listening=lambda: set(), windows=lambda *a, **k: ""), \
                     contextlib.redirect_stderr(io.StringIO()):
                 open(f"{t}/sdk/emulator/source.properties", "w").write("Pkg.BuildId=1")
-                one = mobile.prepared(d, "")
-                self.assertEqual((one, [one]), (mobile.prepared(d, ""), made))
+                one = mobile.prepared(d, "", None)
+                self.assertEqual((one, [one]), (mobile.prepared(d, "", None), made))
                 self.assertIn(one, open(f"{t}/avd/{one}.ini").read() + open(f"{t}/avd/{one}.avd/config.ini").read())
                 open(f"{t}/sdk/emulator/source.properties", "w").write("Pkg.BuildId=2")   # an update: the old snapshot would not load
                 says[0] = "Not saving state: current state does not support snapshotting"
-                self.assertRaisesRegex(mobile.Failed, "saved no snapshot", mobile.prepared, d, "")
+                self.assertRaisesRegex(mobile.Failed, "saved no snapshot", mobile.prepared, d, "", None)
                 says[0] = "Saving snapshot 'default_boot' took 9 ms"
-                two = mobile.prepared(d, "")
+                two = mobile.prepared(d, "", None)
                 self.assertEqual((made, False), ([one, two, two], one == two))
                 self.assertEqual(sorted(["Agent_Lite.avd", "Agent_Lite.ini", f"{two}.avd", f"{two}.ini"]), sorted(os.listdir(f"{t}/avd")))
 
@@ -145,16 +149,82 @@ class Stack(unittest.TestCase):
             def ended(*a, **k):   # what it writes is there once it answers on its port
                 p = real(*a, **{**k, "cwd": t})
                 p.wait()
-                return SimpleNamespace(poll=lambda: None)
+                return SimpleNamespace(poll=lambda: None, pid=p.pid)
             with mock.patch.multiple(mobile, SDK=f"{t}/sdk", TEMPS=f"{t}/temp", listening=lambda: set(), holder=lambda port: "77", until=lambda *a: None, kill=lambda pid, image: killed.append(pid)), \
-                    mock.patch.object(mobile.subprocess, "Popen", ended), mock.patch.object(mobile, "directory", return_value=d):
-                mobile.emulator(d, "", "phone")
+                    mock.patch.object(mobile.subprocess, "Popen", ended), mock.patch.object(mobile, "directory", return_value=d), \
+                    open(f"{t}/lock", "w") as lock:
+                mobile.emulator(d, "", "phone", lock)
                 first = os.listdir(f"{t}/temp/5560")
                 self.assertEqual(1, len(first))
-                mobile.emulator(d, "", "phone")   # the one before died and no one stopped it
+                mobile.emulator(d, "", "phone", lock)   # the one before died and no one stopped it
                 self.assertEqual((1, False), (len(os.listdir(f"{t}/temp/5560")), first == os.listdir(f"{t}/temp/5560")))
                 mobile.stop("x")
                 self.assertEqual(([], True), (there(), "77" in killed))
+
+    @contextlib.contextmanager
+    def one_phone(self):
+        """An emulator that runs until its launcher is killed; each `start` boots the phone of a directory, as mobile.boot does."""
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(f"{t}/sdk/emulator")
+            open(exe := f"{t}/sdk/emulator/emulator.exe", "w").write("#!/bin/sh\nexec sleep 600\n")
+            os.chmod(exe, 0o755)
+            real, ended = subprocess.Popen, []
+
+            def launcher(d):
+                return int(open(f"{d}/launcher").read().split()[0])
+
+            def start(who):
+                os.makedirs(d := f"{t}/live/mobile-{who}", exist_ok=True)
+                with mobile.alone(d) as lock:
+                    mobile.emulator(d, "", "phone", lock)
+                return d
+            with mock.patch.multiple(mobile, SDK=f"{t}/sdk", TEMPS=f"{t}/temp", ONE_PHONE=f"{t}/lock", listening=lambda: set(), holder=lambda port: "77", until=lambda *a: None,
+                                     kill=lambda pid, image: ended.append(pid)), \
+                    mock.patch.object(mobile.subprocess, "Popen", lambda *a, **k: real(*a, **{**k, "cwd": t})), \
+                    contextlib.redirect_stderr(io.StringIO()) as said:
+                try:
+                    yield SimpleNamespace(start=start, launcher=launcher, ended=ended, said=said, t=t)
+                finally:
+                    for f in glob.glob(f"{t}/live/*/launcher"):
+                        with contextlib.suppress(ProcessLookupError):
+                            os.kill(int(open(f).read().split()[0]), 9)
+
+    def test_a_phone_starts_once_the_one_before_it_has_ended(self):
+        with self.one_phone() as one:
+            first, second = one.start("a"), []   # its start is over: what holds the lock now is the phone
+            waits = threading.Thread(target=lambda: second.append(one.start("b")))
+            waits.start()
+            while "waits for the mobile of live as a to end" not in one.said.getvalue():
+                self.assertTrue(waits.is_alive())
+                time.sleep(0.05)
+            self.assertFalse(os.path.exists(f"{one.t}/live/mobile-b/launcher"))
+            self.assertEqual([], one.ended)
+            os.kill(one.launcher(first), 9)   # killed, not stopped
+            waits.join()
+            self.assertEqual([f"{one.t}/live/mobile-b"], second)
+            self.assertIn("77", one.ended)   # what Windows left of the first
+
+    def test_a_server_brought_up_again_keeps_what_stops_its_phone(self):
+        with tempfile.TemporaryDirectory() as t:
+            for d in "token", "mobile", "mobile-b":
+                os.makedirs(f"{t}/{d}")
+                open(f"{t}/{d}/serial", "w").close()
+            open(f"{t}/client.key", "w").close()
+            server.cleared(t)
+            self.assertEqual(["mobile/serial", "mobile-b/serial"], sorted((os.path.relpath(f, t) for f in glob.glob(f"{t}/**", recursive=True) if os.path.isfile(f)), key=len))
+
+    def test_a_check_does_not_wait_for_the_phone_its_own_run_left_up(self):
+        with self.one_phone() as one:
+            one.start("client-x")
+            self.assertRaisesRegex(mobile.Failed, "stop live as client-x, then again", one.start, "check-client-x")
+
+    def test_a_killed_start_leaves_a_phone_that_stop_still_ends(self):   # the emulator boots, on no port yet
+        with self.one_phone() as one:
+            d = one.start("a")
+            os.remove(f"{d}/emulator.pid")
+            with mock.patch.object(mobile, "holder", side_effect=["", "77", "77"]):
+                mobile.end(d)
+            self.assertIn("77", one.ended)
 
     def test_a_mobile_with_any_way_out_but_the_allowed_one_is_refused(self):
         def phone(resolves="", opens="", silent=""):

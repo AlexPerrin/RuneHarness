@@ -2,9 +2,11 @@
 """What outlived its owner goes (docs/ARCHITECTURE.md "Stack"): `hd --follow` runs this every minute.
 
   stack/sweep.py   one line for each thing removed
-Builds whose process is gone; test servers, their clients and databases, whose process or run is gone; lookups whose session
+Builds whose process is gone; test servers, their clients and databases, and mobiles whose process or run is gone; lookups whose session
 is gone; the images of trees nothing names. A deployed server is never one. When the machine stalls for memory with no build to end, the newest test server goes.
 """
+import contextlib
+import glob
 import json
 import os
 import re
@@ -41,6 +43,17 @@ def remove(name: str) -> None:
             mobile.stop(name, who=m[7:])
     server.sh("docker", "rm", "-f", server.container(name), check=False)
     server.sh("docker", "volume", "rm", "-f", server.container(name), check=False)
+
+
+def phones(runs: list) -> dict:
+    """{(server, who): why} of the mobiles nothing uses any more: one left up would hold every other start off for good."""
+    out = {}
+    for f in glob.glob(f"{server.STATE}/*/mobile*/owner"):
+        name, m = f.split("/")[-3:-1]
+        with contextlib.suppress(FileNotFoundError), open(f) as owner:   # stopped meanwhile
+            if why := orphan(m[7:] or name, owner.read(), runs) or ("" if mobile.alive(os.path.dirname(f)) else "its launcher is gone"):
+                out[name, m[7:]] = why
+    return out
 
 
 def named(runs: list) -> set:
@@ -94,6 +107,9 @@ def main() -> int:
     for name, why in gone.items():
         remove(name)
         print(f"swept    server-of-{name}: {why}")
+    for (name, who), why in phones(runs).items():
+        mobile.stop(name, who=who)
+        print(f"swept    the mobile of {name}{who and ' as ' + who}: {why}")
     for row in server.sh("docker", "ps", "-a", "--filter", "label=osrs-mcp.client", "--format", '{{.Names}} {{.Label "osrs-mcp.client"}}').splitlines():
         name, pid = row.split()
         if not store.pid_start(int(pid)):

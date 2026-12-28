@@ -19,7 +19,7 @@ harness/brief/      a run's procedure by mode (code, judge), printed by `hd show
 harness/kpi.py      each run's minutes, tokens and validation calls; each change's failures by the layer that found them
 stack/verify.py     replays scenarios on running clients
 stack/server.py     a test server of one checked tree
-stack/sweep.py     removes what outlived its process, session or run, and the images of trees nothing names
+stack/sweep.py     removes what outlived its process, session or run, the images of trees nothing names, and the worktrees and branches of landed and closed changes
 stack/desktop.py    its desktops: RuneLite through RSProx on Windows
 stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario for each way through, each line an expect
 stack/network.py    what the app asked the network for during a client replay
@@ -167,6 +167,11 @@ tree; not the last tree `land.py --check` made of a change that is open or has a
 nothing when one of those cannot be read. A process holds the trees it uses until it ends (`room.hold`: a landing from its check to its
 deploy, `stack/server.py` before it looks for an image), and the sweep passes over a tree that is held; one it is removing is waited for, found gone, and
 packed again from its checkout, which is built first where nothing of it is left. The build cache is Docker's own to collect.
+
+Last, in the repos this harness drives, a sweep removes the worktrees of each landed or closed change that has no live run: `<repo>/.worktrees/<slug>` and those
+`land.py` left under its name. One with an uncommitted file, evidence, or a commit no remote-tracking ref holds stays, and each sweep names it in a
+`kept` line; one `land.py` is using is held and passed over. The change's local branch goes too once no worktree has it checked out and a remote holds its
+tip, unless the change is a feature's member, whose package is made from it. A worktree or branch no change names is a person's, and is not looked at.
 
 The lookups (`gameval_search`, `cache_search`) answer from what the live server runs: `mcp/osrs-mcp.sh` starts `osrs-mcp:<tree>`
 of the tree on that server's container, so jars, gamevals and cache are of its revision. `mcp/serve.py` asks for that tree

@@ -1,4 +1,4 @@
-"""An image exists only while something names its tree (REQUIREMENTS H7): the sweep over a docker that is one file."""
+"""An image, a worktree or a branch exists only while something names it (REQUIREMENTS H7): the sweep over a docker that is one file."""
 import json
 import os
 import subprocess
@@ -175,4 +175,82 @@ class Sweep(Sandbox):
         self.write_config(deploy=ask + f'echo "$HD_LIVE" > {self.d}/running')
         self.passed("x", a_txt="1\n")
         self.land("x")
+        self.assertEqual("False\n", (self.d / "free").read_text())
+
+    def trees(self, before="") -> list:
+        """The lines of a sweep of worktrees, `before` run in its process first."""
+        code = SWEEP.split("print(")[0] + before + "\nprint(*sweep.worktrees(store.live_runs(store.connect())), sep='\\n')"
+        r = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
+        self.assertEqual(0, r.returncode, r.stderr)
+        return r.stdout.split("\n")[:-1] if r.stdout.strip() else []
+
+    def there(self) -> set:
+        return set(os.listdir(self.d / "server/.worktrees"))
+
+    def branches(self) -> set:
+        return {x.removeprefix("dev/") for x in self.git("server", "for-each-ref", "--format=%(refname:short)", "refs/heads/dev").splitlines()}
+
+    def closed(self, *slugs, push=True):
+        for s in slugs:
+            self.change(s)
+            self.commit(s, **{s + "_txt": "1\n"})
+            if push:
+                self.git("server", "push", "-q", "fork", f"dev/{s}")
+            self.hd("close", s, "not wanted")
+
+    def test_the_worktree_and_branch_of_a_landed_or_closed_change_go(self):
+        self.passed("landed", a_txt="1\n")
+        self.land("landed")
+        self.closed("shut")
+        self.change("open")
+        self.commit("open", b_txt="1\n")
+        self.git("server", "push", "-q", "fork", "dev/open")
+        self.git("server", "worktree", "add", "-q", "-b", "dev/mine", ".worktrees/mine", "main")   # no change's
+        (self.d / "server/.worktrees/landed/x.pyc").write_text("")
+        (self.d / "server/.git/info/exclude").write_text("*.pyc\n")
+        self.assertEqual(4, sum(x.startswith("swept ") for x in self.trees()))
+        self.assertEqual(({"open", "mine"}, {"open", "mine"}), (self.there(), self.branches()))
+        self.assertEqual([], self.trees())
+
+    def test_a_worktree_with_work_no_remote_has_is_named_and_stays(self):
+        self.closed("edited", "untracked", "proof")
+        self.closed("committed", push=False)
+        (self.d / "server/.git/info/exclude").write_text("evidence/\n")
+        w = self.d / "server/.worktrees"
+        (w / "edited/code.txt").write_text("mine\n")
+        (w / "untracked/new").write_text("mine\n")
+        (w / "proof/evidence").mkdir()
+        (w / "proof/evidence/a.txt").write_text("mine\n")
+        self.git("server", "worktree", "add", "-q", "--detach", w / "check-edited", "main")
+        self.git("server/.worktrees/check-edited", "commit", "-q", "--allow-empty", "-m", "a merge")
+        for _ in range(2):   # every sweep names them
+            lines = self.trees()
+            self.assertEqual(5, len(lines), lines)
+            for name, why in (("edited", "uncommitted: code.txt"), ("untracked", "uncommitted: new"), ("proof", "uncommitted: evidence/"), ("committed", "unpushed: "), ("check-edited", "unpushed: ")):
+                self.assertTrue(any(x.startswith(f"kept     {w}/{name}: {why}") for x in lines), (name, lines))
+        self.assertEqual({"edited", "untracked", "proof", "committed", "check-edited"}, self.there())
+        self.git("server", "worktree", "remove", w / "committed")
+        self.trees()
+        self.assertIn("committed", self.branches())   # its commit is nowhere else
+
+    def test_what_a_live_run_or_a_landing_uses_stays_and_a_members_branch(self):
+        self.closed("run", "held")
+        self.passed("member", a_txt="1\n")
+        self.land("member")
+        f = self.d / "changes/member/change.md"
+        f.write_text(f.read_text().replace("---\n", "---\nfeature: feat/x\n", 1))
+        holds = subprocess.Popen([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(ROOT / 'harness')!r}); import room; room.hold({str(self.d / 'server/.worktrees/held')!r}); print(1, flush=True); sys.stdin.read()"],
+                                 env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        holds.stdout.readline()
+        self.trees("import os; store.start_run(store.connect(), 'run', 'dev', 'code', os.getpid(), 'a')")
+        self.assertEqual(({"run", "held"}, {"run", "held", "member"}), (self.there(), self.branches()))
+        holds.communicate()
+        self.trees()   # the run's session has ended
+        self.assertEqual((set(), {"member"}), (self.there(), self.branches()))
+
+    def test_a_landing_holds_the_worktree_it_makes(self):
+        ask = f"{sys.executable} -c \"import os, sys; sys.path.insert(0, '{ROOT}/harness'); import room\nwith room.unheld(os.getcwd()) as free: print(free)\" >> {self.d}/free; exit 0"
+        self.write_config(check=ask)
+        self.passed("x", a_txt="1\n")
+        self.land("x", "--check")
         self.assertEqual("False\n", (self.d / "free").read_text())

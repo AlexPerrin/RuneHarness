@@ -54,7 +54,7 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   given another config than the harness writes now; it never recreates the server under a live run, and refuses without the
   local key pair or with a config naming a foreign host.
 - **H7** An image, volume, container, clone, worktree or scratch folder exists only while an open change, a live tree or a live run
-  names it. The free space of the build disks is read before a build: below a set level none starts and the user is
+  names it; a worktree or commit that holds work no remote has is never removed, but named. The free space of the build disks is read before a build: below a set level none starts and the user is
   told compaction is due, with its commands. What outlives its owner is removed, builds never overlap past `builds`, and a
   machine stalled for memory recovers by itself: the build is ended, to be run again. Nothing is limited in the memory it takes.
 - **H8** The local stack is a reference OpenRune deployment: the server built and run as upstream's release is (the

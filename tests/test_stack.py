@@ -42,7 +42,7 @@ public class Plugin {   // as the devtools plugin: a server on its port that ans
             x.close();
         });
         s.start();
-        System.out.println("up");
+        System.out.println("up " + DevtoolsOwner.waits(a[1]));
     }
 }
 """
@@ -414,12 +414,44 @@ class Stack(unittest.TestCase):
             left = [subprocess.CompletedProcess([], c, "FAIL verify/a said x -> s\n" if c == 1 else "ok a\n") for c in codes]
             with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, down=mock.DEFAULT) as on, \
                     mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), mock.patch.object(replay, "clients", return_value={}), \
+                    mock.patch.object(replay.desktop, "unanswered", return_value="/kept") as kept, \
                     mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value={"x": change}), \
                     mock.patch.object(replay.subprocess, "run", side_effect=left), mock.patch.dict(os.environ, HD_LIVE="l"), \
                     contextlib.redirect_stdout(io.StringIO()) as said:
                 self.assertEqual(want, replay.main(["x"]))
             self.assertEqual((len(codes), len(codes)), (on["up"].call_count, on["down"].call_count))
+            self.assertEqual((codes == [75], codes == [75]), (kept.called, "kept: /kept" in said.getvalue()))   # before the clients are gone
             self.assertEqual(want == 1, "FAIL" in said.getvalue())   # land.py reads FAIL lines as the change's
+
+    def test_a_desktop_that_does_not_answer_leaves_what_tells_why(self):
+        """Each of its JVMs' stacks, its logs and the host's facts; a program that does not answer either says so in its file."""
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(f"{t}/desk/run/3/home/.runelite/logs")
+            for f, text in {"owner": "v10:x 1 1", "launch.log": "launched", "home/.runelite/logs/client.log": "drew"}.items():
+                with open(f"{t}/desk/run/3/{f}", "w") as to:
+                    to.write(text)
+
+            def ran(a, **_):
+                if a[0].endswith("powershell.exe"):
+                    raise subprocess.TimeoutExpired(a, 1)
+                return subprocess.CompletedProcess(a, 0, "7 RuneLite -Dosrstest.marker=osrs-test-run3\n8 RuneLite -Dosrstest.marker=osrs-test-run31\n" if a[0].endswith("jps.exe") else " ".join(a), "")
+            with mock.patch.object(desktop, "DESK", f"{t}/desk"), mock.patch.object(desktop.store, "STATE", t), mock.patch.object(desktop.subprocess, "run", ran):
+                top = desktop.unanswered("x", "no client: step 2")
+            kept = {}
+            for f in os.listdir(top):
+                with open(f"{top}/{f}") as of:
+                    kept[f] = of.read()
+        self.assertEqual({"why", "sockets", "windows-memory", "windows-sockets", "jvms", "3-RuneLite-stacks", "3-launch.log", "3-client.log", "processes", "kernel"}, set(kept))
+        self.assertEqual("no client: step 2\n", kept["why"])
+        self.assertIn("--pid 7", kept["3-RuneLite-stacks"])
+        self.assertIn("timed out", kept["windows-memory"])
+
+    def test_a_client_that_does_not_answer_is_named_with_its_step(self):
+        client = verify.Client.__new__(verify.Client)
+        client.ask = mock.Mock(side_effect=[{"content": []}, verify.NoClient("admin: no answer")])
+        with self.assertRaises(verify.NoClient) as e:
+            verify.replay(client, {"port": "7780-secret"}, [{"tool": "get_status"}, {"tool": "press_key", "arguments": {"key": "Escape"}}])
+        self.assertEqual('admin: no answer, asked press_key {"key": "Escape"}, step 2', str(e.exception))
 
     def test_a_change_reads_nothing_the_one_before_it_left(self):   # 35 together refused what each alone passed
         """Each client's account holds what was played on it: a change passes when its own scenario is all it finds there."""
@@ -588,14 +620,16 @@ class Stack(unittest.TestCase):
             guard = f"{t}/run/{int(number) - 7779}/guard"
             os.makedirs(os.path.dirname(guard))
             open(guard, "w").write(desktop.desktop_login.digest("theirs"))
+            batch = json.dumps({"method": "tools/call", "params": {"name": "run_batch", "arguments": {"steps": [
+                {"tool": "get_status"}, {"tool": "wait_for", "arguments": {"timeoutMs": 60000}}, {"tool": "wait_for", "arguments": {"condition": "ticks"}}]}}})
             p = subprocess.Popen(["java", "--add-exports", "jdk.httpserver/sun.net.httpserver=ALL-UNNAMED", "-Dcom.sun.net.httpserver.HttpServerProvider=DevtoolsOwner",
-                                  f"-Dosrstest.devtools={number}:{guard}", "-cp", t, "Plugin", str(number)], stdout=subprocess.PIPE, text=True)
+                                  f"-Dosrstest.devtools={number}:{guard}", "-cp", t, "Plugin", str(number), batch], stdout=subprocess.PIPE, text=True)
             self.addCleanup(lambda: (p.kill(), p.wait(), p.stdout.close()))
-            self.assertEqual("up\n", p.stdout.readline())
+            self.assertEqual("up 85000\n", p.stdout.readline())   # it gives a batch what the bridge does, less its margin
 
             def asked(port, method="tools/call"):
                 return json.dumps(bridge.post("http://127.0.0.1:7780/mcp", method, {"name": "type_chat", "arguments": {"text": "::invclear", "port": port}}))
-            with mock.patch.object(desktop.desktop_login, "RUN", f"{t}/run"), mock.patch.object(bridge, "listening", return_value=True):
+            with mock.patch.object(desktop.desktop_login, "RUN", f"{t}/run"):
                 self.assertIn("acted", asked(f"{number}-theirs"))
                 self.assertEqual("acted", desktop.desktop_login.call(f"{number}-theirs", "type_chat", text="::invclear"))
                 for stale in (number, f"{number}-mine", f"{number}-{open(guard).read()}"):   # its port alone, its own desktop of before, what the port's guard file holds

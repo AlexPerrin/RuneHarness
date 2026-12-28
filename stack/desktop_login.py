@@ -9,13 +9,14 @@ ban or lock page's top button opens runescape.com. <port> is as stack/desktop.py
 endpoint answers that key alone, whose digest is in DESKTOP_DIR/run/<devtools port - 7779>/guard, so a port that went to
 another desktop is not acted on.
 """
-import hashlib, http.client, json, os, sys, threading, time, urllib.error, urllib.request
+import hashlib, json, os, sys, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mcp"))
+import endpoint  # noqa: E402
 RUN = f"{os.environ.get('DESKTOP_DIR', '/mnt/c/osrs-test')}/run"
 
 LOGOUT_BUTTON = 11927560  # component.logout:logout
 INVENTORY_ITEMS = 9764864  # component.inventory:items, one dynamic child per slot of container 93
 FRAMES = 10  # state reads after Enter: the client takes a key on its next frame, the rest a margin on a loaded host
-CONNECT = 30  # seconds a connect may take: a starting client may not accept yet, and an unsent call is sent again
 ASKS = 10  # times a player is asked to log out, READS state reads after each: a fight keeps them in for some seconds after its last hit
 READS = 5
 TICKS = 10  # game ticks a logged-in client waits for the inventory widget's slots: the server sends the interface and container 93 on the login tick
@@ -79,38 +80,27 @@ def there(port):   # whether the desktop on the port is the one of that key
     return (read(port, "guard") or "").strip() == digest(split(port)[1])
 
 
-def request(port, path, *body, **headers):
-    number, key = split(port)
-    return urllib.request.Request(f"http://127.0.0.1:{number}{path}", *body, headers={**headers, "Authorization": f"Bearer {key}"})
-
-
-class Answered(http.client.HTTPConnection):
-    """Only the connect is bounded: once sent, a call waits for its answer. The endpoint runs its up's calls one at a time
-    (DevtoolsOwner), so a call may queue behind a run's walk_to; a call given up on would still run later (a replayed ENTER)."""
-    def connect(s):
-        super().connect(); s.sock.settimeout(None)
-
-
-class AnsweredHandler(urllib.request.HTTPHandler):
-    def http_open(s, req):
-        return s.do_open(Answered, req)
-
-
-urllib.request.install_opener(urllib.request.build_opener(AnsweredHandler))
+def ask(port, path="/mcp", body=None):
+    """The endpoint's answer. Only the connect is bounded: once sent, a call waits for its answer. The endpoint runs its up's calls
+    one at a time (DevtoolsOwner), so a call may queue behind a run's walk_to; a call given up on would still run later (a replayed ENTER)."""
+    status, text = endpoint.ask(*split(port), path, body)
+    if status == 401:
+        raise Gone(f"no desktop {port}: {text}")
+    if status != 200:
+        raise Refused(f"{path}: {status} {text}")
+    return text
 
 
 def call(port, name, **args):
-    req = request(port, "/mcp", json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}).encode(),
-                  **{"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+    asked = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}).encode()
     while True:
         if not there(port):
             raise Gone(f"no desktop {port}: it was stopped, or never was")
         try:
-            with urllib.request.urlopen(req, timeout=CONNECT) as r:
-                body = r.read().decode()
+            body = ask(port, body=asked)
             break
-        except urllib.error.URLError as e:  # urlopen wraps a failure to connect or send: the request never reached the client
-            if name == "get_client_state" or not isinstance(e.reason, TimeoutError):
+        except endpoint.Unreached as e:   # the request never reached the client
+            if name == "get_client_state" or not isinstance(e.__cause__, TimeoutError):
                 raise
             wait(port, (), leave=True)  # the client is busy starting: resend once it answers a state read again
     line = next((l[5:] for l in body.splitlines() if l.startswith("data:")), body)
@@ -127,8 +117,8 @@ def state(port):
         s = call(port, "get_client_state")
     except Refused:
         return {}  # no state yet (the client is starting, its thread busy): the next read has one
-    except urllib.error.URLError as e:
-        if isinstance(e.reason, TimeoutError):
+    except endpoint.Unreached as e:
+        if isinstance(e.__cause__, TimeoutError):
             return {}
         raise
     try:
@@ -218,8 +208,7 @@ def tick(port):  # the game tick of the newest recorded event (a logged-in clien
 def logout(port):
     if state(port).get("gameState") == "LOGIN_SCREEN":
         return "LOGIN_SCREEN"
-    with urllib.request.urlopen(request(port, "/window/fixed")):
-        pass   # a new client's window mode, which its next login tells the server (DevtoolsOwner.java)
+    ask(port, "/window/fixed")   # a new client's window mode, which its next login tells the server (DevtoolsOwner.java)
     for _ in range(ASKS):
         call(port, "invoke_menu_action", param0=-1, param1=LOGOUT_BUTTON, type="CC_OP", identifier=1, option="Logout")
         for _ in range(READS):

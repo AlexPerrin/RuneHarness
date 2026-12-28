@@ -39,6 +39,7 @@ from server import Failed, sh  # noqa: E402
 
 DESK = os.environ.get("DESKTOP_DIR", "/mnt/c/osrs-test")
 PATCHED = "*-patched.jar"   # RSProx patches RuneLite's jars anew at each start, under a new name: kept, the template would grow by them and every start copy them all
+LOOK = 150   # seconds a program has to say what it knows of a desktop that does not answer: reading a JVM's stacks takes 45
 SYS = os.environ.get("WINDOWS_SYSTEM32", "/mnt/c/Windows/System32")
 RSPROX = "95bc1dd55ec2b14d59bc913b72c7b5e1edd03fe2"   # blurite/rsprox: it has an osrs-<rev> module for every revision below
 RUNELITE = {   # client revision -> static.runelite.net commit (archive.rsprox.net/runelite/index.json): RSProx maps none for ours
@@ -335,6 +336,42 @@ def keep(home: str) -> None:
         if os.path.isdir(f"{home}/{x}"):
             os.makedirs(f"{DESK}/home/{x}", exist_ok=True)
             copy(f"{home}/{x}", f"{DESK}/home/{x}", how, "/XF", PATCHED)
+
+
+def unanswered(name: str, why: str) -> str:
+    """The folder that keeps what tells why a desktop of that server did not answer, read while they still run: `why`, this side's
+    sockets, processes and kernel log, Windows' free memory and sockets, and of each desktop its JVMs' stacks and its logs. Each
+    program is given LOOK s: what does not answer says that in its file, and is itself a fact about the host or the JVM."""
+    top = os.path.join(store.STATE, "unanswered", f"{name}-{time.strftime('%m%d-%H%M%S')}")
+    os.makedirs(top)
+
+    def look(to, *a):
+        try:
+            r = subprocess.run(a, capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=LOOK)
+            text = r.stdout + r.stderr
+        except (OSError, subprocess.TimeoutExpired) as e:
+            text = f"{os.path.basename(a[0])}: {e}\n"
+        with open(os.path.join(top, to), "w") as f:
+            f.write(text)
+        return text
+    with open(f"{top}/why", "w") as f:
+        f.write(why + "\n")
+    look("sockets", "ss", "-tnpoi")   # first: what the unanswered call waits for
+    look("windows-memory", f"{SYS}/WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-c",
+         "Get-CimInstance Win32_OperatingSystem | fl FreePhysicalMemory,TotalVisibleMemorySize,FreeVirtualMemory; Get-Process java | ft Id,CPU,WorkingSet64,PagedMemorySize64")
+    look("windows-sockets", f"{SYS}/netstat.exe", "-ano", "-p", "TCP")
+    java = look("jvms", f"{DESK}/jdk/bin/jps.exe", "-v")
+    for n, d in mine(name):
+        for x in java.splitlines():
+            if f"-Dosrstest.marker=osrs-test-run{n}" in x.split():
+                pid, main = x.split()[:2]
+                look(f"{n}-{main}-stacks", f"{DESK}/jdk/bin/jhsdb.exe", "jstack", "--locks", "--pid", pid)   # a debugger's read: RuneLite's JVM refuses jstack's own, and a frozen one answers none. It loses its session by it
+        for f in "launch.log", "home/.runelite/logs/client.log":
+            if os.path.exists(f"{d}/{f}"):
+                shutil.copyfile(f"{d}/{f}", f"{top}/{n}-{os.path.basename(f)}")
+    look("processes", "ps", "-eo", "pid,ppid,etimes,stat,wchan:30,args")
+    look("kernel", "journalctl", "-k", "--since", "-5min", "--no-pager")
+    return top
 
 
 def end(n: str) -> None:

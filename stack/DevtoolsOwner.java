@@ -290,6 +290,25 @@ public final class DevtoolsOwner extends HttpServerProvider
 
 	static final long WAIT = 20_000;   // ms past a call's timeoutMs the endpoint has to answer it: below the bridge's ANSWER_WAIT, so its answer comes first
 	static final Pattern TIMEOUT = Pattern.compile("\"timeoutMs\"\\s*:\\s*(\\d+)");
+	static final Pattern STEP = Pattern.compile("\"tool\"\\s*:\\s*\"(\\w+)\"");   // one of a run_batch
+	static final long STEP_WAIT = 5_000, WAIT_FOR = 10_000;   // the plugin's bound on its client thread, and a wait_for's timeoutMs when it names none
+
+	/** ms a call may take by its own arguments: its timeoutMs, and of a run_batch what its steps may take one after another. */
+	static long waits(String text)
+	{
+		long ms = 0, unsaid = 0;
+		for (Matcher s = STEP.matcher(text); s.find(); )
+		{
+			ms += STEP_WAIT;
+			unsaid += s.group(1).equals("wait_for") ? 1 : 0;
+		}
+		for (Matcher t = TIMEOUT.matcher(text); t.find(); unsaid--)
+		{
+			ms += Long.parseLong(t.group(1));
+		}
+		return ms + Math.max(0, unsaid) * WAIT_FOR;
+	}
+
 	static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*(\"[^\"]*\"|-?\\d+)");
 
 	static void answer(HttpExchange x, int code, String contentType, byte[] b) throws IOException
@@ -345,8 +364,8 @@ public final class DevtoolsOwner extends HttpServerProvider
 				chain.doFilter(x);
 				return;
 			}
-			Matcher t = TIMEOUT.matcher(text), id = ID.matcher(text);
-			long bound = WAIT + (t.find() ? Long.parseLong(t.group(1)) : 0), end = System.nanoTime() + bound * 1_000_000;
+			Matcher id = ID.matcher(text);
+			long bound = WAIT + waits(text), end = System.nanoTime() + bound * 1_000_000;
 			Buffered b = new Buffered(x, body);
 			boolean held = false;
 			try

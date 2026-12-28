@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 LIMIT = 65534   # the client reads 65535 as none
+LIMITS = {"area": 32766}   # the engine's AreaIndex keeps an area id + 1 in a signed short
 SCRIPT = "tools/scripts/fix_gameval_conflicts.py"
 MANIFEST = ".data/gamevals-binary/max-ids.toml"
 
@@ -16,8 +17,11 @@ def upstream_tool(root: str):
     spec = importlib.util.spec_from_file_location("fix_gameval_conflicts", os.path.join(root, SCRIPT))
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    m.MAX_ID = LIMIT
     return m
+
+
+def limit(table: str) -> int:
+    return LIMITS.get(table, LIMIT)
 
 
 def names_at(repo_path: str, ref: str, tool) -> set:
@@ -32,7 +36,7 @@ def names_at(repo_path: str, ref: str, tool) -> set:
 
 
 def losers(entries: dict, value, upstream: set, live: set) -> list:
-    """The names that must move: past the limit, or sharing an id with a name that has the better claim to it: upstream's,
+    """The names that must move: past its table's limit, or sharing an id with a name that has the better claim to it: upstream's,
     then live's, then the first by name."""
     claims, out = {}, []
     rank = lambda k: (0 if k in upstream else 1 if k in live else 2, k)
@@ -40,7 +44,7 @@ def losers(entries: dict, value, upstream: set, live: set) -> list:
         v = value(entries[k])
         if v == -1:
             continue
-        if v > LIMIT or (k[0], v) in claims:
+        if v > limit(k[0]) or (k[0], v) in claims:
             if k not in upstream:
                 out.append(k)
         else:
@@ -87,6 +91,9 @@ def renumber(repo, w: str, live: str, CouldNotRun) -> dict:
     old = {k: tool.preferred_value(entries[k]) for k in move}
     tool.apply_plan(root, entries, {k: (old[k], -1, "clash") for k in move}, write=True)
     cleared = tool.collect_entries(root)
-    plan = {k: p for k, p in tool.plan_reassignments(cleared, tool.load_max_ids(root)).items() if k in old}
+    plan, reserved = {}, tool.load_max_ids(root)
+    for table in {t for t, _ in move}:   # the tool numbers down from one MAX_ID, so each table is planned under its own
+        tool.MAX_ID = limit(table)
+        plan |= {k: p for k, p in tool.plan_reassignments({k: v for k, v in cleared.items() if k[0] == table}, reserved).items() if k in old}
     tool.apply_plan(root, cleared, plan, write=True)
     return {k: (old[k], plan[k][1]) for k in move}

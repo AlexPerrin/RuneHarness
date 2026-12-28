@@ -27,6 +27,10 @@ class Losers(unittest.TestCase):
         self.assertEqual(self.losers({a: 65535, b: 65534}), [a])
         self.assertEqual(self.losers({a: 65535}, upstream=[a]), [])   # not ours to move
 
+    def test_past_the_engines_limit_of_an_area(self):
+        a, b = ("area", "a"), ("area", "b")
+        self.assertEqual(self.losers({a: 32767, b: 32766, ("obj", "a"): 32767}), [a])
+
     def test_upstreams_names_are_read_from_every_place_it_keeps_them(self):
         """Its .rscm names too: read as ours, all of them would be moved."""
         class Tool:
@@ -84,8 +88,7 @@ class Merged(unittest.TestCase):
         self.assertEqual(text, "[gamevals.varp]\nold = 65534\na = 65533\nb = 65533\n\n[gamevals.varbit]\nx = 65534\ny = 65534\n")
 
     @unittest.skipUnless(TOOL.is_file(), "upstream's tool is in the server's clone")
-    def test_the_landing_numbers_what_clashes_and_what_was_written_unnumbered(self):
-        """live's name keeps its id; the other name that took it, and a name written -1, get free ones."""
+    def renumbered(self, ours, theirs):
         (Path(self.d) / "tools/scripts").mkdir(parents=True)
         (Path(self.d) / "tools/scripts/fix_gameval_conflicts.py").write_text(TOOL.read_text())
         (Path(self.d) / ids.MANIFEST).parent.mkdir(parents=True)
@@ -93,13 +96,23 @@ class Merged(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-qm", "tool")
         self.git("branch", "-f", "base")
-        self.conflict("[gamevals.varp]\nold = 65534\nlive = 65533\n", "[gamevals.varp]\nold = 65534\nmine = 65533\nlater = -1\n")
+        self.conflict(ours, theirs)
 
         class Repo:
             path, base = self.d, "base"
-        moved = ids.renumber(Repo, self.d, "main", RuntimeError)
+        return ids.renumber(Repo, self.d, "main", RuntimeError)
+
+    def test_the_landing_numbers_what_clashes_and_what_was_written_unnumbered(self):
+        """live's name keeps its id; the other name that took it, and a name written -1, get free ones."""
+        moved = self.renumbered("[gamevals.varp]\nold = 65534\nlive = 65533\n", "[gamevals.varp]\nold = 65534\nmine = 65533\nlater = -1\n")
         self.assertEqual(moved, {("varp", "later"): (-1, 65532), ("varp", "mine"): (65533, 65531)})
         self.assertIn("live = 65533", (Path(self.d) / self.FILE).read_text())
+
+    def test_an_area_is_numbered_within_the_engines_limit(self):
+        moved = self.renumbered("[gamevals.varp]\nold = 65534\n\n[gamevals.area]\nlive = 32766\n",
+                                "[gamevals.varp]\nold = 65534\nv = -1\n\n[gamevals.area]\nclash = 32766\nfar = 65534\nnew = -1\n")
+        self.assertEqual({k: new for k, (_, new) in moved.items()},
+                         {("area", "clash"): 32765, ("area", "far"): 32764, ("area", "new"): 32763, ("varp", "v"): 65533})
 
 
 if __name__ == "__main__":

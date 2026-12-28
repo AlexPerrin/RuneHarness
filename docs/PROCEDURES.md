@@ -48,7 +48,7 @@ the register when a row shows a redundancy.
 | J3 | The verdict recorded | qa | `hd.py verdict`: every judged id, a note on a failure; mark `refs/hd/<slug>/verdict/<n>` | code |
 | L1 | Is landing due | `land.py`, run by the orchestrator alone | `land.due` derives `facts.next_step` before the repo's lock and inside it | code |
 | L2 | Merge, ids, commit with `Change:` trailer | `land.py` | `land.land`, `land.land_together` (every passed change of the repo) | code |
-| L3 | Check and replay of the landing tree | `land.py` | D5 and D7 again; cached when the tree is the one `--check` passed | check, replay |
+| L3 | Check and replay of the landing tree; every landed change's scenarios where the merge brings commits of upstream main | `land.py` | D5 and D7 again, `land.brought`; cached when the tree is the one `--check` passed | check, replay |
 | L4 | Push; refused when live moved, then again from L2 | `land.py` | `land.push` | code |
 | L5 | Deploy: what runs becomes what is live | `land.py`, or the `deploy` line | `land.deploy`, hd.yaml `deploy` and `running`; the test server's restart waits for the client replays on it (`server.used`) | code |
 | U1 | A package: upstream main plus the members' commits | dev run | `changes/<package>/` with `members:`; `pr-title.txt`, `pr-body.md`, `pr-comment.md`; a head without a member's commit is no check, judge or card (`facts.lacks`) | prose, code |

@@ -3,6 +3,7 @@
 push. Nothing is live before the push, which git refuses if live moved. Killed anywhere and run again, it is right.
 
   land.py <change> [--check]            --check: the same merge and checks, no verdict needed, nothing pushed
+                                        a merge that brings upstream main's commits to live replays every landed change's scenarios too
   land.py <package> --check             a PR's package: its head checked as it is, on upstream main, nothing of live in it
   land.py <change>... --premise         their scenarios on live with no code, on one server: is there anything to build?
   land.py --from <ref> --repo <repo>    a moved pin, or upstream main: no verdict; every landed change's scenarios replay
@@ -305,8 +306,24 @@ def locked(cfg, repo, w: str, name: str, made_of: list, live: str, slugs: list, 
     land(cfg, server, f"{repo.key}-{name}"[:80], made_of, lock, lambda _: slugs, check_only, first=first)
 
 
+def landed(cfg, repo, live: str) -> list:
+    """Every change whose scenarios say what live does: under a library, the server's too."""
+    server = cfg.repos.get(repo.locked_in)
+    return sorted({*facts.landings(repo, live), *(facts.landings(server, facts.live_commit(server)) if server else ())})
+
+
+def brought(cfg, repo, w: str, live: str) -> list:
+    """The newest commits of upstream main that the merge in the worktree holds and live does not. A library is live as far as the
+    server's stack.lock names it: one pushed by a landing that was killed before its server's is not."""
+    if repo.locked_in:
+        server = cfg.repos[repo.locked_in]
+        live = facts.lock(server, facts.live_commit(server)).get(repo.key, "")
+    return [x for x in git(w, "merge-base", "--all", "HEAD", repo.base, ok=(0, 1)).split() if not facts.is_ancestor(repo, x, live)]
+
+
 def land(cfg, repo, name: str, made_of: list, build, slugs, check_only=False, of=(), first=lambda: None) -> str:
-    """made_of: worktree()'s; build(worktree) makes the merge and returns its message; slugs(live): the changes whose scenarios replay; first: what is
+    """made_of: worktree()'s; build(worktree) makes the merge and returns its message; slugs(live): the changes whose scenarios replay, and with them
+    every landed one's where the merge brings commits of upstream main, whatever branch they came by; first: what is
     done once all passed, before the push."""
     given = name
     if not check_only and not repo.drives:
@@ -323,6 +340,10 @@ def land(cfg, repo, name: str, made_of: list, build, slugs, check_only=False, of
             if repo.gamevals:
                 ids.renumber(repo, w, live, CouldNotRun)
             commit(repo, w, message)
+            replayed = slugs(live)
+            if new := brought(cfg, repo, w, live):
+                replayed = sorted({*replayed, *landed(cfg, repo, live)})
+                print(f"brings upstream main's {' '.join(x[:9] for x in new)} to {repo.live}: the scenarios of every landed change replay", file=sys.stderr, flush=True)
             unread = unheld(repo, w, of)
             check(cfg, repo, w, live, bool(unread))
             for c, passed in unread:
@@ -331,14 +352,14 @@ def land(cfg, repo, name: str, made_of: list, build, slugs, check_only=False, of
                 open(passed, "w").close()
             if repo.locked_in:
                 try:
-                    locked(cfg, repo, w, given, made_of, live, slugs(live), check_only)
+                    locked(cfg, repo, w, given, made_of, live, replayed, check_only)
                 except Moved:
                     continue
             else:
-                verify(cfg, w, repo, live, slugs(live))
+                verify(cfg, w, repo, live, replayed)
             head = git(w, "rev-parse", "HEAD")
             every = facts.changes(cfg)
-            for s in slugs(live):   # what was replayed here is what progress counts
+            for s in replayed:   # what was replayed here is what progress counts
                 if s in every and every[s].repo.key == repo.key and any(x.get("steps") for x in every[s].criteria):
                     facts.set_result(every[s], git(w, "rev-parse", "HEAD^{tree}"), head, True)
             if check_only or repo.locked_in:   # a library was pushed with its server
@@ -518,8 +539,7 @@ def land_ref(cfg, repo, ref: str) -> str:
     def build(w):
         merge(w, at, repo.gamevals, name)
         return f"Merge {ref} {at[:9]}"
-    server = cfg.repos.get(repo.locked_in)   # under a library, every landed change of the server too
-    return land(cfg, repo, name, [f"{repo.key}:{at}"], build, lambda live: sorted({*facts.landings(repo, live), *(facts.landings(server, facts.live_commit(server)) if server else ())}))
+    return land(cfg, repo, name, [f"{repo.key}:{at}"], build, lambda live: landed(cfg, repo, live))
 
 
 def revert(cfg, c, why: str) -> str:

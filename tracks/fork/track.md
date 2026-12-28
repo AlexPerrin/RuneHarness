@@ -61,7 +61,8 @@ hold for every revision. What is left, in this order:
 3. **RSProt's Android module**, from the port's tables (`docs/protocol/README.md` 5), in `~/src/rsprot`: the branch `android/<rev>`, from the blurite/rsprot
    commit that published the version upstream main names. Each version is a commit whose `build.gradle.kts` states it, `<upstream's>.<n>`, with the tag
    `android-<version>`; push the branch and the tag to its remote `fork`, never to `origin`. A tag never moves: a fix is the next version.
-4. **The server**: your branch starts at upstream main. Its merge conflicts where live pins RSProt: in the worktree `--check` names, `gradle/libs.versions.toml`
+4. **The server**: your branch starts at upstream main, not at the commit the brief names, so its check and its landing
+   replay every landed change. Its merge conflicts where live pins RSProt: in the worktree `--check` names, `gradle/libs.versions.toml`
    takes your version and `osrs-<rev>-android`; what else of live the new revision breaks is fixed. A FileStore that cannot read the new cache is a filestore
    change that `--blocks` yours. Your scenarios are `on: ["desktop"]`: until the port lands, the phones' own APK is of the old revision.
 5. **Both together**, before `hd ready`: `stack/server.py up <yours> <tree>`, then `CLIENT_BUILD=<the port's --check worktree>/build/check python3

@@ -3,6 +3,7 @@
 push. Nothing is live before the push, which git refuses if live moved. Killed anywhere and run again, it is right.
 
   land.py <change> [--check]            --check: the same merge and checks, no verdict needed, nothing pushed
+  land.py <package> --check             a PR's package: its head checked as it is, on upstream main, nothing of live in it
   land.py <change>... --premise         their scenarios on live with no code, on one server: is there anything to build?
   land.py --from <ref> --repo <repo>    a moved pin, or upstream main: no verdict; every landed change's scenarios replay
   land.py --revert <change> --why <w>   a closed change leaves live
@@ -118,11 +119,11 @@ def run(cmd: str, w: str, within=(), **env) -> str:
 
 
 def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), again=False, **env) -> None:
-    """A command on the merged tree, not run again on a tree it passed (unless `again`: what it built is gone and is needed).
+    """A command on the worktree's tree, not run again on a tree it passed (unless `again`: what it built is gone and is needed).
     Each is a line of state/steps.jsonl, for kpi.py."""
     tree = git(w, "rev-parse", "HEAD^{tree}")
-    passed = os.path.join(STATE, "ok", repo.key, tree + what)
-    step = {"at": time.time(), "repo": repo.key, "name": os.path.basename(w), "tree": tree, "step": "replay" if what else "check", "result": "cached"}
+    passed = facts.passed(repo, tree, what)
+    step = {"at": time.time(), "repo": repo.key, "name": os.path.basename(w), "tree": tree, "step": "check" if what in ("", facts.ALONE) else "replay", "result": "cached"}
     try:
         if os.path.exists(passed) and not again:
             return
@@ -148,13 +149,18 @@ def kept(repo, tree: str) -> str:
     return os.path.join(STATE, "built", repo.key, tree)
 
 
+def checking(repo, base: str) -> str:
+    """The repo's check, told what the tree is compared with where it is a ./check."""
+    return f"{repo.check} --base {base}" if repo.check.endswith("./check") else repo.check
+
+
 def check(cfg, repo, w: str, live: str, again=False) -> None:
     """The repo's own checks, in a build slot. What a passed tree's check built is kept by tree and is in the worktree after
     this, whichever worktree built it; built again only where it is gone, or `again`. Its images are held from here to the deploy."""
     tree = git(w, "rev-parse", "HEAD^{tree}")
     room.hold(tree)
-    cmd, keep = f"{repo.check} --base {live}" if repo.check.endswith("./check") else repo.check, kept(repo, tree)
-    once(repo, w, "", cmd, room.build(cfg), again or bool(repo.built) and not os.path.exists(keep), HD_LIVE=live)
+    keep = kept(repo, tree)
+    once(repo, w, "", checking(repo, live), room.build(cfg), again or bool(repo.built) and not os.path.exists(keep), HD_LIVE=live)
     if repo.built and not os.path.exists(keep):
         os.makedirs(os.path.dirname(keep), exist_ok=True)
         new = tempfile.mkdtemp(dir=os.path.dirname(keep))
@@ -310,10 +316,31 @@ def unheld(repo, w: str, cs) -> list:
     return [(c, f) for c, f in out if not os.path.exists(f)]
 
 
+def alone(cfg, c) -> str:
+    """The head of a PR's package, checked as upstream will have it: what live holds besides is not in it. A refusal of the marked
+    head is its failed verdict, so the next step is the dev's; its worktree, with the logs, stays until the next check."""
+    repo, head = c.repo, facts.tip(c)
+    if not head:
+        raise SystemExit(f"{c.slug}: no branch {c.branch}")
+    with only_one(f"check-{c.slug}.{repo.key}"):
+        base = git(repo.path, "merge-base", repo.base, head)
+        w = worktree(repo, f"check-{c.slug}", head, [c.slug])
+        try:
+            once(repo, w, facts.ALONE, repo.alone or checking(repo, base), room.build(cfg), HD_LIVE=facts.live_commit(repo), HD_BASE=base, HD_UPSTREAM=repo.upstream)
+        except Refused as e:
+            if (r := facts.ready(c)) and r.commit == head == facts.tip(c):
+                facts.add_verdict(c, False, [{"id": x, "ok": False, "note": n} for x, n in e.rows], "land")
+            raise
+        drop(repo, w)
+    return head
+
+
 def land_change(cfg, c, check_only=False) -> str:
     """A change. A refusal is a failed verdict carrying its lines, so the next step is the dev's."""
-    if c.members:
-        raise SystemExit(f"{c.slug} is a feature's package: it goes to a card, not to live")
+    if c.members and c.repo.releases:
+        raise SystemExit(f"{c.slug} is a release of what is live: its files are replayed, not its head")
+    if c.members:   # never to live: main() finds one for --check alone
+        return alone(cfg, c)
     at = facts.tip(c)
     if not at:
         raise SystemExit(f"{c.slug}: no branch {c.branch}")
@@ -446,7 +473,8 @@ def main() -> int:
         if a.ref:
             head = land_ref(cfg, cfg.repos[a.repo], a.ref)
         else:
-            cs = [facts.changes(cfg).get(s) for s in a.change or [a.revert]]
+            every = facts.changes(cfg)
+            cs = [{**(facts.packages(cfg, every) if a.check else {}), **every}.get(s) for s in a.change or [a.revert]]
             if None in cs:
                 p.error(f"no change {' '.join(a.change or [a.revert])}")
             c = cs[0]

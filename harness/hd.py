@@ -100,6 +100,8 @@ def lines(cfg=None) -> list:
             due.append((("judge", "code").index(s.mode) if s.mode in ("judge", "code") else 2, len(due), f'run      Agent({s.role}, "hd show {c.slug} {s.mode}")   {at}  {s.why}'))
         elif s.kind == "premise":
             asked.setdefault(c.repo.key, []).append(c.slug)
+        elif s.kind == "check":
+            rest.append(f"check    {LAND} {c.slug} --check   {at}  {s.why}")
         elif s.kind == "land":
             together.setdefault(c.repo.key, []).append((c.slug, at, s.why))
         else:
@@ -181,6 +183,8 @@ def show(a) -> None:
     print(c.read("change.md"))
     kind = lambda x: "replayed" if x.get("steps") else "paths: " + " ".join(x["paths"]) if x.get("paths") else f"judged, since {x.get('judged', 'no reason was given')}"
     print("## criteria" + ("" if c.members or facts.agreed(c) else " (none agreed yet: yours to write first)") + "\n" + "\n".join(f"- {x['id']} ({kind(x)}): {x['text']}   [{x['source']}]" for x in c.criteria))
+    if c.members and not c.repo.releases and (head := facts.tip(c)):   # what the PR's box on the build and the boot is ticked from
+        print(f"\n## its head alone on upstream main, nothing of live in it\n{head}: " + (f"PASSED ({c.repo.alone or c.repo.check})" if facts.stood(c) else f"not passed; {LAND} {c.slug} --check runs it"))
     if v := (facts.verdicts(c) or [None])[-1]:
         print(f"\n## last verdict, at {v.commit[:7]}: {'PASS' if v.data['ok'] else 'FAIL'}\n" + "\n".join(f"- {x['id']}: {x['note']}" for x in v.data["rows"] if not x["ok"]))
     for x in c.asks:
@@ -188,7 +192,7 @@ def show(a) -> None:
     past = store.connect().execute("SELECT * FROM run WHERE change=? AND ended_at IS NOT NULL ORDER BY id", (c.slug,)).fetchall()
     if past:
         print("\n## earlier runs\n" + "\n".join(f"- {r['role']} {r['mode']}: {r['record'] or r['end_kind']}   {r['transcript']}" for r in past))
-    if a.mode == "judge" and (tree := checked(c)):   # what the programs already decided, so the judge runs none of them
+    if a.mode == "judge" and not c.members and (tree := checked(c)):   # what the programs already decided, so the judge runs none of them
         print(f"\n## checked\ntree {tree['tree']}: " + ", ".join(f"{k} {v}" for k, v in tree["steps"].items()) + f"; its logs are in {c.repo.path}/.worktrees/check-{c.slug}/build/check/. "
               "Run no check and no replay: the landing does both again on the tree it lands.")
     for f in (os.path.join("tracks", {"server": "fork"}.get(c.repo.key, c.repo.key), "track.md"), *([os.path.join("harness", "brief", a.mode + ".md")] if a.mode else ())):
@@ -632,7 +636,7 @@ def feature_of(name: str):
         raise SystemExit(f"hd: no feature {name} with an upstream")
     if why := next((c.hold for c in ps if c.hold), ""):
         raise SystemExit(f"hd: {name} is held: {why}")
-    if left := [c.slug for c in ps if facts.next_step(cfg, all, c).kind != "card"]:
+    if left := [f"{c.slug} ({s.kind}: {s.why})" for c in ps if (s := facts.next_step(cfg, all, c)).kind != "card"]:
         raise SystemExit(f"hd: not passed yet: {', '.join(left)}")
     return cfg, ps
 

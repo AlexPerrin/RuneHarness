@@ -53,6 +53,7 @@ the register when a row shows a redundancy.
 | L5 | Deploy: what runs becomes what is live | `land.py`, or the `deploy` line | `land.deploy`, hd.yaml `deploy` and `running`; the test server's restart waits for the client replays on it (`server.used`) | code |
 | U1 | A package: upstream main plus the members' commits | dev run | `changes/<package>/` with `members:`; `pr-title.txt`, `pr-body.md`, `pr-comment.md` | prose |
 | U1b | A package's new names carry live's numbers | dev runs the command | `hd ready`: `ids.as_live` commits them on its branch, then marks it | code |
+| U1c | A package's head built and booted alone, on upstream main | dev after `hd ready`, or the `check` line | `land.py <package> --check`: `land.alone`, hd.yaml `alone` (`stack/alone.py`) | check |
 | U2 | The package judged by its standing criteria | qa run | `facts.STANDING`; `pr-text` skill | prose |
 | U3 | The card: every act and exact text | driver or orchestrator | `publish.card`; for a release `release_name` and the replayed APK's sha256 | code |
 | U4 | Approval | the user | `hd approve <feature> <head>`; the hook refuses it to agents | code |
@@ -98,7 +99,8 @@ flowchart TD
   L3 --> L4{L4 push}
   L4 -->|live moved| L2
   L4 --> L5[L5 deploy] --> LIVE([live])
-  LIVE -->|member of a feature| U1[U1 package] --> U2[U2 judge texts] --> U3
+  LIVE -->|member of a feature| U1[U1 package] --> U1C{U1c its head alone} -->|passed| U2[U2 judge texts] --> U3
+  U1C -->|refused: failed verdict| U1
   LIVE -->|member of a release| R1[R1 build release files] --> R2{R2 release replay} --> U2
   U3[U3 card] --> U4{{U4 user approves}} --> U5[U5 publish]
   U5 --> M([maintainers / the release])

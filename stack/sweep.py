@@ -125,11 +125,13 @@ def worktrees(runs: list) -> list:
     they are made of and hold no work (land.drop); a dev's is <slug>, and git itself refuses to remove one that changed meanwhile.
     Any other is a person's."""
     cfg, out, alive = facts.config(), [], {r["change"] for r in runs}
-    done = {s: c for s, c in facts.changes(cfg).items() if s not in alive and (c.closed or facts.landing(cfg, c))}
+    every = facts.changes(cfg)
+    known = {*every, *facts.packages(cfg, every)}   # a package is gone with its last open member
+    done = {s: c for s, c in every.items() if s not in alive and (c.closed or facts.landing(cfg, c))}
 
     def over(what: str) -> bool:
         key, _, at = what.partition(":")
-        return key in done if not at else key in cfg.repos and facts.is_ancestor(cfg.repos[key], at, facts.live_commit(cfg.repos[key]))
+        return (key in done or key not in known) if not at else key in cfg.repos and facts.is_ancestor(cfg.repos[key], at, facts.live_commit(cfg.repos[key]))
     for repo in (r for r in cfg.repos.values() if r.drives):
         its = [c for c in done.values() if c.repo == repo]
         devs = {os.path.join(repo.path, ".worktrees", c.slug) for c in its}

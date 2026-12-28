@@ -12,6 +12,7 @@ applies the same commits to upstream. Run commands from the harness's root.
 - `./check` runs only through `harness/land.py <slug> --check`, on your branch merged with live: lint, cache, symbols, build, the
   touched modules' tests, boot, then the scenarios on real clients, about ten minutes on a new tree. `FAIL` lines name what to
   fix, the logs are in `build/check/` of the worktree it names. Never gradle in a clone.
+- `harness/land.py <package> --check` runs the same stages on a package's head alone, and upstream's gameval jobs; no scenarios.
 - Formatting: fix what `lint/formatting` names as ktfmt would.
 
 ## Play it by hand

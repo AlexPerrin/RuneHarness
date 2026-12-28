@@ -26,6 +26,7 @@ stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario f
 stack/network.py    what the app asked the network for during a client replay
 stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
 stack/library.py    Central's and FileStore's own build: check, publish
+stack/alone.py      a server package's head under live's check and upstream's gameval jobs
 stack/client_replay.py  a client tree's APK on a mobile of its own, on the test server that runs
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
@@ -72,7 +73,9 @@ flowchart TD
   A -->|no| W{held, a dep not live, an open ask?} -->|yes| X([wait])
   W -->|no| C{agreed criteria?} -->|no| Q1[dev: criteria, then code]
   C -->|yes| R{ready mark at the tip?} -->|no| V1[dev]
-  R -->|yes| N{a judged criterion?} -->|no| L0[land.py]
+  R -->|yes| P{a PR's package whose head has not passed alone?} -->|yes| K0[land.py --check]
+  K0 -->|refused| V1
+  P -->|no| N{a judged criterion?} -->|no| L0[land.py]
   N -->|yes| J{a current verdict?} -->|no| Q2[qa judge]
   J -->|FAIL| V1
   J -->|PASS| L{a package?} -->|no| LAND[land.py]
@@ -102,6 +105,13 @@ The server's stages, cheapest first, each run only when the one before it passed
 | build | what does not compile |
 | test | a failed test of a module the change touches. One that also fails on live or on the merged upstream main is named and refuses nothing |
 | boot | a server that does not reach "Server ready", in a network of its own |
+
+A PR's package is checked on its head as it is, with nothing of live in it: `land.py <package> --check` runs the repo's `alone`
+command there (else its check) in a build slot, its pass `state/ok/<repo>/<tree>-alone`. `hd` lists it as `check` until that head passed,
+before the judge and so before the card, and `hd show` prints the result: the PR's box on the build and the boot is ticked from it. A
+refusal of the marked head is its failed verdict. The server's is `stack/alone.py`: upstream's tree holds no `./check`, so live's
+(`check` and `api/checks`) is laid over it and compares with where the head leaves upstream `main`; around it run upstream's own gameval
+jobs, with its snapshot of the revision: `fix_gameval_conflicts.py --check` before anything is built, `checkGamevals -PfailOnMissing` last.
 
 ## Land
 

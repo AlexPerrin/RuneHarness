@@ -45,6 +45,7 @@ class Repo:
     releases: bool = False   # its upstream takes a feature as a release of the live commit, not as a PR
     pins: tuple = ()
     check: str = "./check"   # run in the merged tree
+    alone: str = ""      # a PR's package: run in its head as it is, before its card, where upstream's tree does not hold the check; else `check`
     replay: str = 'python3 "$HD_ROOT/stack/verify.py"'   # replays the changes it is given on the merged tree, run in it
     deploy: str = ""     # makes what runs equal live
     running: str = ""    # prints the commit that runs, and after it what else a deploy would change
@@ -284,6 +285,19 @@ def set_result(c: Change, tree: str, commit: str, passed: bool) -> None:
     os.replace(path + ".new", path)
 
 
+ALONE = "-alone"
+
+
+def passed(repo: Repo, tree: str, what: str = "") -> str:
+    """The file that says a tree passed its check (''), its check as a package's head (ALONE) or a replay: a cache, without it that runs again."""
+    return os.path.join(store.STATE, "ok", repo.key, tree + what)
+
+
+def stood(c: Change) -> bool:
+    """The head of a PR's package passed on its own, as upstream will have it."""
+    return bool(at := tip(c)) and os.path.exists(passed(c.repo, git(c.repo.path, "rev-parse", f"{at}^{{tree}}"), ALONE))
+
+
 def definition(cfg: Config, repo: Repo) -> dict:
     """The definition of done of a product, as far as the sources have shown it: id -> {id, kind, source, symbols, of}. One
     committed file a repo, beside the changes; `hd define` is all that writes it."""
@@ -480,7 +494,7 @@ def running(repo: Repo) -> str:
 
 @dataclasses.dataclass(frozen=True)
 class Step:
-    kind: str        # done | wait | run | land | card
+    kind: str        # done | wait | run | premise | check | land | card
     why: str = ""
     role: str = ""
     mode: str = ""
@@ -591,6 +605,8 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
     if not at or not r or r.commit != at:
         return Step("run", f"{c.branch} is not marked ready" if at else "no code", "dev", "code")
     v = current_verdict(c)
+    if c.members and not c.repo.releases and not (v and not v.data["ok"]) and not stood(c):   # before its judge, who reads its texts by it
+        return Step("check", f"ready at {at[:7]}: that head has not passed alone on upstream main")
     if not v and not c.members and not judged(c):
         return Step("land", f"ready at {at[:7]}, nothing to judge: its check and its scenarios decide")
     if not v:

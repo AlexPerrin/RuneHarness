@@ -84,8 +84,49 @@ class Publish(Sandbox):
         self.assertIn('Agent(dev, "hd show pr-feat-x-server code")', self.next("pr-feat-x-server"))
         head = self.commit("pr-feat-x-server", branch="feat/x", a_txt="1\n")
         self.hd("ready", "pr-feat-x-server")
+        self.land("pr-feat-x-server", "--check")
         self.judge("pr-feat-x-server")
         return head
+
+    def test_a_package_has_no_card_until_its_head_passed_alone(self):
+        slug = "pr-feat-x-server"
+        self.passed("other", o_txt="1\n")
+        self.land("other")   # on live, and in no head of feat/x
+        self.package()
+        ran = lambda: (self.d / "checked").read_text().split()
+        head = self.commit(slug, BAD="1\n")
+        self.hd("ready", slug)
+        before = len(ran())
+        self.assertIn(f"land.py {slug} --check", self.next(slug))
+        self.assertTrue(self.next(slug).startswith("check "), self.next(slug))   # before any judge
+        self.judge(slug)
+        self.assertIn("has not passed alone on upstream main", self.hd("card", "feat/x", ok=1))
+        self.assertIn(f"{head}: not passed", self.hd("show", slug))
+        self.write_config(alone='test ! -e "$SANDBOX/down" || exit 75; ./check --base "$HD_BASE"')
+        (self.d / "down").write_text("")
+        self.land(slug, "--check", ok=75)
+        self.assertTrue(self.next(slug).startswith("check "), "a host's fault says nothing about the head")
+        (self.d / "down").unlink()
+        self.assertIn("FAIL lint/bad", self.land(slug, "--check", ok=1))
+        self.assertEqual(ran()[before:], [self.git("server", "rev-parse", f"{head}^{{tree}}")])   # the head as it is
+        self.assertIn("lint/bad", self.next(slug))
+        self.assertIn(f'Agent(dev, "hd show {slug} code")', self.next(slug))
+        self.hd("card", "feat/x", ok=1)
+        w = self.d / "server/.worktrees" / slug
+        sh(w, "git", "rm", "-q", "BAD", env=self.env)
+        head = self.commit(slug, b_txt="1\n")
+        self.hd("ready", slug)
+        for _ in range(2):   # a tree that passed is not built again
+            self.assertIn(f"checked {head}", self.land(slug, "--check"))
+        self.assertEqual(ran()[before + 1:], [self.git("server", "rev-parse", f"{head}^{{tree}}")])
+        self.assertNotIn("o.txt", self.git("server", "ls-tree", "--name-only", head))
+        self.assertIn(f'Agent(qa, "hd show {slug} judge")', self.next(slug))
+        self.assertIn(f"{head}: PASSED", self.hd("show", slug))
+        self.judge(slug)
+        self.assertIn(f"push {head[:7]}", self.hd("card", "feat/x"))
+        self.commit(slug, c_txt="1\n")
+        self.hd("card", "feat/x", ok=1)
+        self.land(slug, ok=2)   # and it never lands
 
     def test_nothing_is_written_before_the_approval_and_only_the_card_after(self):
         head = self.package()
@@ -212,6 +253,7 @@ class Publish(Sandbox):
         (d / "pr-title.txt").write_text(f"feat: part {name}\n")
         self.commit(slug, branch=f"feat/{name}", **{f"{name}_txt": "1\n"})
         self.hd("ready", slug)
+        self.land(slug, "--check")
         self.judge(slug)
 
     COMMENT = "Closing this PR, replaced by:\n\n- feat: part y (#8)\n- feat: z"

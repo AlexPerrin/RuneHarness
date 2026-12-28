@@ -12,7 +12,8 @@ rules are read on its `main` as they stand now: `git show origin/main:<file>` fo
 ## claims
 Every id, file, test name, result, "matches the wiki" tick and "verified in game" statement is true of the exact head: checked against
 the diff, the results the brief prints and the source each criterion of the members cites. The form is read here too, for no program
-checks it: the template's sections all there and its checks verbatim, only those as checkboxes, a ticked one true; the title a
+checks it: the template's sections all there and its checks verbatim, only those as checkboxes, a ticked one true, the one on the build and the boot
+ticked by the pass of the head alone that the brief prints; the title a
 `feat:` or `fix:` subject; no link to our fork; the comment naming the head. Every test file the diff adds is named as the dupe test,
 the multi-case rule or the reviewer's request it is.
 ## one-change

@@ -75,6 +75,26 @@ class Room(unittest.TestCase):
         with room.build(CFG):
             self.until(lambda: not room.scopes())
 
+    def test_a_build_never_finds_the_kotlin_daemon_of_a_killed_one(self):   # its file names a port nothing listens on: a connect there hung 19 minutes
+        daemon = "d=${GRADLE_OPTS##*-Dkotlin.daemon.options=runFilesPath=}; echo $d; ls -A $d; : > $d/kotlin-daemon.2026-12-28T08-08-28.699Z.99d7.17096.run"
+        seen = []
+        with mock.patch.dict(os.environ, GRADLE_OPTS="-Dkept=1"):
+            for _ in range(2):
+                with room.build(CFG) as scope:
+                    seen += land.run(daemon, "/tmp", scope).split("\n")[:-1]
+                    self.assertTrue(any(x.startswith("GRADLE_OPTS=-Dkept=1 ") for x in scope), scope)
+                    self.assertTrue(os.listdir(seen[-1]))
+                self.assertFalse(os.path.exists(seen[-1]))
+        self.assertEqual(2, len(set(seen)), seen)   # a folder each, and nothing in either
+        script = (f"import sys, os, signal; sys.path[:0] = [{os.path.join(ROOT, 'harness')!r}]; import land, room; from types import SimpleNamespace as N; room.UNIT = {room.UNIT!r}\n"
+                  f"with room.build(N(builds=1, free=0)) as s: land.run({daemon!r}, '/tmp', s); os.kill(os.getpid(), signal.SIGKILL)")
+        subprocess.run([sys.executable, "-c", script], stderr=subprocess.DEVNULL)
+        left = lambda: [x for x in os.listdir(os.environ["HD_SLOTS"]) if x.endswith(".kotlin")]
+        self.assertEqual(1, len(left()))
+        with room.build(CFG) as scope:
+            mine = land.run(daemon, "/tmp", scope).split()
+            self.assertEqual([os.path.basename(x) for x in mine], left())   # the killed owner's went before this one's began
+
     def test_a_build_ends_when_the_machine_stalls_and_says_nothing_of_the_change(self):
         for text, stalled in ((CALM, False), (OVER, False), (STALL, True)):   # OVER: the last minute was, this moment is not
             self.says(text)

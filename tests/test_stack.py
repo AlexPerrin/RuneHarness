@@ -120,6 +120,29 @@ class Stack(unittest.TestCase):
                 self.assertEqual((made, False), ([one, two, two], one == two))
                 self.assertEqual(sorted(["Agent_Lite.avd", "Agent_Lite.ini", f"{two}.avd", f"{two}.ini"]), sorted(os.listdir(f"{t}/avd")))
 
+    def test_what_an_emulator_writes_goes_when_it_is_killed_or_its_port_is_taken_again(self):   # 68 GB of killed phones' disks filled C:
+        with tempfile.TemporaryDirectory() as t:
+            d = f"{t}/run"; os.makedirs(d); os.makedirs(f"{t}/sdk/emulator")
+            exe = f"{t}/sdk/emulator/emulator.exe"
+            open(exe, "w").write('#!/bin/sh\n[ "$TMP" = "$TEMP" ] && case $WSLENV in *TMP/p:TEMP/p*) echo disk > "$TMP/$$.qcow2";; esac\n')
+            os.chmod(exe, 0o755)
+            killed, there = [], lambda: sorted(os.listdir(f"{t}/temp"))
+            real = mobile.subprocess.Popen
+
+            def ended(*a, **k):   # what it writes is there once it answers on its port
+                p = real(*a, **{**k, "cwd": t})
+                p.wait()
+                return SimpleNamespace(poll=lambda: None)
+            with mock.patch.multiple(mobile, SDK=f"{t}/sdk", TEMPS=f"{t}/temp", listening=lambda: set(), holder=lambda port: "77", until=lambda *a: None, kill=lambda pid, image: killed.append(pid)), \
+                    mock.patch.object(mobile.subprocess, "Popen", ended), mock.patch.object(mobile, "directory", return_value=d):
+                mobile.emulator(d, "", "phone")
+                first = os.listdir(f"{t}/temp/5560")
+                self.assertEqual(1, len(first))
+                mobile.emulator(d, "", "phone")   # the one before died and no one stopped it
+                self.assertEqual((1, False), (len(os.listdir(f"{t}/temp/5560")), first == os.listdir(f"{t}/temp/5560")))
+                mobile.stop("x")
+                self.assertEqual(([], True), (there(), "77" in killed))
+
     def test_a_mobile_with_any_way_out_but_the_allowed_one_is_refused(self):
         def phone(resolves="", opens="", silent=""):
             def adb(_, command):

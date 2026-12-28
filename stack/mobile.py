@@ -36,6 +36,7 @@ ROOT = os.path.dirname(HERE)
 BUILD = os.environ.get("CLIENT_BUILD", os.path.join(ROOT, "state", "client"))   # the live client's: client.apk, devtools.jar
 PLUGINS = [os.path.expanduser(f"~/osrs-plugins-reverse/re/host/plugins/{p}.jar") for p in ("grounditems", "opponentinfo", "quest-helper")]
 AVDS = os.environ.get("ANDROID_AVD_HOME", "/mnt/c/Users/Alex/.android/avd")
+TEMPS = os.path.join(os.path.dirname(AVDS), "hd-temp")   # <port>/: what the emulator there writes, gigabytes; one that is killed deletes none of it
 # GuestAngle: the game draws a black scene on the emulator's own GLES above API 35; without VulkanSnapshots no snapshot of it is saved
 DRAWN = ["-lowram", "-no-boot-anim", "-gpu", "host", "-feature", "GuestAngle,VulkanSnapshots"]
 ONE_BOOT = os.path.expanduser("~/RuneHarness/state/emulator-port.lock")   # one at a time on this machine, whichever harness boots
@@ -56,6 +57,11 @@ def read(d: str, name: str) -> str:
         return open(f"{d}/{name}").read().strip()
     except OSError:
         return ""
+
+
+def temps(serial: str) -> str:
+    """The directory of its own of the emulator on that port."""
+    return os.path.join(TEMPS, serial.removeprefix("emulator-"))
 
 
 def udp53() -> dict:
@@ -200,9 +206,13 @@ def emulator(d: str, dns: str, avd: str, *flags):
     port = next((p for p in range(5560, 5600, 2) if p not in busy and p + 1 not in busy), 0)
     if not port:
         raise Failed("no free emulator port in 5560-5598")
+    mine = temps(str(port))
+    shutil.rmtree(mine, ignore_errors=True)   # nothing runs on the port: what is there is left of one that died
+    os.makedirs(mine, exist_ok=True)
+    env = {**os.environ, "TMP": mine, "TEMP": mine, "WSLENV": ":".join(filter(None, [os.environ.get("WSLENV"), "TMP/p", "TEMP/p"]))}
     with open(f"{d}/emulator.log", "w") as log:
         p = subprocess.Popen([f"{SDK}/emulator/emulator.exe", "-avd", avd, *flags, *DRAWN, "-port", str(port), "-dns-server", dns],
-                             cwd="/mnt/c", stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+                             cwd="/mnt/c", stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, env=env)
     while not (pid := holder(str(port))):
         if p.poll() is not None:
             raise Failed(f"the emulator did not start: {read(d, 'emulator.log')[-300:]}")
@@ -302,6 +312,7 @@ def stop(name: str, keep: bool = False, who: str = "") -> None:
     if pid and holder(serial[9:]) == pid:
         kill(pid, "qemu-system-x86_64.exe")
         kill(pid, "qemu-system-x86_64-headless.exe")
+        shutil.rmtree(temps(serial), ignore_errors=True)
     if pid := read(d, "relay.pid"):
         kill(pid, "powershell.exe")
     for f in os.listdir(d) if os.path.isdir(d) else ():

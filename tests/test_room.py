@@ -126,6 +126,22 @@ class Orphan(unittest.TestCase):
             with self.subTest(name=name, owner=owner, runs=runs):
                 self.assertEqual(goes, bool(sweep.orphan(name, owner, runs)))
 
+    def test_a_phone_goes_with_its_process_or_its_run_on_a_server_that_stays(self):   # left up, it would hold off every other start
+        me = (os.getpid(), store.pid_start(os.getpid()))
+        runs = [{"change": c, "ended_at": e, "session_pid": me[0], "session_start": me[1]} for c, e in (("a", "then"), ("b", None))]
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(sweep.server, "STATE", t):
+            for d, owner in {"live/mobile-a": "%d %d" % me, "live/mobile-b": "%d %d" % me, "live/mobile-check-c": f"{me[0]} 1", "live/mobile-me": "", "a/mobile": "%d %d" % me}.items():
+                os.makedirs(f"{t}/{d}")
+                with open(f"{t}/{d}/owner", "w") as f:
+                    f.write(owner)
+            os.makedirs(f"{t}/live/mobile-stopped")
+            for d, launcher in {"b": "%d %d" % me, "killed": f"{me[0]} 1"}.items():
+                os.makedirs(f"{t}/live/mobile-{d}", exist_ok=True)
+                for name, text in ("owner", "%d %d" % me), ("launcher", launcher):
+                    with open(f"{t}/live/mobile-{d}/{name}", "w") as f:
+                        f.write(text)
+            self.assertEqual({("live", "a"), ("live", "check-c"), ("live", "killed"), ("a", "")}, set(sweep.phones(runs)))
+
 
 if __name__ == "__main__":
     unittest.main()

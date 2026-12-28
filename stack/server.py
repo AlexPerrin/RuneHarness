@@ -217,6 +217,13 @@ def revision(y: str) -> str:
     return re.search(r"(?m)^revision: *(\d+)", y)[1]
 
 
+def cleared(d: str) -> None:
+    """What the server before it left, but not the record of a mobile that may still be up: only what reads it can stop that one."""
+    for f in glob.glob(f"{d}/*"):
+        if not os.path.basename(f).startswith("mobile"):
+            shutil.rmtree(f) if os.path.isdir(f) else os.remove(f)
+
+
 def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = False, commit: str = "", ports: list = (), owner: int = 0) -> dict:
     """owner: the process it is for, gone with it (stack/sweep.py); 0: a person's. ports: a deploy's, open to the network as the phone needs; a test's are free ones of this host alone."""
     if quests not in ("respect-progress", "assume-completed") and not commit:
@@ -229,7 +236,7 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
         gone(name)
     else:
         down(name)
-        shutil.rmtree(d, ignore_errors=True) if not commit else None   # a deploy's keys are every client's
+        cleared(d) if not commit else None   # a deploy's keys are every client's
         sh("docker", "run", "--rm", "-u", "0", "-v", f"{volume}:/v", "--entrypoint", "chown", f"server:{tree}", "1000:1000", "/v")
     os.makedirs(d, exist_ok=True)
     keys(d)

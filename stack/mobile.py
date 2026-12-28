@@ -7,12 +7,13 @@
                                            server, with an account of its own; CLIENT_BUILD: the directory of the client.apk and devtools.jar it runs
   stack/mobile.py again <name> [admin] [as <who>]  that mobile's app as newly installed, logged in with a new account; prints its serial
   stack/mobile.py stop <name> [as <who>]   gone
-What runs is state/stack/<name>/mobile[-<who>]/: serial, emulator.pid and relay.pid (Windows'), their logs. The emulator resumes the
+One phone runs at a time on this machine: a start waits for the one before it to end, and says for whose.
+What runs is state/stack/<name>/mobile[-<who>]/: serial, emulator.pid and relay.pid (Windows'), launcher and owner (processes here), their logs. The emulator resumes the
 prepared phone read-only, so nothing of a run stays on it. Its only resolver and way out are stack/allow.py; the app is not
 installed before every other host was seen to be out of reach.
 """
 import base64
-import fcntl
+import contextlib
 import glob
 import hashlib
 import os
@@ -28,6 +29,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mobile_login  # noqa: E402
 import server  # noqa: E402
+import facts  # noqa: E402
+import hook  # noqa: E402
+import room  # noqa: E402
+import store  # noqa: E402
 from desktop import SYS, copy, listening, win, windows  # noqa: E402
 from server import Failed, sh  # noqa: E402
 
@@ -40,7 +45,7 @@ AVDS = os.environ.get("ANDROID_AVD_HOME", "/mnt/c/Users/Alex/.android/avd")
 TEMPS = os.path.join(os.path.dirname(AVDS), "hd-temp")   # <port>/: what the emulator there writes, gigabytes; one that is killed deletes none of it
 # GuestAngle: the game draws a black scene on the emulator's own GLES above API 35; without VulkanSnapshots no snapshot of it is saved
 DRAWN = ["-lowram", "-no-boot-anim", "-gpu", "host", "-feature", "GuestAngle,VulkanSnapshots"]
-ONE_BOOT = os.path.expanduser("~/RuneHarness/state/emulator-port.lock")   # one at a time on this machine, whichever harness boots
+ONE_PHONE = os.path.expanduser("~/RuneHarness/state/emulator-port.lock")   # one phone at a time on this machine, whichever harness starts it
 PKG = "com.jagex.oldscape.android"
 FILES = f"/sdcard/Android/data/{PKG}/files/plugins"
 ALLOWED = ("api.runelite.net", "static.runelite.net")   # stack/allow.py's
@@ -145,7 +150,8 @@ def checked(apk: str, state: str, revision: str) -> None:
         raise Failed(f"the APK is not of revision {revision}, the server's")
 
 
-def start(name: str, browser: bool = False, who: str = "", sample: bool = False, account: str = "", admin: bool = False) -> str:
+def start(name: str, browser: bool = False, who: str = "", sample: bool = False, account: str = "", admin: bool = False, owner: int = None) -> str:
+    """owner: the process it is for, gone with it (stack/sweep.py); 0: a person's; None: this one."""
     on, state, d = server.labels(name), os.path.join(server.STATE, name), directory(name, who)
     if not on:
         raise Failed(f"no server of {name}: stack/server.py up")
@@ -154,7 +160,7 @@ def start(name: str, browser: bool = False, who: str = "", sample: bool = False,
     stop(name, who=who)
     os.makedirs(d, exist_ok=True)
     try:
-        boot(d)
+        boot(d, os.getpid() if owner is None else owner)
         adb = mobile_login.device(read(d, "serial"))
         if sample:   # what the app asks the network for, from before it is installed: adbd as root, which drops its reverses, so first
             import network
@@ -207,8 +213,50 @@ def until(d: str, adb, what: str, done) -> None:
         time.sleep(1)
 
 
-def emulator(d: str, dns: str, avd: str, *flags):
-    """An emulator of that phone, booted: its adb."""
+def checks(slug: str) -> set:
+    """What land.py --check names the worktree, and so the phone, of that change; a library's server is checked under the second."""
+    return {f"check-{slug}", *("check-" + f"{r.key}-{slug}"[:80] for r in facts.config().repos.values() if r.locked_in)}
+
+
+@contextlib.contextmanager
+def alone(d: str):
+    """This mobile is the machine's one phone: the lock, which its emulator is to hold (`emulator`). It reads whose phone it is, the directory."""
+    with open(ONE_PHONE, "a+") as lock:
+        said = ""
+        while True:
+            free = room.taken(lock)
+            lock.seek(0)
+            up = lock.read()
+            if free:
+                break
+            if up and up != said:
+                (name, who), (mine, me) = (x.split("/")[-2:] for x in (up, d))
+                label = name + who.removeprefix("mobile").replace("-", " as ", 1)
+                if (me[7:] or mine) in checks(who[7:] or name):   # it would wait for the run that waits for it
+                    raise Failed(f"the mobile of {label} is this run's own and one runs at a time: stack/mobile.py stop {label}, then again")
+                print(f"waits for the mobile of {label} to end", file=sys.stderr, flush=True)
+                said = up
+            time.sleep(1)
+        if up:
+            end(up)   # its launcher was killed: Windows leaves the emulator that started
+        lock.truncate(0)
+        lock.write(d)
+        lock.flush()
+        yield lock
+
+
+def listens(d: str, starts) -> str:
+    """The Windows pid of its emulator once it listens on its port, '' when what starts it ended before."""
+    while not (pid := read(d, "emulator.pid")) and starts():
+        if pid := holder(read(d, "serial")[9:]):
+            open(f"{d}/emulator.pid", "w").write(pid)
+        else:
+            time.sleep(1)
+    return pid
+
+
+def emulator(d: str, dns: str, avd: str, lock, *flags):
+    """An emulator of that phone, booted: its adb. Its launcher inherits the lock and ends with it, so the lock is held as long as it runs."""
     busy = listening()
     port = next((p for p in range(5560, 5600, 2) if p not in busy and p + 1 not in busy), 0)
     if not port:
@@ -217,15 +265,14 @@ def emulator(d: str, dns: str, avd: str, *flags):
     shutil.rmtree(mine, ignore_errors=True)   # nothing runs on the port: what is there is left of one that died
     os.makedirs(mine, exist_ok=True)
     env = {**os.environ, "TMP": mine, "TEMP": mine, "WSLENV": ":".join(filter(None, [os.environ.get("WSLENV"), "TMP/p", "TEMP/p"]))}
+    open(f"{d}/emulator.pid", "w").close()   # the one that prepared the phone had its own
+    open(f"{d}/serial", "w").write(f"emulator-{port}")
     with open(f"{d}/emulator.log", "w") as log:
         p = subprocess.Popen([f"{SDK}/emulator/emulator.exe", "-avd", avd, *flags, *DRAWN, "-port", str(port), "-dns-server", dns],
-                             cwd="/mnt/c", stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, env=env)
-    while not (pid := holder(str(port))):
-        if p.poll() is not None:
-            raise Failed(f"the emulator did not start: {read(d, 'emulator.log')[-300:]}")
-        time.sleep(1)
-    open(f"{d}/emulator.pid", "w").write(pid)
-    open(f"{d}/serial", "w").write(f"emulator-{port}")
+                             cwd="/mnt/c", stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, env=env, pass_fds=[lock.fileno()])
+    open(f"{d}/launcher", "w").write(f"{p.pid} {store.pid_start(p.pid)}")
+    if not listens(d, lambda: p.poll() is None):
+        raise Failed(f"the emulator did not start: {read(d, 'emulator.log')[-300:]}")
     adb = mobile_login.device(f"emulator-{port}")
     until(d, adb, "it booted", lambda: adb("shell", "getprop", "sys.boot_completed").strip() == "1")
     return adb
@@ -237,7 +284,7 @@ def phone() -> str:
         return "Agent_Snap_" + hashlib.sha256((f.read() + " ".join(DRAWN)).encode()).hexdigest()[:8]
 
 
-def prepared(d: str, dns: str) -> str:
+def prepared(d: str, dns: str, lock) -> str:
     """The phone every start resumes: Agent_Lite booted once by this emulator, its network settled, saved as it stopped. Made
     again when the emulator changed: a snapshot it cannot load is a full boot at every start, 50 s, that nothing says."""
     avd = phone()
@@ -255,9 +302,10 @@ def prepared(d: str, dns: str) -> str:
             text = was.read().replace("Agent_Lite", avd)
         with open(f, "w", errors="surrogateescape") as new:
             new.write(text)
-    adb = emulator(d, dns, avd)
+    adb = emulator(d, dns, avd, lock)
     settled(d, adb)
     pid = read(d, "emulator.pid")
+    os.remove(f"{d}/launcher")   # it is to end: no launcher that was killed (`alive`)
     adb("emu", "kill")
     while pid in windows(f"{SYS}/tasklist.exe", "/FI", f"PID eq {pid}"):   # it saves as it ends
         time.sleep(1)
@@ -267,11 +315,11 @@ def prepared(d: str, dns: str) -> str:
     return avd
 
 
-def boot(d: str) -> None:
-    with open(ONE_BOOT, "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+def boot(d: str, owner: int) -> None:
+    with alone(d) as lock:
+        open(f"{d}/owner", "w").write(f"{owner} {store.pid_start(owner)}" if owner else "")
         dns = resolver(d)
-        adb = emulator(d, dns, prepared(d, dns), "-read-only")
+        adb = emulator(d, dns, prepared(d, dns, lock), lock, "-read-only")
     settled(d, adb)
     if bad := reachable(adb):
         raise Failed(f"the mobile's network is not closed: {bad}")
@@ -312,18 +360,29 @@ def plugins(adb) -> None:
     adb("shell", "setprop", "debug.osrsrl.devtools", "1")
 
 
-def stop(name: str, keep: bool = False, who: str = "") -> None:
-    """Its emulator while it still holds its port, its relay, then the record; keep: the logs of a failed start stay."""
-    d = directory(name, who)
-    serial, pid = read(d, "serial"), read(d, "emulator.pid")
+def alive(d: str) -> bool:
+    """Its launcher runs, as it does while its emulator does; none recorded: none was killed."""
+    pid, _, start = read(d, "launcher").partition(" ")
+    return not pid or store.pid_start(int(pid)) == int(start)
+
+
+def end(d: str) -> None:
+    """Its emulator while it still holds its port, one that a killed start left booting too, and its relay."""
+    serial, pid = read(d, "serial"), listens(d, lambda: read(d, "launcher") and alive(d))
     if pid and holder(serial[9:]) == pid:
         kill(pid, "qemu-system-x86_64.exe")
         kill(pid, "qemu-system-x86_64-headless.exe")
         shutil.rmtree(temps(serial), ignore_errors=True)
     if pid := read(d, "relay.pid"):
         kill(pid, "powershell.exe")
+
+
+def stop(name: str, keep: bool = False, who: str = "") -> None:
+    """What of it runs, then the record; keep: the logs of a failed start stay."""
+    d = directory(name, who)
+    end(d)
     for f in os.listdir(d) if os.path.isdir(d) else ():
-        if not keep or f in ("serial", "emulator.pid", "relay.pid"):
+        if not keep or f in ("serial", "emulator.pid", "relay.pid", "launcher", "owner"):
             os.remove(f"{d}/{f}")
 
 
@@ -333,7 +392,7 @@ def main(a: list) -> int:
         if a[-2:-1] == ["as"]:
             a, who = a[:-2], a[-1]
         if a[:1] == ["start"] and (len(a) == 2 or a[2:] in (["browser"], ["admin"])):
-            print(f"LOGGED_IN {a[1]}: serial {start(a[1], a[2:] == ["browser"], who, admin=a[2:] == ["admin"])}")
+            print(f"LOGGED_IN {a[1]}: serial {start(a[1], a[2:] == ["browser"], who, admin=a[2:] == ["admin"], owner=hook.claude()[0])}")
         elif a[:1] == ["again"] and (len(a) == 2 or a[2:] == ["admin"]):
             print(f"LOGGED_IN {a[1]}: serial {again(a[1], who, len(a) == 3)}")
         elif a[:1] == ["stop"] and len(a) == 2:

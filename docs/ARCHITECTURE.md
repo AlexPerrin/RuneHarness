@@ -149,7 +149,7 @@ its database is a docker volume: Docker Desktop's bind mounts do not outlive a W
 
 A test server's `hd.owner` label is the process it is for: the replay, or the session that ran `up`. `stack/sweep.py`, every
 minute from `hd --follow`, removes a server whose owner is gone or whose change's run has ended (the hook
-holds a run to servers named after its change), with its clients and database, and ends the builds and lookups whose process is gone. Should
+holds a run to servers named after its change), with its clients and database, stops a mobile whose own `owner` or launcher is gone or whose run has ended, on a server that stays too, and ends the builds and lookups whose process is gone. Should
 the machine stall with no build to end, the newest test server goes.
 
 It also removes `server:<tree>` and `osrs-mcp:<tree>` of each tree that nothing names: no container, running or stopped; not live's
@@ -184,6 +184,10 @@ read or did not take its one tap or text among them, is read once more and then 
 cannot name does at once, its log kept as `failed.logcat`. `stop` ends the emulator while it still holds its port, and its DNS relay. What an
 emulator writes, gigabytes, is in a directory of its own named after its port (`hd-temp/<port>` beside the AVDs), as one that is killed
 deletes none of it: it goes at the `stop`, and before the next start on that port.
+
+One phone runs at a time on this machine: a start takes a flock (`state/emulator-port.lock` of the main checkout) that the emulator's launcher inherits,
+so it is held until the emulator ends, whatever became of the start. The next start waits, naming the mobile it waits for, and first ends an emulator whose launcher was killed.
+A `--check` that would wait for the mobile its own run left up exits 75 and names it.
 
 `stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
 tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`, a player; `mobile_admin`, an administrator), each when a change first

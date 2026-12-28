@@ -7,9 +7,9 @@ AlexPerrin/OpenRune-FileStore, contributed upstream to OpenRune/OpenRune-Server,
 OpenRune/OpenRune-FileStore). It is neither product's code.
 
 **Docs: PROBLEM, REQUIREMENTS and ARCHITECTURE are the source of truth; PROCEDURES is the map of the steps and their logged
-cost; HANDOFF is what is built and what is next, gone at the cutover. Nothing else is kept: history is git's.**
+cost. Nothing else is kept: what is next is `hd`'s list, history is git's.**
 
-**New session: read docs/HANDOFF.md first (what is built, what is next), then docs/PROBLEM.md (what the harness is for), docs/REQUIREMENTS.md
+**New session: run `python3 harness/hd.py` first (what is next), then read docs/PROBLEM.md (what the harness is for), docs/REQUIREMENTS.md
 (M, H, G, A, T requirements) and docs/ARCHITECTURE.md (the parts, where each fact lives); docs/PROCEDURES.md maps every step of
 routine work to what implements it, with the logged runs and the register of redundancies.** `hd.yaml`'s `drives`
 names the repos this harness may push; the harness runs from `main` in the main checkout.
@@ -52,6 +52,11 @@ when the cause is in its design; a limit found is a bug of the change on its mec
   with its evidence). Docs live in docs/; CLAUDE.md and README.md are the only root docs.
 - The orchestrator never enters a worktree (EnterWorktree).
 - Times for the user are US Eastern.
+- A commit of the harness made in a session goes from its worktree, once `./check` passes, to `main` (`git push origin HEAD:main`), then
+  `python3 harness/land.py --deploy harness` from the main checkout, which also holds the local commits of `changes/`.
+- The machine is remote and the user often away: WSL, Docker and tailscaled are never restarted, no memory limits are set, nothing
+  builds outside `land.py` or `room.build`, and one phone runs at a time (`flock state/phone.lock`), none with Windows near 1 GB free.
+- The user operates no client: an agent does any client step.
 - Hooks live in the committed `.claude/settings.json`, never the personal `settings.local.json`.
 
 ## Shared rules (every role, both products)

@@ -2,7 +2,7 @@
 
 The one solution built to docs/REQUIREMENTS.md. What happened is stored as commits and refs in the repo it happened to; `hd`
 derives each change's next step from those and changes nothing; `land.py` moves live branches and `hd publish` carries
-out a card the user approved. docs/HANDOFF.md says what of this is built.
+out a card the user approved.
 
 ## The parts
 
@@ -36,7 +36,11 @@ In a product repo: `./check` (the client's stages: lint, build, privacy, apk); o
 `stack.lock`, which names the Central and FileStore commits the server is built with.
 
 `drives` names the repos this harness may push, deploy and publish. A repo is driven by one harness, so another version
-can run beside it; `hd` lists nothing for the rest, and `land.py --check` still works on them.
+can run beside it; `hd` lists nothing for the rest, and `land.py --check` still works on them. RSProt's fork (`~/src/rsprot`), which the
+server's build takes its protocol from, is not among the repos: it has no check of ours.
+
+A trial runs on private copies, `~/src/openrune-copy` and `~/src/client-copy` (bare folders as remotes, a `hd.yaml` of their own). The
+copy's card `pr-release-243.3-v0.1.3-client` is a trial and is never published.
 
 ## Where each fact lives
 
@@ -212,6 +216,13 @@ by putting both back. A client replay and that replacement of the server it play
 (`server.used`: `state/stack/<name>.lock`, shared by replays, a deploy's alone, freed with the process; each queues on
 `<name>.turn`, so a waiting deploy goes before replays that come later). The landing has pushed and the deploy has built before it
 waits. `running` reads the commit from the label of a running container.
+
+What is kept by hand, and nothing removes:
+
+- The live server's key pair and token (`state/stack/live`) and the APK's key pair (`state/key`) are private and exist nowhere else,
+  and its database (the volume `server-of-live`) has no backup: the user wants none.
+- v9's server, the container `osrs-openrune` and its volume `osrs-openrune_openrune-pgdata`, is the way back: stopped, and never started
+  while `server-of-live` runs. v9's records are `state/v9`.
 
 ## Verify
 

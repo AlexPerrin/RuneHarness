@@ -8,7 +8,8 @@ is built.
 Layers, cheapest and most certain first: **code** (the mistake cannot be made), **check** (a program refuses it), **replay**
 (the built thing is played), **prose** (an agent reads and judges).
 
-Figures are from `python3 harness/kpi.py --since <time> --json` over the v10 trials on the private copy, 2026-12-26. Tokens are
+Figures are from `python3 harness/kpi.py --since <time> --json` over the v10 trials on the private copy, 2026-12-26, and,
+in routine H and section 5, over the driven repos since. Tokens are
 weighted (input 1, cache write 1.25, cache read 0.1, output 5). Add a row to a log when a routine is run again; add a line to
 the register when a row shows a redundancy.
 
@@ -224,10 +225,22 @@ A batch of five filed at once (Garden supplier, Boot, Fairy chef, Dominicus, All
 26 to 31. Boot and Garden supplier closed with no code, on a premise that passed on live and matched their recordings (2 and 3
 scenarios); Allanna landed with one word changed, its greeting's expression, read from the recording.
 
+### H. The driven repos, 2026-12-26 21:51 to 2026-12-27 23:25 ET
+
+72 runs on 30 changes, 25 of them landed.
+
+| measure | value |
+|---|---|
+| runs a landed change, tokens (medians) | nothing judged (9): 1 run, 507k; a judged row (16): 2.5 runs, 1.97M |
+| the harness's share | 17 of 72 runs (24%), 24% of the tokens |
+| runs that ended with no record | 5, all lost when the machine stalled and their session ended |
+| tool calls before a dev run's first edit (median of the runs that edit) | server 27.5, client 17.5, harness 25.5 |
+| passed check, passed replay (median seconds) | server 208 and 128, client 198 and 226, harness 25 and none |
+| checks that ran to a result, per tree | server 48 for 48, client 14 for 12, harness 18 for 18 |
+
 ### Not yet logged
 
-P1 (planning a goal), U1–U6 on a real upstream (the lab has run them; no trial here did), a Central or FileStore change, a
-revert, an upstream-main merge (`--from`), C5 on a live trial.
+P1 (planning a goal), U5 and U6 on a real upstream (the lab has run U5; `hd triage` has never run), a FileStore change, a revert.
 
 ## 4. Redundancy register
 
@@ -252,7 +265,7 @@ Each line: what is done more than once, or by an agent where a program could; th
 | 14 | Refusals by text pattern | the hook's patterns for GitHub writes, live pushes, another run's mobile, git in the harness checkout | **open**: isolation in place of refusal |
 | 16 | Standing judged rows on every change | accuracy, no-raw-data, playable, style, scope: 5–6 judged rows a server change, state-doc and native on a client's; one failure found by a judge in 27 changes | closed: no row is standing; `hd criteria` refuses a judged row with no reason; a package's rows are code (`facts.STANDING`) |
 | 17 | A skill that says what a program already refuses | `network-qa`, read by 8 runs, beside `stack/network.py` | closed: the skill is gone |
-| 18 | The check repeats what the replay proves, and found none of 18 failures | `boot` in `./check`, then every replay boots the same tree; check 103–280 s a tree | **open**: `./check` skips `boot` when a replay follows (the server's `local/checks`) |
+| 18 | The check boots a server that every replay boots again | `boot` in `./check`, then the replay of the same tree; no change of routine H was refused by `boot` | **open**: `./check` skips `boot` when a replay follows (the server's `local/checks`) |
 | 19 | The orchestrator spends a turn re-arming its watch | the Monitor ends after 30 minutes; an idle trial logged a turn each time | **open**: a watch that lasts the session |
 | 20 | A dev run reads other changes for an example before its first criterion | Gaius: 3 minutes and 20 calls over four earlier changes' criteria, their worktrees and `stack/dialogue.py`'s source | **open**: the brief shows one worked scenario |
 | 21 | A replay asks what the code can answer | Gaius: 369 s to learn there is something to build; Herquin replayed again after live moved (69 s) | closed in the sandbox: the premise is asked of the code first (C5a), of a server only for a unit live holds, once, in one batch, each change to its first refusal; not yet timed on a live trial |
@@ -272,13 +285,15 @@ Each line: what is done more than once, or by an agent where a program could; th
 
 ## 5. Where the cost is
 
-| layer | share of failures found (18 in the first trials) | share of tokens |
-|---|---|---|
-| check | 0 | machine time only |
-| replay | 17 | machine time only |
-| prose: criteria runs | — | 20–26% |
-| prose: code runs | — | 53–60% |
-| prose: judge runs | 1 | 18–19% |
+| layer | failures found: trials (18) | driven repos (36) | share of tokens: trials | driven repos |
+|---|---|---|---|---|
+| check | 0 | 18 | machine time only | machine time only |
+| replay | 17 | 6 | machine time only | machine time only |
+| prose: criteria runs | — | — | 20–26% | none: the dev's run writes them |
+| prose: code runs | — | — | 53–60% | 85% |
+| prose: judge runs | 1 | 12 | 18–19% | 15% |
+
+A failure is a refused line of a change's own check or replay, or a failed row of a judge (`harness/kpi.py`); a batch's landing is not counted.
 
 Machine time per change: server check 103 s after routine E's change (164–280 s before), server replay 80–110 s (7 min for
 24 scenarios), client check 175–210 s, client replay about 85–110 s and about 65 s more for the probe (171 s on the copy: 1,175 of 1,252

@@ -77,7 +77,6 @@ Public acts wait for your explicit approval, given in the driver console.
 - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): requirements
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the parts, where each fact lives
 - [docs/PROCEDURES.md](docs/PROCEDURES.md): every step of routine work, what implements it, what it cost
-- [docs/HANDOFF.md](docs/HANDOFF.md): what is built and what is next
 - [CLAUDE.md](CLAUDE.md): the rules every session runs under
 
 ## Safety

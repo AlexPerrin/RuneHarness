@@ -96,36 +96,40 @@ The one page for a reader outside the repo is the artifact "RuneHarness v10" (ht
 the problem, the pyramid, the architecture, the procedure trees and the comparison with v9. It replaces the artifacts "v10
 Proposal" and "v10 Architecture"; these docs stay the source of truth, and the page is revised from them.
 
-The cutover's steps, in order, each ending on a fact and none skipped. The user's yes is needed for nothing here but an upstream write or a release.
+Done: steps 1 to 6 (the copy quiet, the lab, the server beside v9, the client's `./check`, v9's open changes brought in, the live
+server's change of hands) and every track in `drives` on the user's yes. What stays of them:
+- `pr-release-243.3-v0.1.3-client`, the held card of the copy (`~/src/openrune-copy`), is never published.
+- v9's container `osrs-openrune` and its volume `osrs-openrune_openrune-pgdata` are kept, stopped, as the way back: never started while
+  `server-of-live` runs. v9's state is `state/v9`.
+- The live server's keys, `state/stack/live` and `state/key`, are private and have no copy elsewhere; its database has no backup.
 
-1. **Quiet the copy.** Done: `. ~/src/openrune-copy/env && hd` lists only the held card `pr-release-243.3-v0.1.3-client`, which is
-   never published; its server runs its staging, 48ba68c0b; its orchestrator is stopped.
-2. **The lab, with real sessions.** Done: `lab-v10-cutover` went from `hd new` to AlexPerrin/pr-lab#6, ready with green CI, the
-   orchestrator (tmux `rune-orchestrator-v10`, which stays up) killed before the landing and again under the package's dev run.
-3. **The server beside v9, not driven.** Done: the fork's staging, f81c7b1f7, holds `local/checks` and a `stack.lock` naming the
-   libraries' live commits, and passed `./check` before the push. On the copy `land.py --check` passed v9's
-   fork-varp6240-npc-op-varbits and refused fork-lumbridge-guide-monster-advice-crash: a conflict, then six comments of its
-   own, which are its dev's to take out once it is moved here.
-4. **The client's `./check`.** Done: the client's `main` is 5a875fd, the copy's 25 commits as a fast-forward (`./check`, telemetry off,
-   releases named by OSRS build, the APK read for keys); it passed `./check` with the live key pair before the push, and its
-   build is kept for the client's first deploy.
-5. **v9's open changes.** Done: 37 are in `changes/`. Where a branch already holds code (8), v9's criteria are frozen as judged
-   ones; where it holds none, they are notes in the definition for the dev to write scenarios from. Hunter (#408, the one open upstream PR)
-   is held with its feature. v9's holds on what is live already (the Central auth PRs, reconnect, the world switcher, presence)
-   ask nothing here: a change goes upstream only once the user gives it a `feature:`.
-6. **The live server's change of hands.** Done: `server-of-live` runs the fork's staging, f81c7b1f7, on the live ports with v9's keys
-   and its 83 accounts; 19 s down; a desktop and a mobile logged in. v9's container `osrs-openrune` and its volume
-   `osrs-openrune_openrune-pgdata` are kept, stopped, as the way back: never started while `server-of-live` runs.
-7. **One track at a time** into `drives`, each on the user's yes. The harness's: done, `main` is v10 and its orchestrator (tmux
-   `rune-orchestrator-RuneHarness`) runs from the main checkout. The fork's: in `drives`; `server-of-live` runs its staging, 7cdffea4b,
-   35 changes landed by v10. Six wait to land one at a time (a batch shares accounts: `h-replay-shares-accounts`), Gaius's shop and the
-   Lumbridge Guide's crash are with a dev for their conflicts; it is done when the six are landed or with a dev. Upstream main is refused by
-   three of its tests on the merge: `fork-staging-merges-main-643`. Central and FileStore: in
-   `drives`; no change of theirs has landed yet, `central-sign-in-survives-restart` (P1: a restart of live voids every saved sign-in) is the first. The client's:
-   done, `state/client/commit` names its `main` and a mobile with that build signed in on `server-of-live`.
-8. **The definition on the real repos**: the client's is written (1,730 units, 1,607 measured true). The server's is
-   written too (8,373 units, 39 true). Next: `hd progress <track> --gaps` is the planning view, and `hd measure fork` files what live already handles;
-   expect what the copy showed (about half pass with no run).
+What is left, in order. Read the facts first: `python3 harness/hd.py` from `~/RuneHarness`, and
+`tmux capture-pane -p -t '=rune-orchestrator-RuneHarness:'` for what the orchestrator is at.
+1. **The fork's step.** 36 changes landed, live is staging, 21453fe1f. Five changes land one at a time, as one batch shares its accounts
+   (`h-replay-shares-accounts`, with its judge): fork-mobile-run-orb, stonecutter-metla-talk, varrock-ferrnook-talk,
+   varrock-thessalia-makeover, zanaris-fairy-chef-talk. The orchestrator holds them until client-api-probe-self-setup has had its
+   two runs on live, as each landing restarts live under it (`h-deploy-under-client-replay`): deploy nothing to live before that.
+   shop-gaius-two-handed-shop and fork-lumbridge-guide-monster-advice-crash wait for a dev run for their conflicts. The step ends when
+   the five are live or with a dev.
+2. **The first library landing.** `central-sign-in-survives-restart` (P1, the user's own request, its dev run live) is the first change to land through
+   `stack.lock`. Until it is live, a restart of live leaves an app that was signed in on LoginIndex 30 without end; clearing the app's
+   data and signing in again with the same name and password helps. After it: a mobile signed in before a restart needs Play Now alone.
+3. **The login crash.** `client-login-loading-double-free` (P1, the user's word) waits for a run slot. One start in nine of the resumed phone
+   died there too, its log not kept.
+4. **Upstream main** is refused on the merge by three of its own new tests that pass alone: `fork-staging-merges-main-643` (P2).
+5. **The definition on the real repos.** Both are written: the client's 1,607 of 1,730, the server's 39 of 8,373 at the last count. Play a small batch of
+   what live already handles (`hd progress fork --gaps`: 27 units): `hd measure fork --limit <n>`; on the copy about half passed with no run.
+6. **The orchestrator's supervisor** still runs the `orchestrator.sh` it started with, which puts a restarted session under a 3 GB limit that the
+   user does not want: started again from the script once `hd` shows no live run and the user agrees.
+7. **The end.** Each item of "Not built" becomes a change of the harness track or goes, the page is revised from the docs, this file is removed.
+
+Waiting on the user: the card `content/lab-v10-notes` (a comment on pr-lab#5: approve, hold or close); a backup of the live
+server's database and keys, offered and not answered. RSProt's fork (`~/src/rsprot`) is not in `hd.yaml`: it has no check of ours yet.
+
+How to work here: v10's branch and `main` are pushed together (`git push origin v10:main v10`) once `./check` passes, then
+`python3 harness/land.py --deploy harness` from `~/RuneHarness`, whose checkout also holds the local commits of `changes/`. The machine is
+remote and the user away: no build outside `land.py` or `room.build`, one trial phone at a time and none with Windows near 1 GB free, no memory limits, and WSL, Docker and tailscaled are
+never restarted. The orchestrator's session and the driver's are not ours to stop; what they should know goes by message.
 
 Clans and friends chat go on, on the fork alone: neither has a `feature:`, so neither has a card, until the user's word.
 

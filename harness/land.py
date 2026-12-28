@@ -85,11 +85,17 @@ def commit(repo, w: str, message: str) -> None:
 
 def merge(w: str, commit: str, gamevals=False) -> None:
     """Merge without committing; a conflict git has seen resolved before is resolved the same way, and one in a file of
-    custom ids by keeping both sides' lines."""
+    custom ids by name (ids.union), as is such a file git merged by itself into one with a name twice."""
     git(w, *RERERE, "merge", "--no-ff", "--no-commit", commit, ok=(0, 1))
     for f in git(w, "diff", "--name-only", "--diff-filter=U").splitlines() if gamevals else ():
         if ids.is_ids(f):
             ids.union(w, f)
+    if gamevals:
+        sides = (git(w, "merge-base", "HEAD", commit), "HEAD", commit)
+        ours, theirs = (set(git(w, "diff", "--name-only", sides[0], x).splitlines()) for x in sides[1:])
+        for f in sorted(ours & theirs):
+            if ids.is_ids(f) and os.path.exists(os.path.join(w, f)) and ids.twice(w, f):
+                ids.union(w, f, sides)
     if files := git(w, "diff", "--name-only", "--diff-filter=U"):
         raise Refused([("land/conflict", f"{f} conflicts with live -> resolve it in {w}, git add and commit there, then land --check again") for f in files.splitlines()])
 

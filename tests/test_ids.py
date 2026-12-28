@@ -6,6 +6,7 @@ from pathlib import Path
 
 import tests.sandbox  # noqa: F401  (the path)
 import ids
+import land
 
 
 class Losers(unittest.TestCase):
@@ -34,7 +35,7 @@ class Losers(unittest.TestCase):
     def test_upstreams_names_are_read_from_every_place_it_keeps_them(self):
         """Its .rscm names too: read as ours, all of them would be moved."""
         class Tool:
-            collect_entries = staticmethod(lambda root: [(p.name, "") for p in root.rglob("*") if p.is_file()])
+            collect_entries = staticmethod(lambda root: {(p.name, ""): [] for p in root.rglob("*") if p.is_file()})
         with tempfile.TemporaryDirectory() as d:
             for f in ("content/a/gamevals.toml", ".data/gamevals/obj.rscm", "content/a/Code.kt"):
                 (Path(d) / f).parent.mkdir(parents=True, exist_ok=True)
@@ -72,13 +73,14 @@ class Merged(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-qm", message)
 
-    def conflict(self, ours, theirs):
+    def conflict(self, ours, theirs, by_itself=False):
         self.git("checkout", "-q", "-b", "theirs", "base")
         self.write(theirs, "theirs")
         self.git("checkout", "-q", "main")
         self.write(ours, "ours")
-        self.git("merge", "--no-commit", "theirs", ok=(1,))
-        ids.union(self.d, self.FILE)
+        self.git("merge", "--no-commit", "theirs", ok=(0,) if by_itself else (1,))
+        self.git("merge", "--abort")
+        land.merge(self.d, "theirs", gamevals=True)
         self.assertEqual(self.git("diff", "--name-only", "--diff-filter=U"), "")
         return (Path(self.d) / self.FILE).read_text()
 
@@ -87,8 +89,31 @@ class Merged(unittest.TestCase):
                              "[gamevals.varp]\nold = 65534\nb = 65533\n\n[gamevals.varbit]\ny = 65534\n")
         self.assertEqual(text, "[gamevals.varp]\nold = 65534\na = 65533\nb = 65533\n\n[gamevals.varbit]\nx = 65534\ny = 65534\n")
 
+    def test_a_name_both_sides_number_is_lives_line(self):
+        text = self.conflict("[gamevals.varp]\nold = 65534\na = 56004\nb = 56005\n", "[gamevals.varp]\nold = 65534\na = -1\nb   = 60000\nc = -1\n")
+        self.assertEqual(text, "[gamevals.varp]\nold = 65534\na = 56004\nb = 56005\nc = -1\n")
+
+    def test_a_name_one_side_changed_or_removed_is_as_that_side_has_it(self):
+        self.write("[gamevals.varp]\na = 1\nb = 2\nc = 3\nd = 4\n", "more")
+        self.git("branch", "-f", "base")
+        text = self.conflict("[gamevals.varp]\na = 11\nb = 2\nc = 3\n", "[gamevals.varp]\na = 1\nb = 22\nd = 4\n")
+        self.assertEqual(text, "[gamevals.varp]\na = 11\nb = 22\n")
+
+    def test_a_name_added_at_two_places_is_one_line_though_git_sees_no_conflict(self):
+        old = "".join(f"o{n} = {n}\n" for n in range(9))
+        self.write(f"[gamevals.varp]\n{old}", "more")
+        self.git("branch", "-f", "base")
+        text = self.conflict(f"[gamevals.varp]\n{old}a = 56004\n\n[gamevals.obj]\nx = 7\n", f"[gamevals.obj]\ny = 8\n\n[gamevals.varp]\na = -1\n{old}", by_itself=True)
+        self.assertEqual(text, f"[gamevals.varp]\n{old}a = 56004\n\n[gamevals.obj]\nx = 7\ny = 8\n")
+
+    def test_an_rscm_names_scripts_in_brackets(self):
+        self.FILE = ".data/gamevals/clientscript.rscm"
+        self.write("[proc,old]=1\n", "rscm")
+        self.git("branch", "-f", "base")
+        self.assertEqual(self.conflict("[proc,old]=1\n[proc,a]=2\n", "[proc,old]=1\n[proc,a]=-1\n[proc,b]=3\n"), "[proc,old]=1\n[proc,a]=2\n[proc,b]=3\n")
+
     @unittest.skipUnless(TOOL.is_file(), "upstream's tool is in the server's clone")
-    def renumbered(self, ours, theirs):
+    def renumbered(self, ours, theirs, main="base"):
         (Path(self.d) / "tools/scripts").mkdir(parents=True)
         (Path(self.d) / "tools/scripts/fix_gameval_conflicts.py").write_text(TOOL.read_text())
         (Path(self.d) / ids.MANIFEST).parent.mkdir(parents=True)
@@ -99,7 +124,7 @@ class Merged(unittest.TestCase):
         self.conflict(ours, theirs)
 
         class Repo:
-            path, base = self.d, "base"
+            path, base = self.d, main
         return ids.renumber(Repo, self.d, "main", RuntimeError)
 
     def test_the_landing_numbers_what_clashes_and_what_was_written_unnumbered(self):
@@ -107,6 +132,11 @@ class Merged(unittest.TestCase):
         moved = self.renumbered("[gamevals.varp]\nold = 65534\nlive = 65533\n", "[gamevals.varp]\nold = 65534\nmine = 65533\nlater = -1\n")
         self.assertEqual(moved, {("varp", "later"): (-1, 65532), ("varp", "mine"): (65533, 65531)})
         self.assertIn("live = 65533", (Path(self.d) / self.FILE).read_text())
+
+    def test_the_number_live_keeps_yields_to_the_name_upstream_gave_it_to(self):
+        moved = self.renumbered("[gamevals.varp]\nold = 65534\nmine = 65533\n", "[gamevals.varp]\nold = 65534\nmine = 65532\ntheirs = 65533\n", main="theirs")
+        self.assertEqual(moved, {("varp", "mine"): (65533, 65532)})
+        self.assertIn("theirs = 65533", (Path(self.d) / self.FILE).read_text())
 
     def test_an_area_is_numbered_within_the_engines_limit(self):
         moved = self.renumbered("[gamevals.varp]\nold = 65534\n\n[gamevals.area]\nlive = 32766\n",

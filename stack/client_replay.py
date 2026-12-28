@@ -77,6 +77,26 @@ def as_released(adb, login, apk: str) -> list:
     return said + thrown("\n".join(starts))
 
 
+WRITTEN = ("host", "build", "out", "apk", "devtools", "devtools-build")   # of re/: what a build writes, each checkout's own
+
+
+def stored(checkout: str) -> None:
+    """The client's re/ (what git does not hold: RuneLite's jars, the tools), linked into a worktree as its ./check links it.
+    The kept build of a passed tree comes to a worktree ./check never ran in, and the API probe reads the store too."""
+    import server
+    re_ = os.path.join(checkout, "re")
+    if os.path.exists(os.path.join(re_, "runelite")):
+        return
+    git = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=checkout, capture_output=True, text=True).stdout.strip()
+    store = os.environ.get("OSRS_RE") or os.path.join(os.path.dirname(git), "re")
+    if not os.path.isdir(os.path.join(store, "runelite")):
+        raise server.Failed(f"no store of the client at {store}: the API probe reads its runelite/")
+    os.makedirs(re_, exist_ok=True)
+    for n in os.listdir(store):
+        if n not in WRITTEN and not os.path.lexists(os.path.join(re_, n)):
+            os.symlink(os.path.join(store, n), os.path.join(re_, n))
+
+
 CONCLUSIVE = ("pass", "mismatch")   # what a call on a live instance showed; unreached and skipped show nothing of the method
 
 
@@ -97,6 +117,7 @@ def probe(checkout: str, serial: str, who: str) -> list:
     on live and does not here is a FAIL line."""
     import store
     folder = os.path.join(store.STATE, "probe")
+    stored(checkout)
     out = os.path.join(os.environ["CLIENT_BUILD"], "probe")
     r = subprocess.run(["tools/api-probe.sh", out], cwd=checkout, env={**os.environ, "ANDROID_SERIAL": serial}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if r.returncode:

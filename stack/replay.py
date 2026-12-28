@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replay changes' scenarios on the merged tree (docs/ARCHITECTURE.md "Stack"): its server, the clients the scenarios
 name, each at an account's first login when a change starts (`again` of stack/desktop.py and stack/mobile.py), so none reads what
-another left; then, for a scenario whose unit has official recordings, what our server sent beside what they show (stack/ab.py); then
+another left; then, for a scenario whose unit has official recordings, what our server sent, act by act, beside what they show (stack/ab.py); then
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
 
   stack/replay.py <change>...
@@ -87,20 +87,23 @@ def main(slugs: list) -> int:
             server.down(name)
 
     def beside(r: subprocess.CompletedProcess, ports: list) -> subprocess.CompletedProcess:
-        """The scenarios passed: what our server sent after each recorded option, against the official recordings of it."""
+        """The scenarios passed: what our server sent after each recorded option and the acts that follow it, against the official recordings."""
         recorded = {(s, x["id"], op): ids for s in slugs for x in changes[s].criteria for op, ids in x.get("recorded", {}).items()}
         folder = os.environ.get("HD_RECORDINGS", "")
         ours = desktop.transcripts(name, *ports) if recorded and folder else []
+        compared = {}
         for (s, id, op), ids in recorded.items() if ours else ():
-            official = [open(p, errors="replace").read() for i in ids if os.path.exists(p := os.path.join(folder, i + ".txt"))]
-            why = ab.compare(ours, official, op)
+            if op not in compared:
+                files = ab.recordings(folder, ids, op)
+                compared[op] = *ab.compare(ours, (open(p, errors="replace").read() for p in files), op), ", ".join(os.path.basename(p)[:-4] for p in files)
+            why, what, shown = compared[op]
             if why is None:
-                r.stdout += f"ok {s} {id}@recording not compared: rsprox {', '.join(ids)} shows {op} only walked away from\n"
+                r.stdout += f"ok {s} {id}@recording not compared: rsprox {shown} shows {what}\n"
             elif why:
-                r.stdout += f"FAIL verify/{id}@recording {s}: after {op}, {'; '.join(why)} -> rsprox {', '.join(ids)}\n"
+                r.stdout += f"FAIL verify/{id}@recording {s}: after {op}, {'; '.join(why)} -> rsprox {shown}\n"
                 r.returncode = 1
             else:
-                r.stdout += f"ok {s} {id}@recording after {op}, as rsprox {', '.join(ids)}\n"
+                r.stdout += f"ok {s} {id}@recording after {what}, as rsprox {shown}\n"
         if recorded and folder and not ours:
             r.stdout += "FAIL verify/recording@recording " + slugs[0] + ": no desktop of the replay left an RSProx recording that decodes -> stack/desktop.py transcripts\n"
             r.returncode = 1

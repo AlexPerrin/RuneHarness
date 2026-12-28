@@ -564,17 +564,60 @@ class Loop(Sandbox):
         again = "    [opnpc3_v1] npc=(index=7, id=shop_farming (13339), coord=(1, 2, 0))\n" + opened   # the sound is not in every recording
         ours = lambda sent: "[9]\n    [opnpc3_v1] npc=(index=1, Agelus (id=13339), coord=(1, 2, 0))\n[10]\n" + sent   # a later decoder, a later revision
         same = "    [if_opensub] com=164:18, id=300, type=modal\n"
-        self.assertEqual(ab.compare([ours(same)], [official, again], "npc.shop_farming:op3"), [])
-        self.assertEqual(ab.compare([ours("    [if_opensub] com=164:16, id=301, type=modal\n")], [official, again], "npc.shop_farming:op3"),
+        self.assertEqual(ab.compare([ours(same)], [official, again], "npc.shop_farming:op3")[0], [])
+        self.assertEqual(ab.compare([ours("    [if_opensub] com=164:16, id=301, type=modal\n")], [official, again], "npc.shop_farming:op3")[0],
                          ["the official game opens interface 300 as modal", "ours alone opens interface 301 as modal"])
-        self.assertEqual(ab.compare([ours(same + "    [synth_sound] id=2266, loops=1, delay=0\n")], [official, again], "npc.shop_farming:op3"), [])   # seen in one: not required, not refused
-        self.assertIn("nothing was compared", ab.compare(["[1]\n"], [official], "npc.shop_farming:op3")[0])   # silence is no match
+        self.assertEqual(ab.compare([ours(same + "    [synth_sound] id=2266, loops=1, delay=0\n")], [official, again], "npc.shop_farming:op3")[0], [])   # seen in one: not required, not refused
+        self.assertIn("nothing was compared", ab.compare(["[1]\n"], [official], "npc.shop_farming:op3")[0][0])   # silence is no match
         music = "    [runclientscript] id=music_now_playing_text (3932), types=[], values=[]\n"
         click = "[1]\n    [opnpc3_v2] npc=(index=4309, id=shop_farming (13339), coord=(1, 2, 0))\n"
         cancelled = click + "[2]\n    [move_gameclick] coord=(5, 5, 0)\n" + music   # clicked, then walked elsewhere before arriving
         left = click + opened + "[3]\n    [move_gameclick] coord=(5, 5, 0)\n" + music   # the shop opened, then the player walked off
-        self.assertEqual(ab.compare([ours(same)], [cancelled, left], "npc.shop_farming:op3"), [])   # what the walk caused is not the option's
-        self.assertIsNone(ab.compare([ours(same)], [cancelled], "npc.shop_farming:op3"))   # never seen to take place: no sighting
+        self.assertEqual(ab.compare([ours(same)], [cancelled, left], "npc.shop_farming:op3")[0], [])   # what the walk caused is not the option's
+        self.assertIsNone(ab.compare([ours(same)], [cancelled], "npc.shop_farming:op3")[0])   # never seen to take place: no sighting
+
+    def test_every_act_after_the_option_that_a_recording_also_shows_is_compared(self):
+        import os, sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))
+        import ab
+        op = "npc.shop_farming:op1"
+        def who(index, name):
+            return f"local player index: {index}\n[0]\n        [idle] player=(index={index}, name={name}, coord=(1, 2, 0))\n"
+        def said(iface, button, *text):
+            return (f"    [if_opensub] com=chatbox:chatmodal (162:566), id={iface}, type=modal\n" + "".join(f'    [if_settext] com={iface}:{9 + i}, text="{t}"\n' for i, t in enumerate(text)) +
+                    f"    [if_setevents_v2] com={iface}:{button}, start=-1, end=-1, events=[PAUSEBUTTON]\n[7]\n[8]\n")
+        menu = ('    [if_opensub] com=162:566, id=chatmenu (219), type=modal\n    [runclientscript] id=chatbox_multi_init (58), types=[string, string], values=["Select an option", "Yes.|No."]\n'
+                "    [if_setevents_v2] com=219:1, start=1, end=2, events=[PAUSEBUTTON]\n[7]\n[8]\n")
+        shop = "    [if_opensub] com=164:16, id=shopmain (300), type=modal\n[7]\n[8]\n"
+        talk = "    [opnpc1_v2] npc=(index=4309, id=shop_farming (13339), coord=(1, 2, 0))\n"
+        go = lambda iface, button, sub="": f"    [resume_pausebutton] com={iface}:{button}{sub}\n"
+        buy = lambda slot, item="spade (952)", com="300:16": f"    [if_buttonx] com={com}, sub={slot}, obj={item}, op=2\n"
+        got = "    [update_inv_partial] com=-1:64209, id=inv (93)\n    [update_inv_partial] com=-1:1, id=farming_shop (31)\n[7]\n[8]\n"
+        official = (who(5, "Blurite Rock") + talk + said(229, 2, "Hello, Blurite Rock.<br>Look around.") + go(229, 2) + menu + go(219, 1, ", sub=1") + shop + buy(3) + got + "    [close_modal] \n[9]\n[10]\n")
+        def ours(after_page=menu, after_yes=shop, after_buy=got, name="dev one"):   # the button's number, the words' lines and the item's slot are another revision's
+            return who(1, name) + talk + said(229, 4, f"Hello, {name}. Look<br>around.") + go(229, 4) + after_page + go(219, 1, ", sub=1") + after_yes + buy(8, com="300:17") + after_buy + "    [client_cheat] cheat=\"tele\"\n"
+        self.assertEqual(ab.compare([ours()], [official], op), ([], f"{op} and 3 of the 3 acts that follow it"))
+        why = ab.compare([ours(after_page=said(231, 5, "Bye."))], [official], op)[0]   # a later page
+        self.assertIn('then button 1 of "Hello, <player>. Look around.": the official game opens interface 219 as modal', why)
+        self.assertIn('then button 1 of "Hello, <player>. Look around.": ours alone opens interface 231 as modal', why)
+        self.assertEqual(ab.compare([ours(after_yes="[7]\n[8]\n")], [official], op)[0], ['then button 1 (sub=1) of "Select an option / Yes.|No.": the official game opens interface 300 as modal'])
+        self.assertEqual(ab.compare([ours(after_buy="[7]\n[8]\n")], [official], op)[0],
+                         [f"then if_buttonx com=300, obj=952, op=2: the official game sends inventory {i}" for i in (93, 31)])   # a purchase
+        other = who(5, "Blurite Rock") + talk + said(229, 2, "Not today.") + go(229, 2) + said(231, 5, "Bye.")
+        self.assertEqual(ab.compare([ours()], [other], op), ([], f"{op} and 0 of the 3 acts that follow it"))   # another page is another act, and the count says so
+        trade = who(5, "x") + talk.replace("opnpc1", "opnpc3").replace("id=shop_farming (13339)", "Farmer (id=13339)") + shop + buy(3) + "[7]\n[8]\n"
+        self.assertEqual(ab.compare([ours()], [talk + said(229, 2, "Not today."), trade], op)[0],
+                         [f"then if_buttonx com=300, obj=952, op=2: ours alone sends inventory {i}" for i in (93, 31)])   # the same purchase, reached by Trade
+        clicked = who(5, "x") + talk + said(229, 2, "Not today.") + buy(3) + buy(3) + got   # twice before the server answered: neither answer is known
+        self.assertEqual(ab.compare([ours()], [clicked], op), ([], f"{op} and 0 of the 3 acts that follow it"))
+        timer = "    [runclientscript] id=health_regen_timer (4716), types=[int], values=[100]\n"
+        walked = official.replace(got, timer + got) + "    [move_gameclick] coord=(5, 5, 0)\n[11]\n" + timer
+        self.assertEqual(ab.compare([ours()], [walked], op)[0], [])   # what comes after a mere walk comes on its own
+        folder = self.d / "recordings"
+        folder.mkdir()
+        for name, text in (("7", official), ("12", trade), ("9", talk.replace("13339", "4").replace("shop_farming", "other")), ("12.again", trade)):
+            (folder / f"{name}.txt").write_text(text)
+        self.assertEqual([os.path.basename(p) for p in ab.recordings(str(folder), ["7"], op)], ["7.txt", "12.txt"])   # by number, whatever a decoder names it
 
     def test_unbuilt_changes_are_played_on_live_together_and_a_generated_one_that_passes_is_closed(self):
         said = TALK[0]["steps"][-1]["expect"]["text"]

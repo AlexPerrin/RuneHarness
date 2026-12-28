@@ -595,6 +595,21 @@ class Stack(unittest.TestCase):
                 self.assertEqual("LOGIN_SCREEN", login.logout("7780-k"))
             self.assertEqual((asks, moves), (did.count("invoke_menu_action"), did.count(login.AWAY)))
 
+    def test_a_desktop_logged_out_holds_no_chatbox_of_its_old_gameframe(self):   # its scripts sent the next character's login a chat filter
+        login = desktop.desktop_login
+        for at, asked in (("LOGGED_IN", ["/window/fixed", "Logout", "/chatbox/closed"]), ("LOGIN_SCREEN", ["/chatbox/closed"])):
+            for closes, want in ((True, "LOGIN_SCREEN"), (False, "FAILED: devtools endpoint on 7780-k: /chatbox/closed: 500")):   # one that keeps it is not used again
+                did = []
+
+                def ask(port, path):
+                    did.append(path)
+                    if path == "/chatbox/closed" and not closes:
+                        raise login.Refused(f"{path}: 500")
+                with mock.patch.multiple(login, call=lambda port, name, **args: did.append(args["option"]), ask=ask,
+                                         state=lambda port: {"gameState": "LOGIN_SCREEN" if "Logout" in did else at}), mock.patch.object(login.time, "sleep"):
+                    self.assertEqual(want, login.act("7780-k", "logout"))
+                self.assertEqual(asked, did)
+
     def test_a_desktop_is_for_what_its_server_is_for_else_for_the_session_that_starts_it(self):
         me = f"{os.getpid()} {desktop.store.pid_start(os.getpid())}"
         with tempfile.TemporaryDirectory() as desk, mock.patch.multiple(desktop, DESK=desk, compiled=lambda: ("", ""), listening=set, launch=mock.DEFAULT, foreign=lambda n: [], sign_in=lambda *a: ("", "")), \

@@ -252,7 +252,8 @@ them, since another run may wait for it. The results are printed in the order th
 change plays on a client an earlier one played on:
 
 - `stack/desktop.py again <name> <port>` puts back what the client keeps itself (its window mode, by which the server picks the
-  gameframe, and its camera), logs it out (an administrator the server keeps in for a fight is first moved out of it), removes its character once the logout's save is written (the account keeps its
+  gameframe, and its camera), logs it out (an administrator the server keeps in for a fight is first moved out of it), closes the chatbox the client keeps at its
+  login screen (its scripts run once more at the next login and would send a chat filter; `/chatbox/closed` of stack/DevtoolsOwner.java), removes its character once the logout's save is written (the account keeps its
   rights; all else the server holds of a player goes with the character) and logs it in to a new one: 10 s, where a start is 45.
   What the client shows then is compared with what it showed at its first login (`first` in its directory: window mode, camera,
   interfaces, tile). One that differs, or could not log out, ends with its recordings kept, and another desktop starts.

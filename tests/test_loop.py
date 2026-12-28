@@ -189,6 +189,12 @@ class Loop(Sandbox):
         self.assertIn("deploy", self.hd())
         self.land("--deploy", "server")
         self.assertIn("Agent(dev", self.next("app"))
+        self.assertNotIn("deploy", self.hd())
+        (self.d / "running").write_text(f"{self.live()} on an older config\n")   # the same commit, given what the harness no longer writes
+        self.assertIn(f"runs {self.live()[:9]} on an older config, live is {self.live()[:9]}", self.hd())
+        self.assertIn("Agent(dev", self.next("app"))   # the server's change runs there all the same
+        self.land("--deploy", "server")
+        self.assertNotIn("deploy", self.hd())
 
     def test_an_open_question_waits_and_its_answer_applies(self):
         self.change("x")

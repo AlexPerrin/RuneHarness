@@ -50,8 +50,9 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   desktop contacts Jagex, checked by its bring-up.
 - **H6** The test server runs staging: upstream `main`, the pinned branches and every landed server change. A server or
   library change is judged and landed on staging, so it is proved on what the test server runs. A library change is
-  live once staging names its commit. A deployment is due while the commit the server reports is not staging's, never
-  recreates the server under a live run, and refuses without the local key pair or with a config naming a foreign host.
+  live once staging names its commit. A deployment is due while the commit the server reports is not staging's, or it was
+  given another config than the harness writes now; it never recreates the server under a live run, and refuses without the
+  local key pair or with a config naming a foreign host.
 - **H7** An image, volume, container, clone or worktree exists only while an open change, a live tree or a live run
   names it. The free space of the build disks is read before a build: below a set level none starts and the user is
   told compaction is due, with its commands. What outlives its owner is removed, builds never overlap past `builds`, and a

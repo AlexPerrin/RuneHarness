@@ -1,4 +1,4 @@
-"""What is known about a change, read from its folder and its repo's git, and the one next step it implies
+"""What is known about a change, read from its folder, its repo's git and, for a PR it builds on, GitHub, and the one next step it implies
 (docs/ARCHITECTURE.md "Where each fact lives"). Reads only, but for mark(), the one writer of refs/hd/."""
 import dataclasses
 import fcntl
@@ -493,6 +493,26 @@ def unmet(cfg: Config, all: dict, c: Change) -> str:
     return ""
 
 
+@functools.lru_cache(maxsize=None)   # many packages build on one: asked once a list
+def merged(p: Change) -> bool | None:
+    """Upstream main, as this clone has it, holds the commit the package's PR was merged as: GitHub names it, a merge's or a
+    squash's. None when GitHub did not answer."""
+    import publish   # it reads GitHub, and imports this module
+    pr = publish.pr_of(p)
+    return pr if pr is None else bool(pr.get("merged_at")) and is_ancestor(p.repo, pr["merge"], p.repo.base)
+
+
+def unmerged(cfg: Config, all: dict, c: Change) -> str:
+    """Why a PR's package cannot be built on upstream main yet: a member depends on a change of another feature whose PR it
+    does not hold (of a replaced feature, those that take its place). A release is built on live, which holds every member."""
+    deps = [] if c.repo.releases else [all[d] for m in c.members for d in all[m].deps if d in all and not all[d].closed and all[d].feature]
+    on = {(f, d.repo.key) for d in deps for f in d.replaced or (d.feature,)}
+    for p in packages(cfg, all).values() if on else ():
+        if (p.feature, p.repo.key) in on and p.feature != c.feature and not p.repo.releases and not (held := merged(p)):
+            return f"members build on {p.feature}: " + ("GitHub did not answer" if held is None else f"its PR is not in {p.repo.upstream}'s main yet")
+    return ""
+
+
 def judged(c) -> list:
     """The criteria no program decides: those with neither steps to replay nor paths the landing holds the change to."""
     return [x["id"] for x in c.criteria if not x.get("steps") and not x.get("paths")]
@@ -515,6 +535,8 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
     if c.replaced:   # nothing to build or judge: its card is the comment, written from the parts, and the close
         left = [f for f in c.replaced if not (ps := parts(cfg, all, f)) or any(next_step(cfg, all, p).kind != "card" for p in ps)]
         return Step("wait", f"no card yet of {', '.join(left)}") if left else Step("card", f"replaced by {', '.join(c.replaced)}")
+    if c.members and (why := unmerged(cfg, all, c)):
+        return Step("wait", why)
     if not c.members and not agreed(c):   # written first, from the sources, by the run that then builds to them
         return Step("run", "no criteria: they come first", "dev", "code")
     at, r = tip(c), ready(c)

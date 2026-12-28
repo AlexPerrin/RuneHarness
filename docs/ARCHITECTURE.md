@@ -245,7 +245,8 @@ names it): adb asks no caller for a key, and a script of that run may still name
 
 `stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
 tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`, a player; `mobile_admin`, an administrator), each when a change first
-needs it, runs `stack/verify.py` on them, one change after another, and leaves nothing up but the tree's image: `stack/server.py up <slug> <tree>` plays it by hand.
+needs it, runs `stack/verify.py` on them, one change after another, those that play on the phone first, and stops the phone with the last of
+them, since another run may wait for it. The results are printed in the order the changes were given. It leaves nothing up but the tree's image: `stack/server.py up <slug> <tree>` plays it by hand.
 
 **Each change starts at a first login**, so in a batch it reads what it reads in its own check and nothing another left. Before a
 change plays on a client an earlier one played on:

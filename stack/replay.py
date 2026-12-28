@@ -56,20 +56,26 @@ def main(slugs: list) -> int:
     name, changes = os.path.basename(checkout), facts.changes(facts.config())
     on = sorted({c for s in slugs for c in plays_on(changes[s])})
     def played() -> subprocess.CompletedProcess:
-        """The scenarios on a server and clients of their own, each change on clients at a first login."""
-        r, up = subprocess.CompletedProcess([], 0, ""), {}
+        """The scenarios on a server and clients of their own, each change on clients at a first login. Those on the phone first, one after
+        another, then it is gone: another run may wait for it. The results are said in the order of the changes."""
+        r, up, said = subprocess.CompletedProcess([], 0, ""), {}, dict.fromkeys(slugs, "")
         try:
             server.up(name, tree, owner=os.getpid())
-            for s, on in [(s, part) for s in slugs for part in parts(plays_on(changes[s]))]:
+            plays = [(s, part) for s in slugs for part in parts(plays_on(changes[s]))]
+            on_phone = [p for p in plays if p[1] & set(PHONE)]
+            for n, (s, on) in enumerate(on_phone + [p for p in plays if p not in on_phone], 1):
                 up |= clients(name, on, up)   # started when a change first needs it, as in that change's own check
                 one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, **up, "HD_ON": " ".join(on)}, stdout=subprocess.PIPE, text=True)
-                r.stdout += one.stdout
+                said[s] += one.stdout
                 r.returncode = one.returncode or r.returncode
                 if one.returncode == 1 and "FAIL " not in one.stdout:   # it ended on an error of its own: nothing was played
                     raise server.Failed(f"verify.py could not play {s}")
                 if one.returncode not in (0, 1):   # what tells why goes with the clients, below
-                    r.stdout += f"kept: {desktop.unanswered(name, one.stdout)}\n"
+                    said[s] += f"kept: {desktop.unanswered(name, one.stdout)}\n"
                     break
+                if n == len(on_phone):
+                    mobile.stop(name)
+            r.stdout = "".join(said.values())
             return r if r.returncode else beside(r, [v["port"] for v in map(json.loads, up.values()) if "port" in v])
         except server.Failed:   # a client that could not sign in says only that: the server's log, gone with it, has the reason
             with open(os.path.join(server.STATE, name, "failed-server.log"), "w") as f:

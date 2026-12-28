@@ -498,12 +498,34 @@ class Stack(unittest.TestCase):
             for label, session, who, want in (("7 8", os.getpid(), "", ("", "7 8")), ("", os.getpid(), "x", ("x", me)), ("", 0, "", ("", ""))):
                 with mock.patch.object(desktop.server, "labels", return_value={"hd.revision": "243", "hd.https": "1", "hd.owner": label}), mock.patch.object(desktop.hook, "claude", return_value=(session, "")):
                     desktop.start("live", who=who)
-                self.assertEqual(want, desktop.every()[-1][2:])
+                self.assertEqual((*want, ""), desktop.every()[-1][2:])
             sweep.assert_called_once_with(os.getpid())   # a sweep waits for its end; a server's own process has one since `up`
             self.assertEqual(([("2", f"{desk}/run/2")], 3), (desktop.mine("live", "x"), len(desktop.mine("live"))))
             os.remove(f"{desk}/run/2/owner")
             os.mkdir(f"{desk}/run/2/owner")   # one that cannot be read is not taken for no desktop
             self.assertRaisesRegex(desktop.Failed, "desktop 2: whose it is cannot be read", desktop.stop, "live")
+
+    def test_a_desktop_can_be_for_a_script_too(self):   # its session, the orchestrator's, lives for days
+        me, script = (f"{pid} {desktop.store.pid_start(pid)}" for pid in (os.getpid(), os.getppid()))
+        with tempfile.TemporaryDirectory() as desk, mock.patch.multiple(desktop, DESK=desk, compiled=lambda: ("", ""), listening=set, launch=mock.DEFAULT, foreign=lambda n: [], sign_in=lambda *a: ("", "")), \
+                mock.patch.multiple(desktop.desktop_login, RUN=f"{desk}/run", act=lambda *a: "LOGGED_IN", seen=lambda port: {}, there=lambda port: True), mock.patch.object(desktop.store, "sweep") as sweep, \
+                mock.patch.object(desktop.hook, "claude", return_value=(os.getpid(), "")), mock.patch.object(desktop.room, "hold"), contextlib.redirect_stdout(io.StringIO()) as said:
+            for label, how, want in (("", "live for", ("", me, script)), ("", "live admin as x for", ("x", me, script)), ("7 8", "x for", ("", "7 8", script))):
+                sweep.reset_mock()
+                with mock.patch.object(desktop.server, "labels", return_value={"hd.revision": "243", "hd.https": "1", "hd.owner": label}), mock.patch.object(desktop.server, "sql"):
+                    self.assertEqual(0, desktop.main(["start", *how.split(), str(os.getppid())]), said.getvalue())
+                self.assertEqual(want, desktop.every()[-1][2:])
+                self.assertIn(mock.call(os.getppid()), sweep.call_args_list)   # a sweep waits for its end
+            with mock.patch.object(desktop, "start", return_value=("", "")) as start, mock.patch.object(desktop.desktop_login, "act", return_value="FAILED"), \
+                    mock.patch.object(desktop, "end"), contextlib.redirect_stderr(io.StringIO()):
+                desktop.again("live", "7781-k")
+                start.assert_called_once_with("live", False, "x", script)
+                start.reset_mock()
+                gone = subprocess.Popen(["true"])
+                gone.wait()
+                for pid in (str(gone.pid), "", "0", "x"):
+                    self.assertEqual(2, desktop.main(["start", "live", "for", pid]))
+                start.assert_not_called()
 
     def test_a_desktop_answers_the_run_that_started_it_alone(self):   # REQUIREMENTS H5: a script typed ::invclear on the desktop that had got its port
         """The endpoint's own filter, before a plugin that answers anyone, on a port two runs had one after the other."""

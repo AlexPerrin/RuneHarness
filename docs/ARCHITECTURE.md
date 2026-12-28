@@ -218,7 +218,8 @@ Play alone, its `port` printed: `<devtools port>-<key>`, which names it in every
 (stack/DevtoolsOwner.java). The key is made at the start and only printed, so a script with the port of a desktop that is gone is
 refused by the one that has the port now, whatever it reads there. A desktop is one directory, `DESKTOP_DIR/run/<N>`, claimed by its mkdir and holding all
 that is known of it: `owner`, `guard` (the digest of its key), `launch.log`, its home. `owner` names its server and the process it is for, by pid and start tick: its
-server's, or on a deployed server the session that starts it, with the change of `as <change>`, which the hook asks of a run there. With no process recorded (a person's) it
+server's, or on a deployed server the session that starts it, with the change of `as <change>`, which the hook asks of a run there, and the process of `for <pid>`, by which a script
+says that its desktop goes with it too: a script that is killed can stop nothing itself, and its session may live for days. With no process recorded (a person's) it
 goes once its server is gone; an `owner` that cannot be read stops what asked, never passes for no desktop. `stop` ends the JVMs
 carrying that desktop's marker and no other, those of `as <change>` alone when it is given, then removes the directory. It opens no URL (stack/DevtoolsOwner.java), its
 launcher takes a local target only, and one found connected to an address of a Jagex host is stopped.

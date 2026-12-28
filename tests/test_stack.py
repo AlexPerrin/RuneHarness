@@ -462,6 +462,20 @@ class Stack(unittest.TestCase):
             with mock.patch.multiple(desktop, DESK=desk), mock.patch.object(desktop.desktop_login, "RUN", f"{desk}/run"):
                 self.assertRaisesRegex(desktop.Failed, "no desktop of x", desktop.again, "x", "7780-before")
 
+    def test_a_desktop_is_for_what_its_server_is_for_else_for_the_session_that_starts_it(self):
+        me = f"{os.getpid()} {desktop.store.pid_start(os.getpid())}"
+        with tempfile.TemporaryDirectory() as desk, mock.patch.multiple(desktop, DESK=desk, compiled=lambda: ("", ""), listening=set, launch=mock.DEFAULT, foreign=lambda n: [], sign_in=lambda *a: ("", "")), \
+                mock.patch.multiple(desktop.desktop_login, act=lambda *a: "LOGGED_IN", seen=lambda port: {}), mock.patch.object(desktop.store, "sweep") as sweep:
+            for label, session, who, want in (("7 8", os.getpid(), "", ("", "7 8")), ("", os.getpid(), "x", ("x", me)), ("", 0, "", ("", ""))):
+                with mock.patch.object(desktop.server, "labels", return_value={"hd.revision": "243", "hd.https": "1", "hd.owner": label}), mock.patch.object(desktop.hook, "claude", return_value=(session, "")):
+                    desktop.start("live", who=who)
+                self.assertEqual(want, desktop.every()[-1][2:])
+            sweep.assert_called_once_with(os.getpid())   # a sweep waits for its end; a server's own process has one since `up`
+            self.assertEqual(([("2", f"{desk}/run/2")], 3), (desktop.mine("live", "x"), len(desktop.mine("live"))))
+            os.remove(f"{desk}/run/2/owner")
+            os.mkdir(f"{desk}/run/2/owner")   # one that cannot be read is not taken for no desktop
+            self.assertRaisesRegex(desktop.Failed, "desktop 2: whose it is cannot be read", desktop.stop, "live")
+
     def test_a_desktop_answers_the_run_that_started_it_alone(self):   # REQUIREMENTS H5: a script typed ::invclear on the desktop that had got its port
         """The endpoint's own filter, before a plugin that answers anyone, on a port two runs had one after the other."""
         with tempfile.TemporaryDirectory() as t:

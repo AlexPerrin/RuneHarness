@@ -17,6 +17,7 @@ PUBLIC = re.compile(r"\bgh\s+(?:pr|issue|release)\s+(?:create|comment|edit|ready
 PUSH = re.compile(r"\bgit\b[^;|&\n]*\bpush\b[^;|&\n]*")
 STACK = re.compile(r"\bstack/(?:server|desktop|mobile|replay)\.py\s+(?:image|up|resume|start)\b")
 UP = re.compile(r"\bstack/server\.py\s+up\b\s*(\S*)")
+DESKTOP = re.compile(r"\bstack/desktop\.py[ \t]+(?:start|stop)[ \t]+([^\s;&|]+)(?:[ \t]+admin\b)?(?:[ \t]+as[ \t]+([^\s;&|]+))?")
 QUOTED = re.compile(r"""(?<!c )(?<!eval )("[^"]*"|'[^']*')""")   # a quoted argument is text; after -c or eval it runs
 HEREDOC = re.compile(r"""^(?P<line>[^\n]*<<-?\s*(?P<q>['"]?)(?P<tag>\w+)(?P=q)[^\n]*)\n(?P<body>.*?)(?:^\s*(?P=tag)\s*$|\Z)""", re.M | re.S)
 SHELL = re.compile(r"(?:^|[\s|;&(])(?:\S*/)?(?:ba|z|da)?sh(?:\s|$)")
@@ -167,6 +168,8 @@ def pre_tool_use(e: dict) -> dict:
         return deny(f"what done means comes from the sources, with nothing running: write criteria.json, then hd criteria {r['change']}; after it the stack is yours")
     if any(n != r["change"] and not n.startswith(r["change"] + "-") for n in UP.findall(cmd)):
         return deny(f"a server is named after its change, written out, so that it goes when the run ends: stack/server.py up {r['change']} <tree>, or {r['change']}-<more>")
+    if any(who != r["change"] if who else n != r["change"] and not n.startswith(r["change"] + "-") for n, who in DESKTOP.findall(cmd)):
+        return deny(f"a desktop on a server not named after its change is started, and stopped, as the change's, so that it goes when the run ends and no other's does: stack/desktop.py start|stop <server> [admin] as {r['change']}")
     if tool == "SubagentHandback":
         line = (given.get("message", "").strip().splitlines() or [""])[-1].strip()
         if why := unrecorded(r, line):

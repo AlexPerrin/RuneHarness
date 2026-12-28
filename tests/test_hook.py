@@ -192,6 +192,14 @@ class Hook(Sandbox):
             with self.subTest(name):
                 self.assertEqual(refused, "named after its change" in self.bash(f"python3 stack/server.py up {name} 0123abcd"))
 
+    def test_a_runs_desktop_on_a_server_of_no_run_is_its_changes(self):
+        self.change("x")
+        self.bash("python3 harness/hd.py show x code")
+        for how, refused in (("start x", False), ("start x-second admin", False), ("start live", True), ("start live admin", True), ("start live as x", False), ("start live admin as x 2>&1 | tail -3", False),
+                             ("start live as y", True), ("stop live", True), ("stop live; echo as x", True), ("stop live as x", False), ("start live\necho as x", True), ("again live 7780-k", False)):
+            with self.subTest(how):
+                self.assertEqual(refused, "admin] as x" in self.bash(f"python3 stack/desktop.py {how}"))
+
     def test_an_idle_agent_is_asked_once_then_lost(self):
         self.change("x")
         self.bash("hd show x code")

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The desktops of a test server (docs/ARCHITECTURE.md "Stack"): RuneLite through RSProx, on Windows through WSL interop.
 
-  stack/desktop.py start <name> [admin]   one more desktop on server-of-<name>, signed in and logged in; prints its port,
+  stack/desktop.py start <name> [admin] [as <change>]   one more desktop on server-of-<name>, signed in and logged in; prints its port,
                                           <devtools port>-<key>, which names it in every call: no other caller has the key
   stack/desktop.py again <name> <port> [admin]   that desktop at a first login again, its character a new one; prints the port,
                                           another desktop's when this one keeps something of its own
-  stack/desktop.py stop <name>            every desktop of that server, gone
-A desktop is one directory, DESKTOP_DIR/run/<N>, claimed by its mkdir and holding all that is known of it: owner, guard (the digest
-of the key its devtools endpoint requires), first (what it showed at its first login), launch.log, its own home. Its JVMs carry
+  stack/desktop.py stop <name> [as <change>]   every desktop of that server, or that change's alone, gone
+A desktop is one directory, DESKTOP_DIR/run/<N>, claimed by its mkdir and holding all that is known of it: owner (its server, the
+process it is for and the change it was started as: stack/sweep.py removes it once either has ended), guard (the digest of the
+key its devtools endpoint requires), first (what it showed at its first login), launch.log, its own home. Its JVMs carry
 -Dosrstest.marker=osrs-test-run<N>; nothing without that marker is ever stopped, so never the user's own RuneLite.
 """
 import glob
@@ -30,6 +31,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import desktop_login  # noqa: E402
 import server  # noqa: E402
+import hook  # noqa: E402
+import room  # noqa: E402
+import store  # noqa: E402
 from server import Failed, sh  # noqa: E402
 
 DESK = os.environ.get("DESKTOP_DIR", "/mnt/c/osrs-test")
@@ -156,19 +160,30 @@ def sign_in(d: str, https: str, account: str) -> tuple:
     return session, str(json.load(ask("/game-session/v1/accounts", Authorization=f"Bearer {session}"))[0]["accountId"])
 
 
-def mine(name: str) -> list:
-    """(N, directory) of each desktop of that server."""
+def every() -> list:
+    """(N, its server, the change it was started as or '', "<pid> <start tick>" of the process it is for or '') of each desktop.
+    '' for a person's, and for the older record, "<pid>-<ns>": that pid was its start command's, which says nothing once it has ended."""
     out = []
     for n in sorted(os.listdir(f"{DESK}/run") if os.path.isdir(f"{DESK}/run") else [], key=int):
         try:
-            if open(f"{DESK}/run/{n}/owner").read().split(" ")[0] == f"v10:{name}":
-                out.append((n, f"{DESK}/run/{n}"))
-        except OSError:
-            pass
+            with open(f"{DESK}/run/{n}/owner") as f:
+                name, pid, start, who, *_ = [*f.read().split(" "), "", "", ""]
+        except FileNotFoundError:   # being claimed, or gone meanwhile
+            continue
+        except OSError as e:   # one passed over would outlive its server
+            raise Failed(f"desktop {n}: whose it is cannot be read: {e}")
+        if name:   # else its claim is being written
+            out.append((n, name.removeprefix("v10:"), who, f"{pid} {start}" if start and pid != "0" else ""))
     return out
 
 
-def claim(name: str) -> tuple:
+def mine(name: str, who: str = "") -> list:
+    """(N, directory) of each desktop of that server; who: of that change alone."""
+    return [(n, f"{DESK}/run/{n}") for n, its, by, _ in every() if its == name and who in ("", by)]
+
+
+def claim(name: str, who: str, owner: str) -> tuple:
+    """owner: "<pid> <start tick>", '' for a person's."""
     os.makedirs(f"{DESK}/run", exist_ok=True)
     busy = listening()
     for n in range(1, 52):
@@ -177,7 +192,7 @@ def claim(name: str) -> tuple:
                 os.mkdir(f"{DESK}/run/{n}")
             except FileExistsError:
                 continue
-            open(f"{DESK}/run/{n}/owner", "w").write(f"v10:{name} {os.getpid()}-{time.time_ns()}")
+            open(f"{DESK}/run/{n}/owner", "w").write(f"v10:{name} {owner or '0 0'} {who}".strip())
             return str(n), f"{DESK}/run/{n}"
     raise Failed("no free desktop instance")
 
@@ -186,7 +201,8 @@ def account_of(name: str, n: str) -> str:
     return f"h{int(hashlib.sha1(name.encode()).hexdigest(), 16) % 10**9:09d}{n}"   # a login name takes 12; digits only: letters of a hash can spell a word Central's list refuses (a55)
 
 
-def start(name: str, admin: bool = False) -> tuple:
+def start(name: str, admin: bool = False, who: str = "") -> tuple:
+    """It is for the process its server is for; on a server that is for none, a deployed one, for the session that starts it."""
     on, state = server.labels(name), os.path.join(server.STATE, name)
     if not on:
         raise Failed(f"no server of {name}: stack/server.py up")
@@ -194,7 +210,11 @@ def start(name: str, admin: bool = False) -> tuple:
     if rev not in RUNELITE:
         raise Failed(f"no RuneLite for client revision {rev}: add its commit to RUNELITE in stack/desktop.py")
     classpath, agent = compiled()
-    n, d = claim(name)
+    owner, session = on.get("hd.owner", ""), hook.claude()[0]
+    if not owner and session:
+        owner = f"{session} {store.pid_start(session)}"
+        store.sweep(session)
+    n, d = claim(name, who, owner)
     try:
         account = account_of(name, n)
         session, character = sign_in(state, on["hd.https"], account)
@@ -226,7 +246,8 @@ def again(name: str, port: str, admin: bool = False) -> tuple:
     what it showed at first (a setting the client keeps, as the window mode) ends, its recordings kept, and another starts."""
     n = str(desktop_login.split(port)[0] - 7779)
     d, account = f"{DESK}/run/{n}", account_of(name, n)
-    if (n, d) not in mine(name) or not desktop_login.there(port):
+    who = next((by for m, its, by, _ in every() if (m, its) == (n, name)), None)
+    if who is None or not desktop_login.there(port):
         raise Failed(f"no desktop of {name} on {port}")
     got = desktop_login.act(port, "logout")
     if got == "LOGIN_SCREEN":
@@ -245,7 +266,7 @@ def again(name: str, port: str, admin: bool = False) -> tuple:
             got = str(e)
     print(f"desktop {n} is not as at its first login ({got}): another starts", file=sys.stderr)
     end(n)
-    return start(name, admin)
+    return start(name, admin, who)
 
 
 def launch(name, n, d, named, state, on, classpath, agent, account, session, character) -> None:
@@ -347,23 +368,28 @@ def transcripts(name: str, *ports) -> list:
     return out
 
 
-def stop(name: str) -> int:
-    gone = mine(name)
+def stop(name: str, who: str = "") -> int:
+    gone = mine(name, who)
     for n, d in gone:
         remove(n, d)
     return len(gone)
 
 
 def main(a: list) -> int:
+    who = ""
+    if a[-2:-1] == ["as"]:
+        a, who = a[:-2], a[-1]
     try:
+        if a[:1] in (["start"], ["again"], ["stop"]) and len(a) > 1:
+            room.hold(server.container(a[1]))   # no sweep looks at its desktops meanwhile
         if a[:1] == ["start"] and (len(a) == 2 or a[2:] == ["admin"]):
-            port, account = start(a[1], len(a) == 3)
+            port, account = start(a[1], len(a) == 3, who)
             print(f"LOGGED_IN {a[1]}: devtools port {port} account {account}")
         elif a[:1] == ["again"] and (len(a) == 3 or a[3:] == ["admin"]):
             port, account = again(a[1], a[2], len(a) == 4)
             print(f"LOGGED_IN {a[1]}: devtools port {port} account {account}")
         elif a[:1] == ["stop"] and len(a) == 2:
-            print(f"stopped {stop(a[1])} of {a[1]}")
+            print(f"stopped {stop(a[1], who)} of {a[1]}")
         else:
             print(__doc__)
             return 2

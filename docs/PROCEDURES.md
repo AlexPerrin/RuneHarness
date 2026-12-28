@@ -36,7 +36,7 @@ the register when a row shows a redundancy.
 | D1 | A run is bound to its change, one at a time; no stack before agreed criteria | hook | `hook.py pre_tool_use` on `hd show <slug> <mode>` of a change that exists; `store.start_run` | code |
 | D2 | Code on the change's branch | the same dev run | `harness/brief/code.md`, `tracks/<track>/track.md`, skills | prose |
 | D3 | The branch merged with live, in a worktree | dev runs the command | `land.py --check`: `merge`, `worktree` | code |
-| D4 | Custom ids numbered, id files merged by section | `land.py` | `ids.renumber`, `ids` union merge | code |
+| D4 | Custom ids numbered, id files merged by name | `land.py` | `ids.renumber`, `ids.union` | code |
 | D5 | The repo's check | `land.py` | `land.check` runs `./check --base <live>`; cached per tree in `state/ok/` | check |
 | D6 | Scope: only the criteria's paths are touched | `land.py` | `land.scoped` | check |
 | D7 | The scenarios replayed on a server and clients of their own | `land.py` | `land.verify` runs `stack/replay.py` or `stack/client_replay.py`, which run `stack/verify.py`; cached per tree and scenario set | replay |

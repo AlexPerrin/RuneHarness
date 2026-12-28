@@ -134,7 +134,7 @@ flowchart LR
   closed change leaves. `--deploy`: what runs becomes live.
 - **Custom ids** (a repo with `gamevals`): a dev writes a new name with `-1` and the merge numbers it. Of two names with one
   id, upstream main's keeps it, else the live one. Each id given is a free one from upstream's own `fix_gameval_conflicts.py`,
-  at most 65534. A `gamevals.toml` or `.rscm` both sides changed is ours with what the other side added to each section, so
+  at most 65534, an area's at most 32766 (the engine's limit). A `gamevals.toml` or `.rscm` both sides changed is ours with what the other side added to each section, so
   it never conflicts. Saves key ids by name.
 
 ## Stack

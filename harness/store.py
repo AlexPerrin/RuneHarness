@@ -65,6 +65,13 @@ def live_runs(db) -> list:
     return [r for r in db.execute("SELECT * FROM run WHERE ended_at IS NULL ORDER BY id") if pid_start(r["session_pid"]) == r["session_start"]]
 
 
+def scratch(r) -> str:
+    """The run's own folder for its scratch files; stack/sweep.py removes it once the run has ended."""
+    path = os.path.join(STATE, "scratch", f"{r['change']}-{r['id']}")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
 def start_run(db, change: str, role: str, mode: str, pid: int, agent: str, transcript: str = "") -> int:
     """The one live run of the change. Runs a dead session left open are ended as lost first."""
     live = {r["id"] for r in live_runs(db)}

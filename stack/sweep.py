@@ -3,13 +3,14 @@
 
   stack/sweep.py   one line for each thing removed
 Builds whose process is gone; test servers, their clients and databases, and mobiles whose process or run is gone; lookups whose session
-is gone; the images of trees nothing names. A deployed server is never one. When the machine stalls for memory with no build to end, the newest test server goes.
+is gone; the scratch folders of runs that ended; the images of trees nothing names. A deployed server is never one. When the machine stalls for memory with no build to end, the newest test server goes.
 """
 import contextlib
 import glob
 import json
 import os
 import re
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -95,7 +96,20 @@ def images(runs: list) -> int:
     return n
 
 
+def scratch() -> list:
+    """The scratch folders that went, their run having ended. Listed before the runs are read: a run is recorded before its folder is made."""
+    top = os.path.join(store.STATE, "scratch")
+    there = os.listdir(top) if os.path.isdir(top) else []
+    live = {os.path.basename(store.scratch(r)) for r in store.live_runs(store.connect())}
+    gone = [x for x in there if x not in live]
+    for x in gone:
+        shutil.rmtree(os.path.join(top, x), ignore_errors=True)
+    return gone
+
+
 def main() -> int:
+    for x in scratch():
+        print(f"swept    scratch of {x}: its run has ended")
     for unit in room.sweep():
         print(f"swept    {unit}: its process is gone")
     rows = server.sh("docker", "ps", "-a", "--filter", "label=hd.stack", "--format", '{{.Label "hd.stack"}}|{{.Label "hd.commit"}}|{{.Label "hd.owner"}}')   # newest first

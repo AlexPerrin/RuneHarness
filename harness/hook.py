@@ -28,6 +28,7 @@ TOLD = {**dict.fromkeys(("grep", "egrep", "fgrep"), re.compile(r"-[a-zA-Z]*[rR]|
 PATTERN_FIRST = {"fd", "fdfind", "rg", "grep", "egrep", "fgrep"}
 PATTERN_GIVEN = re.compile(r"-[a-zA-Z]*[ef]$|--(?:regexp|file)\b|--files$")
 BEFORE = {"sudo", "timeout", "time", "nice", "ionice", "nohup", "env", "command", "exec", "xargs", "stdbuf", "do", "then", "else", "if", "elif", "while", "until", "!", "{"}
+SCRATCH = re.compile(r"/tmp/claude-\d+/[^\s'\"]*?/scratchpad\b|\bstate/scratch/(?P<run>[\w.*$-][^\s/'\";|&)]*)")   # the session's, or a run's
 STACKS = os.environ.get("HD_STACK") or os.path.join(store.ROOT, "state", "stack")
 LINE = re.compile(r"^(?P<slug>[\w.-]+): (?P<what>ready [0-9a-f]{7,40}|PASS|FAIL|filed [\w.-]+|ask|handoff)$")
 
@@ -162,6 +163,13 @@ def walks_private(text: str, cwd: str) -> bool:
     return False
 
 
+def anothers_scratch(text: str, r) -> str:
+    """The scratch folder a call names when it is not the run's own: the session's is every run's, and runs pick the same names."""
+    own = store.scratch(r)
+    named = next((m[0] for m in SCRATCH.finditer(text) if m["run"] != os.path.basename(own)), "")
+    return named and f"{named} is not this run's: its scratch files go in {own}"
+
+
 def deny(why: str) -> dict:
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}
 
@@ -230,6 +238,8 @@ def pre_tool_use(e: dict) -> dict:
             store.start_run(db, m[1], ROLE[m[2]], m[2], claude()[0], agent, transcript(e))
         return {}
     if why := anothers_mobile(json.dumps(given), r["change"]):
+        return deny(why)
+    if why := anothers_scratch(given.get("command") or given.get("file_path") or "", r):   # the whole command: a script in a heredoc writes too
         return deny(why)
     if MOVES.search(cmd) and os.path.realpath(e.get("cwd") or store.ROOT) == os.path.realpath(store.ROOT) and not re.search(r"(?:^|[;&|]\s*)cd\s", cmd):
         return deny("git here would move the harness's own checkout: work in the change's worktree (cd there, or git -C it); the harness commits its folders itself")

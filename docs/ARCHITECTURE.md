@@ -29,7 +29,7 @@ stack/client_replay.py  a client tree's APK on a mobile of its own, on the test 
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
 hd.yaml             the repos, `drives`, the clients, agents, hold, free, disk, holds, builds, context_limit
-state/              hd.db  ok/<repo>/<tree>  built/<repo>/<tree>/  steps.jsonl  gh/  *.lock   (git-ignored; all but hd.db can be deleted)
+state/              hd.db  ok/<repo>/<tree>  built/<repo>/<tree>/  steps.jsonl  gh/  scratch/<slug>-<run>/  *.lock   (git-ignored; all but hd.db can be deleted)
 ```
 
 In a product repo: `./check` (the client's stages: lint, build, privacy, apk); on the server's staging alone, the pin `local/checks` (`./check`, `api/checks`) and
@@ -149,7 +149,7 @@ its database is a docker volume: Docker Desktop's bind mounts do not outlive a W
 
 A test server's `hd.owner` label is the process it is for: the replay, or the session that ran `up`. `stack/sweep.py`, every
 minute from `hd --follow`, removes a server whose owner is gone or whose change's run has ended (the hook
-holds a run to servers named after its change), with its clients and database, stops a mobile whose own `owner` or launcher is gone or whose run has ended, on a server that stays too, and ends the builds and lookups whose process is gone. Should
+holds a run to servers named after its change), with its clients and database, stops a mobile whose own `owner` or launcher is gone or whose run has ended, on a server that stays too, and ends the builds and lookups whose process is gone. The scratch folder of an ended run goes too. Should
 the machine stall with no build to end, the newest test server goes.
 
 It also removes `server:<tree>` and `osrs-mcp:<tree>` of each tree that nothing names: no container, running or stopped; not live's
@@ -339,7 +339,9 @@ The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state.
 `hd show <slug> <mode>` of a change that exists, which the hook records; one live run per change is a unique index. It ends on one line backed by
 its record (`<slug>: ready <sha> | PASS | FAIL | filed <slug> | ask | handoff`; `filed` only of a change its own waits for, a package's unlanded members among them), by `hd stop`, or as lost when
 its session's process is gone. The hook denies agents `hd approve`, `hd close`, GitHub writes and pushes to a live branch; a call that names the mobile of
-another change (its serial, in any tool's arguments); a recursive search whose root is above or in the user's own RuneLite, on any mount of C:; and git that would move the harness's own checkout.
+another change (its serial, in any tool's arguments); a recursive search whose root is above or in the user's own RuneLite, on any mount of C:; git that would move the harness's own checkout; and one that names a scratch folder not its run's.
+The session's scratchpad is the same folder for every run of it, so each run has its own, `state/scratch/<slug>-<run>`, which `hd show`
+names and `stack/sweep.py` removes once the run has ended; what a successor needs is in the change's folder.
 Both sessions start with Remote Control, so the user reaches them from any device. A successor starts from `orchestrator.sh` as it is then.
 A session keeps the agent definitions (`.claude/agents/`) it started with: a changed procedure (`harness/brief/`) reaches the next run at
 once, a changed never-list the next orchestrator.

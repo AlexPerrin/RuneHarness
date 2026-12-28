@@ -5,7 +5,8 @@ another left; then, for a scenario whose unit has official recordings, what our 
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
 
   stack/replay.py <change>...
-The changes that fail are played once more, they alone; what then passes is unsteady. The first pass's FAIL lines are said, and kept
+What a change passes is kept as soon as it is known, by the tree and its scenarios (land.py's HD_PASSED; by hand nothing is), and a later replay does not play it.
+The changes that fail are played once more, they alone; what then passes is unsteady, and not kept. The first pass's FAIL lines are said, and kept
 in state/stack/<worktree>.failed until its next replay, as each change ends. A premise (HD_PREMISE) stops at its first refused scenario
 and plays nothing again.
 exit 0 all passed · 1 FAIL lines, twice · 75 no server, no client, or unsteady
@@ -60,6 +61,11 @@ def fails(said: str) -> list:
 def main(slugs: list) -> int:
     checkout = os.getcwd()
     name, changes = os.path.basename(checkout), facts.changes(facts.config())
+    folder, passed = os.environ.get("HD_RECORDINGS", ""), os.environ.get("HD_PASSED", "")
+    files = {s: f"{passed}{s}{facts.scenarios([x for x in changes[s].criteria if x.get('steps')])}" for s in slugs if passed}   # as they are now: one edited while this plays is another
+    if before := [s for s in slugs if s in files and os.path.exists(files[s])]:
+        print(f"passed on this tree before, not played: {' '.join(before)}", flush=True)
+        slugs = [s for s in slugs if s not in before]
     on = sorted({c for s in slugs for c in plays_on(changes[s])})
     failed = os.path.join(server.STATE, f"{name}.failed")   # beside the server's folder, which the next server clears
 
@@ -70,7 +76,12 @@ def main(slugs: list) -> int:
                 f.write(told)
             print(told, end="", flush=True)
 
-    def played(slugs: list, tell=lambda lines: None) -> tuple:
+    def keep(s: str) -> None:
+        if s in files:
+            os.makedirs(os.path.dirname(files[s]), exist_ok=True)
+            open(files[s], "w").close()
+
+    def played(slugs: list, tell=lambda lines: None, keep=lambda s: None) -> tuple:
         """(exit, what each change said): their scenarios on a server and clients of their own, each change on clients at a first login. Those on the phone first, one after
         another, then it is gone: another run may wait for it."""
         code, up, said = 0, {}, dict.fromkeys(slugs, "")
@@ -78,6 +89,8 @@ def main(slugs: list) -> int:
             server.up(name, tree, owner=os.getpid())
             plays = [(s, part) for s in slugs for part in parts(plays_on(changes[s]))]
             on_phone = [p for p in plays if p[1] & set(PHONE)]
+            compared = {s for s in slugs if folder and any(x.get("recorded") for x in changes[s].criteria)}
+            left = [s for s, _ in plays]
             for n, (s, on) in enumerate(on_phone + [p for p in plays if p not in on_phone], 1):
                 up |= clients(name, on, up)   # started when a change first needs it, as in that change's own check
                 one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, **up, "HD_ON": " ".join(on)}, stdout=subprocess.PIPE, text=True)
@@ -89,13 +102,20 @@ def main(slugs: list) -> int:
                 if one.returncode not in (0, 1):   # what tells why goes with the clients, below
                     said[s] += f"kept: {desktop.unanswered(name, one.stdout)}\n"
                     break
+                left.remove(s)
+                if s not in {*left, *compared} and not fails(said[s]):
+                    keep(s)
                 if n == len(on_phone):
                     mobile.stop(name)
-            if not code:
-                for s, lines in beside(slugs, [v["port"] for v in map(json.loads, up.values()) if "port" in v]):
+            if code in (0, 1):   # what passed is compared whatever another change failed
+                compared = [s for s in slugs if s in compared and not fails(said[s])]
+                for s, lines in beside(compared, [v["port"] for v in map(json.loads, up.values()) if "port" in v]):
                     said[s] += lines
                     tell(lines)
                     code = 1 if fails(lines) else code
+                for s in compared:
+                    if not fails(said[s]):
+                        keep(s)
             return code, said
         except server.Failed:   # a client that could not sign in says only that: the server's log, gone with it, has the reason
             with open(os.path.join(server.STATE, name, "failed-server.log"), "w") as f:
@@ -109,7 +129,6 @@ def main(slugs: list) -> int:
     def beside(slugs: list, ports: list):
         """(change, line) for each recorded option, its scenarios having passed: what our server sent after each recorded option and the acts that follow it, against the official recordings."""
         recorded = {(s, x["id"], op): ids for s in slugs for x in changes[s].criteria for op, ids in x.get("recorded", {}).items()}
-        folder = os.environ.get("HD_RECORDINGS", "")
         ours = desktop.transcripts(name, *ports) if recorded and folder else []
         compared = {}
         for (s, id, op), ids in recorded.items() if ours else ():
@@ -134,7 +153,7 @@ def main(slugs: list) -> int:
             return 0
         with contextlib.suppress(FileNotFoundError):
             os.remove(failed)
-        code, said = played(slugs, tell)
+        code, said = played(slugs, tell, keep)
         if code != 1 or os.environ.get("HD_PREMISE"):   # a premise's refusal starts a dev run, whose check plays it again
             print("".join(said.values()), end="")
             return code
@@ -142,7 +161,7 @@ def main(slugs: list) -> int:
         print("".join(again.values()), end="")
         if code:
             return code
-        print(f"unsteady, neither passed nor refused: failed once, then passed on fresh accounts: {' '.join(again)}; what failed: {failed}")
+        print(f"unsteady, neither passed nor refused: failed once, then passed on fresh accounts: {' '.join(again)}; the next replay of this tree plays them and nothing that passed; what failed: {failed}")
         return 75
     except server.Failed as e:
         print(e)

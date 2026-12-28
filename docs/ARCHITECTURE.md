@@ -135,7 +135,8 @@ flowchart LR
   less than `free` GB or is not mounted: exit 75, from every command that builds, as all take their slot from `room.build`. What is built
   still runs and lands. `hd` then has one `disk` line, with each virtual disk's size (`holds`) and what is free inside it, which a
   build can fill without the disk losing any; the files themselves shrink only by a compaction, the user's.
-- A command is not run again on a tree it passed (`state/ok/<repo>/<tree>`). The files a repo's `built` names, which its
+- A command is not run again on a tree it passed (`state/ok/<repo>/<tree>`). A server's replay keeps each change's pass too, by the tree and
+  its scenarios, and plays the rest alone ("Verify"). The files a repo's `built` names, which its
   check leaves in the worktree (the client's APK), are kept by tree in `state/built/<repo>/<tree>/` for the replay and the deploy; a
   tree whose build is gone is checked again when either needs it. A client's deploy puts them in `state/client/`, which every
   server's mobiles and desktops start from.
@@ -298,7 +299,10 @@ What is kept by hand, and nothing removes:
 A repo's `replay` command runs on the merged tree with the changes to replay; the default is `stack/verify.py` on the clients
 that run. `stack/verify.py <slug>...` runs each criterion that has `steps` on every client it names: one devtools call after another
 over that client's MCP server. The server changes of a replay that fail, and they alone, are played once more on a new server; what then passes is
-unsteady, exit 75, neither a pass nor the dev's failure. Each FAIL line of the first pass is said as `first pass: FAIL …`, and kept in
+unsteady, exit 75, neither a pass nor the dev's failure. What a change passes in the first pass is kept at once, as the empty file
+`state/ok/<repo>/<tree>--<slug>-<digest of its scenarios>` (its start is land.py's `HD_PASSED`; a replay by hand keeps nothing), one with recordings once it
+was compared with them, whatever another change failed. So `land.py` run again after a replay that was unsteady, refused or stopped plays the changes
+without a pass on that tree, and no other. Each FAIL line of the first pass is said as `first pass: FAIL …`, and kept in
 `state/stack/<worktree>.failed` until that worktree's next replay, as soon as its change was played; `land.py` passes on what its commands say line by line, so a landing that is stopped leaves them. A step fails on a tool error, a `wait_for` answered `met: false` (one inside a `run_batch` too, unless an item of the step's `expect` names that wait alone as `met` false: its `step`, from 0, tells it from another), or an answer without what
 `expect` names (an object: those keys; a string: contained, or a list of its parts, in order; a list: each item is among those there). A step with an argument its
 tool does not read, inside a `run_batch` too, is refused unplayed, for the tool would ignore it, and a `walk_to` ends on arrival. The bridge asks a

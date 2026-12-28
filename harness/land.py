@@ -253,12 +253,12 @@ def check(cfg, repo, w: str, live: str, again=False) -> None:
 
 
 def verify(cfg, w: str, repo, live: str, slugs: list, **env) -> None:
-    """The scenarios of these changes, replayed; an edited scenario is another one."""
+    """The scenarios of these changes, replayed. HD_PASSED: what the files of the changes that passed on this tree start with, for a replay that keeps them one by one."""
     plays = {s: [x for x in facts.Change(s, repo, os.path.join(cfg.changes, s), s).criteria if x.get("steps")] for s in slugs}
     plays = {s: p for s, p in plays.items() if p}
     if plays or repo.replay != facts.Repo.replay:   # a command of the repo's own also makes what a run plays on by hand
-        what = "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12]
-        once(repo, w, what, f"{repo.replay} {' '.join(plays)}", HD_LIVE=live, HD_CONFIG=facts.CONFIG, HD_RECORDINGS=cfg.recordings, **env)
+        passed = facts.passed(repo, git(w, "rev-parse", "HEAD^{tree}"), "-")
+        once(repo, w, facts.scenarios(plays), f"{repo.replay} {' '.join(plays)}", HD_LIVE=live, HD_PASSED=passed, HD_CONFIG=facts.CONFIG, HD_RECORDINGS=cfg.recordings, **env)
 
 
 def push(repo, w: str, live: str) -> bool:

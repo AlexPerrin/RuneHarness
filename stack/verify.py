@@ -88,7 +88,10 @@ class Client:
 
     def call(self, tool: str, arguments: dict):
         """(ok, value): the tool's own word on whether it worked, and its answer parsed where it is JSON."""
-        r = self.ask("tools/call", {"name": tool, "arguments": arguments})
+        try:
+            r = self.ask("tools/call", {"name": tool, "arguments": arguments})
+        except NoClient as e:
+            raise NoClient(f"{e}, asked {tool} {json.dumps({k: v for k, v in arguments.items() if k not in WHERE})}")
         text = "\n".join(c["text"] for c in r.get("content", []) if c.get("type") == "text")
         try:
             value = json.loads(text)
@@ -121,7 +124,10 @@ def differs(want, got, at="") -> str:
 def replay(client: Client, where: dict, steps: list) -> str:
     """'' when every step holds, else the first that does not. where: the arguments naming this change's own client."""
     for n, s in enumerate(steps, 1):
-        ok, got = client.call(s["tool"], {**where, **s.get("arguments", {})})
+        try:
+            ok, got = client.call(s["tool"], {**where, **s.get("arguments", {})})
+        except NoClient as e:
+            raise NoClient(f"{e}, step {n}")
         if s["tool"] == "walk_to":   # judged by where the player comes to stand: a mobile's answers as it sets off, a desktop's fails a tile short
             said, (ok, got) = str(got)[:200], client.call("wait_for", {**where, "condition": "at_tile", "x": s["arguments"]["x"], "y": s["arguments"]["y"], "range": 1,
                                                "timeoutMs": 60000 if ok else 1000})
@@ -165,10 +171,13 @@ def main(slugs: list) -> int:
                     where = json.loads(os.environ.get(f"HD_{on.upper()}", "{}"))
                     why = clients[on].unread(x["steps"])
                     if not why and not read:
-                        if on in played:
-                            clear(clients[on], where)
-                        played.add(on)
-                        why = replay(clients[on], where, x["steps"])
+                        try:
+                            if on in played:
+                                clear(clients[on], where)
+                            played.add(on)
+                            why = replay(clients[on], where, x["steps"])
+                        except NoClient as e:
+                            raise NoClient(f"{e}, in {slug} {x['id']}")
                     print(f"FAIL verify/{x['id']}@{on} {slug}: {why} -> {x['source']}" if why else f"ok {slug} {x['id']}@{on}")
                     failed += bool(why)
     except NoClient as e:

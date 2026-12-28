@@ -32,7 +32,7 @@ stack/client_replay.py  a client tree's APK on a mobile of its own, on the test 
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
 hd.yaml             the repos, `drives`, the clients, agents, hold, free, disk, holds, builds, context_limit
-state/              hd.db  ok/<repo>/<tree>  built/<repo>/<tree>/  clientscripts/<tree>/  steps.jsonl  gh/  scratch/<slug>-<run>/  *.lock   (git-ignored; all but hd.db can be deleted)
+state/              hd.db  ok/<repo>/<tree>  built/<repo>/<tree>/  clientscripts/<tree>/  steps.jsonl  unanswered/  gh/  scratch/<slug>-<run>/  *.lock   (git-ignored; all but hd.db can be deleted)
 ```
 
 In a product repo: `./check` (the client's stages: lint, build, privacy, apk); on the server's staging alone, the pin `local/checks` (`./check`, `api/checks`) and
@@ -291,7 +291,13 @@ over that client's MCP server. A server change's scenario that fails is played o
 unsteady, exit 75, neither a pass nor the dev's failure. A step fails on a tool error, a `wait_for` answered `met: false`, or an answer without what
 `expect` names (an object: those keys; a string: contained, or a list of its parts, in order; a list: each item is among those there). A step with an argument its
 tool does not read, inside a `run_batch` too, is refused unplayed, for the tool would ignore it, and a `walk_to` ends on arrival. The bridge asks a
-busy client again (a read, a walk's click), as while it loads a map region. A client that never answers is exit 75.
+busy client again (a read, a walk's click), as while it loads a map region. A client that never answers is exit 75, with the scenario, the step and the call it was asked.
+Before its server and desktops go, `desktop.unanswered` keeps what tells why in `state/unanswered/<server>-<time>/`, which the exit names: the
+JVMs' stacks, their logs, both sides' sockets, Windows' memory and the kernel's log.
+
+A desktop is asked through `mcp/endpoint.py` alone: one connection a call, which only the caller closes. Where both sides close at once, WSL's
+mirrored loopback loses the FIN, and a later connect from that port, one of WSL's 4096, is never answered by a client that is well. A call no
+connection was made for says so; only one a desktop took and left unanswered is called hung, past what its arguments, a `run_batch`'s steps among them, let it wait.
 
 Before each scenario after a client's first, `verify.py` closes what the one before left open (Escape, which closes a
 dialogue and a shop alike): a menu still showing takes the digits of the next scenario's first typed line as a pick.

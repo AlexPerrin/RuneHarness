@@ -6,7 +6,7 @@
 `initialize` is answered here; `tools/list` and every other request run `<backend> --call <method> <params>` one at a
 time (the Android bridge takes it, its `ANDROID_SERIAL` a call's
 `serial` argument: one bridge serves every run's mobile, so a call naming none is refused; `tools/list` uses any up's
-mobile), or are POSTed to the desktop client's devtools endpoint (the bring-up's ports 7780+;
+mobile), or are POSTed to the desktop client's devtools endpoint (the bring-up's ports 7780+, `tools/list` to the last that logged in;
 a tool's `port` argument names the client, <port>-<key> as its start printed it, and a call naming none is refused: one bridge
 serves every run; the endpoint answers that key alone, and the bridge knows none by itself), so a client started after the session is used
 on its next call. Desktop requests run each in its own thread: one session's runs share this process, and a call
@@ -15,8 +15,8 @@ A desktop walk_to walks to its tile at any distance in minimap clicks of at most
 A live tools list is cached in ~/.cache/osrs-devtools/tools-<name>.json; without a live client the cache, else
 mcp/devtools-snapshot.json, answers it. A call with no client returns the backend's error, not a dead server.
 A desktop call's answer names a dropped session (the client back at the login screen) after its own content.
-Every request with an id is answered: the netstat probe is bounded, its start included, a desktop call is bounded whole
-(ANSWER_WAIT past its own timeoutMs), and an exception is an error.
+Every request with an id is answered: a desktop call is bounded whole (its connect, then ANSWER_WAIT past what its own
+arguments let it wait), and an exception is an error.
 """
 import glob
 import json
@@ -26,13 +26,13 @@ import re
 import subprocess
 import sys
 import threading
-import urllib.error
-import urllib.request
 
-NETSTAT = os.environ.get("WINDOWS_SYSTEM32", "/mnt/c/Windows/System32") + "/netstat.exe"
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import endpoint  # noqa: E402
 STACKS = os.path.join(os.path.dirname(HERE), "state", "stack")
 SNAPSHOT = json.load(open(os.path.join(HERE, "devtools-snapshot.json")))
+DESKTOPS = os.path.join(os.environ.get("DESKTOP_DIR", "/mnt/c/osrs-test"), "run")
 OUT = threading.Lock()
 
 
@@ -41,58 +41,39 @@ def reply(msg_id, **body):
         print(json.dumps({"jsonrpc": "2.0", "id": msg_id, **body}, separators=(",", ":")), flush=True)
 
 
-NETSTAT_WAIT = 20   # seconds netstat has to answer before the call connects without its word
 ANSWER_WAIT = 30   # seconds past a call's own timeoutMs a desktop has to answer it: the plugin bounds its client-thread and frame waits at 5 s each
+STEP_WAIT = 5   # seconds a step of a run_batch has beside its own timeoutMs: the plugin's bound on its client thread
+WAIT_FOR = 10_000   # the timeoutMs of a wait_for that names none, as the plugin has it
 
 
-def listening(port):
-    """netstat's word on whether a Windows process listens on the port: True, False, or None when it says nothing (it
-    failed, or hung: a loaded host's WSL interop can block netstat.exe's start, the exec from /mnt/c, before any
-    subprocess timeout applies, so the probe runs in its own thread and the call waits NETSTAT_WAIT at most)."""
-    out = []
-    def probe():
-        try:
-            ns = subprocess.run([NETSTAT, "-anp", "TCP"], capture_output=True, text=True, timeout=NETSTAT_WAIT)
-        except (OSError, subprocess.TimeoutExpired):
-            return
-        if ns.returncode == 0:
-            out.append(bool(re.search(rf":{port}\s+\S+\s+LISTENING", ns.stdout)))
-    t = threading.Thread(target=probe, daemon=True)
-    t.start()
-    t.join(NETSTAT_WAIT)
-    return out[0] if out else None
+def waits(tool, args):
+    """Seconds a tool may take by its own arguments: its timeoutMs, and of a run_batch what its steps may take one after another."""
+    if tool == "run_batch":
+        return sum(STEP_WAIT + waits(s.get("tool"), s.get("arguments") or {}) for s in args.get("steps") or ())
+    return (args.get("timeoutMs") or (WAIT_FOR if tool == "wait_for" else 0)) / 1000
 
 
 def post(url, method, params):
     """The desktop devtools endpoint's JSON-RPC reply (JSON or SSE framed); the tool's `port` argument picks the client."""
     port, _, key = str((params.get("arguments") or {}).pop("port", "")).partition("-")
-    if port:
-        url = re.sub(r":\d+/", f":{int(port)}/", url, count=1)
-    # mirrored WSL drops a connect to a closed Windows port instead of refusing it: ask netstat, as the bring-up does
-    port = re.search(r":(\d+)/", url).group(1)
-    if listening(port) is False:
-        return {"error": {"code": -32000, "message": f"no desktop client listens on {url} (stack/desktop.py start <name> starts one)"}}
-    # the whole call is bounded, not each socket read (a body read is many): a hung client answers no call past it
-    limit = ANSWER_WAIT + ((params.get("arguments") or {}).get("timeoutMs") or 0) / 1000
+    port = int(port or re.search(r":(\d+)/", url)[1])
+    limit = ANSWER_WAIT + waits(params.get("name"), params.get("arguments") or {})
     out = []
     def fetch():
         try:
-            req = urllib.request.Request(url, json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
-                                         {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-                                          "Authorization": f"Bearer {key}"})
-            with urllib.request.urlopen(req, timeout=limit) as r:
-                out.append(r.read().decode())
-        except urllib.error.HTTPError as e:   # the client's own error answer (401: not the desktop of that key), passed on as it said it
-            out.append(e.read().decode())
+            out.append(endpoint.ask(port, key, body=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(), within=limit)[1])
         except OSError as e:
             out.append(e)
+    # the whole call is bounded, not each socket read (a body read is many): a hung client answers no call past it
     t = threading.Thread(target=fetch, daemon=True)
     t.start()
-    t.join(limit)
-    if not out:
-        return {"error": {"code": -32000, "message": f"the desktop client on {url} did not answer within {limit:g} s: it is hung (stack/desktop.py stop and start <name>)"}}
+    t.join(endpoint.CONNECT + limit)
+    if not out or isinstance(out[0], TimeoutError):
+        return {"error": {"code": -32000, "message": f"the desktop client on port {port} took the call and did not answer within {limit:g} s: it is hung (stack/desktop.py stop and start <name>)"}}
+    if isinstance(out[0], endpoint.Unreached):
+        return {"error": {"code": -32000, "message": f"no desktop client listens on port {port}, the call reached none ({out[0]}; stack/desktop.py start <name> starts one)"}}
     if isinstance(out[0], OSError):
-        return {"error": {"code": -32000, "message": f"no desktop client answers on {url} ({out[0]})"}}
+        return {"error": {"code": -32000, "message": f"the desktop client on port {port} ended during the call ({out[0]})"}}
     body = out[0]
     return json.loads(next((l[5:] for l in reversed(body.splitlines()) if l.startswith("data:")), body))
 
@@ -144,6 +125,17 @@ def mobiles():
         except FileNotFoundError:   # stopped since it was listed
             continue
     return [s for s in up if s]
+
+
+def desktop_up():
+    """The port of the desktop that logged in last, whoever's (stack/desktop.py), '' with none: what tools there are is no run's, and asks no key."""
+    up = []
+    for f in glob.glob(os.path.join(DESKTOPS, "*", "first")):
+        try:
+            up.append((os.path.getmtime(f), 7779 + int(os.path.basename(os.path.dirname(f)))))
+        except FileNotFoundError:   # stopped since it was listed
+            continue
+    return str(max(up)[1]) if up else ""
 
 
 STEP = 12   # tiles per click: inside the minimap circle (48 px from its centre) clear of its orbs
@@ -226,7 +218,8 @@ def session(cmd, port, r):
 
 def tools(name, cmd):
     cache = os.path.expanduser(f"~/.cache/osrs-devtools/tools-{name}.json")
-    live = backend(cmd, "tools/list", {})
+    port = desktop_up() if cmd[0].startswith("http") else None
+    live = {} if port == "" else backend(cmd, "tools/list", {"arguments": {"port": port}} if port else {})
     if "result" in live:
         os.makedirs(os.path.dirname(cache), exist_ok=True)
         with open(cache, "w") as f:

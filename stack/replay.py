@@ -67,7 +67,8 @@ def main(slugs: list) -> int:
                 r.returncode = one.returncode or r.returncode
                 if one.returncode == 1 and "FAIL " not in one.stdout:   # it ended on an error of its own: nothing was played
                     raise server.Failed(f"verify.py could not play {s}")
-                if one.returncode not in (0, 1):
+                if one.returncode not in (0, 1):   # what tells why goes with the clients, below
+                    r.stdout += f"kept: {desktop.unanswered(name, one.stdout)}\n"
                     break
             return r if r.returncode else beside(r, [v["port"] for v in map(json.loads, up.values()) if "port" in v])
         except server.Failed:   # a client that could not sign in says only that: the server's log, gone with it, has the reason

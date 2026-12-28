@@ -374,12 +374,18 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   its name that have Talk-to. `hd define` prints the sum: its largest kind is the next rule of the generator.
 - **Compared with the official game** (`stack/replay.py` `beside`). When such scenarios pass, each desktop is logged out,
   the RSProx recording of its own session decoded (`desktop.transcripts`), and `stack/ab.py` compares what our server sent
-  after the option, until the player's next act or walk elsewhere, with what the official recordings show there (a
-  click the player walked away from before anything came of it is no sighting): the interfaces opened, inventories sent, scripts run, sounds
-  played and events given, which no client revision renumbers. What every official window holds and ours lacks, or ours
-  holds and none of them does, is a `FAIL verify/<id>@recording` line; a match is an `ok` line and counts in the step's
-  `compared`; a replay whose own recording lacks the option is a refusal; recordings that show it only walked away from
-  compare nothing and say so.
+  after the option, and after each act that follows it up to the next option, walk elsewhere or command, with what the
+  official recordings show after the same act: the interfaces opened, inventories sent, scripts run, sounds
+  played and events given, which no client revision renumbers. The recordings are those the unit names and every other that
+  shows an option of the same NPC or loc used, found by its number (`ab.recordings`): a shop reached by Trade is the one
+  reached by Talk-to. Two acts are the same when made on the same page (its words, the player's name aside, and which of its
+  buttons) or with the same item of the same interface; another button is known by its component. An option left for a walk
+  or another option before anything came of it is no sighting, nor is an act followed by another before the server's next
+  tick could answer, nor that other. A script, sound or inventory a recording also shows after a mere walk comes on its own
+  there, and no act is said to cause it. What every official window of an act holds and ours lacks, or ours
+  holds and none of them does, is a `FAIL verify/<id>@recording` line that names the act; a match is an `ok` line, which says
+  how many of the acts the recordings show, and counts in the step's `compared`; a replay whose own recording lacks the
+  option is a refusal; recordings that show it only walked away from compare nothing and say so.
 - **The premise.** A repo's `added` command prints what the code at a commit names, with nothing built or run, read once
   per commit (`facts.held`, kept in `state/held`): the server's (`stack/code.py`) every `npc.` and `loc.` symbol, `<symbol>:op<n>`
   for each option a handler is registered for by name, and `<symbol>@x,y,plane` for each spawn. A change with no code whose

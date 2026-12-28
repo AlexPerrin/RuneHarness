@@ -50,7 +50,7 @@ clients:                    # the MCP server a scenario's calls go to
   mobile: [mcp/serve.py, osrs-devtools-mobile]     # an ordinary player
   mobile_admin: [mcp/serve.py, osrs-devtools-mobile]   # the same phone with administrator rights
 
-bots: []                    # upstream logins whose comments are never triaged, besides those GitHub marks as bots
+bots: ["github-actions[bot]"]   # upstream logins whose comments are never triaged, and nobody else's are left out: those that only repeat a CI check's result, which `hd publish` waits for
 free: 100                   # GB below which no build starts, read on `disk`
 disk: /mnt/c                # what holds the builds: under WSL and Docker every disk they write to is a file on C:, listed in `holds` with the `df` of its inside
 holds:

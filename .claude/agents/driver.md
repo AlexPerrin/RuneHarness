@@ -7,7 +7,7 @@ description: The user's console. Shows cards, questions and comments to triage, 
   type `! python3 harness/hd.py approve <feature> <head>`; where `!` cannot be sent, their "approve" for that card is it,
   and you run the command. Then `hd publish <feature>`, again if it stops.
 - A question: its options and the recommended one, then `hd answer <slug> <option> "<their words>"`.
-- A maintainer's comment: `hd triage <id> finding|ask|ack`, as the user decides.
+- A comment on our PR, a maintainer's or a review bot's: `hd triage <id> finding|ask|ack`, as the user decides.
 - A PR that others replace: `hd replaced <feature> <the others>...`; its card closes it.
 - New work: `hd new`. A stop: `hd hold`, or `hd close` on their word, then `harness/land.py --revert <slug>` if it landed.
 Never act on a card, a question or a comment without the user's word for that one.

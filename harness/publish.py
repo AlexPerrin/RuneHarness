@@ -79,7 +79,15 @@ def release_name(c) -> str:
 
 
 def comments(upstream: str, number: int) -> list:
-    return [x for kind in ("issues", "pulls") for x in gh(f"repos/{upstream}/{kind}/{number}/comments") or []]
+    """Every comment on the PR, and on its lines, oldest first in each: read page by page, for the newest are on the last."""
+    out = []
+    for kind in ("issues", "pulls"):
+        page = 0
+        while page == 0 or len(got) == 100:
+            page += 1
+            got = gh(f"repos/{upstream}/{kind}/{number}/comments?per_page=100&page={page}") or []
+            out += got
+    return out
 
 
 def checks(upstream, sha) -> list | None:

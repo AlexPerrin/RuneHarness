@@ -18,10 +18,12 @@ The template's sections, and in them:
 - **Notes for reviewers**, each under its bold name where there is something to say: why a box is unticked, state kept outside
   varbits and varps, **Recordings**, what `main` does not have that this needs, and **Guesses**, each value no source gives.
 - **Recordings** is a table with a row for each recording the change rests on: its number linked to
-  `https://rsprox.net/download/<number>`; its revision and its world (`~/osrs-plugins-reverse/re/ref/rsprox/index.json` has both), a
+  `https://rsprox.net/download/<number>`, or its id to its `https://rsprox.com/recordings/<id>/?from=<tick>&to=<tick>`; its revision and
+  its world (`~/osrs-plugins-reverse/re/ref/rsprox/index.json` has both, for rsprox.com the recording's own answer: `accuracy` skill), a
   Leagues world named as one; what it was used for; the ticks where it shows that. The numbers are those the members' criteria, code and evidence
   cite, and each is opened: one that does not show what is claimed of it is left out. Below the table: which were compared
-  with this version and what matched, that no rate or XP rests on a Leagues recording (one that does is a guess), and what no recording was found for.
+  with this version and what matched, each value that only a Leagues recording shows, said to be so (where a normal-world recording shows
+  it too, that one decides), that no rate or XP rests on a Leagues recording (one that does is a guess), and what no recording was found for.
   No player's name or chat is quoted. With no recording at all, it says so in a line.
 
 ## claims

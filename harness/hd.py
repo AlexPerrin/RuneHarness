@@ -50,24 +50,22 @@ def load():
 
 
 def feature_lines(cfg, db, steps: dict) -> list:
-    """The card, the publish or the open comments of each feature whose every package has passed."""
-    out, features = [], {}
+    """The untriaged comments on each feature's PRs, whatever its packages wait for, then its card or publish once all have passed."""
+    out, features, silent = [], {}, []
     for c, s in steps.values():
         if c.members:
             features.setdefault(c.feature, []).append((c, s))
     for feature, ps in features.items():
-        if any(s.kind != "card" for _, s in ps):
-            continue
-        prs = {c.slug: publish.pr_of(c) for c, _ in ps}
+        prs = {c.slug: facts.pull(c) for c, _ in ps}
         if None in prs.values():
-            out.append(f"wait     {feature}: GitHub did not answer")
+            silent.append(feature)
             continue
         ps = [(c, s) for c, s in ps if publish.takes(c, prs[c.slug])]
         for c, _ in ps:
             for x in publish.comments(c.repo.upstream, prs[c.slug]["number"]) if prs[c.slug] and not c.repo.releases else ():
-                if x["user"]["type"] != "Bot" and x["user"]["login"] not in (publish.OWNER, *cfg.bots) and not db.execute("SELECT 1 FROM finding WHERE comment_id=?", (x["id"],)).fetchone():
+                if x["user"]["login"] not in (publish.OWNER, *cfg.bots) and not db.execute("SELECT 1 FROM finding WHERE comment_id=?", (x["id"],)).fetchone():
                     out.append(f"triage   {x['id']} #{prs[c.slug]['number']} {x['user']['login']}: {x['body'][:160]!r}")
-        if not ps:
+        if not ps or any(s.kind != "card" for _, s in features[feature]):
             continue
         head = publish.card_head([publish.package(c, prs[c.slug]) for c, _ in ps])
         c = db.execute("SELECT card.*, a.at AS approved, a.spent_at, a.spent_why FROM card LEFT JOIN approval a ON a.card=card.id WHERE feature=? AND head=? ORDER BY id DESC LIMIT 1", (feature, head)).fetchone()
@@ -79,6 +77,8 @@ def feature_lines(cfg, db, steps: dict) -> list:
             out.append(f"card     {feature} @{head[:7]} waits for the user: hd card {feature}")
         elif not c["spent_at"]:
             out.append(f"publish  {feature} @{head[:7]} approved, steps left: hd publish {feature}")
+    if silent:
+        out.append(f"wait     GitHub did not answer: no comment and no card is read of {', '.join(silent)}")
     return out
 
 

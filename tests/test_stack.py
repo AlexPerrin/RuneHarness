@@ -484,13 +484,18 @@ class Stack(unittest.TestCase):
             played.append(slug)
             return subprocess.CompletedProcess([], int(bool(bad)), f"FAIL verify/{slug}@{bad[0]} {slug}: x -> s\n" if bad else f"ok {slug}\n")
         with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, down=mock.DEFAULT), \
-                mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), \
+                mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop", lambda name: played.append("no phone")), \
                 mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
                 mock.patch.object(replay.subprocess, "Popen", Started), mock.patch.object(replay.subprocess, "run", side_effect=verify_run), \
                 mock.patch.dict(os.environ, HD_LIVE="l"), contextlib.redirect_stdout(io.StringIO()) as said:
             self.assertEqual(0, replay.main(["a", "b", "c", "d", "e", "f"]), said.getvalue())
-        self.assertEqual([("start", "admin"), ("start", "mobile"), "a", ("again", "admin"), "b", ("start", "desktop"), "c", ("again", "admin"), ("again", "mobile"), "d",
-                          ("again", "mobile_admin"), "e", ("again", "mobile"), "f", ("again", "mobile_admin"), "f"], played)
+            # the phone's changes one after another, and it is another run's before the rest is played
+            self.assertEqual([("start", "admin"), ("start", "mobile"), "a", ("again", "admin"), ("again", "mobile"), "d", ("again", "mobile_admin"), "e",
+                              ("again", "mobile"), "f", ("again", "mobile_admin"), "f", "no phone", ("again", "admin"), "b", ("start", "desktop"), "c", "no phone"], played)
+            self.assertEqual("ok a\nok b\nok c\nok d\nok e\nok f\nok f\n", said.getvalue())   # in the order the changes were given
+            played.clear(), held.clear()
+            self.assertEqual(0, replay.main(["b", "c"]))
+            self.assertEqual([("start", "admin"), "b", ("start", "desktop"), "c", "no phone"], played)   # none started
 
     def test_a_wait_says_only_what_its_condition_reads(self):   # an item that came before the wait is no change: its count is what is waited for
         listed = {"tools": json.load(open(os.path.join(verify.ROOT, "mcp", "devtools-snapshot.json")))["tools"]}

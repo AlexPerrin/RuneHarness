@@ -8,7 +8,7 @@ description: "A server feature against the official game: its criteria written f
 1. RSProx recordings and the OSRS wiki together (with the cache and Mod posts). Disagreement: cite both, follow the newer.
 2. LostCity and other reference implementations: evidence for a guess, never a source; "per LostCity <file>" in the spec.
 3. The RuneLite plugins that read the mechanic.
-Facts: `grep -liE <packet|text> ~/osrs-plugins-reverse/re/ref/rsprox/txt/*.txt`, `osrs-mcp` (`wiki_page`,
+Facts: `grep -liE <packet|text>` over the recordings and `grep -lF` over the clientscripts, in the folders `tracks/fork/track.md` names (Work); `osrs-mcp` (`wiki_page`,
 `wiki_search`, `cache_search`, `gameval_search`). Recordings hold other players' names and chat: cite ids and packets
 only, never commit or quote them.
 

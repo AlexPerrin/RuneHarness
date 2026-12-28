@@ -3,7 +3,8 @@
 
 login: Play alone, the token login its Jagex session variables start; prints LOGGED_IN once the inventory widget shows
 container 93, else FAILED: <reason>. logout: the client's window mode is put back to a new client's,
-then the logout tab's button, again while the server keeps the player in (it does for some seconds after a fight). It presses
+then the logout tab's button, again while the server keeps the player in (it does for some seconds after a hit): an
+administrator's player leaves the fight first, by ::tele. It presses
 keys and clicks nothing on the login screen: a
 ban or lock page's top button opens runescape.com. <port> is as stack/desktop.py start printed it, <devtools port>-<key>: the
 endpoint answers that key alone, whose digest is in DESKTOP_DIR/run/<devtools port - 7779>/guard, so a port that went to
@@ -17,8 +18,9 @@ RUN = f"{os.environ.get('DESKTOP_DIR', '/mnt/c/osrs-test')}/run"
 LOGOUT_BUTTON = 11927560  # component.logout:logout
 INVENTORY_ITEMS = 9764864  # component.inventory:items, one dynamic child per slot of container 93
 FRAMES = 10  # state reads after Enter: the client takes a key on its next frame, the rest a margin on a loaded host
-ASKS = 10  # times a player is asked to log out, READS state reads after each: a fight keeps them in for some seconds after its last hit
+ASKS = 10  # times a player is asked to log out, READS state reads after each: a fight keeps them in for 16 game ticks after its last hit
 READS = 5
+AWAY = "::tele 3222 3218 0"  # Lumbridge, where nothing attacks: a boss that respawned hits for good a player who cannot die. A member's server ignores it
 TICKS = 10  # game ticks a logged-in client waits for the inventory widget's slots: the server sends the interface and container 93 on the login tick
 
 
@@ -215,6 +217,7 @@ def logout(port):
             time.sleep(1)
             if state(port).get("gameState") not in ("LOGGED_IN", None):
                 return wait(port, ("LOGIN_SCREEN",))["gameState"]
+        call(port, "type_chat", text=AWAY)
     return f"FAILED: the server kept the player in, asked {ASKS} times to log out"
 
 

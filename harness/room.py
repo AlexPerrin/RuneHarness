@@ -1,9 +1,12 @@
 """The machine kept usable (docs/ARCHITECTURE.md "Land"): builds run one a slot, nothing of a build outlives the process that
-started it, and a build is killed when the whole machine stalls for memory. Nothing is limited in how much it takes."""
+started it, a build is killed when the whole machine stalls for memory, and none starts while the disk is low. Nothing is
+limited in how much it takes."""
 import contextlib
 import fcntl
 import glob
+import hashlib
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -12,6 +15,67 @@ import store
 
 UNIT = "hd-check"   # -<pid>-<its start tick>-<n>.scope: the process a build belongs to
 PRESSURE = "/proc/pressure/memory"
+
+
+class CouldNotRun(Exception):
+    """The host's fault, never the change's: exit 75."""
+
+
+def low(cfg) -> str:
+    """Why no build may start for want of space on the disk that holds them, '' when one may. Under WSL the filesystem a build
+    writes to is a file on that disk, and says nothing of what the disk has left."""
+    if not cfg.free:
+        return ""
+    if not os.path.ismount(cfg.disk):   # its directory is there all the same, on the disk that is not asked about
+        return f"{cfg.disk}, the disk that holds the builds, is not mounted: no build starts"
+    st = os.statvfs(cfg.disk)
+    free = st.f_bavail * st.f_frsize
+    return f"{free // 10**9} GB free on {cfg.disk}, below {cfg.free}: no build starts" if free < cfg.free * 10**9 else ""
+
+
+def held(cfg) -> str:
+    """The virtual disks on that disk: the size of each, which only a compaction lowers, and what can be written inside before it grows."""
+    out = []
+    for path, df in cfg.holds.items():
+        r = subprocess.run(df, shell=True, capture_output=True, text=True)
+        try:
+            size = os.path.getsize(os.path.join(cfg.disk, path))
+            inside = f"{max(size - int(r.stdout.splitlines()[-1].split()[2]), 0) // 10**9} GB free inside"
+            out.append(f"{os.path.basename(path)} {size // 10**9} GB, {inside}")
+        except (OSError, ValueError, IndexError):
+            out.append(f"{os.path.basename(path)} not read")
+    return "; ".join(out)
+
+
+_images = None   # open until the process ends: closing it would let go of every tree
+
+
+def _image(tree: str, how: int) -> None:
+    """A lock on one byte of one file for each tree: nothing is left behind for a tree that is gone."""
+    global _images
+    if not _images:
+        os.makedirs(store.STATE, exist_ok=True)
+        _images = open(os.path.join(store.STATE, "images.lock"), "a+")
+    fcntl.lockf(_images, how, 1, int(hashlib.sha1(tree.encode()).hexdigest()[:15], 16))
+
+
+def hold(tree: str) -> None:
+    """This process uses the tree's images until it ends. Asked before they are looked for: one the sweep is removing is gone by then."""
+    _image(tree, fcntl.LOCK_SH)
+
+
+@contextlib.contextmanager
+def unheld(tree: str):
+    """Yields whether no process uses the tree's images; none starts to meanwhile."""
+    try:
+        _image(tree, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        _image(tree, fcntl.LOCK_UN)
 
 
 def taken(f) -> bool:
@@ -63,8 +127,11 @@ def recovers(scope: str, over: threading.Event) -> None:
 
 @contextlib.contextmanager
 def build(cfg):
-    """One of the machine's `builds` slots. Yields what its command starts with: a scope of its own, killed with all it left."""
+    """One of the machine's `builds` slots, while the disk has room. Yields what its command starts with: a scope of its own,
+    killed with all it left."""
     if not cfg.builds:
+        if why := low(cfg):
+            raise CouldNotRun(why)
         yield ()
         return
     d = os.environ.get("HD_SLOTS") or os.path.expanduser("~/.cache/hd")
@@ -73,6 +140,8 @@ def build(cfg):
         fs = [files.enter_context(open(os.path.join(d, f"build.{i}.lock"), "a")) for i in range(1, cfg.builds + 1)]   # v9's builds lock them too
         while not any(taken(f) for f in fs):
             time.sleep(1)
+        if why := low(cfg):   # as it is now, after the wait
+            raise CouldNotRun(why)
         sweep()
         unit, over = f"{UNIT}-{os.getpid()}-{store.pid_start(os.getpid())}-{time.monotonic_ns()}", threading.Event()
         scope = f"{slices()}/{unit}.scope"

@@ -138,6 +138,20 @@ class Land(Sandbox):
         again.close()
         held[0].close()
 
+    def test_a_low_disk_stops_a_build_and_not_what_is_built(self):
+        self.change("x")
+        self.commit("x", a_txt="1\n")
+        config = json.loads((self.d / "hd.yaml").read_text())
+        low = lambda gb: (self.d / "hd.yaml").write_text(json.dumps({**config, "disk": "/", "free": gb}))
+        low(10**9)
+        self.assertIn(f"below {10**9}: no build starts", self.land("x", "--check", ok=75))
+        self.assertFalse((self.d / "checked").exists())
+        self.assertEqual(1, self.hd().count("disk     "))   # one line, whatever the repos
+        low(0)
+        self.land("x", "--check")
+        low(10**9)
+        self.assertIn("checked", self.land("x", "--check"))
+
     def test_nothing_lands_without_a_current_pass(self):
         self.change("x")
         self.commit("x", a_txt="1\n")

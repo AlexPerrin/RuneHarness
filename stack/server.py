@@ -32,15 +32,12 @@ import issuer  # noqa: E402
 import javcheck  # noqa: E402
 import room  # noqa: E402
 import store  # noqa: E402
+from room import CouldNotRun as Failed  # noqa: E402
 
 # Central seeds a dev realm (every login an administrator, xp at 150x): the realm as live, and world 256 beside 255 to switch to.
 REALM = "update realms set dev_mode = 0, player_xp_rate_in_hundreds = 100, global_xp_rate_in_hundreds = 100"
 WORLD = """insert into worlds (world_id, sort_order, population, {c}) select 256, 1, 0, {c} from worlds
  where world_id = 255 and not exists (select 1 from worlds where world_id = 256)"""
-
-
-class Failed(Exception):
-    pass
 
 
 def sh(*a, check=True, **k) -> str:
@@ -51,6 +48,8 @@ def sh(*a, check=True, **k) -> str:
 
 
 def imaged(tree: str) -> bool:
+    """Both are there, and stay while this process lives."""
+    room.hold(tree)
     return all(sh("docker", "images", "-q", f"{name}:{tree}") for name in ("server", "osrs-mcp"))
 
 
@@ -202,6 +201,7 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
     """owner: the process it is for, gone with it (stack/sweep.py); 0: a person's. ports: a deploy's, open to the network as the phone needs; a test's are free ones of this host alone."""
     if quests not in ("respect-progress", "assume-completed") and not commit:
         raise Failed(f'quests "{quests}": respect-progress or assume-completed')
+    room.hold(tree)
     if not sh("docker", "images", "-q", f"server:{tree}"):
         raise Failed(f"no image server:{tree}: stack/server.py image <checkout>")
     d, volume = os.path.join(STATE, name), container(name)

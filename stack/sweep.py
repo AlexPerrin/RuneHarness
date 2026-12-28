@@ -3,14 +3,17 @@
 
   stack/sweep.py   one line for each thing removed
 Builds whose process is gone; test servers, their clients and databases, whose process or run is gone; lookups whose session
-is gone. A deployed server is never one. When the machine stalls for memory with no build to end, the newest test server goes.
+is gone; the images of trees nothing names. A deployed server is never one. When the machine stalls for memory with no build to end, the newest test server goes.
 """
+import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
 import desktop  # noqa: E402
+import facts  # noqa: E402
 import mobile  # noqa: E402
 import room  # noqa: E402
 import server  # noqa: E402
@@ -40,6 +43,45 @@ def remove(name: str) -> None:
     server.sh("docker", "volume", "rm", "-f", server.container(name), check=False)
 
 
+def named(runs: list) -> set:
+    """The trees whose images something may still ask for: a container's, running or not; live's; the last one checked of each
+    change that is open or has a live run, a library's being the server's that was built with it. A process that uses one holds it (room.hold)."""
+    cfg = facts.config()
+    servers = [r for r in cfg.repos.values() if r.server and not r.locked_in]
+    out = {x for row in server.sh("docker", "ps", "-a", "--format", '{{.Image}}|{{.Label "hd.tree"}}').splitlines() for x in (row.split("|")[0].split(":")[-1], row.split("|")[1])}
+    out |= {facts.git(r.path, "rev-parse", "--verify", f"{r.live_ref}^{{tree}}") for r in servers}
+    last = {}
+    with open(os.path.join(store.STATE, "steps.jsonl")) as f:   # not there: nothing says what was checked, and nothing goes
+        for s in map(json.loads, f):
+            if s["repo"] in {r.key for r in servers}:
+                last[s["name"]] = s["tree"]
+    alive = {r["change"] for r in runs}
+    for c in facts.changes(cfg).values():
+        if c.slug in alive or not (c.closed or facts.landing(cfg, c)):
+            out |= {last.get(f"check-{c.slug}"), last.get("check-" + f"{c.repo.key}-{c.slug}"[:80])}   # land.py's names of its worktrees
+    return out
+
+
+def unnamed(runs: list) -> dict:
+    """{tree: its images} of the trees nothing names. The images are listed first: one made after that is not looked at."""
+    have = {}
+    for x in server.sh("docker", "images", "--format", "{{.Repository}}:{{.Tag}}").splitlines():
+        if m := re.fullmatch(r"(?:server|osrs-mcp):([0-9a-f]{40})", x):
+            have.setdefault(m[1], []).append(x)
+    names = named(runs) if have else set()
+    return {tree: tags for tree, tags in have.items() if tree not in names}
+
+
+def images(runs: list) -> int:
+    """How many went. Never forced: docker itself keeps one a container made meanwhile uses."""
+    n = 0
+    for tree, tags in unnamed(runs).items():
+        with room.unheld(tree) as free:
+            for tag in tags if free else ():
+                n += bool(server.sh("docker", "rmi", tag, check=False))
+    return n
+
+
 def main() -> int:
     for unit in room.sweep():
         print(f"swept    {unit}: its process is gone")
@@ -57,12 +99,14 @@ def main() -> int:
         if not store.pid_start(int(pid)):
             server.sh("docker", "rm", "-f", name, check=False)
             print(f"swept    {name}: its session is gone")
+    if n := images(store.live_runs(store.connect())):
+        print(f"swept    {n} images of trees nothing names")
     return 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except server.Failed as e:
+    except (server.Failed, facts.GitError, OSError) as e:
         print(e)
         sys.exit(75)

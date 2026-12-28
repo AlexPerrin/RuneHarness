@@ -28,6 +28,7 @@ import facts  # noqa: E402
 import ids  # noqa: E402
 import room  # noqa: E402
 from facts import git  # noqa: E402
+from room import CouldNotRun  # noqa: E402
 from store import ROOT, STATE  # noqa: E402
 
 RERERE = ("-c", "rerere.enabled=true", "-c", "rerere.autoupdate=true")
@@ -43,10 +44,6 @@ class Refused(Exception):
     def __init__(self, rows):
         super().__init__("\n".join(f"FAIL {r} {n}" for r, n in rows))
         self.rows = rows
-
-
-class CouldNotRun(Exception):
-    pass
 
 
 class Moved(Exception):
@@ -141,8 +138,10 @@ def kept(repo, tree: str) -> str:
 
 def check(cfg, repo, w: str, live: str) -> None:
     """The repo's own checks, in a build slot. What a passed tree's check built is kept by tree and is in the worktree after
-    this, whichever worktree built it; built again only where it is gone."""
-    cmd, keep = f"{repo.check} --base {live}" if repo.check.endswith("./check") else repo.check, kept(repo, git(w, "rev-parse", "HEAD^{tree}"))
+    this, whichever worktree built it; built again only where it is gone. Its images are held from here to the deploy."""
+    tree = git(w, "rev-parse", "HEAD^{tree}")
+    room.hold(tree)
+    cmd, keep = f"{repo.check} --base {live}" if repo.check.endswith("./check") else repo.check, kept(repo, tree)
     once(repo, w, "", cmd, room.build(cfg), bool(repo.built) and not os.path.exists(keep), HD_LIVE=live)
     if repo.built and not os.path.exists(keep):
         os.makedirs(os.path.dirname(keep), exist_ok=True)

@@ -19,7 +19,7 @@ import room  # noqa: E402
 import store  # noqa: E402
 import sweep  # noqa: E402
 
-CFG = SimpleNamespace(builds=1)
+CFG = SimpleNamespace(builds=1, free=0)
 CALM, STALL, OVER = ((f"some avg10=99.00 avg60=99.00 avg300=9.00 total=1\nfull avg10={a} avg60={b} avg300=9.00 total=1\n") for a, b in (("12.00", "3.00"), ("97.10", "95.33"), ("0.00", "80.00")))
 
 
@@ -65,7 +65,7 @@ class Room(unittest.TestCase):
 
     def test_the_build_of_a_killed_process_ends_before_the_next_starts(self):
         script = (f"import sys, subprocess; sys.path.insert(0, {os.path.join(ROOT, 'harness')!r}); import room; from types import SimpleNamespace as N; room.UNIT = {room.UNIT!r}\n"
-                  "with room.build(N(builds=1)) as s: subprocess.run([*s, 'sleep', '300'])")
+                  "with room.build(N(builds=1, free=0)) as s: subprocess.run([*s, 'sleep', '300'])")
         owner = subprocess.Popen([sys.executable, "-c", script])
         self.until(room.scopes)
         self.assertEqual([], room.sweep())   # its owner lives
@@ -82,6 +82,26 @@ class Room(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as said, self.assertRaises(land.CouldNotRun), room.build(CFG) as scope:
             land.run("sleep 300", "/tmp", scope)
         self.assertIn("the machine stalled", said.getvalue())
+
+    def test_no_build_starts_while_the_disk_under_the_virtual_ones_is_low(self):   # C: was full while WSL's own disk said 805 GB
+        disk, starts = "/mnt/c", []
+        for free, mounted, says in ((100, True, ""), (99, True, "99 GB free on /mnt/c, below 100"), (500, False, "/mnt/c, the disk that holds the builds, is not mounted")):
+            at = lambda path: SimpleNamespace(f_bavail=(free if path == disk else 805) * 10**6, f_frsize=1000)
+            for builds in (0, 1):
+                cfg = SimpleNamespace(builds=builds, free=100, disk=disk)
+                with self.subTest(free=free, builds=builds), mock.patch.object(room.os, "statvfs", at), mock.patch.object(room.os.path, "ismount", lambda p: mounted):
+                    self.assertTrue(room.low(cfg).startswith(says) and bool(room.low(cfg)) == bool(says), room.low(cfg))
+                    with contextlib.suppress(land.CouldNotRun), room.build(cfg):
+                        starts.append(free)
+        self.assertEqual([100, 100], starts)
+
+    def test_a_virtual_disk_is_said_by_its_size_and_what_is_free_inside(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(f"{d}/a.vhdx", "w") as f:
+                f.truncate(9 * 10**9)   # sparse: it takes no room
+            df = "printf 'Filesystem 1-blocks Used Available\\noverlay 99 %s 9\\n' 7000000000"
+            self.assertEqual("a.vhdx 9 GB, 2 GB free inside; b.vhdx not read; a.vhdx not read",
+                             room.held(SimpleNamespace(disk=d, holds={"a.vhdx": df, "b.vhdx": df, "./a.vhdx": "exit 1"})))
 
     def test_the_kernel_says_whether_the_machine_stalls(self):
         with mock.patch.object(room, "PRESSURE", "/proc/pressure/memory"):

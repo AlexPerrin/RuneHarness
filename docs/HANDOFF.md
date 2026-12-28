@@ -97,7 +97,11 @@ start nothing new and to say when nothing of its runs. Where this stands is read
    - This file is removed, with what names it: CLAUDE.md, README.md, the other docs. What must outlive it goes to its owner first (the way to work
      on this machine, the keys with no copy, v9's container and volume, the clans' hold).
 
-Waiting on the user, none of it blocking: client-varp6240-ops-visible-live (with the driver: close, recommended, or more). The user wants no
+Waiting on the user, none of it blocking: client-varp6240-ops-visible-live (with the driver: close, recommended, or more). The two world-list
+changes, a question `hd` does not show: recommended, h-mobile-picked-world-start-hang takes the checks of h-mobile-world-switcher-loading into its
+done-when (on a mobile the switcher lists 255 and 256, hop_world logs the account in on 256, a desktop's switcher still lists them) and the
+latter is closed; or both stay, the switcher's waiting for the other. Their shared cause (param 17 as https in `stack/server.py` jav_config) has
+evidence for the start hang and is only likely for the switcher. The user wants no
 backup of the live server's database and keys. The fix of fork-staging-merges-main-643 (an engine list shared by every inventory, which could
 delete another item) is prepared for OpenRune as the feature `fix/concurrent-transactions`: its card waits for the user's approval. The user does not operate the clients: an agent does any client step.
 RSProt's fork (`~/src/rsprot`) is not in `hd.yaml`: it has no check of ours yet.

@@ -5,7 +5,7 @@
 A criterion with `steps` runs on each client it names, one devtools call after another over that client's MCP server
 (hd.yaml `clients`). A step fails on what it observed: a tool error, a wait_for that was not met, or a value that is not
 the one `expect` names. A step with an argument its tool does not read fails unplayed: the tool would ignore it, and the
-scenario pass on less than it says; --read is that check alone, with no client running. exit 0 all passed · 1 FAIL lines · 75 a client never answered
+scenario pass on less than it says; so does a run_batch that holds one; --read is that check alone, with no client running. exit 0 all passed · 1 FAIL lines · 75 a client never answered
 """
 import json
 import os
@@ -65,14 +65,14 @@ class Client:
                 return msg["result"]
         raise NoClient(f"{self.name}: its server ended")
 
-    def unread(self, steps: list) -> str:
-        """'' when every step's tool reads every argument the step gives it, else the first that does not."""
+    def unread(self, steps: list, batch: str = "") -> str:
+        """'' when every step's tool reads every argument the step gives it, else the first that does not. batch: the step whose run_batch holds these."""
         if not getattr(self, "tools", None):
             listed = self.ask("tools/list", {})["tools"]
             self.tools = {t["name"]: set(t.get("inputSchema", {}).get("properties", {})) for t in listed}
             self.needs = {t["name"]: set(t.get("inputSchema", {}).get("required", ())) for t in listed}
         for n, s in enumerate(steps, 1):
-            tool, given = s["tool"], s.get("arguments", {})
+            n, tool, given = f"{batch}{n}", s["tool"], s.get("arguments", {})
             if tool not in self.tools:
                 return f"step {n}: the client has no tool {tool}"
             if missing := sorted(self.needs[tool] - set(given) - WHERE):
@@ -80,8 +80,10 @@ class Client:
             reads, what = self.tools[tool], tool
             if tool == "wait_for":
                 reads, what = reads & READS.get(given.get("condition"), set()) | {"condition", "timeoutMs"}, f"wait_for {given.get('condition')}"
-            if lost := sorted(set(given) - reads):
+            if lost := sorted(set(given) - (reads - WHERE if batch else reads)):   # the bridge takes them from the batch, not from its steps
                 return f"step {n}: {what} does not read {', '.join(lost)}: say it with a step whose answer `expect` checks"
+            if tool == "run_batch" and (why := self.unread(given["steps"], f"{n}.")):
+                return why
         return ""
 
     def call(self, tool: str, arguments: dict):

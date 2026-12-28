@@ -7,8 +7,8 @@
 time (the Android bridge takes it, its `ANDROID_SERIAL` a call's
 `serial` argument: one bridge serves every run's mobile, so a call naming none is refused; `tools/list` uses any up's
 mobile), or are POSTed to the desktop client's devtools endpoint (the bring-up's ports 7780+;
-a tool's `port` argument names the client, and a call naming none is refused: one bridge serves every run; each call carries the
-token of the up owning that desktop, the only caller its endpoint answers), so a client started after the session is used
+a tool's `port` argument names the client, <port>-<key> as its start printed it, and a call naming none is refused: one bridge
+serves every run; the endpoint answers that key alone, and the bridge knows none by itself), so a client started after the session is used
 on its next call. Desktop requests run each in its own thread: one session's runs share this process, and a call
 answers as soon as its client does, never queued behind another run's long walk_to or wait_for.
 A desktop walk_to walks to its tile at any distance in minimap clicks of at most STEP tiles (walk below).
@@ -16,7 +16,7 @@ A live tools list is cached in ~/.cache/osrs-devtools/tools-<name>.json; without
 mcp/devtools-snapshot.json, answers it. A call with no client returns the backend's error, not a dead server.
 A desktop call's answer names a dropped session (the client back at the login screen) after its own content.
 Every request with an id is answered: the netstat probe is bounded, its start included, a desktop call is bounded whole
-(ANSWER_WAIT past its own timeoutMs, its token read included), and an exception is an error.
+(ANSWER_WAIT past its own timeoutMs), and an exception is an error.
 """
 import glob
 import json
@@ -62,36 +62,26 @@ def listening(port):
     return out[0] if out else None
 
 
-def token(port):
-    """The devtools token of the desktop instance on that port, its guard file: its endpoint answers no other caller."""
-    try:
-        with open(f"{os.environ.get('DESKTOP_DIR', '/mnt/c/osrs-test')}/run/{int(port) - 7779}/guard") as f:
-            return f.read().strip()
-    except (OSError, ValueError):
-        return ""
-
-
 def post(url, method, params):
     """The desktop devtools endpoint's JSON-RPC reply (JSON or SSE framed); the tool's `port` argument picks the client."""
-    port = (params.get("arguments") or {}).pop("port", None)
+    port, _, key = str((params.get("arguments") or {}).pop("port", "")).partition("-")
     if port:
         url = re.sub(r":\d+/", f":{int(port)}/", url, count=1)
     # mirrored WSL drops a connect to a closed Windows port instead of refusing it: ask netstat, as the bring-up does
     port = re.search(r":(\d+)/", url).group(1)
     if listening(port) is False:
         return {"error": {"code": -32000, "message": f"no desktop client listens on {url} (stack/desktop.py start <name> starts one)"}}
-    # the whole call is bounded, its token read on /mnt/c included, not each socket read (a body read is many): a hung
-    # client or a hung file read answers no call past it
+    # the whole call is bounded, not each socket read (a body read is many): a hung client answers no call past it
     limit = ANSWER_WAIT + ((params.get("arguments") or {}).get("timeoutMs") or 0) / 1000
     out = []
     def fetch():
         try:
             req = urllib.request.Request(url, json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
                                          {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-                                          "Authorization": f"Bearer {token(port)}"})
+                                          "Authorization": f"Bearer {key}"})
             with urllib.request.urlopen(req, timeout=limit) as r:
                 out.append(r.read().decode())
-        except urllib.error.HTTPError as e:   # the client's own error answer (401: another up's desktop), passed on as it said it
+        except urllib.error.HTTPError as e:   # the client's own error answer (401: not the desktop of that key), passed on as it said it
             out.append(e.read().decode())
         except OSError as e:
             out.append(e)
@@ -242,12 +232,12 @@ def tools(name, cmd):
 
 
 def listed(name, cmd):
-    """The tools list; a desktop tool takes `port`, the devtools port of the client it acts on."""
+    """The tools list; a desktop tool takes `port`, which names the client it acts on."""
     t = tools(name, cmd)
     if cmd[0].startswith("http"):
         for x in t.get("tools", []):
             x.setdefault("inputSchema", {"type": "object"}).setdefault("properties", {})["port"] = {
-                "type": "integer", "description": "devtools port of your desktop (stack/desktop.py start prints it); a call naming none is refused"}
+                "type": "string", "description": "your desktop, <port>-<key> as stack/desktop.py start printed it; a call without its key is refused"}
             if x["name"] == "walk_to":
                 x["description"] = ("Walk to the tile at world x,y on the current plane, at any distance: minimap clicks of at most "
                                     f"{STEP} tiles until the player stands on it; an error names where it stopped when a click moves it no closer.")
@@ -284,7 +274,7 @@ def answer(name, cmd, msg):
         desk = cmd[0].startswith("http") and method == "tools/call"
         port = {"port": a["port"]} if "port" in (a := params.get("arguments") or {}) else {}
         if desk and not port:   # the URL's port is any run's desktop, never the caller's by default
-            return reply(msg["id"], error={"code": -32602, "message": "name your desktop's devtools `port` (stack/desktop.py start prints it)"})
+            return reply(msg["id"], error={"code": -32602, "message": "name your desktop: `port`, <port>-<key> as stack/desktop.py start printed it"})
         if not cmd[0].startswith("http") and method == "tools/call" and not a.get("serial"):   # likewise any run's mobile
             return reply(msg["id"], error={"code": -32602, "message": "name your mobile's adb `serial` (stack/mobile.py start prints it)"})
         r = walk(cmd, params) if desk and params.get("name") == "walk_to" else \

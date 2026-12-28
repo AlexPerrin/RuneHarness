@@ -24,6 +24,26 @@ import mobile  # noqa: E402
 import replay  # noqa: E402
 import verify  # noqa: E402
 import server  # noqa: E402
+from tests.test_bridge import bridge  # noqa: E402
+
+PLUGIN = """
+import com.sun.net.httpserver.*;
+import java.net.InetSocketAddress;
+public class Plugin {   // as the devtools plugin: a server on its port that answers whoever reaches it
+    public static void main(String[] a) throws Exception {
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.parseInt(a[0])), 0);
+        s.createContext("/mcp", x -> {
+            byte[] said = "{\\"id\\":1,\\"result\\":{\\"content\\":[{\\"type\\":\\"text\\",\\"text\\":\\"acted\\"}]}}".getBytes();
+            x.getRequestBody().readAllBytes();
+            x.sendResponseHeaders(200, said.length);
+            x.getResponseBody().write(said);
+            x.close();
+        });
+        s.start();
+        System.out.println("up");
+    }
+}
+"""
 
 
 class Stack(unittest.TestCase):
@@ -247,7 +267,7 @@ class Stack(unittest.TestCase):
                 p.wait()
                 return SimpleNamespace(poll=lambda: None, pid=p.pid)
             with mock.patch.multiple(mobile, SDK=f"{t}/sdk", TEMPS=f"{t}/temp", listening=lambda: set(), holder=lambda port: "77", until=lambda *a: None, kill=lambda pid, image: killed.append(pid)), \
-                    mock.patch.object(mobile.subprocess, "Popen", ended), mock.patch.object(mobile, "directory", return_value=d), \
+                    mock.patch.object(mobile.subprocess, "Popen", ended), mock.patch.object(mobile, "directory", return_value=d), mock.patch.object(mobile, "ONE_PHONE", f"{t}/lock"), \
                     open(f"{t}/lock", "w") as lock:
                 mobile.emulator(d, "", "phone", lock)
                 first = os.listdir(f"{t}/temp/5560")
@@ -363,10 +383,10 @@ class Stack(unittest.TestCase):
                 if phone:   # one emulator: it is no longer the player it was
                     held.pop("mobile", None), held.pop("mobile_admin", None)
                 elif verb == "again":
-                    assert more[0] == "7780", more   # the desktop it is, named by its port
+                    assert more[0] == "7780-a", more   # the desktop it is, named by its port
                 held[client], self.returncode = [], 0
                 played.append((verb, client))
-                self.said = "serial mobile-1" if phone else f"devtools port {7780 if client == 'admin' else 7781}"
+                self.said = "serial mobile-1" if phone else f"port {'7780-a' if client == 'admin' else '7781-d'} account h1"
 
             def communicate(self):
                 return self.said, None
@@ -427,17 +447,59 @@ class Stack(unittest.TestCase):
         with tempfile.TemporaryDirectory() as desk:
             os.makedirs(f"{desk}/run/1")
             open(f"{desk}/run/1/owner", "w").write("v10:x 1-1")
+            open(f"{desk}/run/1/guard", "w").write(desktop.desktop_login.digest("k"))
             open(f"{desk}/run/1/first", "w").write('{"resized": false, "cameraYaw": 0}')
             for acts, resized, saved, want in (
-                    (["LOGIN_SCREEN", "LOGGED_IN"], False, ["", "7"], 7780),     # its character is removed once its save is written
-                    (["LOGIN_SCREEN", "LOGGED_IN"], True, ["7"], 7781),          # the client kept its window mode
-                    (["FAILED: the server kept the player in"], False, [], 7781)):
+                    (["LOGIN_SCREEN", "LOGGED_IN"], False, ["", "7"], "7780-k"),     # its character is removed once its save is written
+                    (["LOGIN_SCREEN", "LOGGED_IN"], True, ["7"], "7781-n"),          # the client kept its window mode
+                    (["FAILED: the server kept the player in"], False, [], "7781-n")):
                 with mock.patch.multiple(desktop, DESK=desk, end=mock.DEFAULT, start=mock.DEFAULT) as on, mock.patch.object(desktop.time, "sleep"), \
-                        mock.patch.multiple(desktop.desktop_login, act=mock.Mock(side_effect=acts), call=mock.DEFAULT, seen=lambda port: {"resized": resized, "cameraYaw": 0}), \
+                        mock.patch.multiple(desktop.desktop_login, RUN=f"{desk}/run", act=mock.Mock(side_effect=acts), call=mock.DEFAULT, seen=lambda port: {"resized": resized, "cameraYaw": 0}), \
                         mock.patch.object(desktop.server, "sql", side_effect=saved) as sql, contextlib.redirect_stderr(io.StringIO()):
-                    on["start"].return_value = 7781, "h2"
-                    self.assertEqual(want, desktop.again("x", 7780)[0])
-                self.assertEqual((len(saved), want != 7780), (sql.call_count, on["end"].called))
+                    on["start"].return_value = "7781-n", "h2"
+                    self.assertEqual(want, desktop.again("x", "7780-k")[0])
+                self.assertEqual((len(saved), want != "7780-k"), (sql.call_count, on["end"].called))
+            with mock.patch.multiple(desktop, DESK=desk), mock.patch.object(desktop.desktop_login, "RUN", f"{desk}/run"):
+                self.assertRaisesRegex(desktop.Failed, "no desktop of x", desktop.again, "x", "7780-before")
+
+    def test_a_desktop_answers_the_run_that_started_it_alone(self):   # REQUIREMENTS H5: a script typed ::invclear on the desktop that had got its port
+        """The endpoint's own filter, before a plugin that answers anyone, on a port two runs had one after the other."""
+        with tempfile.TemporaryDirectory() as t:
+            open(f"{t}/Plugin.java", "w").write(PLUGIN)
+            subprocess.run(["javac", "-nowarn", "--add-exports", "jdk.httpserver/sun.net.httpserver=ALL-UNNAMED", "--add-exports", "java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED",
+                            "-d", t, f"{t}/Plugin.java", os.path.join(desktop.HERE, "DevtoolsOwner.java")], check=True, capture_output=True)
+            number, = server.free_ports(1)
+            guard = f"{t}/run/{int(number) - 7779}/guard"
+            os.makedirs(os.path.dirname(guard))
+            open(guard, "w").write(desktop.desktop_login.digest("theirs"))
+            p = subprocess.Popen(["java", "--add-exports", "jdk.httpserver/sun.net.httpserver=ALL-UNNAMED", "-Dcom.sun.net.httpserver.HttpServerProvider=DevtoolsOwner",
+                                  f"-Dosrstest.devtools={number}:{guard}", "-cp", t, "Plugin", str(number)], stdout=subprocess.PIPE, text=True)
+            self.addCleanup(lambda: (p.kill(), p.wait(), p.stdout.close()))
+            self.assertEqual("up\n", p.stdout.readline())
+
+            def asked(port, method="tools/call"):
+                return json.dumps(bridge.post("http://127.0.0.1:7780/mcp", method, {"name": "type_chat", "arguments": {"text": "::invclear", "port": port}}))
+            with mock.patch.object(desktop.desktop_login, "RUN", f"{t}/run"), mock.patch.object(bridge, "listening", return_value=True):
+                self.assertIn("acted", asked(f"{number}-theirs"))
+                self.assertEqual("acted", desktop.desktop_login.call(f"{number}-theirs", "type_chat", text="::invclear"))
+                for stale in (number, f"{number}-mine", f"{number}-{open(guard).read()}"):   # its port alone, its own desktop of before, what the port's guard file holds
+                    self.assertIn("answers only the desktop's own key", asked(stale))
+                    self.assertRaises(desktop.desktop_login.Gone, desktop.desktop_login.call, stale, "type_chat", text="::invclear")
+                    self.assertIn("FAILED", desktop.desktop_login.act(stale, "logout"))
+                self.assertIn("acted", json.dumps(bridge.post(f"http://127.0.0.1:{number}/mcp", "tools/list", {})))   # what tools there are is no run's
+
+    def test_a_live_runs_serial_is_not_given_to_another(self):   # adb asks no caller who it is
+        with self.one_phone() as one, mock.patch.object(mobile.store, "connect"), mock.patch.object(mobile, "checks", lambda c: {f"check-{c}"}), \
+                mock.patch.object(mobile.store, "live_runs") as runs:
+            def serial(who):
+                d = one.start(who)
+                got = open(f"{d}/serial").read()
+                os.kill(one.launcher(d), 9)
+                return got
+            runs.return_value = [{"change": "a"}, {"change": "b"}]
+            self.assertEqual(["emulator-5560", "emulator-5562", "emulator-5560", "emulator-5564", "emulator-5562"], [serial(x) for x in ("a", "b", "a", "check-a", "b")])
+            runs.return_value = [{"change": "b"}]   # a has ended: nothing of it names a phone any more
+            self.assertEqual("emulator-5560", serial("b"))
 
     def test_what_is_said_is_compared_as_a_reader_sees_it(self):
         said = {"text": "for I am<br>the <col=ff0000>Doomsayer</col>! I roam", "options": [{"text": "Yes."}, {"text": "No."}]}

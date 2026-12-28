@@ -4,18 +4,18 @@
 //
 // The JDK's HttpServer provider, -Dcom.sun.net.httpserver.HttpServerProvider=DevtoolsOwner: its servers are the JDK's own,
 // each context filtered on the devtools port of -Dosrstest.devtools=<port>:<guard file>. The guard file, read on every request,
-// holds the token of the up that started the instance (its state/<slug>/up.json): a request is answered only when it carries
-// "Authorization: Bearer <token>", any other gets 401. An empty guard answers any caller: desktop_login.py writes it empty
-// while a session's desktop bridge predates mcp/serve.py (it sends no token) and the token again once none lives, so a live
-// desktop follows that fact. The devtools plugin binds 127.0.0.1, which every local process reaches: the token is what makes
-// the endpoint answer its owner alone. Requests to any other port pass unchanged.
+// holds the SHA-256 of the key stack/desktop.py start made and printed: a request is answered only when it carries
+// "Authorization: Bearer <key>", any other gets 401, and no file here gives the key to who knows the port alone, as a script of
+// a run that had the port before. tools/list, which reads nothing of the client's, needs none. The devtools plugin binds
+// 127.0.0.1, which every local process reaches: the key is what makes the endpoint answer its owner alone. Requests to any
+// other port pass unchanged.
 // The plugin interrupts the active tool on every tools/call (it assumes one caller), and the owner has two (the run and its
 // keeper, desktop_login.py keep): tools/call requests run one at a time, in arrival order, so no call preempts another; a
 // notification (notifications/cancelled) passes at once, so a caller's cancel still reaches its call.
 // Every tools/call is answered within WAIT past its own timeoutMs, its wait for the call ahead included: the handler answers
 // into a buffer, and a handler that has not returned by then (a hung plugin, a stream that never ends) is answered with an
 // error, whatever bridge sent the call; the call is left to the plugin, which the next call interrupts.
-// GET /window/fixed on that port, under the same token, sets a logged-in client's window mode as a new client has it (RuneLite's
+// GET /window/fixed on that port, under the same key, sets a logged-in client's window mode as a new client has it (RuneLite's
 // client.runScript of settings_client_mode): the login tells the server the mode, and a new account's first login makes it
 // resizable, so without this no second login of a client is given the gameframe of its first.
 //
@@ -53,12 +53,15 @@ import jdk.internal.org.objectweb.asm.ClassVisitor;
 import jdk.internal.org.objectweb.asm.ClassWriter;
 import jdk.internal.org.objectweb.asm.MethodVisitor;
 import jdk.internal.org.objectweb.asm.Opcodes;
+import java.math.BigInteger;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
@@ -268,7 +271,7 @@ public final class DevtoolsOwner extends HttpServerProvider
 	public HttpServer createHttpServer(InetSocketAddress addr, int backlog) throws IOException
 	{
 		HttpServer s = new Owned(jdk.createHttpServer(addr, backlog));
-		if (OWNER.length == 2 && addr != null && addr.getPort() == Integer.parseInt(OWNER[0]))   // the one port GATE asks the token on
+		if (OWNER.length == 2 && addr != null && addr.getPort() == Integer.parseInt(OWNER[0]))   // the one port GATE asks the key on
 		{
 			s.createContext("/window/fixed", DevtoolsOwner::fixed);
 		}
@@ -283,6 +286,7 @@ public final class DevtoolsOwner extends HttpServerProvider
 
 	static final ReentrantLock ONE = new ReentrantLock(true);
 	static final Pattern CALL = Pattern.compile("\"method\"\\s*:\\s*\"tools/call\"");
+	static final Pattern LIST = Pattern.compile("\"method\"\\s*:\\s*\"tools/list\"");
 
 	static final long WAIT = 20_000;   // ms past a call's timeoutMs the endpoint has to answer it: below the bridge's ANSWER_WAIT, so its answer comes first
 	static final Pattern TIMEOUT = Pattern.compile("\"timeoutMs\"\\s*:\\s*(\\d+)");
@@ -305,6 +309,19 @@ public final class DevtoolsOwner extends HttpServerProvider
 		answer(x, 401, "application/json", ("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"" + why + "\"}}").getBytes(StandardCharsets.UTF_8));
 	}
 
+	static boolean keyed(String auth) throws IOException
+	{
+		try
+		{
+			byte[] of = MessageDigest.getInstance("SHA-256").digest(auth.replaceFirst("^Bearer ", "").getBytes(StandardCharsets.UTF_8));
+			return String.format("%064x", new BigInteger(1, of)).equals(Files.readString(Path.of(OWNER[1])).trim());
+		}
+		catch (NoSuchAlgorithmException | NoSuchFileException e)   // no guard file: the desktop is being removed
+		{
+			return false;
+		}
+	}
+
 	static final Filter GATE = new Filter()
 	{
 		@Override
@@ -315,24 +332,13 @@ public final class DevtoolsOwner extends HttpServerProvider
 				chain.doFilter(x);
 				return;
 			}
-			String token;
-			try
-			{
-				token = Files.readString(Path.of(OWNER[1])).trim();
-			}
-			catch (IOException e)
-			{
-				refuse(x, "this desktop has no guard file " + OWNER[1].replace("\\", "/") + ": tools/track.sh up writes it");
-				return;
-			}
-			String auth = String.valueOf(x.getRequestHeaders().getFirst("Authorization"));
-			if (!token.isEmpty() && !MessageDigest.isEqual(("Bearer " + token).getBytes(StandardCharsets.UTF_8), auth.getBytes(StandardCharsets.UTF_8)))
-			{
-				refuse(x, "this desktop answers only the up that started it: send Authorization: Bearer <token>, the token of your change's state/<slug>/up.json");
-				return;
-			}
 			byte[] body = x.getRequestBody().readAllBytes();
-			String text = new String(body, StandardCharsets.UTF_8);
+			String text = new String(body, StandardCharsets.UTF_8), auth = String.valueOf(x.getRequestHeaders().getFirst("Authorization"));
+			if ((CALL.matcher(text).find() || !LIST.matcher(text).find()) && !keyed(auth))
+			{
+				refuse(x, "port " + OWNER[0] + " answers only the desktop's own key: name yours as stack/desktop.py start printed it, <port>-<key>; one that was stopped is gone, whoever has its port now");
+				return;
+			}
 			if (!CALL.matcher(text).find())
 			{
 				x.setStreams(new ByteArrayInputStream(body), null);

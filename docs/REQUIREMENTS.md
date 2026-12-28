@@ -46,8 +46,9 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   the change's scenarios replayed on it, then one push that git refuses if the live branch moved. Nothing is live
   before that push, and a landing killed at any point and run again leaves the live branch correct. A refusal is a
   failing verdict carrying its lines. A change closed after it landed is reverted by a landing.
-- **H5** Every process a run starts is the run's: stopped with it and named after its change or run. No mobile or
-  desktop contacts Jagex, checked by its bring-up.
+- **H5** Every process a run starts is the run's: stopped with it and named after its change or run. A desktop
+  answers the run or the check it was started for alone, a script's own calls included; a mobile's serial goes to no other
+  while a run that had it lives. No mobile or desktop contacts Jagex, checked by its bring-up.
 - **H6** The test server runs staging: upstream `main`, the pinned branches and every landed server change. A server or
   library change is judged and landed on staging, so it is proved on what the test server runs. A library change is
   live once staging names its commit. A deployment is due while the commit the server reports is not staging's, or it was

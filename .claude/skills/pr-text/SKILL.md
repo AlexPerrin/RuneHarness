@@ -9,10 +9,25 @@ They are files in the package's folder, `changes/<package>/`: `pr-title.txt`, `p
 rules are read on its `main` as they stand now: `git show origin/main:<file>` for CONTRIBUTING.md, AGENTS.md and
 `.github/pull_request_template.md`.
 
+## The body
+The template's sections, and in them:
+- **Summary** opens with the PR's place, by upstream's numbers: the issue it is part of, the PR it supersedes, the open or merged PR it
+  builds on, or that others build on it. Then what `main` lacks, and what this adds, one bullet a mechanic.
+- **How it was tested** says on which `main` the head was built alone, and apart from it what was played on a client and on what tree;
+  then what was not played.
+- **Notes for reviewers**, each under its bold name where there is something to say: why a box is unticked, state kept outside
+  varbits and varps, **Recordings**, what `main` does not have that this needs, and **Guesses**, each value no source gives.
+- **Recordings** is a table with a row for each recording the change rests on: its number linked to
+  `https://rsprox.net/download/<number>`; its revision and its world (`~/osrs-plugins-reverse/re/ref/rsprox/index.json` has both), a
+  Leagues world named as one; what it was used for; the ticks where it shows that. The numbers are those the members' criteria, code and evidence
+  cite, and each is opened: one that does not show what is claimed of it is left out. Below the table: which were compared
+  with this version and what matched, that no rate or XP rests on a Leagues recording (one that does is a guess), and what no recording was found for.
+  No player's name or chat is quoted. With no recording at all, it says so in a line.
+
 ## claims
 Every id, file, test name, result, "matches the wiki" tick and "verified in game" statement is true of the exact head: checked against
 the diff, the results the brief prints and the source each criterion of the members cites. The form is read here too, for no program
-checks it: the template's sections all there and its checks verbatim, only those as checkboxes, a ticked one true, the one on the build and the boot
+checks it: the body as above, each recording's link, world and ticks true; the template's sections all there and its checks verbatim, only those as checkboxes, a ticked one true, the one on the build and the boot
 ticked by the pass of the head alone that the brief prints; the title a
 `feat:` or `fix:` subject; no link to our fork; the comment naming the head. Every test file the diff adds is named as the dupe test,
 the multi-case rule or the reviewer's request it is.

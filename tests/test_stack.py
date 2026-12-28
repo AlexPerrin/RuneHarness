@@ -347,6 +347,15 @@ class Stack(unittest.TestCase):
         self.assertIn("without 'the Doomsayers'", verify.differs({"text": "the Doomsayers"}, said))
         self.assertIn("options has no", verify.differs({"options": [{"text": "Maybe."}]}, said))
 
+    def test_a_wait_that_never_came_inside_a_batch_is_named_not_read_past(self):
+        wait = {"tool": "wait_for", "arguments": {"condition": "at_tile", "x": 3226, "y": 3218}}
+        steps = [{"tool": "run_batch", "arguments": {"steps": [{"tool": "walk_to"}, wait, {"tool": "get_status"}]}, "expect": {"failed": 0, "steps": [{"result": {"content": [{"text": "3228"}]}}]}}]
+        for met, tile, want in ((False, 3222, "step 1 run_batch: its step 2 wait_for: never happened"), (True, 3222, "step 1 run_batch: steps has no"), (True, 3228, "")):
+            said = [{"ok": True, "result": {"content": [{"type": "text", "text": t}]}} for t in ("Clicked viewport", json.dumps({"met": met}), json.dumps({"worldX": tile}))]
+            client = mock.Mock(call=mock.Mock(return_value=(True, {"failed": 0, "steps": said})))
+            why = verify.replay(client, {}, steps)
+            self.assertTrue(why.startswith(want) if want else why == "", why)
+
 
 if __name__ == "__main__":
     unittest.main()

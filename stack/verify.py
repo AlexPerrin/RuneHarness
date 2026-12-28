@@ -116,6 +116,22 @@ def differs(want, got, at="") -> str:
     return "" if want == got else f"{at or 'answer'} is {got!r}, not {want!r}"
 
 
+def unmet(tool: str, asked: dict, got) -> str:
+    """'' unless a wait of this call ended without what it waited for, a wait inside a run_batch too: the batch itself counts it done."""
+    if not isinstance(got, dict):
+        return ""
+    if tool == "run_batch":
+        for n, (s, r) in enumerate(zip(asked.get("steps", []), got.get("steps") or []), 1):
+            try:
+                said = json.loads(r["result"]["content"][0]["text"])
+            except (KeyError, IndexError, TypeError, ValueError):   # the step failed, or its answer is not JSON
+                continue
+            if why := unmet(s["tool"], s.get("arguments", {}), said):
+                return f"its step {n} {s['tool']}: {why}"
+        return ""
+    return f"never happened: {json.dumps(asked)}" if got.get("met") is False else ""
+
+
 def replay(client: Client, where: dict, steps: list) -> str:
     """'' when every step holds, else the first that does not. where: the arguments naming this change's own client."""
     for n, s in enumerate(steps, 1):
@@ -127,9 +143,7 @@ def replay(client: Client, where: dict, steps: list) -> str:
                 ok, got = False, said   # the walk's own words name where it stopped
         if not ok:
             why = str(got)[:200]
-        elif isinstance(got, dict) and got.get("met") is False:
-            why = f"never happened: {json.dumps(s.get('arguments', {}))}"
-        else:
+        elif not (why := unmet(s["tool"], s.get("arguments", {}), got)):
             why = differs(s["expect"], got) if "expect" in s else ""
         if why:
             return f"step {n} {s['tool']}: {why}"

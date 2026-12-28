@@ -39,7 +39,7 @@ class Repo:
     path: str
     remote: str          # where live and dev branches are pushed
     live: str            # the branch a landing moves, on that remote
-    base: str            # the ref a dev branch starts from
+    base: str            # its main as upstream has it: a package starts there, a change where live has merged it (start)
     prefix: str = "dev"
     upstream: str = ""   # owner/name on GitHub, where a feature's PR goes
     releases: bool = False   # its upstream takes a feature as a release of the live commit, not as a PR
@@ -481,6 +481,14 @@ def lacks(cfg: Config, all: dict, c: Change) -> str:
     head = tip(c)
     left = {m: unpicked(c.repo, sha, head) for m in c.members if head and (sha := landing(cfg, all[m]))}
     return "; ".join(f"{m} ({', '.join(names)})" for m, names in left.items() if names)
+
+
+def start(c: Change) -> str:
+    """Where the change's branch starts: at the commit of upstream main that live holds, so its landing brings no other; a package's,
+    which lands nowhere, at upstream main itself."""
+    if c.members or c.repo.base == c.repo.live_ref:
+        return c.repo.base
+    return git(c.repo.path, "merge-base", c.repo.base, c.repo.live_ref, ok=(0, 1, 128)) or c.repo.base   # 128: a ref this clone does not have
 
 
 def is_ancestor(repo: Repo, a: str, b: str) -> bool:

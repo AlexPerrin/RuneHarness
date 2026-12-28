@@ -174,7 +174,7 @@ def get(slug: str):
 
 def show(a) -> None:
     cfg, all, c = get(a.slug)
-    print(f"# {c.slug}: {c.title}\nrepo {c.repo.key} at {c.repo.path}   branch {c.branch} (from {c.repo.base})   folder {c.dir}")
+    print(f"# {c.slug}: {c.title}\nrepo {c.repo.key} at {c.repo.path}   branch {c.branch} (from {facts.start(c)})   folder {c.dir}")
     if c.members:
         print("members, in order: " + ", ".join(c.members))
     if r := next((r for r in store.live_runs(store.connect()) if a.mode and r["change"] == c.slug), None):

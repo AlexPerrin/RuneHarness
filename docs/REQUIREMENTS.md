@@ -70,7 +70,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   upstream `main` holds keeps its id, else the name already live. Saves key ids by name, so
   none is lost. A package is renumbered the same way before its card.
 - **H10** A moved pin or upstream `main` lands on staging with no dev or qa run once the merge passes its checks and
-  the scenarios of every landed change replay. A conflict or a failure becomes a change.
+  the scenarios of every landed change replay. A conflict or a failure becomes a change. No commit of upstream `main` reaches
+  staging without that replay, whatever branch brings it.
 
 ## G. Gate
 

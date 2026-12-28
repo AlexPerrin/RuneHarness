@@ -305,6 +305,54 @@ class Land(Sandbox):
         self.assertNotIn("more.txt is outside", out)
         self.assertNotIn("code.txt is outside", out)
 
+    def upstream_moves(self, repo="server", **files):
+        self.commit("up", repo, **files)
+        self.git(repo, "push", "-q", "origin", "dev/up:main")
+        self.git(repo, "fetch", "-q", "origin")
+
+    def test_a_landing_that_brings_upstream_commits_replays_every_landed_change(self):
+        """A branch that starts at an upstream main live has not merged lands beside another: refused by a landed change's scenario."""
+        says = lambda text: [{"id": "talk", "text": "t", "source": "s", "on": ["desktop"], "steps": [{"tool": "get_dialogue", "arguments": {}, "expect": {"text": text}}]}]
+        played = lambda: (self.d / "played").read_text().count("get_dialogue")
+        self.change("old", criteria=says("Dooooom!"))
+        self.commit("old", old_txt="1\n")
+        self.hd("ready", "old")
+        self.land("old")
+        start = self.git("server", "merge-base", "origin/main", "fork/staging")
+        self.upstream_moves(up_txt="1\n")
+        self.change("held", criteria=says("oo"))
+        self.assertIn(f"(from {start})", self.hd("show", "held"))
+        self.git("server", "worktree", "add", "-q", "-b", "dev/held", ".worktrees/held", start)
+        self.commit("held", held_txt="1\n")
+        self.hd("ready", "held")
+        before = played()
+        self.assertNotIn("brings upstream", self.land("held"))
+        self.assertEqual(before + 1, played())   # its own alone
+        for slug in ("x", "y"):
+            self.change(slug, criteria=says("Doo" if slug == "x" else "oom"))
+            self.commit(slug, **{f"{slug}_txt": "1\n"})
+            self.hd("ready", slug)
+        (self.d / "dialogue").write_text("Doom")   # what upstream main breaks: neither x nor y asks it
+        live = self.live()
+        self.assertIn("old: step 1", self.land("x", "--check", ok=1))
+        self.assertIn("old: step 1", self.land("x", "y", ok=1))
+        self.assertEqual(live, self.live())
+        (self.d / "dialogue").write_text("Dooooom!")
+        self.hd("ready", "x")
+        before = played()
+        self.assertIn("brings upstream", self.land("x"))
+        self.assertEqual(before + 3, played())   # old, held and x
+        self.hd("ready", "y")
+        before = played()
+        self.assertNotIn("brings upstream", self.land("y"))   # live holds that commit now
+        self.assertEqual(before + 1, played())
+
+    def test_a_package_starts_at_upstream_main_itself(self):
+        self.change("x", feature="f")
+        self.upstream_moves(up_txt="1\n")
+        self.assertIn("(from refs/remotes/origin/main)", self.hd("show", "pr-f-server"))
+        self.assertNotIn("(from refs/remotes/origin/main)", self.hd("show", "x"))
+
     def test_upstream_lands_with_no_run_and_a_revert_reopens_nothing(self):
         self.passed("x", a_txt="1\n")
         self.land("x")
@@ -365,6 +413,29 @@ class Library(Sandbox):
         self.assertEqual("1", sh(self.d / "library-fork.git", "git", "show", "main:a.txt", env=self.env))
         self.assertEqual(self.live(), (self.d / "running").read_text().strip())
         self.assertEqual("", self.next("x"))
+
+    def test_one_that_brings_upstream_commits_replays_the_servers_landed_changes_again_after_a_kill(self):
+        self.change("talk", criteria=[{"id": "talk", "text": "t", "source": "s", "on": ["desktop"], "steps": [{"tool": "get_dialogue", "arguments": {}, "expect": {"text": "Doo"}}]}])
+        self.commit("talk", a_txt="1\n")
+        self.hd("ready", "talk")
+        self.land("talk")
+        Land.upstream_moves(self, "library", up_txt="1\n")
+        self.passed("x", "library", a_txt="1\n")
+        code = KILL.replace('if {when!r} == "after": real(*a, **k)', 'if a[0].key == "library": return real(*a, **k)')
+        r = subprocess.run([sys.executable, "-c", code.format(harness=str(ROOT / "harness"), step="push", when="")], env=self.env, capture_output=True, text=True)
+        self.assertEqual(-9, r.returncode, r.stdout + r.stderr)
+        self.git("library", "fetch", "-q", "fork")
+        self.passed("z", z_txt="1\n")
+        self.land("z")   # the server's live moved, so its tree with the library is another
+        (self.d / "dialogue").write_text("Hello.")
+        self.assertIn("talk: step 1", self.land("x", ok=1))
+        self.assertEqual("library: none", self.at_live("stack.lock"))
+        (self.d / "dialogue").write_text("Doo")
+        self.hd("ready", "x")
+        self.judge("x")
+        self.land("x")
+        self.passed("w", "library", w_txt="1\n")
+        self.assertNotIn("brings upstream", self.land("w"))   # the lock names that commit now
 
     def test_the_server_refusing_it_leaves_both_and_is_its_verdict(self):
         self.passed("x", "library", BADSERVER="1\n")

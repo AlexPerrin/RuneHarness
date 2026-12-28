@@ -152,6 +152,9 @@ flowchart LR
   commit in `stack.lock` is checked and plays the scenarios. Both pass, then the library is pushed and right after it the server;
   either refusing leaves both as they were. Killed between the two pushes, no lock names it, so it is not live and lands again. The
   merge commit is dated as the live it stands on, so a `--check` and the landing make the same commit and nothing is checked twice.
+- Upstream main's commits reach live only with every landed change's scenarios replayed. A change's branch starts at the commit of it that live
+  holds (`facts.start`, printed by `hd show`), so its landing brings none; a merge that does bring one, whatever branch it came by, replays them all beside
+  its own, at `--check` too (`land.brought`). A package's branch starts at upstream main itself.
 - `--from <ref>`: a moved pin or upstream main, with every landed change's scenarios in place of a verdict. `--revert`: a
   closed change leaves. `--deploy`: what runs becomes live.
 - **Upstream's rules** (a repo with `gamevals`, a change with a `feature`; `harness/upstream.py`): on the lines the branch adds to

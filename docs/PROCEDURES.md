@@ -49,7 +49,7 @@ the register when a row shows a redundancy.
 | L2 | Merge, ids, commit with `Change:` trailer | `land.py` | `land.land`, `land.land_together` (every passed change of the repo) | code |
 | L3 | Check and replay of the landing tree | `land.py` | D5 and D7 again; cached when the tree is the one `--check` passed | check, replay |
 | L4 | Push; refused when live moved, then again from L2 | `land.py` | `land.push` | code |
-| L5 | Deploy: what runs becomes what is live | `land.py`, or the `deploy` line | `land.deploy`, hd.yaml `deploy` and `running` | code |
+| L5 | Deploy: what runs becomes what is live | `land.py`, or the `deploy` line | `land.deploy`, hd.yaml `deploy` and `running`; the test server's restart waits for the client replays on it (`server.used`) | code |
 | U1 | A package: upstream main plus the members' commits | dev run | `changes/<package>/` with `members:`; `pr-title.txt`, `pr-body.md`, `pr-comment.md` | prose |
 | U2 | The package judged by its standing criteria | qa run | `facts.STANDING`; `pr-text` skill | prose |
 | U3 | The card: every act and exact text | driver or orchestrator | `publish.card`; for a release `release_name` and the replayed APK's sha256 | code |

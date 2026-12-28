@@ -8,10 +8,12 @@
   stack/server.py down <name>                 gone, its database too
   stack/server.py log <name> [regex]
   stack/server.py deploy <name> <repo> <commit> <game> <https> <http>   that commit's server on those ports, on <name>'s database
-                                              as it is; what ran before is put back when it does not get ready
+                                              as it is, once no client replay plays on it; what ran before is put back when it does not get ready
   stack/server.py running <name>              the commit a deploy left running
 The container's labels are the only record of what runs. exit 0 done · 75 the host's fault or the server's: the last line says
 """
+import contextlib
+import fcntl
 import glob
 import json
 import os
@@ -105,6 +107,18 @@ def labels(name: str) -> dict:
 
 def logs(name: str) -> str:
     return subprocess.run(["docker", "logs", container(name)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace").stdout
+
+
+@contextlib.contextmanager
+def used(name: str, alone: bool = False):
+    """Held by what plays on a server it did not start, and alone by what replaces that server: each waits for the other to end.
+    Both take their turn first, so replays that keep coming do not hold a deploy off for good. Freed when the process dies."""
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, f"{name}.lock"), "a") as f:
+        with open(os.path.join(STATE, f"{name}.turn"), "a") as turn:
+            fcntl.flock(turn, fcntl.LOCK_EX)
+            fcntl.flock(f, fcntl.LOCK_EX if alone else fcntl.LOCK_SH)
+        yield
 
 
 def ready(name: str, since: str = "") -> None:
@@ -253,10 +267,15 @@ def copy(old: str, new: str) -> None:
        "find /new -mindepth 1 -delete && cp -a /old/. /new/")
 
 
+def cut_short(name: str) -> bool:
+    """A deploy did not finish: what ran before it still has the name it was given meanwhile."""
+    return bool(sh("docker", "ps", "-aq", "-f", f"name=^{container(name)}-before$"))
+
+
 def put_back(name: str) -> None:
     """What ran before a deploy that did not finish: its database, then its container, whose old name says it is not back yet."""
     c = container(name)
-    if not sh("docker", "ps", "-aq", "-f", f"name=^{c}-before$"):
+    if not cut_short(name):
         return
     if labels(name):
         sh("docker", "rm", "-f", c)
@@ -267,7 +286,9 @@ def put_back(name: str) -> None:
 
 
 def deploy(name: str, repo: str, commit: str, ports: list) -> None:
-    put_back(name)
+    if cut_short(name):
+        with used(name, alone=True):
+            put_back(name)
     if running(name) == commit:
         return
     repo = os.path.expanduser(repo)
@@ -276,6 +297,11 @@ def deploy(name: str, repo: str, commit: str, ports: list) -> None:
     sh("git", "-C", repo, "worktree", "add", "-q", "--detach", w, commit)
     tree = built(w, commit)
     sh("git", "-C", repo, "worktree", "remove", "--force", w)
+    with used(name, alone=True):   # only the restart waits for the replays on it: what it starts is built
+        replace(name, tree, commit, ports)
+
+
+def replace(name: str, tree: str, commit: str, ports: list) -> None:
     if labels(name):
         sh("docker", "stop", "-t", "-1", container(name))   # its players are saved
         copy(container(name), f"{container(name)}-before")
@@ -287,7 +313,7 @@ def deploy(name: str, repo: str, commit: str, ports: list) -> None:
         if not running(name):   # a first deploy: no database is left half made
             down(name)
         raise Failed(f"{commit[:9]} did not get ready, {running(name)[:9] or 'nothing'} runs: {e}")
-    if sh("docker", "ps", "-aq", "-f", f"name=^{container(name)}-before$"):
+    if cut_short(name):
         sh("docker", "rm", f"{container(name)}-before")
     sh("docker", "volume", "rm", "-f", f"{container(name)}-before")
 

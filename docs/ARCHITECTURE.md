@@ -193,7 +193,10 @@ a later tree that changes none of them is not sampled again.
 
 `stack/server.py deploy` runs a commit's server on fixed ports, with `<name>`'s own keys and database. It first stops what
 runs, copies the database and renames the old container; a server that does not get ready, or a deploy cut short, is answered
-by putting both back. `running` reads the commit from the label of a running container.
+by putting both back. A client replay and that replacement of the server it plays on wait for each other to end
+(`server.used`: `state/stack/<name>.lock`, shared by replays, a deploy's alone, freed with the process; each queues on
+`<name>.turn`, so a waiting deploy goes before replays that come later). The landing has pushed and the deploy has built before it
+waits. `running` reads the commit from the label of a running container.
 
 ## Verify
 

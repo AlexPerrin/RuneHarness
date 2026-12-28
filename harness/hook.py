@@ -109,7 +109,9 @@ def unrecorded(r, line: str) -> str:
         return "" if (what[0] == "PASS" and landed) or (v and v.data["ok"] == (what[0] == "PASS")) else f"no such verdict on the current mark: hd verdict {c.slug} <rows.json>"
     if what[0] == "ask":
         return "" if any(not a.get("answer") for a in c.asks) else f"no open question: hd ask {c.slug}"
-    return "" if what[1] in c.deps else f"{c.slug} does not wait for {what[1]} (hd new --blocks {c.slug} makes it): a change filed beside yours does not end your run, go on"
+    if what[1] in c.members and facts.landing(cfg, all[what[1]]):
+        return f"{what[1]} has landed, {c.slug} does not wait for it: go on"
+    return "" if what[1] in (*c.deps, *c.members) else f"{c.slug} does not wait for {what[1]} (hd new --blocks {c.slug} makes it): a change filed beside yours does not end your run, go on"
 
 
 def end(db, r, line: str) -> None:

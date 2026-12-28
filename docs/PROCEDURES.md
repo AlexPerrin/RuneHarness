@@ -22,7 +22,7 @@ the register when a row shows a redundancy.
 | P0a | What stands between each undone unit and done, with nothing run: filed, measure, upstream, build, place, steps, source | `hd progress --gaps`, `--todo <gap>` | `facts.gap`: the definition, the open changes' units, `facts.held` of live and of upstream main | code |
 | P0b | Every unit live's code handles and a program writes whole is filed at once, for C5 to play | `hd measure <track>` | `hd.py measure` | code |
 | P1 | A goal is planned into changes | dev run, mode `plan` | `hd show <slug> plan`; `.claude/agents/dev.md`; each change by `hd new` | prose |
-| P2 | A change is filed: track, priority, definition, what it waits for; with a generator's flags, its criteria too (C1, C3) | user, a run, `hd triage` | `hd.py new` writes `changes/<slug>/change.md`; `--blocks` adds the dependency | code |
+| P2 | A change is filed: track, priority, definition, what it waits for; with a generator's flags, its criteria too (C1, C3) | user, a run, `hd triage` | `hd.py new` writes `changes/<slug>/change.md`; `--blocks` adds the dependency, or the member when a package is blocked | code |
 | P3 | Order and slots: which changes get a run | `hd` | `facts.order`, `hd.py` list: harness, packages, then priority; a judge before code; `agents` in hd.yaml | code |
 | C1 | Criteria generated from the wiki: a dialogue's ways, a shop's stock, each starting at `--at`, scope from `--paths` | `hd new`, or the dev's `hd criteria` | `hd.generated`: `stack/dialogue.py`, `stack/shop.py` | code |
 | C2 | Criteria written from the sources, as the run's first act | dev run, mode `code` | `harness/brief/code.md`, the `accuracy` skill, `tracks/<track>/track.md`: all printed by `hd show` | prose |

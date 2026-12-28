@@ -73,6 +73,23 @@ class Hook(Sandbox):
         self.assertIn("hand back `x: filed first`", self.hd("new", "first", "--track", "server", "--title", "t", "--blocks", "x"))
         self.assertEqual(self.back("x: filed first"), "")
 
+    def test_a_package_that_lacks_code_ends_its_run_on_the_member_it_filed(self):
+        self.change("x", feature="feat/x")
+        self.commit("x", a_txt="1\n")
+        self.hd("ready", "x")
+        self.judge("x")
+        self.land("x")
+        package = "pr-feat-x-server"
+        self.bash(f"hd show {package} code")
+        self.assertIn("x has landed", self.back(f"{package}: filed x"))
+        self.hd("new", "beside", "--track", "server", "--title", "t")
+        self.assertIn("does not wait for beside", self.back(f"{package}: filed beside"))
+        self.assertIn("--track server", self.hd("new", "lacks", "--track", "client", "--title", "t", "--blocks", package, ok=1))
+        self.assertIn("--track server", self.hd("new", "lacks", "--track", "server", "--title", "t", "--feature", "feat/y", "--blocks", package, ok=1))
+        self.assertIn(f"hand back `{package}: filed lacks`", self.hd("new", "lacks", "--track", "server", "--title", "t", "--blocks", package))
+        self.assertEqual(self.back(f"{package}: filed lacks"), "")
+        self.assertIn("members not landed: lacks", self.next(package))
+
     def test_a_pass_needs_its_verdict(self):
         self.change("x")
         self.commit("x", a_txt="1\n")

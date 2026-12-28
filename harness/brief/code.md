@@ -43,7 +43,8 @@
 - A package (`members:` in the brief) never lands and its criteria are standing. An upstream PR: make its branch from the
   base the brief names, pick the members' commits onto it in order, and write `pr-title.txt`, `pr-body.md` and
   `pr-comment.md` in its folder, each claim true of that head; `hd publish` pushes it once the user approved its card. A
-  release: as the client track's rules say.
+  release: as the client track's rules say. Code it lacks is a new member, never a commit of its branch alone:
+  `hd new <slug> --track <its repo> --title ... --blocks <the package>`, and you hand back `filed <slug>`.
 - A step runs in the foreground; past 180 s it goes to the background and its notification resumes you. Wait for a game event
   with `wait_for`, never a sleep. A bulky lookup goes to a `reader`, at most 3 per run.
 

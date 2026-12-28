@@ -80,7 +80,7 @@ flowchart TD
 
 A dependency is met once it landed; for a change off the server, once the test server runs it. A library's change is live
 once staging's `stack.lock` holds it. A package is derived: the changes of one `feature:` on one repo, in dependency
-order; it waits for its members to land. Of a replaced feature it waits for the card of each feature named, and has no dev or qa run.
+order; it waits for its members to land, and code it lacks is a new member (`hd new --blocks <package>` gives it the feature). Of a replaced feature it waits for the card of each feature named, and has no dev or qa run.
 
 ## Check
 
@@ -330,7 +330,7 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
 `hd --follow` prints the list, then each new line, each list from a new `hd` so that a landed harness change decides at once; it fetches the driven repos and asks GitHub, by ETag, once a minute.
 The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state. A run begins at its agent's first
 `hd show <slug> <mode>` of a change that exists, which the hook records; one live run per change is a unique index. It ends on one line backed by
-its record (`<slug>: ready <sha> | PASS | FAIL | filed <slug> | ask | handoff`; `filed` only of a change its own waits for), by `hd stop`, or as lost when
+its record (`<slug>: ready <sha> | PASS | FAIL | filed <slug> | ask | handoff`; `filed` only of a change its own waits for, a package's unlanded members among them), by `hd stop`, or as lost when
 its session's process is gone. The hook denies agents `hd approve`, `hd close`, GitHub writes and pushes to a live branch; a call that names the mobile of
 another change (its serial, in any tool's arguments); and git that would move the harness's own checkout.
 Both sessions start with Remote Control, so the user reaches them from any device. A successor starts from `orchestrator.sh` as it is then.

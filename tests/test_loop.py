@@ -61,11 +61,48 @@ class Loop(Sandbox):
         self.assertNotIn("then: ", self.hd("criteria", "x", "--paths", "a*.txt"))
         self.assertIn("no code", self.next("x"))
         self.assertEqual([x["id"] for x in json.loads(f.read_text())], ["talk", "scope"])
-        self.assertIn("one changes only by an answer", self.hd("criteria", "x", ok=1))
         self.change("late", criteria=False)
         self.commit("late", a_txt="1\n")
         (self.d / "changes/late/criteria.json").write_text(json.dumps(TALK[:1]))
         self.assertIn("already holds code", self.hd("criteria", "late", ok=1))
+
+    def test_criteria_are_frozen_again_until_the_branch_holds_code(self):
+        self.change("x", criteria=False)
+        f = self.d / "changes/x/criteria.json"
+        frozen = lambda: [r["id"] for r in json.loads(sh(self.d, "git", "show", "HEAD:changes/x/criteria.json", env=self.env))]
+        f.write_text(json.dumps(TALK[:1]))
+        self.hd("criteria", "x", "--paths", "a*.txt")   # too early: the list was not whole
+        scope = {"id": "scope", "text": "these alone", "source": "the definition", "paths": ["b*.txt"]}
+        rows = [scope, TALK[1]]
+        f.write_text(json.dumps(rows, indent=1) + "\n")
+        self.hd("define", "server")
+        self.hd("unit", "x", "talk:four")   # it commits the folder, the edited list with it
+        self.hd("criteria", "x")
+        self.assertEqual(frozen(), ["scope", "judged"])   # `talk` is gone, `judged` is there
+        self.hd("ask", "x", "?", "--option", "a:and more:add more", "--option", "w:not that:waive judged")   # what was frozen last is what stands
+        self.hd("answer", "x", "a")
+        self.hd("ask", "x", "?", "--option", "w:not that:waive judged")
+        self.hd("answer", "x", "w")
+        more = json.loads(f.read_text())[-1]
+        for undone, row in (([scope], "more"), ([scope, more, TALK[1]], "judged"), ([scope, {**more, "text": "less"}], "more")):
+            f.write_text(json.dumps(undone))
+            self.assertIn(f"{row} is as an answer left it", self.hd("criteria", "x", ok=1))
+        f.write_text(json.dumps([{**scope, "paths": ["*.txt"]}, more]))
+        self.hd("criteria", "x")   # what no answer decided is still the dev's
+        self.commit("x", a_txt="1\n")
+        self.hd("ready", "x")
+        self.judge("x", rows=[{"id": "more", "ok": True, "note": ""}])
+        f.write_text(json.dumps([more]))
+        self.assertIn("already holds code: one changes only by an answer", self.hd("criteria", "x", ok=1))
+        self.assertIn("criterion scope no longer asks", self.hd("ready", "x", ok=1))
+        self.assertEqual(frozen(), ["scope", "more"])
+
+    def test_a_landed_changes_criteria_are_not_frozen_again(self):
+        self.passed("x", "client", a_txt="1\n")
+        self.land("x")
+        self.git("client", "fetch", "-q", "origin")
+        self.assertEqual(self.git("client", "rev-list", "--count", "refs/remotes/origin/main..client/x"), "0")   # its branch is no longer ahead of its base
+        self.assertIn("x is live: new scope is a new change", self.hd("criteria", "x", ok=1))
 
     def test_a_dialogue_is_filed_with_its_criteria_and_no_run_writes_any(self):
         b = "'" * 3

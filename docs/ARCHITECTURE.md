@@ -317,6 +317,7 @@ The orchestrator (harness/orchestrator.sh) acts on the lines and holds no state.
 its record (`<slug>: ready <sha> | PASS | FAIL | filed <slug> | ask | handoff`; `filed` only of a change its own waits for), by `hd stop`, or as lost when
 its session's process is gone. The hook denies agents `hd approve`, `hd close`, GitHub writes and pushes to a live branch; a call that names the mobile of
 another change (its serial, in any tool's arguments); and git that would move the harness's own checkout.
+Both sessions start with Remote Control, so the user reaches them from any device. A successor starts from `orchestrator.sh` as it is then.
 A session keeps the agent definitions (`.claude/agents/`) it started with: a changed procedure (`harness/brief/`) reaches the next run at
 once, a changed never-list the next orchestrator.
 

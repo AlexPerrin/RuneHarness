@@ -80,9 +80,9 @@ What is left, in order. Read the facts first: `python3 harness/hd.py` from `~/Ru
    once in ten. No card carries it to a release: that is the user's word.
 4. **Upstream main** is done: fe87af638 is live, server 46a1aac88, through `fork-staging-merges-main-643`. Its fix (a list and the cache's
    tables shared between threads) is upstream's bug too; it goes upstream only as a card, on the user's word.
-5. **The definition on the real repos.** Both are written: the client's 1,607 of 1,730, the server's 51 of 8,373 at the last count. Of a first
-   batch of 8 of the units live already handles, 6 passed on live and closed with no run; dialogue-fred-the-farmer is with its dev and
-   dialogue-goblin-cook waits for one. The step ends when it has one. `hd measure fork --limit <n>` files more of the 19 left.
+5. **The definition on the real repos.** Both are written: the client's 1,607 of 1,730, the server's 51 of 8,373 at the last count. The step
+   is done: of a first batch of 8 of the units live already handles, 6 closed with no run, dialogue-fred-the-farmer passes on live and waits
+   for the user's close, dialogue-goblin-cook is with its dev. `hd measure fork --limit <n>` files more of the 19 left.
 6. **The orchestrator's supervisor** still runs the `orchestrator.sh` it started with, which puts a restarted session under a 3 GB limit that the
    user does not want: started again from the script once `hd` shows no live run and the user agrees.
 7. **The end.** The items of "Not built" are filed. What is left: the page is revised from the docs, this file is removed.

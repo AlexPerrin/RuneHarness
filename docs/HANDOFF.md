@@ -84,9 +84,9 @@ release: that is the user's word. One phone at a time is still a convention the 
    - This file is removed, with what names it: CLAUDE.md, README.md, the other docs. What must outlive it goes to its owner first (the way to work
      on this machine, the keys with no copy, v9's container and volume, the clans' hold).
 
-Waiting on the user, none of it blocking: the card `content/lab-v10-notes` (a comment on pr-lab#5: approve, hold or close); a backup of the
-live server's database and keys, offered and not answered; whether the fix of fork-staging-merges-main-643 (an engine list shared by every
-inventory, which could delete another item) goes to OpenRune as a card. The user does not operate the clients: an agent does any client step.
+Waiting on the user, none of it blocking: client-varp6240-ops-visible-live (with the driver: close, recommended, or more). The user wants no
+backup of the live server's database and keys. The fix of fork-staging-merges-main-643 (an engine list shared by every inventory, which could
+delete another item) is prepared for OpenRune as the feature `fix/concurrent-transactions`: its card waits for the user's approval. The user does not operate the clients: an agent does any client step.
 RSProt's fork (`~/src/rsprot`) is not in `hd.yaml`: it has no check of ours yet.
 
 How to work here: v10's branch and `main` are pushed together (`git push origin v10:main v10`) once `./check` passes, then

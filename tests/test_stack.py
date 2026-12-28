@@ -408,9 +408,10 @@ class Stack(unittest.TestCase):
         self.assertEqual("static.runelite.net does not answer", phone(silent="static.runelite.net"))
         self.assertIn("were not tried", mobile.reachable(lambda *a: ""))   # adb that answers nothing proves nothing
 
-    def replayed(self, *passes, premise=False, transcripts=()):
-        """A replay of a, b and c, of which b and c have an official recording. passes: what verify.py exits with for each change played in each pass."""
-        changes = {s: SimpleNamespace(criteria=[{"id": s, "steps": [{}], **({"recorded": {"Talk-to": [1]}} if s != "a" else {})}]) for s in "abc"}
+    def replayed(self, *passes, premise=False, transcripts=(), kept_at="", edited=""):
+        """A replay of a, b and c, of which b and c have an official recording. passes: what verify.py exits with for each change played in each pass.
+        kept_at: land.py's HD_PASSED; edited: the change whose scenario is another one now."""
+        changes = {s: SimpleNamespace(criteria=[{"id": s, "steps": [{"tool": "x"} if s == edited else {}], **({"recorded": {"Talk-to": [1]}} if s != "a" else {})}]) for s in "abc"}
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
         name, played, seen, said, kept = os.path.basename(os.getcwd()), [], [], io.StringIO(), os.path.join(t.name, f"{os.path.basename(os.getcwd())}.failed")
@@ -440,7 +441,7 @@ class Stack(unittest.TestCase):
                 mock.patch.object(replay.ab, "recordings", return_value=[]), mock.patch.object(replay.ab, "compare", return_value=([], "Talk-to")), \
                 mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
                 mock.patch.object(replay.subprocess, "run", side_effect=verify_run), \
-                mock.patch.dict(os.environ, HD_LIVE="l", HD_RECORDINGS="/r" if transcripts else "", HD_PREMISE="1" if premise else ""), \
+                mock.patch.dict(os.environ, HD_LIVE="l", HD_RECORDINGS="/r" if transcripts else "", HD_PREMISE="1" if premise else "", HD_PASSED=kept_at), \
                 contextlib.redirect_stdout(said):
             code = replay.main(["a", "b", "c"])
         self.assertEqual(len(played), on["down"].call_count)
@@ -467,6 +468,32 @@ class Stack(unittest.TestCase):
         code, played, _, refused, said = self.replayed({}, {}, transcripts=([], ["ours"]))
         self.assertEqual((75, ["abc", "bc"], []), (code, played, refused))
         self.assertEqual(2, said.count("first pass: FAIL verify/recording@recording"))
+
+    def test_a_replay_plays_only_what_has_not_passed_on_its_tree(self):
+        def tree():
+            t = tempfile.TemporaryDirectory()
+            self.addCleanup(t.cleanup)
+            return f"{t.name}/ok/tree--"
+        at = tree()
+        self.assertEqual((75, ["abc", "b"]), self.replayed({"b": 1}, {}, kept_at=at)[:2])
+        self.assertEqual((75, ["b", "b"]), self.replayed({"b": 1}, {}, kept_at=at)[:2])   # unsteady is no pass, however often
+        self.assertEqual((1, ["b", "b"]), self.replayed({"b": 1}, {"b": 1}, kept_at=at)[:2])
+        self.assertEqual((0, ["b"]), self.replayed({}, kept_at=at)[:2])
+        self.assertEqual((0, []), self.replayed({}, kept_at=at)[:2])
+        self.assertEqual((0, ["c"]), self.replayed({}, kept_at=at, edited="c")[:2])
+        self.assertEqual((0, ["abc"]), self.replayed({}, kept_at=tree())[:2])
+        at = tree()
+        self.assertEqual((75, ["ab"]), self.replayed({"b": 75}, kept_at=at)[:2])   # stopped there: what passed before it is kept
+        self.assertEqual((0, ["bc"]), self.replayed({}, kept_at=at)[:2])
+
+    def test_a_change_with_recordings_is_kept_only_once_it_was_compared(self):
+        with tempfile.TemporaryDirectory() as t:
+            at = f"{t}/tree--"
+            self.assertEqual((75, ["abc"]), self.replayed({"c": 75}, transcripts=(["ours"],), kept_at=at)[:2])   # b passed its scenario, and was not compared
+            code, played, _, _, said = self.replayed({"c": 1}, {}, transcripts=(["ours"], ["ours"]), kept_at=at)
+            self.assertEqual((75, ["bc", "c"]), (code, played))   # b is compared though c failed
+            self.assertEqual((1, ["c", "c"]), self.replayed({}, {}, transcripts=([], []), kept_at=at)[:2])   # a refused comparison is no pass
+            self.assertEqual((0, ["c"]), self.replayed({}, transcripts=(["ours"],), kept_at=at)[:2])
 
     def test_a_desktop_that_does_not_answer_leaves_what_tells_why(self):
         """Each of its JVMs' stacks, its logs and the host's facts; a program that does not answer either says so in its file."""

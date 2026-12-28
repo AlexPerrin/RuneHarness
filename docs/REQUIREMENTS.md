@@ -38,7 +38,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   agent runs each by one command and never reproduces its steps by hand.
 - **H2** A build, its check result, its image and the deployment are keyed by the tree alone, and a tree is built and
   passes its checks at most once. The checks are in the tree, and the server's tree names the library commits it is
-  built with, so nothing else can change the result.
+  built with, so nothing else can change the result. A change's scenarios that passed on a server's tree are not played on it
+  again, however the replay that played them ended.
 - **H3** Every script blocks on facts and says which of three things happened: passed; the change fails, with one line
   per failure naming the rule, the place and the fix; or it could not run (disk, Docker, a source down), which records
   nothing and says nothing about the change. A publish resumes from its first step not done; a landing is run again.

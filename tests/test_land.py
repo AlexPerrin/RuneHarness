@@ -117,6 +117,18 @@ class Land(Sandbox):
         self.land("--deploy", "server")   # its deploy needs what is gone
         self.assertEqual(len((self.d / "checked").read_text().split()), 2)
 
+    def test_a_replay_is_told_where_the_passes_of_its_tree_are(self):
+        self.write_config(replay='echo "$HD_TREE $HD_PASSED" >> "$SANDBOX/told"; exit 75; :')
+        self.change("x", criteria=[{"id": "talk", "text": "t", "source": "s", "steps": [{"tool": "get_dialogue", "arguments": {}}]}])
+        self.commit("x", a_txt="1\n")
+        self.land("x", "--check", ok=75)
+        self.land("x", "--check", ok=75)   # it could not run: the same tree is replayed again
+        self.commit("x", a_txt="2\n")
+        self.land("x", "--check", ok=75)
+        told = [x.split() for x in (self.d / "told").read_text().splitlines()]
+        self.assertEqual([f"{self.d}/state/ok/server/{tree}-" for tree, _ in told], [at for _, at in told])
+        self.assertEqual((told[0], 2), (told[1], len({tree for tree, _ in told})))
+
     def test_a_tree_that_passed_is_not_checked_twice(self):
         self.change("x")
         self.commit("x", a_txt="1\n")

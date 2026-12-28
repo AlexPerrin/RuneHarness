@@ -293,6 +293,11 @@ def passed(repo: Repo, tree: str, what: str = "") -> str:
     return os.path.join(store.STATE, "ok", repo.key, tree + what)
 
 
+def scenarios(plays) -> str:
+    """What names the scenarios of a replay in the file of its pass: an edited scenario is another one."""
+    return "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12]
+
+
 def stood(c: Change) -> bool:
     """The head of a PR's package passed on its own, as upstream will have it."""
     return bool(at := tip(c)) and os.path.exists(passed(c.repo, git(c.repo.path, "rev-parse", f"{at}^{{tree}}"), ALONE))

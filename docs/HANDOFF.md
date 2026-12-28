@@ -105,16 +105,13 @@ server's change of hands) and every track in `drives` on the user's yes. What st
 
 What is left, in order. Read the facts first: `python3 harness/hd.py` from `~/RuneHarness`, and
 `tmux capture-pane -p -t '=rune-orchestrator-RuneHarness:'` for what the orchestrator is at.
-1. **The fork's step.** 36 changes landed, live is staging, 21453fe1f. Five changes land one at a time, as one batch shares its accounts
-   (`h-replay-shares-accounts`, with its judge): fork-mobile-run-orb, stonecutter-metla-talk, varrock-ferrnook-talk,
-   varrock-thessalia-makeover, zanaris-fairy-chef-talk. The orchestrator holds them until client-api-probe-self-setup has had its
-   two runs on live, as each landing restarts live under it (`h-deploy-under-client-replay`): deploy nothing to live before that.
-   shop-gaius-two-handed-shop and fork-lumbridge-guide-monster-advice-crash wait for a dev run for their conflicts. The step ends when
-   the five are live or with a dev.
-2. **The first library landing.** `central-sign-in-survives-restart` (P1, the user's own request, its dev run live) is the first change to land through
-   `stack.lock`. Until it is live, a restart of live leaves an app that was signed in on LoginIndex 30 without end; clearing the app's
-   data and signing in again with the same name and password helps. After it: a mobile signed in before a restart needs Play Now alone.
-3. **The login crash.** `client-login-loading-double-free` (P1, the user's word) waits for a run slot. One start in nine of the resumed phone
+1. **The fork's step.** Three changes are left to land: fork-mobile-run-orb, varrock-thessalia-makeover, zanaris-fairy-chef-talk; the
+   orchestrator lands them, and a batch no longer shares its accounts. shop-gaius-two-handed-shop and
+   fork-lumbridge-guide-monster-advice-crash wait for a dev run for their conflicts. The step ends when the three are live or with a dev.
+2. **The first library landing** is done: `central-sign-in-survives-restart` is live through `stack.lock` (Central 18a83e59d, server
+   68dfaf56d). Its judge saw a mobile and a desktop log in with Play Now alone after a restart. An app signed in before that landing signs
+   in once more, its data cleared if it stays on LoginIndex 30.
+3. **The login crash.** `client-login-loading-double-free` (P1, the user's word) is with its dev, its criteria frozen. One start in nine of the resumed phone
    died there too, its log not kept.
 4. **Upstream main** is refused on the merge by three of its own new tests that pass alone: `fork-staging-merges-main-643` (P2).
 5. **The definition on the real repos.** Both are written: the client's 1,607 of 1,730, the server's 39 of 8,373 at the last count. Play a small batch of

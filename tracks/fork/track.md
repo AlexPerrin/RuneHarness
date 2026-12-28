@@ -35,8 +35,13 @@ breaks left out.
   recorded as a quirk; what the server cannot do is `hd ask`.
 - Upstream's AGENTS.md and CONTRIBUTING.md on `origin/main` hold. No comments, no KDoc. No tests but the dupe tests of an
   item-moving flow (`dupes` skill), a rule with several cases, or one a reviewer asked for. Commit subjects `feat:` or `fix:`.
+- For a change with a `feature`, `land.py` refuses on its own lines, outside tests: a gameval name put together, `getReverseMapping`, a
+  Player or Npc a field keeps past a call, a name still `-1` that live has numbered (its line gives the number to write). Before
+  `hd ready`, read AGENTS.md for what it does not see: a name built out of variables alone (`base + suffix`, `joinToString`); an
+  entity kept by a class of a file the change leaves alone, a `by lazy`, a lambda or a timer; and whether an allowed form
+  (`finally`, `worldQueues.add`, `isSlotAssigned`, `WeakHashMap`) drops the entry on every way out, as it only sees that one is there.
 - State in varbits and varps, game data in the cache, symbols and never raw ids. The official id when the cache has one
-  (`gameval_search`); else a name of ours written `-1`, never a number: `land.py` numbers it in the merge, there and at the landing, and two
+  (`gameval_search`); else a new name of ours written `-1`, never a number: `land.py` numbers it in the merge, there and at the landing, and two
   changes that add to one `gamevals.toml` do not conflict.
 - Theirs wins: before writing, `gh pr list -R OpenRune/OpenRune-Server --state all --search <x>`. Never write on GitHub.
 - A login refusal, ban or lock page: never its top button, which opens runescape.com.

@@ -15,6 +15,7 @@ nothing. The other commands write one record each, for the actor named.
   hd verdict <slug> <rows.json>         qa: [{id, ok, note}] for every judged criterion
   hd ask <slug> <text> --option id:text[:effect] ... [--recommend id]      hd answer <slug> <option> [words]
   hd hold <slug|feature> [why] [--lift]        hd stop <slug>        hd restart
+  hd replaced <feature> [<feature>...]  its PR is closed by a card, once each named feature has its own; none named: no longer
   hd triage <comment id> finding|ask|ack [slug]
   hd approve <feature> <head>           hd close <slug|feature> <why>      the user's own
   hd publish <feature>                  carry out the approved card, from its first step not done
@@ -59,7 +60,7 @@ def feature_lines(cfg, db, steps: dict) -> list:
         if None in prs.values():
             out.append(f"wait     {feature}: GitHub did not answer")
             continue
-        ps = [(c, s) for c, s in ps if not prs[c.slug].get("merged_at")]
+        ps = [(c, s) for c, s in ps if publish.takes(c, prs[c.slug])]
         for c, _ in ps:
             for x in publish.comments(c.repo.upstream, prs[c.slug]["number"]) if prs[c.slug] and not c.repo.releases else ():
                 if x["user"]["type"] != "Bot" and x["user"]["login"] not in (publish.OWNER, *cfg.bots) and not db.execute("SELECT 1 FROM finding WHERE comment_id=?", (x["id"],)).fetchone():
@@ -68,6 +69,8 @@ def feature_lines(cfg, db, steps: dict) -> list:
             continue
         head = publish.card_head([publish.package(c, prs[c.slug]) for c, _ in ps])
         c = db.execute("SELECT card.*, a.at AS approved, a.spent_at, a.spent_why FROM card LEFT JOIN approval a ON a.card=card.id WHERE feature=? AND head=? ORDER BY id DESC LIMIT 1", (feature, head)).fetchone()
+        if all(p.replaced and prs[p.slug]["state"] != "open" for p, _ in ps) and not (c and c["approved"] and not c["spent_at"]):
+            continue   # closed, and no publish of ours stopped at it
         if not c or (c["spent_at"] and c["spent_why"] != "published"):
             out.append(f"card     {feature} @{head[:7]} is ready to draw: hd card {feature}")
         elif not c["approved"]:
@@ -554,6 +557,23 @@ def hold(a) -> None:
         facts.save(c.dir, f"{c.slug}: {'lifted' if a.cmd == 'hold' and a.lift else a.cmd}")
 
 
+def replaced(a) -> None:
+    """Mark every change of a feature as replaced by other features, or by none again. What was approved of it is void: it was
+    for the PR as it stood."""
+    cfg, all, _ = load()
+    cs = [c for c in all.values() if c.feature == a.feature and not c.closed]
+    if not cs or any(c.repo.releases or not c.repo.upstream for c in cs):
+        raise SystemExit(f"hd replaced: {a.feature} is no open feature with a PR")
+    for f in a.by:
+        ps = facts.parts(cfg, all, f)
+        if f == a.feature or not ps or any(p.replaced or p.repo.releases for p in ps):
+            raise SystemExit(f"hd replaced: {f} is not another open feature that takes a PR of its own")
+    for c in cs:
+        edit(c, replaced=list(dict.fromkeys(a.by)) or None)
+        facts.save(c.dir, f"{c.slug}: replaced by {', '.join(a.by) or 'none'}")
+    store.connect().execute("UPDATE approval SET spent_at=?, spent_why='replaced' WHERE spent_at IS NULL AND card IN (SELECT id FROM card WHERE feature=?)", (store.now(), a.feature))
+
+
 def stop(a) -> None:
     db = store.connect()
     if not db.execute("UPDATE run SET ended_at=?, end_kind='stop' WHERE change=? AND ended_at IS NULL", (store.now(), a.slug)).rowcount:
@@ -594,10 +614,17 @@ def card(a) -> None:
         raise SystemExit("hd card: GitHub did not answer")
     if bad := next((why for c in ps if c.repo.releases and not prs[c.slug].get("merged_at") and (why := publish.release_name(c))), ""):
         raise SystemExit(f"hd card: {bad}")
+    ps, said = [c for c in ps if publish.takes(c, prs[c.slug])], {}
+    if not ps or all(c.replaced and prs[c.slug]["state"] != "open" for c in ps):
+        raise SystemExit(f"hd card: {a.feature} has no open PR left to write to")
+    changes = load()[1]
+    for c in ps:
+        if c.replaced and (said.setdefault(c.slug, publish.replacement(c, [p for f in c.replaced for p in facts.parts(cfg, changes, f)]))) is None:
+            raise SystemExit("hd card: GitHub did not answer")
     db = store.connect()
     last = db.execute("SELECT a.spent_why FROM card JOIN approval a ON a.card=card.id WHERE feature=? ORDER BY id DESC LIMIT 1", (a.feature,)).fetchone()
     refusal = last["spent_why"] if last and (last["spent_why"] or "").startswith("refused") else ""
-    cid = publish.card(db, a.feature, [publish.package(c, prs[c.slug]) for c in ps if not prs[c.slug].get("merged_at")], cfg.repos, refusal)
+    cid = publish.card(db, a.feature, [publish.package(c, prs[c.slug], said.get(c.slug, "")) for c in ps], cfg.repos, refusal)
     print(publish.render(db, db.execute("SELECT * FROM card WHERE id=?", (cid,)).fetchone(), cfg.repos))
 
 
@@ -656,6 +683,7 @@ def main() -> None:
     cmd("answer", answer, one, ("option", {}), ("words", {"nargs": "?", "default": ""}))
     cmd("hold", hold, ("what", {}), why, ("--lift", {"action": "store_true"}))
     cmd("close", hold, ("what", {}), ("why", {}))
+    cmd("replaced", replaced, ("feature", {}), ("by", {"nargs": "*"}))
     cmd("stop", stop, one)
     cmd("define", define, ("track", {}), ("--unit", {"default": ""}), ("--kind", {"default": ""}), ("--source", {"default": ""}), ("--symbol", {"action": "append", "default": []}), ("--of", {"default": ""}))
     cmd("progress", progress, ("track", {"nargs": "?", "default": ""}), ("--todo", {"nargs": "?", "const": True, "default": False}), ("--gaps", {"action": "store_true"}))

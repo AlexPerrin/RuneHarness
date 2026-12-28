@@ -46,7 +46,7 @@ copy's card `pr-release-243.3-v0.1.3-client` is a trial and is never published.
 
 | fact | stored as | written by |
 |---|---|---|
-| what is wanted | `change.md`: front matter `track priority deps feature goal hold closed units`, title, body | the user, a plan run, `hd new` |
+| what is wanted | `change.md`: front matter `track priority deps feature goal hold closed units replaced`, title, body | the user, a plan run, `hd new` |
 | what done means | `criteria.json`: `{id, text, source, on?, steps?, paths?}`: `steps` are replayed, `paths` are all the landing lets the change touch, a criterion with neither says why in `judged`. Agreed once a commit `<slug>: criteria` of this checkout holds them; a package's are standing (`facts.STANDING`) | `hd criteria`, before the code: the generators at filing, or the dev's own run |
 | a question, its answer | `ask.yaml`: `{text, options: [{id, text, effect?}], recommend?, propose?, answer?, words?}`; effects `dep`, `waive`, `add`, `correct` (the criteria in `propose` replace their ids), `accept-difference`, `close`; the asking run waits in `hd answered` unless the question is the user's | `hd ask`, `hd answer` |
 | the code | the branch `<prefix>/<slug>`; a package's is its feature | dev |
@@ -80,7 +80,7 @@ flowchart TD
 
 A dependency is met once it landed; for a change off the server, once the test server runs it. A library's change is live
 once staging's `stack.lock` holds it. A package is derived: the changes of one `feature:` on one repo, in dependency
-order; it waits for its members to land.
+order; it waits for its members to land. Of a replaced feature it waits for the card of each feature named, and has no dev or qa run.
 
 ## Check
 
@@ -338,7 +338,12 @@ once, a changed never-list the next orchestrator.
 
 `hd card <feature>` records the acts and exact texts, one card for the feature's packages; `hd approve` is the user's;
 `hd publish` executes the card's steps in order, each logged, and run again goes on from the first not done. A refused
-write spends the approval, and the next card names it. `hd triage` turns a maintainer's comment into a change.
+write spends the approval, and the next card names it. `hd triage` turns a maintainer's comment into a change. A comment
+that a card at the same head already posted, word for word, is read back and not posted again.
+
+`hd replaced <feature> <feature>...` marks a feature as replaced (`replaced:`) and voids what was approved of it. Once every package of the features
+named is ready for its own card, its card is, for each of its PRs, one comment, written by the code from the parts (each title, with
+its PR's number where that is open or merged), then the close. A part's PR that opens later makes another text, so another card.
 
 A release's APK is replayed as it is used (`stack/client_replay.py <server> --release`: a new install, a start after a force-stop,
 an install over itself, its network sampled, its log clean) and its sha256 recorded; `hd card` refuses an APK with no record.

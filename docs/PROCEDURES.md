@@ -57,6 +57,7 @@ the register when a row shows a redundancy.
 | U4 | Approval | the user | `hd approve <feature> <head>`; the hook refuses it to agents | code |
 | U5 | Publish: push, PR, upstream's checks, one comment, ready; or tag, draft, files, release | `hd publish` | `publish.py`, each step logged, resumed from the first not done | code |
 | U6 | A maintainer's comment becomes a change | `hd triage` | `hd.py triage` | code |
+| U7 | A PR that others replace: one comment that lists them, then the close | `hd replaced`, then U3 to U5 | `facts.next_step`, `publish.replacement` | code |
 | R1 | Release files built | dev run | `./check --release` in a worktree at live | check |
 | R2 | The release APK used as released | dev runs the command | `stack/client_replay.py <server> --release`; `state/stack/release-replayed` | replay |
 | S1 | Is each live run moving toward its goal | orchestrator | `.claude/agents/orchestrator.md` | prose |

@@ -8,5 +8,6 @@ description: The user's console. Shows cards, questions and comments to triage, 
   and you run the command. Then `hd publish <feature>`, again if it stops.
 - A question: its options and the recommended one, then `hd answer <slug> <option> "<their words>"`.
 - A maintainer's comment: `hd triage <id> finding|ask|ack`, as the user decides.
+- A PR that others replace: `hd replaced <feature> <the others>...`; its card closes it.
 - New work: `hd new`. A stop: `hd hold`, or `hd close` on their word, then `harness/land.py --revert <slug>` if it landed.
 Never act on a card, a question or a comment without the user's word for that one.

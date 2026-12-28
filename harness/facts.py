@@ -104,6 +104,7 @@ class Change:
     closed: str = ""
     units: tuple = ()     # the units of the definition of done it makes true (dialogue:Herquin)
     members: tuple = ()   # a feature's package: the slugs it carries
+    replaced: tuple = ()  # the features that take its feature's place: its PR is closed, naming theirs
 
     @property
     def branch(self) -> str:
@@ -139,7 +140,7 @@ STANDING = {   # a package's criteria (the pr-text skill): none is written, none
            {"id": "net-change", "text": "the comment covers the net change since the last published head", "source": "the last card", "judged": TEXT}],
     "release": [{"id": "notes-needs", "text": "the notes say what the release needs to run", "source": "the release's files", "judged": TEXT},
                 {"id": "notes-changes", "text": "the notes name each member's change, and nothing that is not in the commit", "source": "the members", "judged": TEXT}]}
-FIELDS = {"track", "priority", "deps", "feature", "goal", "hold", "closed", "units"}
+FIELDS = {"track", "priority", "deps", "feature", "goal", "hold", "closed", "units", "replaced"}
 
 
 def parse(folder: str, cfg: Config) -> Change:
@@ -156,7 +157,7 @@ def parse(folder: str, cfg: Config) -> Change:
         raise SystemExit(f"{slug}: track must be one of {', '.join(cfg.repos)} and priority P0 to P4")
     title = next((line[2:].strip() for line in m[2].splitlines() if line.startswith("# ")), slug)
     return Change(slug, cfg.repos[f["track"]], folder, title, f.get("priority", "P2"), tuple(f.get("deps") or ()),
-                  *(str(f.get(k) or "") for k in ("feature", "goal", "hold", "closed")), tuple(f.get("units") or ()))
+                  *(str(f.get(k) or "") for k in ("feature", "goal", "hold", "closed")), tuple(f.get("units") or ()), replaced=tuple(f.get("replaced") or ()))
 
 
 def changes(cfg: Config) -> dict:
@@ -182,7 +183,8 @@ def packages(cfg: Config, all: dict) -> dict:
             visit(m.slug)
         slug = f"pr-{feature.replace('/', '-')}-{key}"
         out[slug] = Change(slug, cfg.repos[key], os.path.join(cfg.changes, slug), feature, min(m.priority for m in members),
-                           feature=feature, members=tuple(order), hold=next((m.hold for m in members if m.hold), ""))
+                           feature=feature, members=tuple(order), hold=next((m.hold for m in members if m.hold), ""),
+                           replaced=tuple(dict.fromkeys(f for m in members for f in m.replaced)))
     return out
 
 
@@ -495,13 +497,23 @@ def judged(c) -> list:
     return [x["id"] for x in c.criteria if not x.get("steps") and not x.get("paths")]
 
 
+def parts(cfg: Config, all: dict, feature: str) -> list:
+    """The feature's packages, one a repo."""
+    return [p for p in packages(cfg, all).values() if p.feature == feature]
+
+
 def next_step(cfg: Config, all: dict, c: Change) -> Step:
     if c.closed or (not c.members and landing(cfg, c)):
         return Step("done", c.closed)
-    if c.members and (left := [m for m in c.members if not landing(cfg, all[m])]):
+    if c.replaced and not c.members:
+        return Step("done", f"replaced by {', '.join(c.replaced)}")
+    if c.members and not c.replaced and (left := [m for m in c.members if not landing(cfg, all[m])]):
         return Step("wait", f"members not landed: {', '.join(left)}")
     if why := c.hold and f"held: {c.hold}" or unmet(cfg, all, c) or next((f"ask: {a['text']}" for a in c.asks if not a.get("answer")), ""):
         return Step("wait", why)
+    if c.replaced:   # nothing to build or judge: its card is the comment, written from the parts, and the close
+        left = [f for f in c.replaced if not (ps := parts(cfg, all, f)) or any(next_step(cfg, all, p).kind != "card" for p in ps)]
+        return Step("wait", f"no card yet of {', '.join(left)}") if left else Step("card", f"replaced by {', '.join(c.replaced)}")
     if not c.members and not agreed(c):   # written first, from the sources, by the run that then builds to them
         return Step("run", "no criteria: they come first", "dev", "code")
     at, r = tip(c), ready(c)

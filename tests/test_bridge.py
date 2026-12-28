@@ -26,16 +26,16 @@ class Bridge(unittest.TestCase):
             return {"result": {"content": [{"type": "text", "text": json.dumps(said) if isinstance(said, dict) else said}]}}
 
         with mock.patch.object(bridge, "backend", client), mock.patch.object(bridge, "minimap", return_value=(0, 0)):
-            r = bridge.walk(["http://x:1/"], {"arguments": {"x": 30, "y": 0, "port": 7}})["result"]
+            r = bridge.walk(["http://x:1/"], {"arguments": {"x": 30, "y": 0, "port": "7-k"}})["result"]
         self.assertNotIn("isError", r)
         self.assertIn("at 30,0", r["content"][0]["text"])
-        self.assertEqual({7}, {p for _, p in asked})
+        self.assertEqual({"7-k"}, {p for _, p in asked})
 
     def test_a_client_that_never_answers_ends_and_an_act_is_not_repeated(self):
         for tool, times in (("get_dialogue", bridge.LOOKS), ("interact_npc", 1)):
             with mock.patch.object(bridge, "backend", return_value=BUSY) as asked, mock.patch.object(bridge, "session", lambda c, p, r: r), \
                     mock.patch.object(bridge, "reply") as said:
-                bridge.answer("desktop", ["http://x:1/"], {"id": 1, "method": "tools/call", "params": {"name": tool, "arguments": {"port": 7}}})
+                bridge.answer("desktop", ["http://x:1/"], {"id": 1, "method": "tools/call", "params": {"name": tool, "arguments": {"port": "7-k"}}})
             self.assertEqual(times, asked.call_count)
             self.assertTrue(said.call_args.kwargs["result"]["isError"])
 

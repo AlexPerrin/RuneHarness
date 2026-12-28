@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""desktop_login.py <devtools port> login|logout|state: drives a desktop's login screen through its devtools endpoint.
+"""desktop_login.py <port> login|logout|state: drives a desktop's login screen through its devtools endpoint.
 
 login: Play alone, the token login its Jagex session variables start; prints LOGGED_IN once the inventory widget shows
 container 93, else FAILED: <reason>. logout: the client's window mode is put back to a new client's,
 then the logout tab's button, again while the server keeps the player in (it does for some seconds after a fight). It presses
 keys and clicks nothing on the login screen: a
-ban or lock page's top button opens runescape.com. It acts only on the instance that owns the port when it starts
-(DESKTOP_DIR/run/<port - 7779>: `owner`, its server's name and claim; `guard`, the token the endpoint requires).
+ban or lock page's top button opens runescape.com. <port> is as stack/desktop.py start printed it, <devtools port>-<key>: the
+endpoint answers that key alone, whose digest is in DESKTOP_DIR/run/<devtools port - 7779>/guard, so a port that went to
+another desktop is not acted on.
 """
-import http.client, json, os, sys, threading, time, urllib.error, urllib.request
+import hashlib, http.client, json, os, sys, threading, time, urllib.error, urllib.request
 RUN = f"{os.environ.get('DESKTOP_DIR', '/mnt/c/osrs-test')}/run"
 
 LOGOUT_BUTTON = 11927560  # component.logout:logout
@@ -50,14 +51,20 @@ def halted(port):  # the client's error_game_ line, None while it has printed no
 
 
 class Gone(Exception):
-    """The instance this process started on no longer owns the port (its down removed it; another up may claim it)."""
+    """The desktop of that key is not on the port (stopped; another may be there)."""
 
 
-claim = None  # the owner file's text when the process started (main sets it): every call first checks it is unchanged
+def split(port):   # (the devtools port, the key); no key is nobody's
+    number, _, key = str(port).partition("-")
+    return int(number), key
+
+
+def digest(key):
+    return hashlib.sha256(key.encode()).hexdigest()
 
 
 def instance(port):
-    return f"{RUN}/{int(port) - 7779}"
+    return f"{RUN}/{split(port)[0] - 7779}"
 
 
 def read(port, name):  # a file of the instance on that devtools port, None when there is none
@@ -68,12 +75,13 @@ def read(port, name):  # a file of the instance on that devtools port, None when
         return None
 
 
-def owner(port):
-    return read(port, "owner")
+def there(port):   # whether the desktop on the port is the one of that key
+    return (read(port, "guard") or "").strip() == digest(split(port)[1])
 
 
-def devtoken(port):
-    return (read(port, "guard") or "").strip()
+def request(port, path, *body, **headers):
+    number, key = split(port)
+    return urllib.request.Request(f"http://127.0.0.1:{number}{path}", *body, headers={**headers, "Authorization": f"Bearer {key}"})
 
 
 class Answered(http.client.HTTPConnection):
@@ -92,12 +100,11 @@ urllib.request.install_opener(urllib.request.build_opener(AnsweredHandler))
 
 
 def call(port, name, **args):
-    req = urllib.request.Request(f"http://127.0.0.1:{port}/mcp", json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                                 "params": {"name": name, "arguments": args}}).encode(), {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-                                 "Authorization": f"Bearer {devtoken(port)}"})
+    req = request(port, "/mcp", json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}).encode(),
+                  **{"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
     while True:
-        if claim is not None and owner(port) != claim:
-            raise Gone(f"the instance on {port} changed hands")
+        if not there(port):
+            raise Gone(f"no desktop {port}: it was stopped, or never was")
         try:
             with urllib.request.urlopen(req, timeout=CONNECT) as r:
                 body = r.read().decode()
@@ -211,7 +218,7 @@ def tick(port):  # the game tick of the newest recorded event (a logged-in clien
 def logout(port):
     if state(port).get("gameState") == "LOGIN_SCREEN":
         return "LOGIN_SCREEN"
-    with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/window/fixed", headers={"Authorization": f"Bearer {devtoken(port)}"})):
+    with urllib.request.urlopen(request(port, "/window/fixed")):
         pass   # a new client's window mode, which its next login tells the server (DevtoolsOwner.java)
     for _ in range(ASKS):
         call(port, "invoke_menu_action", param0=-1, param1=LOGOUT_BUTTON, type="CC_OP", identifier=1, option="Logout")
@@ -240,10 +247,6 @@ def seen(port):
 
 def act(port, what):
     """The action's last word: LOGGED_IN, LOGIN_SCREEN, or FAILED: why."""
-    global claim
-    claim = owner(port)
-    if claim is None:
-        return f"FAILED: no desktop instance owns port {port}"
     try:
         return whole(lambda: (token if what == "login" else logout)(port))
     except (OSError, Refused, Gone) as e:

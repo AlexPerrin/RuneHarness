@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """The desktops of a test server (docs/ARCHITECTURE.md "Stack"): RuneLite through RSProx, on Windows through WSL interop.
 
-  stack/desktop.py start <name> [admin]   one more desktop on server-of-<name>, signed in and logged in; prints its devtools port
+  stack/desktop.py start <name> [admin]   one more desktop on server-of-<name>, signed in and logged in; prints its port,
+                                          <devtools port>-<key>, which names it in every call: no other caller has the key
   stack/desktop.py again <name> <port> [admin]   that desktop at a first login again, its character a new one; prints the port,
                                           another desktop's when this one keeps something of its own
   stack/desktop.py stop <name>            every desktop of that server, gone
-A desktop is one directory, DESKTOP_DIR/run/<N>, claimed by its mkdir and holding all that is known of it: owner, guard (the token
-its devtools endpoint requires), first (what it showed at its first login), launch.log, its own home. Its JVMs carry
+A desktop is one directory, DESKTOP_DIR/run/<N>, claimed by its mkdir and holding all that is known of it: owner, guard (the digest
+of the key its devtools endpoint requires), first (what it showed at its first login), launch.log, its own home. Its JVMs carry
 -Dosrstest.marker=osrs-test-run<N>; nothing without that marker is ever stopped, so never the user's own RuneLite.
 """
 import glob
@@ -199,8 +200,8 @@ def start(name: str, admin: bool = False) -> tuple:
         session, character = sign_in(state, on["hd.https"], account)
         if admin:   # read at the login
             server.sql(name, f"update accounts set rights = 'ADMINISTRATOR' where lower(account_name) = '{account}'")
-        launch(name, n, d, state, on, classpath, agent, account, session, character)
-        port = 7779 + int(n)
+        port = f"{7779 + int(n)}-{secrets.token_hex(4)}"
+        launch(name, n, d, port, state, on, classpath, agent, account, session, character)
         got = desktop_login.act(port, "login")
         if got != "LOGGED_IN":
             raise Failed(f"desktop {n}: {got}")
@@ -220,12 +221,12 @@ FORGET = """delete from account_characters c using accounts a, main.character_pr
  and lower(a.account_name) = '{}' and p.last_logout is not null returning c.id"""
 
 
-def again(name: str, port: int, admin: bool = False) -> tuple:
+def again(name: str, port: str, admin: bool = False) -> tuple:
     """That desktop as at its first login: logged out, its character gone, logged in to a new one. One that then does not show
     what it showed at first (a setting the client keeps, as the window mode) ends, its recordings kept, and another starts."""
-    n = str(port - 7779)
+    n = str(desktop_login.split(port)[0] - 7779)
     d, account = f"{DESK}/run/{n}", account_of(name, n)
-    if (n, d) not in mine(name):
+    if (n, d) not in mine(name) or not desktop_login.there(port):
         raise Failed(f"no desktop of {name} on {port}")
     got = desktop_login.act(port, "logout")
     if got == "LOGIN_SCREEN":
@@ -247,7 +248,7 @@ def again(name: str, port: int, admin: bool = False) -> tuple:
     return start(name, admin)
 
 
-def launch(name, n, d, state, on, classpath, agent, account, session, character) -> None:
+def launch(name, n, d, named, state, on, classpath, agent, account, session, character) -> None:
     """The desktop's JVMs, until its devtools endpoint listens."""
     home, port, w = f"{d}/home", 7779 + int(n), win(d)
     copy(f"{DESK}/home", home, "/E", "/XD", "screenshots", "logs", "/XF", "main_file_cache.*", PATCHED)
@@ -270,7 +271,7 @@ def launch(name, n, d, state, on, classpath, agent, account, session, character)
         f"config:\n  - id: 1\n    name: {target}\n    jav_config_url: https://127.0.0.1:{on['hd.https']}/jav_config.ws\n    varp_count: 15000\n"
         f"    revision: {on['hd.revision']}\n    modulus: {modulus}\n    game_server_port: {on['hd.game']}\n"
         f"    runelite_bootstrap_commithash: {RUNELITE[on['hd.revision']]}\n    binary_folder: openrune-qa\n")
-    open(f"{d}/guard", "w").write(secrets.token_hex(16))
+    open(f"{d}/guard", "w").write(desktop_login.digest(desktop_login.split(named)[1]))   # whoever reads it here, by the port, cannot call with it
     shutil.copyfile(f"{DESK}/jdk/lib/security/cacerts", f"{home}/trust.p12")   # the JDK's CAs and this server's certificate
     shutil.copyfile(f"{state}/token/tls.pem", f"{home}/tls.pem")
     windows(f"{DESK}/jdk/bin/keytool.exe", "-importcert", "-noprompt", "-alias", "harness", "-storepass", "changeit", "-keystore", f"{w}\\home\\trust.p12", "-file", f"{w}\\home\\tls.pem")
@@ -329,13 +330,13 @@ def remove(n: str, d: str) -> None:
     shutil.rmtree(d)   # mine() no longer lists it
 
 
-def transcripts(name: str) -> list:
-    """What RSProx recorded of each desktop of that server, as text: each is logged out, which ends its recording, and the
-    recording decoded by the RSProx it ran through."""
+def transcripts(name: str, *ports) -> list:
+    """What RSProx recorded of each desktop of that server, as text: those that run, named by their ports, are logged out, which
+    ends their recordings, and each recording is decoded by the RSProx it ran through."""
     out = []
+    for port in ports:
+        desktop_login.act(port, "logout")
     for n, d in mine(name):
-        if marked(n):   # one that another took the place of has ended
-            desktop_login.act(7779 + int(n), "logout")
         folder = f"{d}/home/.rsprox/binary"
         for i, b in enumerate(sorted(glob.glob(f"{folder}/*/*.bin"))):
             shutil.copy(b, f"{folder}/ours{i}.bin")
@@ -359,7 +360,7 @@ def main(a: list) -> int:
             port, account = start(a[1], len(a) == 3)
             print(f"LOGGED_IN {a[1]}: devtools port {port} account {account}")
         elif a[:1] == ["again"] and (len(a) == 3 or a[3:] == ["admin"]):
-            port, account = again(a[1], int(a[2]), len(a) == 4)
+            port, account = again(a[1], a[2], len(a) == 4)
             print(f"LOGGED_IN {a[1]}: devtools port {port} account {account}")
         elif a[:1] == ["stop"] and len(a) == 2:
             print(f"stopped {stop(a[1])} of {a[1]}")

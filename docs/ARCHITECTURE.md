@@ -210,8 +210,10 @@ another port than upstream's own test server), no idle logout (a run's client id
 256 beside 255, every new character a member.
 
 `stack/desktop.py start <name>` adds a desktop: signed in through that server's Central as an account of its own, logged in with
-Play alone, its devtools port printed. A desktop is one directory, `DESKTOP_DIR/run/<N>`, claimed by its mkdir and holding all
-that is known of it: `owner`, `guard` (the token its devtools endpoint requires), `launch.log`, its home. `stop` ends the JVMs
+Play alone, its `port` printed: `<devtools port>-<key>`, which names it in every call, its devtools endpoint answering that key alone
+(stack/DevtoolsOwner.java). The key is made at the start and only printed, so a script with the port of a desktop that is gone is
+refused by the one that has the port now, whatever it reads there. A desktop is one directory, `DESKTOP_DIR/run/<N>`, claimed by its mkdir and holding all
+that is known of it: `owner`, `guard` (the digest of its key), `launch.log`, its home. `stop` ends the JVMs
 carrying that desktop's marker and no other, then removes the directory. It opens no URL (stack/DevtoolsOwner.java), its
 launcher takes a local target only, and one found connected to an address of a Jagex host is stopped.
 
@@ -230,6 +232,8 @@ deletes none of it: it goes at the `stop`, and before the next start on that por
 One phone runs at a time on this machine: a start takes a flock (`state/emulator-port.lock` of the main checkout) that the emulator's launcher inherits,
 so it is held until the emulator ends, whatever became of the start. The next start waits, naming the mobile it waits for, and first ends an emulator whose launcher was killed.
 A `--check` that would wait for the mobile its own run left up exits 75 and names it.
+A start passes over the port, so the serial, that a live run's mobile or its check's was the last to have (`state/emulator-port.lock.<port>`
+names it): adb asks no caller for a key, and a script of that run may still name the serial.
 
 `stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
 tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`, a player; `mobile_admin`, an administrator), each when a change first

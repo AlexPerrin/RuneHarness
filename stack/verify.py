@@ -29,7 +29,7 @@ READS = {"at_tile": {"x", "y", "range"}, "npc_dead": NPC, "interface_open": {"in
          "container": {"containerId", "itemId"}, "action": {"filter"}}
 
 
-WHERE = {"port", "serial", "guard"}   # what names the change's own client: given at the replay, never by a step
+WHERE = {"port", "serial"}   # what names the change's own client: given at the replay, never by a step
 
 
 class NoClient(Exception):

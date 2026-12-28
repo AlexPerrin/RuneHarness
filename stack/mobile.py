@@ -7,7 +7,8 @@
                                            server, with an account of its own; CLIENT_BUILD: the directory of the client.apk and devtools.jar it runs
   stack/mobile.py again <name> [admin] [as <who>]  that mobile's app as newly installed, logged in with a new account; prints its serial
   stack/mobile.py stop <name> [as <who>]   gone
-One phone runs at a time on this machine: a start waits for the one before it to end, and says for whose.
+One phone runs at a time on this machine: a start waits for the one before it to end, and says for whose. A serial is not given
+to another while a run that had it lives: adb asks no caller who it is, and a script of that run may still name it.
 What runs is state/stack/<name>/mobile[-<who>]/: serial, emulator.pid and relay.pid (Windows'), launcher and owner (processes here), their logs. The emulator resumes the
 prepared phone read-only, so nothing of a run stays on it. Its only resolver and way out are stack/allow.py; the app is not
 installed before every other host was seen to be out of reach.
@@ -249,6 +250,17 @@ def alone(d: str):
         yield lock
 
 
+def had(port: int, d: str) -> bool:
+    """Another's serial still: a live run's phone, or its check's, was the last on that port."""
+    try:
+        with open(f"{ONE_PHONE}.{port}") as f:
+            last = f.read()
+    except FileNotFoundError:
+        return False
+    names = [last.split("/")[-2], last.split("/")[-1].removeprefix("mobile").removeprefix("-")]   # its server's and its own (directory)
+    return last != d and any(n == c or n.startswith(c + "-") or n in checks(c) for c in (r["change"] for r in store.live_runs(store.connect())) for n in names)
+
+
 def listens(d: str, starts) -> str:
     """The Windows pid of its emulator once it listens on its port, '' when what starts it ended before."""
     while not (pid := read(d, "emulator.pid")) and starts():
@@ -262,9 +274,11 @@ def listens(d: str, starts) -> str:
 def emulator(d: str, dns: str, avd: str, lock, *flags):
     """An emulator of that phone, booted: its adb. Its launcher inherits the lock and ends with it, so the lock is held as long as it runs."""
     busy = listening()
-    port = next((p for p in range(5560, 5600, 2) if p not in busy and p + 1 not in busy), 0)
+    port = next((p for p in range(5560, 5600, 2) if p not in busy and p + 1 not in busy and not had(p, d)), 0)
     if not port:
         raise Failed("no free emulator port in 5560-5598")
+    with open(f"{ONE_PHONE}.{port}", "w") as f:
+        f.write(d)
     mine = temps(str(port))
     shutil.rmtree(mine, ignore_errors=True)   # nothing runs on the port: what is there is left of one that died
     os.makedirs(mine, exist_ok=True)

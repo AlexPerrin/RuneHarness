@@ -42,13 +42,13 @@ def clients(name: str, on: set, up: dict) -> dict:
     """What tells verify.py each client's port, all at once: one that is up (its answer of before) is at a first login again, another starts."""
     def words(c):
         was = next((json.loads(up[k]) for x in (PHONE if c in PHONE else [c]) if (k := f"HD_{x.upper()}") in up), {})
-        return ["again", name, *([str(was["port"])] if "port" in was else [])] if was else ["start", name]
+        return ["again", name, *([was["port"]] if "port" in was else [])] if was else ["start", name]
     runs = {c: subprocess.Popen([sys.executable, os.path.join(HERE, START[c][0]), *words(c), *START[c][2:]], stdout=subprocess.PIPE, text=True) for c in sorted(on)}
     said = {c: p.communicate()[0] for c, p in runs.items()}
     if bad := [c for c, p in runs.items() if p.returncode]:
         raise server.Failed(said[bad[0]].strip())
     named = {c: re.search(rf"\b{START[c][1]} (\S+)", said[c])[1] for c in on}
-    return {f"HD_{c.upper()}": json.dumps({START[c][1]: int(v) if v.isdigit() else v}) for c, v in named.items()}
+    return {f"HD_{c.upper()}": json.dumps({START[c][1]: v}) for c, v in named.items()}
 
 
 def main(slugs: list) -> int:
@@ -69,7 +69,7 @@ def main(slugs: list) -> int:
                     raise server.Failed(f"verify.py could not play {s}")
                 if one.returncode not in (0, 1):
                     break
-            return r if r.returncode else beside(r)
+            return r if r.returncode else beside(r, [v["port"] for v in map(json.loads, up.values()) if "port" in v])
         except server.Failed:   # a client that could not sign in says only that: the server's log, gone with it, has the reason
             with open(os.path.join(server.STATE, name, "failed-server.log"), "w") as f:
                 f.write(server.logs(name))
@@ -79,11 +79,11 @@ def main(slugs: list) -> int:
             mobile.stop(name)
             server.down(name)
 
-    def beside(r: subprocess.CompletedProcess) -> subprocess.CompletedProcess:
+    def beside(r: subprocess.CompletedProcess, ports: list) -> subprocess.CompletedProcess:
         """The scenarios passed: what our server sent after each recorded option, against the official recordings of it."""
         recorded = {(s, x["id"], op): ids for s in slugs for x in changes[s].criteria for op, ids in x.get("recorded", {}).items()}
         folder = os.environ.get("HD_RECORDINGS", "")
-        ours = desktop.transcripts(name) if recorded and folder else []
+        ours = desktop.transcripts(name, *ports) if recorded and folder else []
         for (s, id, op), ids in recorded.items() if ours else ():
             official = [open(p, errors="replace").read() for i in ids if os.path.exists(p := os.path.join(folder, i + ".txt"))]
             why = ab.compare(ours, official, op)

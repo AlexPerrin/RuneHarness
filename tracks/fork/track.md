@@ -19,8 +19,8 @@ applies the same commits to upstream. Run commands from the harness's root.
 The last line of a `--check` that passed names the tree; one its scenarios refused printed it first.
 - `python3 stack/server.py up <slug> <tree>`: its server, a fresh database, live's rates. `log <slug> <regex>`; `resume <slug>`
   restarts it on its database; `down <slug>`. Quests are `respect-progress`; `assume-completed` as a third argument skips them.
-- `python3 stack/desktop.py start <slug> [admin]`: one more desktop, logged in; it prints the `port` every
-  `osrs-devtools-desktop` call takes. A member, or an administrator who can use commands (`::tele`, `::item`). `stop <slug>`: all.
+- `python3 stack/desktop.py start <slug> [admin]`: one more desktop, logged in; it prints the `port`, `<n>-<key>`, every
+  `osrs-devtools-desktop` call takes, and a script's own (`stack/desktop_login.py` `call`): no other names it. A member, or an administrator who can use commands (`::tele`, `::item`). `stop <slug>`: all.
 - `python3 stack/mobile.py start <slug> [admin]`: our Android app, a player or an administrator; its `serial` goes to `osrs-devtools-mobile`. `stop <slug>`.
 - Read state with the devtools' data tools; a screenshot only for how something is drawn. Take down what you brought up.
 

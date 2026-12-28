@@ -1,188 +1,186 @@
-<p align="center"><img src="docs/assets/logo.svg" width="140" alt="RuneHarness logo"></p>
+<h1 align="center">
+  <img src="docs/assets/logo.svg" width="150" alt=""><br>
+  RuneHarness
+</h1>
 
-<h1 align="center">RuneHarness</h1>
+<p align="center"><b>Armour for your changes: build, verify, ship.</b></p>
 
-<p align="center"><b>Armour for your changes: build, verify, ship.</b><br>
-An agent harness that takes code changes from idea to merged PR or release, with a human approving every public act.</p>
+<p align="center">
+An agent harness for <a href="https://claude.com/claude-code">Claude Code</a> that takes a change from an idea to running software.<br>
+Agents write the code. Programs prove it on a real server and client. Nothing goes public until you say yes.
+</p>
 
-<p align="center"><a href="LICENCE">ISC licence</a> · Python 3 · SQLite</p>
+<p align="center">
+  <a href="#usage">Usage</a> ·
+  <a href="#repositories">Repositories</a> ·
+  <a href="#the-inverted-pyramid">How it decides</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#procedures">Procedures</a> ·
+  <a href="#licence">Licence</a>
+</p>
 
 ---
 
-RuneHarness coordinates Claude Code agents that work on two products, overnight and across days, and publishes their
-work only when you say yes.
+## Usage
 
-| product | repos |
+> [!NOTE]
+> RuneHarness runs one setup today: Linux under WSL 2, with the clients on the Windows side. The paths in `hd.yaml` and some of
+> the scripts in `stack/` are that machine's, so expect to adapt them to yours.
+
+### You need
+
+- [Claude Code](https://claude.com/claude-code), `git`, `tmux`, and the [GitHub CLI](https://cli.github.com), signed in
+- Python 3 with PyYAML
+- Docker, for the test servers
+- To replay changes: RuneLite and RSProx on Windows, and an Android emulator
+- To build the client and the server: what [each repository](#repositories) asks for
+
+### Start it
+
+```sh
+git clone https://github.com/AlexPerrin/RuneHarness && cd RuneHarness
+./check                    # the harness's own tests
+```
+
+Point `hd.yaml` at your clones, and list under `drives` the ones it may push. Then start two sessions, each in a terminal of its own:
+
+```sh
+harness/orchestrator.sh    # does the work: starts agents, lands and deploys changes
+harness/driver.sh          # talks to you
+```
+
+Both run in `tmux` and can be followed from your phone. Run the same command to come back to one.
+
+### Work with it
+
+You only talk to the **driver**, in plain words:
+
+| You say | What happens |
 |---|---|
-| **Client**: RuneLite plugins inside the official OSRS Android app | [RuneLight](https://github.com/AlexPerrin/RuneLight) |
-| **Server**: the [OpenRune](https://github.com/OpenRune) test server, with contributions sent upstream | [OpenRune-Server](https://github.com/AlexPerrin/OpenRune-Server), [-Central-Server](https://github.com/AlexPerrin/OpenRune-Central-Server), [-FileStore](https://github.com/AlexPerrin/OpenRune-FileStore) |
+| "What's next?" | It shows what is running and what waits for you |
+| "Snares stay on the ground after they collapse, fix it" | It files a change, and an agent picks it up |
+| "Show the card" | You see exactly what would be made public, word for word |
+| "Approve" | That card is published, and nothing else |
+| "Hold it" or "Close it" | The work waits, or ends |
 
-It is neither product's code; it is the machinery that moves their changes to their live targets.
+Work lands on your own test server without asking. A pull request, a comment or a release always waits for your yes.
+
+The same is there on the command line:
+
+```sh
+python3 harness/hd.py                 # every open change and its next step
+python3 harness/hd.py progress        # how much of each product is done
+python3 harness/hd.py card <feature>  # what a publish would post
+```
+
+### Who does what
+
+| Role | What it does |
+|---|---|
+| **You** | Decide what is wanted, answer questions, approve what goes public |
+| **Driver** | Your console. Does what you say, and nothing on its own |
+| **Orchestrator** | Runs the loop: starts agents, lands and deploys their work, stops one that goes astray |
+| **Dev** | Writes down what done means, then builds it |
+| **QA** | Judges what no program can show, and never its own code |
+
+## Repositories
+
+RuneHarness builds two things together: a mobile client that runs RuneLite plugins, and the test server it plays on.
+
+| What it builds | |
+|---|---|
+| [RuneLight](https://github.com/AlexPerrin/RuneLight) | RuneLite plugins inside the official Old School RuneScape Android app |
+| [OpenRune-Server](https://github.com/AlexPerrin/OpenRune-Server) | The test server. A fork of [OpenRune/OpenRune-Server](https://github.com/OpenRune/OpenRune-Server) |
+| [OpenRune-Central-Server](https://github.com/AlexPerrin/OpenRune-Central-Server) | Accounts, login and the world link. A fork of [OpenRune/OpenRune-Central-Server](https://github.com/OpenRune/OpenRune-Central-Server) |
+| [OpenRune-FileStore](https://github.com/AlexPerrin/OpenRune-FileStore) | The game cache library. A fork of [OpenRune/OpenRune-FileStore](https://github.com/OpenRune/OpenRune-FileStore) |
+
+| What it builds with | |
+|---|---|
+| [RSProt](https://github.com/blurite/rsprot) | The network protocol library the server uses, through [our fork](https://github.com/AlexPerrin/rsprot) with the Android protocol |
+| [RSProx](https://github.com/blurite/rsprox) | The proxy desktop clients connect through. Its recordings of the official game are what a replay is compared with |
+| [OpenRune Developer Tools](https://github.com/OpenRune/OpenRune-Developer-Tools) | The RuneLite plugin that lets an agent drive and read a desktop client |
+| [RuneLight devtools](https://github.com/AlexPerrin/RuneLight/blob/main/tools/devtools_mcp.py) | The same for the Android app |
+| [osrs-mcp](https://github.com/OpenRune/OpenRune-Server/tree/main/tools/osrs-mcp) | Wiki, cache and symbol lookups for agents |
+| [RuneLite](https://github.com/runelite/runelite) | The desktop client, and the API that RuneLight implements |
 
 ## The inverted pyramid
 
-Every decision is made in the cheapest, most certain layer that can make it. An agent's judgment is the last resort.
+Agents are capable, but they forget, they repeat work, and they cannot judge their own results. So every decision goes to the
+cheapest and most certain layer that can make it, and an agent's judgment carries only what is left.
 
-<p align="center"><img src="docs/assets/pyramid.svg" width="720" alt="An inverted pyramid of four layers, widest at the top: code, check, replay, prose"></p>
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pyramid-dark.svg">
+  <img src="docs/assets/pyramid-light.svg" alt="An inverted pyramid of four layers, widest at the top: code, check, replay, prose">
+</picture></p>
 
-| layer | decides |
-|---|---|
-| **code** | each change's next step; criteria a program can write from the wiki; whether live already has it; custom ids; merge, push, deploy; what an agent may not do |
-| **check** | the product's `./check`; that a change touches only what its criteria name; that the criteria are steps a client can play |
-| **replay** | the change's scenarios on a real server and client, compared with recordings of the official game where one shows the same act |
-| **prose** | the code itself, criteria no program can write, and a review of what no program can show |
+| Layer | What it decides | What it costs |
+|---|---|---|
+| **Code** | The next step of every change, whether there is anything to build, the merge, what gets published | Under a second |
+| **Check** | Whether it builds, passes its tests, boots, and touches only what it said it would | Minutes of machine time |
+| **Replay** | Whether it works when played on a real server and client, and matches recordings of the official game | Minutes of machine time |
+| **Prose** | The code itself, and what no program can show | All of the tokens |
 
-Agents' words are never evidence: only commits, trees, files, GitHub state and processes are. A step an agent repeats is moved
-up the pyramid, where it costs no tokens and cannot be forgotten.
+When an agent does the same thing twice, that step moves up:
+
+| Step | It was | It is now |
+|---|---|---|
+| Say what a dialogue or shop must do | An agent's run | Generated from the wiki |
+| Find out if there is anything to build | An agent reading code | One read of the live code, then one replay |
+| Review a change | An agent, every time | Only where no program can decide |
+| Test a release on a device | Two dozen steps by hand | One command |
 
 ## Architecture
 
-**A step is never remembered, it is derived.** `hd` reads the facts and prints the one step each change is due, with the command
-for it. The step writes a new fact, and the next one follows from that. A landing asked for twice is done once, and a session
-that dies loses no decision: the next list shows its step again.
+**A step is never remembered, it is derived.** `hd` reads the facts and works out the one step each change is due. Doing that step
+writes a new fact, and the next step follows from it. Ask for a step twice and it is done once. End a session at any point and
+the next one picks up from what was recorded.
 
-```mermaid
-flowchart LR
-  subgraph facts [Facts, kept where they happened]
-    F1["changes/<br/>definition, criteria, questions"]
-    F2["git<br/>ready marks, verdicts, what is live"]
-    F3["state/hd.db<br/>runs, cards, approvals"]
-  end
-  facts --> HD["hd<br/>derives the next step"]
-  HD --> RUN["a run: dev or qa<br/>criteria, code, a verdict"]
-  HD --> LAND["land.py<br/>merge, check, replay, push, deploy"]
-  HD --> CARD["a card<br/>its exact texts"]
-  CARD --> YOU{{"you approve"}} --> PUB["hd publish"]
-  RUN & LAND & PUB -->|a new fact| facts
-  classDef code fill:#e3ecf8,stroke:#1d4f91,color:#16202b
-  classDef check fill:#dcf1ee,stroke:#0f766e,color:#16202b
-  classDef prose fill:#f7e1e7,stroke:#a3324e,color:#16202b
-  classDef user fill:#ffffff,stroke:#16202b,color:#16202b
-  class HD,CARD,PUB code
-  class LAND check
-  class RUN prose
-  class YOU user
-```
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+  <img src="docs/assets/architecture-light.svg" alt="Facts feed hd, which derives the next step; an agent run, land.py or hd publish performs it and writes a new fact">
+</picture></p>
 
-What done means is kept the same way: each product has a list of units (a dialogue, a shop, an API method, a packet), each
-naming the source that shows it in the official game. `hd progress` counts how many are true of what runs.
-
-## Procedure trees
-
-Blue is code, green a check, orange a replay, red an agent, white you.
-
-### A change, from filed to live
-
-```mermaid
-flowchart TD
-  FILE["file the change"] --> CRIT["freeze what done means<br/>generated, or written by the dev"]
-  CRIT --> HAS{"live already<br/>does it?"}
-  HAS -->|yes| CLOSED(["closed: nothing to build"])
-  HAS -->|no| CODE["dev writes the code"]
-  CODE --> CHECK["merge with live, check"]
-  CHECK --> REPLAY["replay its scenarios"]
-  CHECK & REPLAY -->|refused| CODE
-  REPLAY --> READY["mark the commit ready"]
-  READY --> ASK{"anything only a<br/>reader can judge?"}
-  ASK -->|yes| JUDGE["qa judges it"]
-  JUDGE -->|fail| CODE
-  ASK -->|no| LAND["land: merge, check, replay"]
-  JUDGE -->|pass| LAND
-  LAND -->|refused| CODE
-  LAND --> LIVE(["push, deploy: live"])
-  classDef code fill:#e3ecf8,stroke:#1d4f91,color:#16202b
-  classDef check fill:#dcf1ee,stroke:#0f766e,color:#16202b
-  classDef replay fill:#f8ead6,stroke:#a35a00,color:#16202b
-  classDef prose fill:#f7e1e7,stroke:#a3324e,color:#16202b
-  class FILE,CRIT,READY,ASK,LIVE,CLOSED code
-  class CHECK,LAND check
-  class HAS,REPLAY replay
-  class CODE,JUDGE prose
-```
-
-A check or replay that passed is reused while the tree is the same. A problem found on the way becomes a change of its own.
-
-### From live to the public
-
-```mermaid
-flowchart TD
-  LIVE(["live changes"]) -->|a feature| PR["dev packages the PR<br/>and writes its texts"]
-  LIVE -->|a release| APK["build the release APK"]
-  PR --> ALONE["check the PR alone<br/>on upstream main"]
-  APK --> USED["replay the APK<br/>as released"]
-  ALONE -->|refused| PR
-  ALONE & USED --> TEXTS["qa reads the texts<br/>against the commit"]
-  TEXTS --> CARD["card"] --> YOU{{"you approve"}}
-  YOU --> PUBLISH["publish, step by step"]
-  PUBLISH --> OUT(["upstream PR, or release"])
-  OUT -->|a maintainer comments| NEW["a new change<br/>on the same PR"]
-  classDef code fill:#e3ecf8,stroke:#1d4f91,color:#16202b
-  classDef check fill:#dcf1ee,stroke:#0f766e,color:#16202b
-  classDef replay fill:#f8ead6,stroke:#a35a00,color:#16202b
-  classDef prose fill:#f7e1e7,stroke:#a3324e,color:#16202b
-  classDef user fill:#ffffff,stroke:#16202b,color:#16202b
-  class LIVE,CARD,PUBLISH,OUT,NEW code
-  class ALONE,APK check
-  class USED replay
-  class PR,TEXTS prose
-  class YOU user
-```
-
-[docs/PROCEDURES.md](docs/PROCEDURES.md) has every step with its id, what implements it and what it cost in logged runs.
-
-## Roles
-
-| role | does |
+| Part | What it does |
 |---|---|
-| **driver** | your console: shows cards and questions, does what you say, nothing on its own |
-| **orchestrator** | the autonomous loop: spawns runs, runs every landing and deployment |
-| **dev** | writes a change's criteria, then builds it |
-| **qa** | judges the criteria no program can show; never writes the code it checks |
-| **reader** | read-only lookups for a run |
+| [`harness/`](harness) | `hd.py` derives the steps, `land.py` is the only way onto a live branch, `publish.py` carries out what you approved |
+| [`stack/`](stack) | Brings up a test server and its clients, plays the scenarios, and compares them with the recordings |
+| [`changes/`](changes) | One folder per change, and each product's definition of done |
+| [`tracks/`](tracks) | The rules and scripts of each repository |
+| [`mcp/`](mcp) | The tools agents use to look things up and to drive the clients |
+| [`.claude/`](.claude) | The agents and their skills |
 
-## Layout
+**Done is a list.** Each product is split into units, such as a dialogue, a shop, a packet or an API method. Each one names the source
+that shows it in the official game: the wiki, the cache or a recording. A unit counts once it is true of what runs, and
+`hd progress` keeps the score.
 
-```
-harness/   hd (the list, the commands), facts, land, room, ids, upstream, publish, store, hook, apart, kpi; brief/ (a run's procedure)
-stack/     the test server, desktop and mobile; scenario replay; the definition and its generators
-changes/   one folder per change; definition/ holds each product's definition of done
-tracks/    each repo's rules and scripts
-mcp/       osrs-mcp (cache, wiki, gamevals) and the devtools front for mobile and desktop
-.claude/   agents and skills
-docs/      PROBLEM, REQUIREMENTS, ARCHITECTURE: the source of truth; PROCEDURES: every step and its logged cost
-check      this repo's checks
-```
+## Procedures
 
-## Quick start
+Most of a change's life needs no agent. Programs check that there is something to build, one agent builds it, and programs
+land it.
 
-```
-python3 harness/hd.py            # the list: each change and its next step
-python3 harness/hd.py progress   # how much of each definition of done is true of what runs
-./check                          # every test, over throwaway repos
-```
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-dark.svg">
+  <img src="docs/assets/loop-light.svg" alt="The loop for one change: programs before any agent, one dev run, then the landing">
+</picture></p>
 
-Run the loop in one terminal: `harness/orchestrator.sh`. Chat with the driver in another: `harness/driver.sh`. Each runs
-in its own tmux session; run it again to reattach.
-Public acts wait for your explicit approval, given in the driver console.
+Different work takes a different route. The costs are from logged runs.
 
-## Documentation
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/routes-dark.svg">
+  <img src="docs/assets/routes-light.svg" alt="Seven routes work takes, each a chain of steps coloured by layer">
+</picture></p>
 
-- [docs/PROBLEM.md](docs/PROBLEM.md): what the harness is for, the workflow, the goals
-- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): requirements
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the parts, where each fact lives
-- [docs/PROCEDURES.md](docs/PROCEDURES.md): every step of routine work, what implements it, what it cost
-- [CLAUDE.md](CLAUDE.md): the rules every session runs under
+A maintainer's comment on a pull request becomes a new change, and takes the same route back.
 
-## Safety
-
-- Nothing is published upstream or released without your explicit approval of the exact texts.
-- Client builds never contact Jagex or RuneScape servers; every APK goes through the telemetry patch.
-- Your own RuneLite profile is never read or modified: the sessions see an empty folder in its place.
+**Read more:** [the problem](docs/PROBLEM.md) · [requirements](docs/REQUIREMENTS.md) · [architecture](docs/ARCHITECTURE.md) ·
+[every procedure and its logged cost](docs/PROCEDURES.md)
 
 ## Disclaimer
 
-RuneHarness is an independent fan project. It is not affiliated with, endorsed by or sponsored by Jagex Ltd.
+RuneHarness is an independent fan project. It is not affiliated with, endorsed by or sponsored by Jagex Ltd, RuneLite or OpenRune.
 RuneScape and Old School RuneScape are trademarks of Jagex Ltd. The logo is original artwork.
+
+The clients it builds and runs are for private test servers, and never contact Jagex or RuneScape servers.
 
 ## Licence
 

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 944 378" role="img" aria-label="An inverted pyramid of four layers, widest at the top: code, check, replay, prose">
+<rect x=".75" y=".75" width="942.5" height="376.5" rx="10" fill="#ffffff" stroke="#d3dae2" stroke-width="1.5"/>
+<g transform="translate(22 22)" color="#16202b">
+  <polygon points="40,20 860,20 790,90 110,90" fill="#e3ecf8" stroke="#1d4f91" stroke-width="1.5"/>
+  <polygon points="118,98 782,98 712,168 188,168" fill="#dcf1ee" stroke="#0f766e" stroke-width="1.5"/>
+  <polygon points="196,176 704,176 634,246 266,246" fill="#f8ead6" stroke="#a35a00" stroke-width="1.5"/>
+  <polygon points="274,254 626,254 556,314 344,314" fill="#f7e1e7" stroke="#a3324e" stroke-width="1.5"/>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#16202b">
+    <text x="450" y="50" font-size="17" font-weight="600">Code: the mistake cannot be made</text>
+    <text x="450" y="73" font-size="13">the next step is derived · a card publishes only what it names</text>
+    <text x="450" y="128" font-size="17" font-weight="600">Check: a program refuses it</text>
+    <text x="450" y="151" font-size="13">lint, build, tests, boot · the scope of the change</text>
+    <text x="450" y="206" font-size="17" font-weight="600">Replay: the built thing is played</text>
+    <text x="450" y="229" font-size="13">scenarios on a real server and client</text>
+    <text x="450" y="281" font-size="16" font-weight="600">Prose: an agent judges</text>
+    <text x="450" y="301" font-size="12.5">what no program can show</text>
+  </g>
+</g>
+</svg>

@@ -107,8 +107,29 @@ def card_head(pkgs: list) -> str:
     return pkgs[0]["head"] if len(pkgs) == 1 else hashlib.sha256("".join(sorted(p["head"] for p in pkgs)).encode()).hexdigest()
 
 
-def package(c, pr) -> dict:
-    """A package as the card takes it: its marked head and the texts in its folder."""
+def takes(c, pr: dict) -> bool:
+    """A card of the feature has something to do for this package: its PR is not merged, and a replaced one has a PR to close."""
+    return not pr.get("merged_at") and bool(pr or not c.replaced)
+
+
+def replacement(c, parts: list) -> str | None:
+    """The one comment a replaced PR is closed with: each part's title, with its PR where that is open or merged and as plain
+    text where it is not; None when GitHub did not answer."""
+    out = []
+    for p in parts:
+        pr = pr_of(p)
+        if pr is None:
+            return None
+        there = pr and (pr["state"] == "open" or pr["merged_at"])
+        out.append("- " + ((pr["title"] if there else p.read("pr-title.txt").strip()) or p.feature)
+                   + (f" ({'' if p.repo.upstream == c.repo.upstream else p.repo.upstream}#{pr['number']})" if there else ""))
+    return "Closing this PR, replaced by:\n\n" + "\n".join(out)
+
+
+def package(c, pr, comment="") -> dict:
+    """A package as the card takes it: its marked head and the texts in its folder; of a replaced one, the comment it is closed with."""
+    if c.replaced:   # its own head for the approval: one given to the PR's commit is not one to close it
+        return {"slug": c.slug, "repo": c.repo.key, "head": hashlib.sha256(f"close {pr['head']}".encode()).hexdigest(), "pr": pr, "closing": comment}
     names = [n for n in (os.listdir(c.dir) if os.path.isdir(c.dir) else ()) if n.startswith(("pr-", "release-")) and n.endswith((".md", ".txt"))]
     held = os.path.join(os.environ.get("HD_EVIDENCE") or os.path.join(ROOT, "evidence"), c.slug, "assets")   # what a release attaches: every file the dev built there
     assets = [{"path": os.path.join(held, n), "sha256": hashlib.sha256(open(os.path.join(held, n), "rb").read()).hexdigest()} for n in sorted(os.listdir(held))] if os.path.isdir(held) else []
@@ -119,10 +140,14 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
     """One card for the feature's packages (sister PRs, one per repo), each pkg {slug, repo, head, pr, texts}: per
     package push (unless its PR is at its head) → pr (open a draft) | edit (title or body differ) → ci (if pushed or
     draft); then each package's comment (pr-comment.md, then each pr-reply-<id>.md not yet answered) and ready (if new
-    or draft). INSERT OR IGNORE the card and its publish_step rows; returns the card id."""
+    or draft). A replaced one: its comment, then its close. INSERT OR IGNORE the card and its publish_step rows; returns the card id."""
     steps, t, tail, head = [], {}, [], card_head(pkgs)
     for p in pkgs:
-        T, pr, texts, k = repos[p["repo"]], p["pr"], p["texts"], {"repo": p["repo"], "slug": p["slug"]}
+        T, pr, texts, k = repos[p["repo"]], p["pr"], p.get("texts", {}), {"repo": p["repo"], "slug": p["slug"]}
+        if "closing" in p:
+            t[p["slug"]] = {"comment": p["closing"]}
+            steps += [{"name": "comment", "pr": pr["number"], **k}, {"name": "close", "pr": pr["number"], **k}]
+            continue
         if T.releases:   # the tag, a draft, each file, then the release: no one sees it before its files are there
             t[p["slug"]] = {"tag": texts.get("release-tag.txt", "").strip(), "title": texts.get("release-title.txt", "").strip(), "notes": texts.get("release-notes.md", "")}
             if not t[p["slug"]]["tag"] or not p.get("assets"):
@@ -187,6 +212,7 @@ def render(db, c, repos) -> str:
                 "ci": lambda: f"CI at {s['head'][:7]}",
                 "comment": lambda: f"comment   ── text ──\n{x['comment']}",
                 "ready": lambda: "ready for review",
+                "close": lambda: "close the PR",
                 "tag": lambda: f"tag {s['tag']} at {s['head'][:7]}",
                 "draft": lambda: f"draft release   ── title ──  {x['title']}\n── notes ──\n{x['notes'].rstrip()}",
                 "asset": lambda: f"attach {os.path.basename(s['path'])}   sha256 {s['sha256']}",
@@ -247,8 +273,16 @@ def publish(db, card_id: int, repos: dict) -> str:
                 if not result["ok"]:
                     return f"stopped: CI at {s['head'][:7]} failed: {', '.join(result['failed'])}"
             elif s["name"] == "comment":
-                r = write("POST", f"repos/{up}/issues/{pr}/comments", {"body": x["comment"]})
+                since = db.execute("SELECT min(at) FROM card WHERE feature=? AND head=?", (c["feature"], c["head"])).fetchone()[0]
+                there = read(f"repos/{up}/issues/{pr}/comments?per_page=100&since={since.replace('+00:00', 'Z')}")
+                if there is None:
+                    return "stopped: GitHub did not answer the comments read"
+                same = lambda text: text.replace("\r\n", "\n").strip() == x["comment"].strip()   # posted by a publish killed before it logged it, or by a card refused after it
+                r = next((y for y in there if y["user"]["login"] == OWNER and same(y["body"])), None) or write("POST", f"repos/{up}/issues/{pr}/comments", {"body": x["comment"]})
                 result = {"comment": r.get("id")}
+            elif s["name"] == "close":
+                write("PATCH", f"repos/{up}/pulls/{pr}", {"state": "closed"})
+                result = {"closed": pr}
             elif s["name"] == "tag":
                 r = subprocess.run(["git", "-C", T.path, "push", "-q", T.remote, f"{s['head']}:refs/tags/{s['tag']}"], capture_output=True, text=True)
                 if r.returncode:

@@ -162,7 +162,9 @@ launcher takes a local target only, and one found connected to an address of a J
 it: Agent_Lite booted once by the installed emulator and saved, named after that emulator's version, and made again when it changes. Its only resolver and way out are stack/allow.py (two RuneLite hosts); before the APK is installed, every other host is seen
 not to resolve and no public address to connect. The APK (`state/client/`) must carry the server's key pair, `state/key`, and be
 of its revision. The sign-in (`stack/mobile_login.py`) waits only while the system, the app, Chrome or the
-server is seen to owe the next screen (its `OWED`, each with the fact that ends the wait); any other screen it has no act for, one that could not be
+server is seen to owe the next screen (its `OWED`, each with the fact that ends the wait). A wait on the game counts the game's own
+cycles through its devtools: 3,000 of them, twice the silence after which the client itself drops an update connection, with no
+new state, page or loading text is a game that hangs, exit 75. Any other screen it has no act for, one that could not be
 read or did not take its one tap or text among them, is read once more and then ends the start with exit 75 and the activity in front, as a screen it
 cannot name does at once, its log kept as `failed.logcat`. `stop` ends the emulator while it still holds its port, and its DNS relay.
 

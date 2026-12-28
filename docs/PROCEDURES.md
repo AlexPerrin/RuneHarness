@@ -268,6 +268,7 @@ Each line: what is done more than once, or by an agent where a program could; th
 | 31 | `use_item` finds no 'Use' among an item's options on this client | Fairy chef: a question, a menu workaround, an unsteady replay (226 s) | closed on the copy: `client-devtools-use-item` landed after one run and three replays; the real client repo takes it at the cutover |
 | 32 | A symbol merely mentioned in live's code was taken for a handler of its option | the first `hd measure`: 11 of 12 premises refused | closed: `stack/code.py` prints `<symbol>:op<n>` for a registered handler; only that is `measure` |
 | 33 | A test account's name was a hash's letters, and Central refuses a name that spells a listed word | Anwen: a run ended on a 401 at every sign-in | closed: the name is digits |
+| 34 | The scripted sign-in waits without end on a game that hangs in a state it knows | a start at 'Loaded world map' (raw 5): 26 min, its cycles going on | closed: the game's cycles are counted while nothing it logs or draws of its loading moves; the same hang made again ended in 166 s, exit 75 (`HUNG`) |
 
 ## 5. Where the cost is
 

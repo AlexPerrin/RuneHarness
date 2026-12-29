@@ -93,11 +93,11 @@ class Generated(unittest.TestCase):
     def test_previous_straight_under_an_option_is_the_menu_before_and_after_an_answer_the_one_it_is_on(self):
         text = ("==Standard dialogue==\n* '''Bob:''' Which?\n* {{topt|Small.}}\n** '''Bob:''' Here.\n** {{tact|previous}}\n* {{topt|Next.}}\n** {{tselect|Select an option}}\n"
                 "** {{topt|Large.}}\n*** '''Bob:''' Here.\n*** {{tact|previous}}\n** {{topt|Previous.}}\n*** {{tact|previous}}\n** {{topt|Next.}}\n"
-                "*** {{topt|Huge.}}\n**** '''Bob:''' Here.\n**** {{tact|previous2}}\n*** {{topt|Something else.}}\n**** {{tact|previous}}\n*** {{topt|Back to two.}}\n**** {{tact|previous2}}\n")
+                "*** {{topt|Huge.}}\n**** '''Bob:''' Here.\n**** {{tact|previous2}}\n*** {{topt|Something else.}}\n**** {{tact|previous}}\n")
         ends = [[o["text"] for o in r["steps"][-1]["expect"]["options"]] for r in dialogue.criteria("Bob", text, "day")]
         one, two = ["Small.", "Next."], ["Large.", "Previous.", "Next."]
-        self.assertEqual(ends, [one, two, one, two, two, two])
-        self.assertEqual(dialogue.stops(text), (6, {}))
+        self.assertEqual(ends, [one, two, one, two, two])
+        self.assertEqual(dialogue.stops(text), (5, {}))
         alone = "==Standard dialogue==\n* '''Bob:''' Yes?\n* {{topt|Something else.}}\n** {{tact|previous}}\n"
         self.assertEqual(dialogue.stops(alone), (1, {"returns": 1}))   # no menu shown before it: a run's to find
         self.assertNotIn("expect", dialogue.criteria("Bob", alone, "day")[0]["steps"][-1])
@@ -192,6 +192,29 @@ class Generated(unittest.TestCase):
         with self.assertRaises(SystemExit) as e:
             dialogue.criteria("Bob", TEXT, "d", only=["After"])
         self.assertIn("it has: Standard dialogue/Before the quest", str(e.exception))
+
+    def test_a_numbered_previous_straight_under_an_option_is_followed_only_where_one_count_fits(self):
+        def last(tact, said=""):
+            text = f"""==Talk==
+* {{{{topt|Pits}}}}
+** {{{{topt|Pointers}}}}
+*** {{{{topt|Ask more}}}}
+{said}**** {{{{tact|{tact}}}}}
+* {{{{topt|Bye}}}}
+** {{{{tact|end}}}}
+"""
+            return dialogue.criteria("Bob", text, "d")[0]
+        first = {"type": "options", "options": [{"option": 1, "text": "Pits"}, {"option": 2, "text": "Bye"}]}
+        two = last("previous2")   # the menu of Pointers with the one picked on counted, the first without: the page does not say
+        self.assertEqual(two["then"], "previous2")
+        self.assertIn("then: previous2 (add the step that reads it)", two["text"])
+        self.assertEqual(two["steps"][-1]["tool"], "wait_for")   # nothing expected of it
+        three = last("previous3")   # three menus are open: only counting the one picked on finds a third
+        self.assertNotIn("then", three)
+        self.assertEqual(three["steps"][-1]["expect"], first)
+        said = last("previous2", "**** '''Bob:''' Well?\n")   # after a line, the style guide's count
+        self.assertNotIn("then", said)
+        self.assertEqual(said["steps"][-1]["expect"], {"type": "options", "options": [{"option": 1, "text": "Pointers"}]})
 
 
 if __name__ == "__main__":

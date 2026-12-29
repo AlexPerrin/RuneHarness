@@ -179,7 +179,8 @@ def until(seen):
 def walk(cmd, params):
     """walk_to over any distance: clicks on the minimap of at most STEP tiles toward the tile, each until the player has
     moved closer to the clicked tile and is idle again. The client's own walk_to clicks the viewport, where a far tile lies
-    under the chatbox or the side panels, or a minimap point the client cannot find; a minimap click reaches every direction."""
+    under the chatbox or the side panels, or a minimap point the client cannot find; a minimap click reaches every direction.
+    The walk is one action: each click but the first says that it continues it, so the caller's next wait counts from the first."""
     a = params.get("arguments") or {}
     port = {"port": a["port"]} if "port" in a else {}
     call = lambda tool, args: patient(cmd, "tools/call", {"name": tool, "arguments": {**args, **port}})
@@ -200,7 +201,8 @@ def walk(cmd, params):
             # once a session changes it), turned by the camera yaw as the client turns the map (2048 units a turn)
             t = (st.get("cameraYaw") or 0) * math.pi / 1024
             dx, dy = (sx - px) * 4, (sy - py) * 4
-            text(call("click", {"x": round(cx + dx * math.cos(t) + dy * math.sin(t)), "y": round(cy - (dy * math.cos(t) - dx * math.sin(t)))}))
+            text(call("click", {"x": round(cx + dx * math.cos(t) + dy * math.sin(t)), "y": round(cy - (dy * math.cos(t) - dx * math.sin(t))),
+                                **({"continues": True} if len(seen) > 1 else {})}))
             sd = max(abs(sx - px), abs(sy - py))
             def closer():
                 at = text(call("get_client_state", {}))

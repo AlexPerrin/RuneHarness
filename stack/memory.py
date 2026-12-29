@@ -27,7 +27,27 @@ def free() -> float:
 
 def of(f: str) -> tuple:
     """(kind, server, who) of one that waits."""
-    return tuple(room.words(f)[2:])
+    return tuple(room.words(f)[2:5])
+
+
+def scenarios(f: str) -> int:
+    """How many it has to play on its client."""
+    return int(room.words(f)[5])
+
+
+def turns(q: list, there: tuple) -> list:
+    """Those of the queue that may start, in order. Of those that wait for the one phone, none while it is there (one it was promised to aside), else the
+    one with the fewest scenarios to play on it, standing where the best of them stands: they all wait for it."""
+    q = sorted(q, key=lambda f: room.words(f)[0] == "-")   # one that was promised it goes first: its server is up
+    phones = [f for f in q if of(f)[0] == "phone" and not (there and room.words(f)[0] == "-")]
+    goes = min(phones, key=lambda f: (room.words(f)[0] == "-", scenarios(f)), default="")
+    return [goes if of(f)[0] == "phone" else f for f in q if of(f)[0] != "phone" or f in phones[:1]]
+
+
+def shorter(name: str, left: int) -> str:
+    """Who waits for the phone with fewer scenarios to play on it than the replay of that server has left, '' when none does. Its own run's
+    is none: that one stays up until its run is over, which waits for this."""
+    return next((" as ".join(filter(None, of(f)[1:])) for f in room.queue("memory") if of(f)[0] == "phone" and scenarios(f) < left and name not in facts.checks(of(f)[2] or of(f)[1])), "")
 
 
 def called(kind: str, name: str, who: str) -> str:
@@ -102,20 +122,23 @@ def phone() -> tuple:
     return mobile.up() or next((tuple(room.words(p)[1:]) for p in room.queue("promise") if owed(p)[0] == "phone"), ())
 
 
-def granted(kind: str, name: str, who: str = "", promise: str = "", more: float = 0) -> str:
-    """The promise, once the memory is there: the one given, whose client is about to start, or a new one. more: GB besides the client's."""
+def granted(kind: str, name: str, who: str = "", promise: str = "", more: float = 0, plays: int = 1) -> str:
+    """The promise, once the memory is there: the one given, whose client is about to start, or a new one. more: GB besides the client's. plays: the
+    scenarios it is for. Never inside a build, even where there is memory now: the next time it would wait, and every build behind it."""
+    if room.building():
+        raise Failed(f"{called(kind, name, who)} is asked for inside a build, which holds the machine's build slot: a client is started after it, by a replay")
     place = os.environ.get("HD_PLACE")
     if not place:   # by hand
         cfg = facts.config()
         place = facts.turn(cfg, facts.changes(cfg), [name.removeprefix("check-"), who], False)
     id, told = room.words(promise)[0] if promise else "-", ""
-    with room.queued("memory", id, f"{TAKES[kind] + more:.1f}", kind, name, who, place=place) as mine:
+    with room.queued("memory", id, f"{TAKES[kind] + more:.1f}", kind, name, who, str(plays), place=place) as mine:
         while True:
             with locked():
                 me, there = mine(), phone()
-                q = sorted(room.queue("memory"), key=lambda f: room.words(f)[0] == "-")   # one that was promised it goes first: its server is up
-                could = [f for f in q if not (there and of(f)[0] == "phone" and room.words(f)[0] == "-")]   # one that waits for the phone holds off no desktop
-                if me not in could:
+                q = room.queue("memory")
+                could = turns(q, there)   # one that waits for the phone holds off no desktop
+                if there and me not in could:
                     if (who or name) in facts.checks(there[1] or there[0]):   # it would wait for the run that waits for it
                         label = " as ".join(filter(None, there))
                         raise Failed(f"the mobile of {label} is this run's own and one runs at a time: stack/mobile.py stop {label}, then again")
@@ -141,9 +164,9 @@ def granted(kind: str, name: str, who: str = "", promise: str = "", more: float 
 
 
 @contextlib.contextmanager
-def promised(kind: str, name: str, who: str = "", more: float = 0):
+def promised(kind: str, name: str, who: str = "", more: float = 0, plays: int = 1):
     """Entered once Windows has the memory of a client of that kind, which counts as taken from here on: until it is logged in, or this is left. Yields the promise."""
-    promise = granted(kind, name, who, more=more)
+    promise = granted(kind, name, who, more=more, plays=plays)
     try:
         yield promise
     finally:
@@ -152,7 +175,7 @@ def promised(kind: str, name: str, who: str = "", more: float = 0):
 
 
 @contextlib.contextmanager
-def starting(kind: str, name: str, who: str = ""):
+def starting(kind: str, name: str, who: str = "", plays: int = 1):
     """Entered once the memory is there; left when the client is logged in, and so has its own. HD_PROMISE: the promise of the replay it is for."""
     if promise := os.environ.get("HD_PROMISE"):
         owe(promise, kind)
@@ -160,5 +183,5 @@ def starting(kind: str, name: str, who: str = ""):
         yield
         owe(promise)
     else:
-        with promised(kind, name, who):
+        with promised(kind, name, who, plays=plays):
             yield

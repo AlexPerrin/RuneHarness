@@ -277,7 +277,19 @@ check's output. No wait has a time limit, and nothing counts the clients.
 Where every client that is up is of a run that itself waits here, a `--check`'s own run among them, and neither a build nor a replay that was promised its client runs, no wait would end: the last of those runs in the
 queue exits 75 and names its clients, whose end gives the others their memory.
 
-One phone runs at a time on this machine: a start waits, by the same queue, until none is up or promised, naming the one it waits for, and meanwhile holds off no desktop. It then takes a flock
+What may be held by one that waits for a client:
+
+- the build slot, never: a client asked for from inside a build's scope is refused at once (`memory.granted`, by the kernel's word on the process, `room.building`), whatever is free. A check that needs
+  a client has it in its replay, which begins once the slot is free; a repo's tests start none.
+- a server or another client, never: a replay has both only within its promise.
+- its change's `--check` lock or its repo's landing lock, yes: its holder then stands where the best stands that waits for that lock.
+
+One phone runs at a time on this machine: a start waits, by the same queue, until none is up or promised, naming the one it waits for, and meanwhile holds off no desktop. Of those that wait for it
+the one with the fewest scenarios to play on it goes first (`memory.turns`; a start by hand counts as one), equal ones in the queue's order, and it stands where the best of them stands, as they all wait for it.
+Between two scenarios on the phone a server's replay asks whether one waits with fewer than it has left (`memory.shorter`). If so its phone and its server go, and it waits in the queue
+to play the rest on a new server: each scenario starts at a first login, so none is played twice for it. The one it gave way to has fewer until it ends, so two never pass the phone to and fro. A client's replay plays one
+change's scenarios and keeps it until they are over.
+A start then takes a flock
 (`state/emulator-port.lock` of the main checkout) that the emulator's launcher inherits, so it is held until the emulator ends, whatever became of the start, and first ends an emulator whose launcher was killed.
 A `--check` that would wait for the mobile its own run left up exits 75 and names it.
 A start passes over the port, so the serial, that a live run's mobile or its check's was the last to have (`state/emulator-port.lock.<port>`

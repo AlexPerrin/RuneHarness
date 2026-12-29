@@ -152,8 +152,9 @@ def checked(apk: str, state: str, revision: str) -> None:
         raise Failed(f"the APK is not of revision {revision}, the server's")
 
 
-def start(name: str, browser: bool = False, who: str = "", sample: bool = False, account: str = "", admin: bool = False, owner: int = None) -> tuple:
-    """(serial, the account's name). owner: the process it is for, gone with it (stack/sweep.py); 0: a person's; None: this one."""
+def start(name: str, browser: bool = False, who: str = "", sample: bool = False, account: str = "", admin: bool = False, owner: int = None, plays: int = 1) -> tuple:
+    """(serial, the account's name). owner: the process it is for, gone with it (stack/sweep.py); 0: a person's; None: this one.
+    plays: the scenarios it is for, by which it waits for the one phone."""
     on, state, d = server.labels(name), os.path.join(server.STATE, name), directory(name, who)
     if not on:
         raise Failed(f"no server of {name}: stack/server.py up")
@@ -166,7 +167,7 @@ def start(name: str, browser: bool = False, who: str = "", sample: bool = False,
     stop(name, who=who)
     os.makedirs(d, exist_ok=True)
     try:
-        with memory.starting("phone", name, who), alone(d) as lock:
+        with memory.starting("phone", name, who, plays), alone(d) as lock:
             boot(d, owner, lock)
             adb = mobile_login.device(read(d, "serial"))
             if sample:   # what the app asks the network for, from before it is installed: adbd as root, which drops its reverses, so first

@@ -51,7 +51,7 @@ public class Plugin {   // as the devtools plugin: a server on its port that ans
 
 def PROMISED(**kw):
     """A replay on a machine with memory for all."""
-    return mock.patch.multiple(replay.memory, **{"promised": lambda *_, **__: contextlib.nullcontext("its promise"), "unpromised": lambda *_: 99, "owe": lambda *_: None, **kw})
+    return mock.patch.multiple(replay.memory, **{"promised": lambda *_, **__: contextlib.nullcontext("its promise"), "unpromised": lambda *_: 99, "owe": lambda *_: None, "shorter": lambda *_: "", **kw})
 
 
 class Stack(unittest.TestCase):
@@ -354,7 +354,7 @@ class Stack(unittest.TestCase):
             with mock.patch.multiple(mobile, SDK=f"{t}/sdk", TEMPS=f"{t}/temp", ONE_PHONE=f"{t}/lock", listening=lambda: set(), holder=lambda port: "77", until=lambda *a: None,
                                      kill=lambda pid, image: ended.append(pid)), \
                     mock.patch.object(mobile.subprocess, "Popen", lambda *a, **k: real(*a, **{**k, "cwd": t})), \
-                    mock.patch.object(mobile.memory, "free", lambda: 50), mock.patch.dict(os.environ, HD_SLOTS=t, HD_PLACE="P2 1 1 1"), \
+                    mock.patch.object(mobile.memory, "free", lambda: 50), mock.patch.object(mobile.room, "building", lambda: False), mock.patch.dict(os.environ, HD_SLOTS=t, HD_PLACE="P2 1 1 1"), \
                     contextlib.redirect_stderr(io.StringIO()) as said:
                 try:
                     yield SimpleNamespace(start=start, launcher=launcher, ended=ended, said=said, t=t)
@@ -685,7 +685,7 @@ class Stack(unittest.TestCase):
         has = iter([4.0, 2.5, 9.0, 2.5, 9.0, 5.0])   # before and after each server
 
         @contextlib.contextmanager
-        def promised(kind, name, who="", more=0):
+        def promised(kind, name, who="", more=0, plays=1):
             did.append(("promised", kind, more))
             yield "its promise"
             did.append("over")
@@ -706,6 +706,34 @@ class Stack(unittest.TestCase):
         gone = ["no desktop", "no phone", "no server", "over"]
         self.assertEqual([("promised", "phone", 0), "server", *gone, ("promised", "phone", 1.5), "server", *gone, ("promised", "phone", 2.0), "server", "mobile", ("owed", "desktop"), "no phone", "desktop admin", ("owed", "desktop"), "no desktop", "desktop", *gone], did)
         self.assertIn("the server left Windows 2.5 GB, too little for the phone", err.getvalue())
+
+    def test_a_replay_gives_the_phone_back_between_two_scenarios_and_plays_the_rest_after(self):
+        """The replay of a merge kept the machine's one phone for hours. What is left plays on another server, once each, and is kept as if never cut."""
+        changes, did = {s: SimpleNamespace(criteria=[{"id": f"{s}{n}", "on": on, "steps": [{}]} for n, on in enumerate(c, 1)]) for s, c in {"a": [["mobile"]] * 2, "b": [["mobile", "desktop"]], "c": [["mobile"]]}.items()}, []
+        waits = {3: "check-x", 1: "check-y"}   # who waits for less, by what this has left
+
+        @contextlib.contextmanager
+        def promised(kind, name, who="", more=0, plays=1):
+            did.append((kind, plays))
+            yield "its promise"
+            did.append("over")
+
+        def run(argv, env=None, **_):
+            if argv[1].endswith("verify.py"):
+                did.append(argv[2])
+                bad = argv[2] == "a/a1@mobile" and did.count(argv[2]) == 1
+                return subprocess.CompletedProcess(argv, int(bad), "FAIL verify/a1@mobile a: x -> s\n" if bad else f"ok {argv[2]}\n")
+            return subprocess.CompletedProcess(argv, 0, "serial mobile-1 account h1m" if "mobile" in argv[1] else "port 7780-a account h1")
+        with tempfile.TemporaryDirectory() as t, mock.patch.multiple(replay.server, built=mock.DEFAULT, up=lambda *_, **__: did.append("server"), down=mock.DEFAULT, STATE=t), \
+                mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), PROMISED(promised=promised, shorter=lambda name, left: waits.pop(left, "")), \
+                mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), mock.patch.object(replay.subprocess, "run", side_effect=run), \
+                mock.patch.dict(os.environ, HD_LIVE="l", HD_PASSED=f"{t}/ok/tree--"), contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(io.StringIO()) as err:
+            code = replay.main(["a", "b", "c"])
+            kept = sorted(f[6] for f in os.listdir(f"{t}/ok"))
+        self.assertEqual([("phone", 4), "server", "a/a1@mobile", "over", ("phone", 3), "server", "a/a2@mobile", "b/b1@mobile", "over", ("phone", 1), "server", "c/c1@mobile", "b/b1@desktop", "over",
+                          ("phone", 2), "server", "a/a1@mobile", "a/a2@mobile", "over"], did)   # a's refusal outlives the first server, and is played again
+        self.assertEqual((75, ["b", "c"]), (code, kept), said.getvalue())
+        self.assertIn("the phone goes to check-x, which needs it for less: the 4 scenarios left", err.getvalue())
 
     def test_a_wait_says_only_what_its_condition_reads(self):   # an item that came before the wait is no change: its count is what is waited for
         listed = {"tools": json.load(open(os.path.join(verify.ROOT, "mcp", "devtools-snapshot.json")))["tools"]}

@@ -21,6 +21,7 @@ FRAMES = 10  # state reads after Enter: the client takes a key on its next frame
 ASKS = 10  # times a player is asked to log out, READS state reads after each: a fight keeps them in for 16 game ticks after its last hit
 READS = 5
 AWAY = "::tele 3222 3218 0"  # Lumbridge, where nothing attacks: a boss that respawned hits for good a player who cannot die. A member's server ignores it
+PLAY = "10"  # the login page of a Jagex session, Play its one key: the one a logout leaves
 TICKS = 10  # game ticks a logged-in client waits for the inventory widget's slots: the server sends the interface and container 93 on the login tick
 
 
@@ -156,13 +157,26 @@ def token(port):
     s = wait(port, ("LOGIN_SCREEN", "LOGGED_IN"))
     if s["gameState"] == "LOGGED_IN":
         return inventory(port)
+    if number(port) != PLAY:   # a notice left by how the last session ended, as a connection lost: Enter closes it where it submits nothing
+        call(port, "press_key", key="ENTER")
+        if all(number(port) != PLAY for _ in range(FRAMES)):
+            return f"FAILED: Enter does not close login page {page(port)}"
     return result(port, attempt(port), "the server refused the token")   # the session's login page, Play its one key (the launcher's preferences hold the terms accepted): the client fetches its token from param 11
 
 
 def result(port, g, refused):
-    if g is None:
-        return "FAILED: Enter started no login: the login screen is on a page Enter does not submit (a refusal, ban or disconnected dialog)"
-    return inventory(port) if g == "LOGGED_IN" else f"FAILED: back at the login screen: {refused}"
+    if g == "LOGGED_IN":
+        return inventory(port)
+    return f"FAILED: {'Enter started no login' if g is None else f'back at the login screen: {refused}'}: login page {page(port)}"
+
+
+def page(port):
+    """The login page's number in the client and what it reads."""
+    return " | ".join(ask(port, "/login/page").splitlines())
+
+
+def number(port):
+    return page(port).split(" | ")[0]
 
 
 def inventory(port):
@@ -234,6 +248,7 @@ def out(port, away=True):
                 return wait(port, ("LOGIN_SCREEN",))["gameState"]
         if away:
             call(port, "type_chat", text=AWAY)
+            call(port, "wait_for", condition="ticks", value=2)   # the client takes no tick while it loads the map there: logged out before it has, it is back in a game with no server once it did, and says so 15 s later on a page of its own
     return f"FAILED: the server kept the player in, asked {ASKS} times to log out"
 
 

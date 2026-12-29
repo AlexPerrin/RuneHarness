@@ -10,8 +10,9 @@ rules are read on its `main` as they stand now: `git show origin/main:<file>` fo
 `.github/pull_request_template.md`.
 
 ## The body
-Of a PR that builds on open ones of ours, the first line is the one `hd show` prints, `Depends on #N.`, and after it which commits
-are its own, as the diff shows the others too until those are merged; once they are, that line goes. Then the template's sections, and in them:
+`pr-body.md` begins at the template's first section. Of a PR that builds on open ones of ours, the publish writes what stands above it,
+from git and GitHub: `Depends on #N, so this stays a draft until that is merged.` (of one made ready: `Depends on #N,
+which should be merged first.`), then the link to its own changes in the PR; the card shows both, and once those are merged they are gone. The template's sections, and in them:
 - **Summary** opens with the PR's place, by upstream's numbers: the issue it is part of, the PR it supersedes, the open or merged PR it
   builds on, or that others build on it. Then what `main` lacks, and what this adds, one bullet a mechanic.
 - **How it was tested** says on which `main`, and which PRs' heads, the head was built alone, and apart from it what was played on a client and on what tree;

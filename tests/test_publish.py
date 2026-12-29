@@ -33,12 +33,21 @@ if url.endswith("/releases") and method == "POST":
 if "/releases?" in url: out(200, s["releases"])
 if url.endswith("/releases/1"): s["releases"][-1].update(draft=False, published_at="now"); out(200, s["releases"][-1])
 if url.endswith("/pulls") and method == "POST":
-    s["pr"] = {"number": 7, "state": "open", "draft": True, "title": data["title"], "body": data["body"], "merged_at": None, "node_id": "N7",
+    branch = data["head"].split(":")[1]
+    pr = {"number": 7 if branch == "feat/x" else 8, "state": "open", "draft": True, "title": data["title"], "body": data["body"], "merged_at": None, "node_id": "N7" if branch == "feat/x" else "N8",
                "head": {"sha": os.popen(f"git -C {d}/server-fork.git rev-parse " + data["head"].split(":")[1]).read().strip()}}
-    out(201, s["pr"])
+    if branch == "feat/x": s["pr"] = pr
+    else: s.setdefault("parts", {})[branch] = pr
+    out(201, pr)
 for branch, pr in s.get("parts", {}).items():   # the PRs of the features that replace feat/x
     if f"/pulls?head=AlexPerrin:{branch}&" in url: out(200, [pr])
-    if url.endswith(f"/pulls/{pr['number']}"): out(200, pr)
+    if url.endswith(f"/pulls/{pr['number']}"):
+        if method == "PATCH": pr.update(data)
+        out(200, pr)
+if "/issues/8/comments" in url:
+    if method == "POST": s.setdefault("comments8", []).append({"id": 800, "body": data["body"], "user": {"login": "AlexPerrin"}, "created_at": "2026-12-25"}); out(201, s["comments8"][-1])
+    out(200, s.get("comments8", []))
+if "/pulls/8/comments?" in url: out(200, [])
 if "/pulls?" in url: out(200, [s["pr"]] if s["pr"] and ("/server/" not in url or ":feat/x&" in url) else [])
 if url.endswith("/pulls/7") and method == "PATCH": s["pr"].update(data); out(200, s["pr"])
 if url.endswith("/pulls/7"): out(200, s["pr"])
@@ -50,7 +59,7 @@ if "/issues/7/comments?per_page=100&since=" in url: out(200, s["comments"])
 if "/pulls/7/comments?" in url: out(200, [])
 if "/check-runs" in url: out(200, {"check_runs": [{"name": "build", "status": "completed", "conclusion": s["check"]}]})
 if url.endswith("/status"): out(200, {"statuses": []})
-if url == "graphql": s["pr"]["draft"] = False; out(200, {"data": {}})
+if url == "graphql": next(p for p in (s["pr"], *s.get("parts", {}).values()) if p["node_id"] == data["variables"]["id"])["draft"] = False; out(200, {"data": {}})
 out(404, {})
 """
 
@@ -447,7 +456,7 @@ class Publish(Sandbox):
         self.assertIn(built, self.next(slug))   # open at the head its package has
         shown = self.hd("show", slug)
         self.assertIn(f"branch feat/y (from {head})", shown)
-        self.assertIn("its body begins: Depends on #7.", shown)
+        self.assertIn("depends on: #7. Its publish leaves a new PR", shown)
         kept = (self.d / "github.json").read_text()
         (self.d / "github.json").unlink()
         waits("it has no open PR")
@@ -483,7 +492,7 @@ class Publish(Sandbox):
             self.assertTrue(self.next(slug).startswith("check "), self.next(slug))
             self.land(slug, "--check")
             self.judge(slug)
-            self.assertIn("1 commits and 1 files of its own", self.hd("card", "feat/y"))
+            self.assertIn("1 commit and 1 file of its own", self.hd("card", "feat/y"))
 
         def lacks(commit):
             self.assertIn(f'Agent(dev, "hd show {slug} code")', self.next(slug))
@@ -493,8 +502,7 @@ class Publish(Sandbox):
         self.assertIn("lacks feat/x at", self.hd("ready", slug, ok=1))
         sh(w, "git", "reset", "-q", "--hard", on, env=self.env)
         self.commit(slug, b_txt="1\n")
-        self.assertIn("begins `Depends on #7.`", self.hd("ready", slug, ok=1))
-        (d / "pr-body.md").write_text("Depends on #7. The last commit is this PR's own.\n")
+        (d / "pr-body.md").write_text("## Summary\ny\n")
         passes()
         self.assertEqual(told(), on)
         moved = self.commit("pr-feat-x-server", c_txt="1\n")
@@ -527,6 +535,138 @@ class Publish(Sandbox):
         self.hd("ready", slug)
         self.assertNotIn("lacks", self.hd("show", slug))
 
+    def y_ready(self, **files) -> str:
+        """The package of feat/y, on the head of feat/x, with a commit of its own: marked, checked alone and judged. Its head."""
+        slug, d = "pr-feat-y-server", self.d / "changes/pr-feat-y-server"
+        if not d.exists():
+            d.mkdir(parents=True)
+            (d / "criteria.json").write_text('[{"id": "judged", "text": "claims hold", "source": "upstream"}]')
+            (d / "pr-title.txt").write_text("feat: y\n")
+            (d / "pr-body.md").write_text("Depends on #7. By hand.\n\nOf an earlier head.\n\n## Summary\ny\n")
+            (d / "pr-comment.md").write_text("Did y.\n")
+            self.git("server", "worktree", "add", "-q", "-b", "feat/y", f".worktrees/{slug}", "feat/x")
+        if files:
+            self.commit(slug, **files)
+        self.hd("ready", slug)
+        self.land(slug, "--check")
+        self.judge(slug)
+        return self.git("server", "rev-parse", "feat/y")
+
+    def out(self) -> str:
+        """The card of feat/y, approved and published."""
+        card = self.hd("card", "feat/y")
+        self.hd("approve", "feat/y", card.split("@")[1][:7])
+        self.assertIn("published: Up/server#8", self.hd("publish", "feat/y"))
+        return card
+
+    def opens(self, base, head, number=8, first="Depends on #7, so this stays a draft until that is merged.") -> str:
+        return (f"{first}\n\n"
+                f"[Only this PR's changes](https://github.com/Up/server/pull/{number}/files/{base}..{head}): 1 commit and 1 file. ")
+
+    def test_a_pr_on_an_open_one_ends_a_draft_that_links_its_own_changes_and_is_marked_ready_after_the_merge(self):
+        self.published_on_an_open_one(made_ready=False)
+
+    def test_a_dependent_pr_made_ready_by_hand_stays_ready_and_waits_for_the_same_merge(self):
+        self.published_on_an_open_one(made_ready=True)
+
+    def published_on_an_open_one(self, made_ready):
+        self.builds()
+        slug, w = "pr-feat-y-server", self.d / "server/.worktrees/pr-feat-y-server"
+        base, y8 = self.git("server", "rev-parse", "feat/x"), lambda: self.github()["parts"]["feat/y"]
+        head = self.y_ready(b_txt="1\n")
+        card = self.hd("card", "feat/y")
+        self.assertIn(self.opens(base, head, "<its number>"), card)
+        self.assertNotIn("By hand", card)
+        self.assertNotIn("earlier head", card)
+        self.assertIn("## Summary\ny", card)
+        self.assertNotIn("ready for review", card)
+        self.assertIn("stays a draft until the merge of #7", card)
+        self.hd("approve", "feat/y", head[:7])
+        (self.d / "kill").write_text("before PATCH")   # the PR is open, its link not written yet
+        self.hd("publish", "feat/y", ok=-9)
+        self.assertEqual(y8()["body"], "Depends on #7, so this stays a draft until that is merged.\n\n## Summary\ny\n")
+        self.assertIn("steps left: hd publish feat/y", self.hd())
+        (self.d / "kill").write_text("after PATCH")   # written, and not logged
+        self.hd("publish", "feat/y", ok=-9)
+        self.assertIn("published", self.hd("publish", "feat/y"))
+        self.assertTrue(y8()["body"].startswith(self.opens(base, head)), y8()["body"])
+        self.assertEqual((y8()["draft"], [c["body"] for c in self.github()["comments8"]]), (True, ["Did y."]))
+        waits = f"wait     {slug}  #8 is a draft and waits for the merge of #7"
+        self.assertIn(waits, self.hd())
+        self.assertNotIn("hd card feat/y", self.hd())
+
+        first = "Depends on #7, so this stays a draft until that is merged."
+        if made_ready:
+            g = self.github()
+            g["parts"]["feat/y"]["draft"] = False
+            (self.d / "github.json").write_text(json.dumps(g))
+            first, waits = "Depends on #7, which should be merged first.", f"wait     {slug}  #8 waits for the merge of #7"
+            self.assertIn(waits, self.hd())
+            self.assertNotIn("hd card feat/y", self.hd())
+
+        moved = self.commit("pr-feat-x-server", c_txt="1\n")   # the base moves: the link moves with it
+        g = self.github()
+        g["pr"]["head"]["sha"] = moved
+        (self.d / "github.json").write_text(json.dumps(g))
+        sh(w, "git", "merge", "-q", "--no-edit", "feat/x", env=self.env)
+        head = self.y_ready()
+        card = self.out()
+        self.assertNotIn("ready for review", card)
+        self.assertEqual("stays a draft until the merge of #7" in card, not made_ready)
+        self.assertIn(self.opens(moved, head, first=first), card)
+        self.assertEqual(y8()["draft"], not made_ready)
+        g = self.github()
+        g["parts"]["feat/y"]["head"]["sha"] = head
+        (self.d / "github.json").write_text(json.dumps(g))
+        self.assertIn(waits, self.hd())
+
+        self.git("server", "checkout", "-q", "--detach", "refs/remotes/origin/main")   # the squash, without a file the PR had
+        self.git("server", "merge", "-q", "--squash", "feat/x")
+        self.git("server", "rm", "-qf", "c.txt")
+        self.git("server", "commit", "-qm", "feat: x (#7)")
+        squash = self.git("server", "rev-parse", "HEAD")
+        self.git("server", "update-ref", "refs/remotes/origin/main", squash)
+        self.x_is(state="closed", merged_at="then", merge_commit_sha=squash)
+        self.assertIn(f"lacks feat/x at {squash[:9]}", self.next(slug))
+        sh(w, "git", "merge", "-q", "--no-edit", squash, env=self.env)
+        self.assertIn("upstream main's c.txt, which no commit of its own changes", self.hd("ready", slug, ok=1))
+        sh(w, "git", "rm", "-q", "c.txt", env=self.env)
+        sh(w, "git", "commit", "-qm", "take main's", env=self.env)
+        self.assertEqual(self.git("server", "diff", "--name-only", squash, "feat/y"), "b.txt")
+        self.y_ready()
+        card = self.out()
+        self.assertEqual("ready for review" in card, not made_ready)
+        self.assertNotIn("Depends on", card)
+        self.assertEqual((y8()["draft"], y8()["body"]), (False, "## Summary\ny\n"))
+        self.assertNotIn("feat/y", self.hd())
+
+    def test_a_published_draft_waits_and_gets_its_ready_card_at_the_merge_though_its_head_is_the_same(self):
+        import types
+        from unittest import mock
+
+        import facts
+        import hd
+        import store
+        server = facts.Repo("server", "/", "origin", "main", "refs/remotes/origin/main", upstream="Up/server")
+        c = facts.Change("pr-feat-y-server", server, "/none", "y", feature="feat/y", members=("y",))
+        db = store.connect(str(self.d / "draft.db"))
+        db.execute("INSERT INTO card(feature, head, steps_json, texts_json, digest, at) VALUES ('feat/y', 'h', ?, '{}', 'd', 'then')", (json.dumps([{"name": "comment", "slug": c.slug}]),))
+        db.execute("INSERT INTO approval(card, at, spent_at, spent_why) VALUES (1, 'then', 'then', 'published')")
+        cfg = types.SimpleNamespace(bots=())
+        pr = {"number": 8, "state": "open", "draft": True, "merged_at": None, "head": "h"}
+
+        def listed(needs):
+            with mock.patch.multiple(facts, pull=lambda p: pr, depends=lambda *a: needs, tip=lambda p: "h"), mock.patch.object(hd.publish, "comments", lambda *a: []):
+                return hd.feature_lines(cfg, {}, db, {c.slug: (c, facts.Step("card"))})
+        self.assertEqual(listed("Up/library#3"), ["wait     pr-feat-y-server  #8 is a draft and waits for the merge of Up/library#3"])
+        self.assertEqual(listed(""), ["card     feat/y @h is ready to draw: hd card feat/y"])
+        db.execute("UPDATE card SET steps_json=?", (json.dumps([{"name": "ready", "slug": c.slug}]),))   # published as ready, and made a draft by hand
+        self.assertEqual(listed("#7"), ["wait     pr-feat-y-server  #8 is a draft and waits for the merge of #7"])
+        self.assertEqual(listed(""), [])
+        pr["draft"] = False
+        self.assertEqual(listed("#7"), ["wait     pr-feat-y-server  #8 waits for the merge of #7"])
+        self.assertEqual(listed(""), [])
+
     def test_a_head_on_several_prs_is_told_from_all_of_them(self):
         import subprocess
 
@@ -547,6 +687,20 @@ class Publish(Sandbox):
         self.assertEqual(since, facts.told_from(repo, head, b, a))   # the same commit whenever it is asked
         self.assertEqual(self.git("server", "diff", "--name-only", since, head).split(), ["both.txt", "y.txt"])   # what it made of their conflict is its own
         self.assertEqual(facts.told_from(repo, head, core, a), a)
+        joint = self.git("server", "rev-parse", f"{head}^")
+        self.assertEqual(facts.joint(repo, head, core, a, b), joint)   # what GitHub can show the rest from: a commit of the PR
+        b2 = self.commit("b", b_txt="2\n")
+        sh(w, "git", "merge", "-q", "-m", "b2 onto its own", b2, env=self.env)
+        apart = sh(w, "git", "rev-parse", "HEAD", env=self.env)
+        self.assertEqual(facts.joint(repo, apart, core, a, b2), "")
+        self.assertEqual(facts.joint(repo, apart, core, a, b), joint)
+        self.git("server", "worktree", "add", "-q", "--detach", ".worktrees/j", joint)
+        j = self.server / ".worktrees/j"
+        sh(j, "git", "merge", "-q", "-m", "both", b2, env=self.env)
+        both = sh(j, "git", "rev-parse", "HEAD", env=self.env)
+        sh(w, "git", "reset", "-q", "--hard", head, env=self.env)
+        sh(w, "git", "merge", "-q", "-m", "take both", both, env=self.env)
+        self.assertEqual(facts.joint(repo, sh(w, "git", "rev-parse", "HEAD", env=self.env), core, a, b2), both)
 
     def test_only_a_pr_of_another_feature_holds_a_package(self):
         import types
@@ -577,8 +731,8 @@ class Publish(Sandbox):
         self.assertIn("its package lacks x", of(facts.unopened, {"feat/x": pr(1)}, y, x, x2, lacks=["x"]))
         both = c("y", feature="feat/y", deps=("x", "w", "l"))
         there = {"feat/x": pr(1), "feat/w": pr(2), "feat/l": pr(3)}
-        self.assertEqual(of(facts.depends, there, both, x, w, c("l", library, feature="feat/l")), "Depends on #2, Up/library#3.")   # w builds on x
-        self.assertEqual(of(facts.depends, {**there, "feat/w": pr(2, state="closed", merged_at="then", merge="m")}, both, x, w), "Depends on #1.")
+        self.assertEqual(of(facts.depends, there, both, x, w, c("l", library, feature="feat/l")), "#2, Up/library#3")   # w builds on x
+        self.assertEqual(of(facts.depends, {**there, "feat/w": pr(2, state="closed", merged_at="then", merge="m")}, both, x, w), "#1")
         self.assertEqual([p.feature for p, _ in of(facts.beneath, there, both, x, w, c("l", library, feature="feat/l"))], ["feat/x", "feat/w"])   # a branch holds no commit of another repo
 
     def test_the_first_parts_are_those_that_build_on_no_other_named_one(self):

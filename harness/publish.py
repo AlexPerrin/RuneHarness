@@ -144,20 +144,37 @@ def package(c, pr, comment="") -> dict:
     return {"slug": c.slug, "repo": c.repo.key, "head": facts.tip(c), "pr": pr or None, "texts": {n: c.read(n) for n in names}, "assets": assets}
 
 
-def own(c, beneath) -> str:
-    """How much of a package's branch is its own, not of the PRs it builds on (facts.beneath). Upstream's squash of one holds
-    its files and not its commits: those are its branch's."""
-    head, on = facts.tip(c), [at for _, at in beneath]
-    commits = facts.git(c.repo.path, "rev-list", "--count", "--no-merges", head, *(f"^{x}" for x in (*facts.parts_of(c.repo, head, *on), *(facts.tip(p) for p, _ in beneath)) if x))
-    files = facts.git(c.repo.path, "diff", "--name-only", "--no-renames", facts.told_from(c.repo, head, *on), head).splitlines()
-    return f"{commits} commits and {len(files)} files of its own"
+NUMBER = "<its number>"   # in a new PR's link until it is open
+
+
+def stays_draft(pr) -> bool:
+    """A PR that builds on an open one ends its publish a draft: a new one, and one that is a draft. One that was made ready stays ready."""
+    return not pr or pr["draft"]
+
+
+def own(c, on: list, needs: str = "") -> dict:
+    """What of a package's branch is its own, not of the PRs it builds on (`on`: facts.beneath), as the card counts it (own); and while
+    it builds on open ones (`needs`: facts.depends), where the diff shows their changes too, a link to its own (link)."""
+    head, ats = facts.tip(c), [at for _, at in on]
+    base = facts.joint(c.repo, head, *ats) or facts.told_from(c.repo, head, *ats)
+    commits = int(facts.git(c.repo.path, "rev-list", "--count", "--no-merges", *facts.own_commits(c, on)))
+    files = len(facts.git(c.repo.path, "diff", "--name-only", "--no-renames", base, head).splitlines())
+    count = f"{commits} commit{'s' * (commits != 1)} and {files} file{'s' * (files != 1)}"
+    out = {"own": f"{count} of its own"}
+    if needs:
+        out |= {"needs": needs, "link": ""}
+        if facts.unmerged(on):
+            out["link"] = (f"[Only this PR's changes](https://github.com/{c.repo.upstream}/pull/{NUMBER}/files/{base}..{head}): {count}. The rest of the diff is from "
+                           "the open PRs this builds on. Once they are merged I will merge `main` in, which leaves only these changes.")
+    return out
 
 
 def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
     """One card for the feature's packages (sister PRs, one per repo), each pkg {slug, repo, head, pr, texts}: per
     package push (unless its PR is at its head) → pr (open a draft) | edit (title or body differ) → ci (if pushed or
     draft); then each package's comment (pr-comment.md, then each pr-reply-<id>.md not yet answered) and ready (if new
-    or draft). A replaced one: its comment, then its close. INSERT OR IGNORE the card and its publish_step rows; returns the card id."""
+    or draft). One that builds on an open PR (own) ends a draft (stays_draft): no ready; its body opens with what it waits for and the link to its own
+    changes, which takes an edit once a new PR has its number. A replaced one: its comment, then its close. INSERT OR IGNORE the card and its publish_step rows; returns the card id."""
     steps, t, tail, head = [], {}, [], card_head(pkgs)
     for p in pkgs:
         T, pr, texts, k = repos[p["repo"]], p["pr"], p.get("texts", {}), {"repo": p["repo"], "slug": p["slug"]}
@@ -179,24 +196,33 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
                 steps += [{"name": "tag", "head": p["head"], "tag": t[p["slug"]]["tag"], **k}, {"name": "draft", **k}]
             steps += [*({"name": "asset", **a, **k} for a in p["assets"]), {"name": "release", **k}]
             continue
-        x = {"title": texts.get("pr-title.txt", "").strip(), "body": texts.get("pr-body.md", ""), "comment": texts.get("pr-comment.md", "").strip()}
+        x = {"title": texts.get("pr-title.txt", "").strip(), "body": re.sub(r"\ADepends on .*?(?=^## )", "", texts.get("pr-body.md", ""), flags=re.S | re.M), "comment": texts.get("pr-comment.md", "").strip()}
+        # what a file says before its first section of what it depends on is of an earlier head: that is written here alone
         done = answered(T.upstream, pr["number"]) if pr else set()
         replies = sorted(n for n in texts if n.startswith("pr-reply-") and n[9:-3] not in done)   # a finding we already answered gets no second reply
         if replies:
             x["comment"] += "\n\n" + "\n\n".join(texts[n].strip() for n in replies)
         t[p["slug"]] = x
+        needs, link = p.get("needs", ""), p.get("link", "")
+        stays = bool(needs) and stays_draft(pr)
+        if needs:
+            first = f"Depends on {needs}, " + (f"so this stays a draft until {'those are' if ',' in needs else 'that is'} merged." if stays else "which should be merged first.")
+            x.update(needs=needs, stays=stays, opening=f"{first}\n\n{x['body']}",   # as a new PR opens
+                     body="\n\n".join([first, *([link.replace(NUMBER, str(pr["number"]) if pr else NUMBER)] if link else []), x["body"]]))
         pushed = not pr or pr["head"] != p["head"]
         if pushed:
             steps.append({"name": "push", "head": p["head"], "branch": feature, "own": p["own"], **k})
         if not pr:
             steps.append({"name": "pr", "branch": feature, **k})
+            if link:
+                steps.append({"name": "edit", "pr": None, **k})
         elif (x["title"] and x["title"] != pr["title"]) or (x["body"].strip() and x["body"].strip() != (pr["body"] or "").strip()):
             steps.append({"name": "edit", "pr": pr["number"], **k})
-        if pushed or not pr or pr["draft"]:
+        if pushed or not pr or (pr["draft"] and not stays):
             steps.append({"name": "ci", "head": p["head"], **k})
         if x["comment"]:
             tail.append({"name": "comment", "findings": [n[9:-3] for n in replies], "pr": pr and pr["number"], **k})
-        if not pr or pr["draft"]:
+        if (not pr or pr["draft"]) and not stays:
             tail.append({"name": "ready", "pr": pr and pr["number"], **k})
     steps += tail   # every PR exists and its CI is green before any comment or ready: sister PRs go out together
     if refusal:
@@ -225,7 +251,7 @@ def render(db, c, repos) -> str:
         x = t[s["slug"]]
         line = {"push": lambda: f"push {s['head'][:7]} → fork {s['branch']}: {s['own']}",
                 "pr": lambda: f"open draft PR {s['branch']} → main   ── title ──  {x['title']}\n── body ──\n{x['body'].rstrip()}",
-                "edit": lambda: f"edit title/body   ── title ──  {x['title']}\n── body ──\n{x['body'].rstrip()}",
+                "edit": lambda: "edit body: the link to its own changes, which it opened without, with its number" if not s["pr"] else f"edit title/body   ── title ──  {x['title']}\n── body ──\n{x['body'].rstrip()}",
                 "ci": lambda: f"CI at {s['head'][:7]}",
                 "comment": lambda: f"comment   ── text ──\n{x['comment']}",
                 "ready": lambda: "ready for review",
@@ -235,6 +261,7 @@ def render(db, c, repos) -> str:
                 "asset": lambda: f"attach {os.path.basename(s['path'])}   sha256 {s['sha256']}",
                 "release": lambda: "publish the release"}[s["name"]]()
         out.append(f"  {n} {repos[s['repo']].upstream}: {line}")
+    out += [f"  {repos[s['repo']].upstream}{'#' + str(prs[slug]) if slug in prs else ''} stays a draft until the merge of {t[slug]['needs']}: this card does not mark it ready" for slug, s in first.items() if t[slug].get("stays")]
     out.append(f"  yes: ! python3 harness/hd.py approve {c['feature']} {c['head'][:7]}   no: hd hold {c['feature']} \"<why>\"   close: ! python3 harness/hd.py close {c['feature']} \"<why>\"")
     return "\n".join(out)
 
@@ -276,12 +303,12 @@ def publish(db, card_id: int, repos: dict) -> str:
                     raise Refused(f"push {s['head'][:7]} to {s['branch']}: {r.stderr.strip()[-200:]}")
                 result = {"pushed": s["head"]}
             elif s["name"] == "pr":
-                r = write("POST", f"repos/{up}/pulls", {"title": x["title"], "body": x["body"], "draft": True,
+                r = write("POST", f"repos/{up}/pulls", {"title": x["title"], "body": x.get("opening", x["body"]), "draft": True,
                                                         "head": f"{OWNER}:{s['branch']}", "base": "main"})
                 prs[s["slug"]] = r["number"]
                 result = {"pr": r["number"], "url": r.get("html_url")}
             elif s["name"] == "edit":
-                write("PATCH", f"repos/{up}/pulls/{pr}", {"title": x["title"], "body": x["body"]})
+                write("PATCH", f"repos/{up}/pulls/{pr}", {"title": x["title"], "body": x["body"].replace(NUMBER, str(pr))})
                 result = {"edited": pr}
             elif s["name"] == "ci":
                 result = ci(s["head"], T)

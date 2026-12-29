@@ -49,7 +49,7 @@ def load():
     return cfg, all, {**all, **facts.packages(cfg, all)}
 
 
-def feature_lines(cfg, db, steps: dict) -> list:
+def feature_lines(cfg, every, db, steps: dict) -> list:
     """The untriaged comments on each feature's PRs, whatever its packages wait for, then its card or publish once all have passed."""
     out, features, silent = [], {}, []
     for c, s in steps.values():
@@ -71,12 +71,16 @@ def feature_lines(cfg, db, steps: dict) -> list:
         c = db.execute("SELECT card.*, a.at AS approved, a.spent_at, a.spent_why FROM card LEFT JOIN approval a ON a.card=card.id WHERE feature=? AND head=? ORDER BY id DESC LIMIT 1", (feature, head)).fetchone()
         if all(p.replaced and prs[p.slug]["state"] != "open" for p, _ in ps) and not (c and c["approved"] and not c["spent_at"]):
             continue   # closed, and no publish of ours stopped at it
-        if not c or (c["spent_at"] and c["spent_why"] != "published"):
+        needs = {p.slug: facts.depends(cfg, every, p) for p, _ in ps}
+        left = c and [s["slug"] for s in json.loads(c["steps_json"]) if s["name"] == "ready"]
+        if not c or (c["spent_at"] and (c["spent_why"] != "published" or any(prs[p.slug].get("draft") and not needs[p.slug] and p.slug not in left for p, _ in ps))):   # or it left a draft, and what that waited for is merged
             out.append(f"card     {feature} @{head[:7]} is ready to draw: hd card {feature}")
         elif not c["approved"]:
             out.append(f"card     {feature} @{head[:7]} waits for the user: hd card {feature}")
         elif not c["spent_at"]:
             out.append(f"publish  {feature} @{head[:7]} approved, steps left: hd publish {feature}")
+        else:
+            out += [f"wait     {slug}  #{prs[slug]['number']}{' is a draft and' if prs[slug]['draft'] else ''} waits for the merge of {on}" for slug, on in needs.items() if on]
     if silent:
         out.append(f"wait     GitHub did not answer: no comment and no card is read of {', '.join(silent)}")
     return out
@@ -125,7 +129,7 @@ def lines(cfg=None) -> list:
         rest.append(f"disk     {why}" + (f". On it: {there}; compaction is due" if (there := room.held(cfg)) else ""))
     for slug, r in live.items():
         runs.append(f"live     {slug}  {r['role']} {r['mode']}  runs {count[slug]}  agent {r['agent_id']}  {r['transcript']}")
-    return runs + rest + feature_lines(cfg, db, steps)
+    return runs + rest + feature_lines(cfg, all, db, steps)
 
 
 def fetched() -> list:
@@ -182,8 +186,8 @@ def show(a) -> None:
         print("members, in order: " + ", ".join(c.members))
     if on:
         print("builds on: " + ", ".join(f"{p.feature} at {at}" for p, at in on))
-    if line := facts.depends(cfg, all, c):
-        print(f"its body begins: {line}")
+    if needs := facts.depends(cfg, all, c):
+        print(f"depends on: {needs}. Its publish leaves a new PR, or a draft, a draft until the merge of that, and opens its body with that and the link to its own changes")
     if r := next((r for r in store.live_runs(store.connect()) if a.mode and r["change"] == c.slug), None):
         print(f"scratch files, in place of the session's scratchpad: {store.scratch(r)} (this run's alone, removed when it ends: what a successor needs goes in the change's folder)")
     s = facts.next_step(cfg, all, c)
@@ -494,8 +498,6 @@ def ready(a) -> None:
         was = {y["id"]: y for y in facts.agreed(c)}.get(x["id"], {})
         if not facts.judged(c) and x.get("steps") and [s for s in x["steps"] if s not in was.get("steps", []) and not route(s)]:
             raise SystemExit(f"hd ready: {x['id']}: with nothing judged, a step added after the criteria were frozen only gets there ({', '.join(sorted(ROUTE))}, ::tele); another is hd ask with --propose")
-    if (line := facts.depends(cfg, all, c)) and not c.read("pr-body.md").startswith(line):
-        raise SystemExit(f"hd ready: {c.slug}'s pr-body.md begins `{line}`, then says which commits are its own")
     if c.members and c.repo.gamevals:
         for (table, name), (old, new) in ids.as_live(c.repo, c.slug, c.branch, facts.live_commit(c.repo), [at for _, at in facts.beneath(cfg, all, c)]).items():
             print(f"{table}.{name}: {old} -> {new}, as live has it")
@@ -674,8 +676,8 @@ def card(a) -> None:
     db = store.connect()
     last = db.execute("SELECT a.spent_why FROM card JOIN approval a ON a.card=card.id WHERE feature=? ORDER BY id DESC LIMIT 1", (a.feature,)).fetchone()
     refusal = last["spent_why"] if last and (last["spent_why"] or "").startswith("refused") else ""
-    own = lambda c: "" if c.replaced or c.repo.releases else publish.own(c, facts.beneath(cfg, changes, c))
-    cid = publish.card(db, a.feature, [{**publish.package(c, prs[c.slug], said.get(c.slug, "")), "own": own(c)} for c in ps], cfg.repos, refusal)
+    own = lambda c: {} if c.replaced or c.repo.releases else publish.own(c, facts.beneath(cfg, changes, c), facts.depends(cfg, changes, c))
+    cid = publish.card(db, a.feature, [{**publish.package(c, prs[c.slug], said.get(c.slug, "")), **own(c)} for c in ps], cfg.repos, refusal)
     print(publish.render(db, db.execute("SELECT * FROM card WHERE id=?", (cid,)).fetchone(), cfg.repos))
 
 

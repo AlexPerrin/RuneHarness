@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "harness"), os.path.join(ROOT, "stack")]
@@ -159,6 +160,22 @@ def named(said, account: str):
     return said.replace("{account}", account) if isinstance(said, str) else said
 
 
+WALK = 60   # seconds a walk that set off has to arrive
+
+
+def arrives(client: Client, where: dict, x: int, y: int, within: float) -> bool:
+    """Whether the player comes to stand on x,y or beside it. Read, never waited for: a wait_for that ends moves on what the next one
+    counts from (McpTools' mark), so what the walk caused would be hidden from the scenario's own wait after it."""
+    end = time.monotonic() + within
+    while True:
+        ok, at = client.call("get_client_state", where)
+        if ok and isinstance(at, dict) and "worldX" in at and max(abs(at["worldX"] - x), abs(at["worldY"] - y)) <= 1:
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(.1)
+
+
 def replay(client: Client, where: dict, steps: list) -> str:
     """'' when every step holds, else the first that does not. where: the arguments naming this change's own client."""
     for n, s in enumerate(steps, 1):
@@ -171,10 +188,7 @@ def replay(client: Client, where: dict, steps: list) -> str:
         except NoClient as e:
             raise NoClient(f"{e}, step {n}")
         if s["tool"] == "walk_to":   # judged by where the player comes to stand: a mobile's answers as it sets off, a desktop's fails a tile short
-            said, (ok, got) = str(got)[:200], client.call("wait_for", {**where, "condition": "at_tile", "x": s["arguments"]["x"], "y": s["arguments"]["y"], "range": 1,
-                                               "timeoutMs": 60000 if ok else 1000})
-            if isinstance(got, dict) and got.get("met") is False:
-                ok, got = False, said   # the walk's own words name where it stopped
+            ok = arrives(client, where, s["arguments"]["x"], s["arguments"]["y"], WALK if ok else 0)   # not there: the walk's own words name where it stopped
         if not ok:
             why = str(got)[:200]
         elif not (why := unmet(s["tool"], s.get("arguments", {}), got, s.get("expect"))):

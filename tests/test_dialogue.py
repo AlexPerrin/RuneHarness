@@ -74,7 +74,7 @@ class Generated(unittest.TestCase):
         rows = {r["id"]: r for r in dialogue.criteria("Bob", text, "d")}
         first = {"type": "options", "options": [{"option": n, "text": t} for n, t in enumerate(["Tell me more", "Anything else?", "A gift?", "Bye"], 1)]}
         self.assertEqual(rows["talk-tell-me-more-how-old"]["steps"][-1], {"tool": "continue_dialogue", "expect": first})   # the initial options, read and not picked
-        self.assertEqual(rows["talk-tell-me-more-never-mind"]["steps"][-1]["expect"]["options"], [{"option": 1, "text": "How old?"}, {"option": 2, "text": "Never mind"}])
+        self.assertEqual(rows["talk-tell-me-more-never-mind"]["steps"][-1]["expect"], first)   # nothing said since the pick: the menu before
         self.assertEqual(rows["talk-anything-else"]["steps"][-1]["expect"], {"type": "options", "options": [{"text": "Tell me more"}, {"text": "A gift?"}, {"text": "Bye"}]})
         self.assertEqual(rows["talk-a-gift"]["then"], "cases")   # which case holds is the account's state: a run writes it
         gift = dialogue.criteria("Bob", "==Gift==\n* '''Bob:''' Take this.\n* {{tact|receives=a [[Clue scroll (easy)|clue]]}}\n* {{tact|receives=some stuff}}\n", "d")[0]
@@ -89,6 +89,18 @@ class Generated(unittest.TestCase):
         self.assertEqual(dialogue.stops("==Standard dialogue==" + text.split("==Again==")[1]), (2, {"returns": 1, "opens": 1}))   # alone, its 'above' has nothing above
         self.assertEqual(dialogue.stops("==Standard dialogue==" + text.split("==Again==")[1], "bob", {"Bob's Wares.": "Bob"}), (2, {"returns": 1}))   # his own shop is read with the shop's steps
         self.assertEqual(dialogue.stops("==Standard dialogue==" + text.split("==Again==")[1], "Bob", {"Bob's Wares": "Alice"}), (2, {"returns": 1, "opens": 1}))   # another's is a run's to find out
+
+    def test_previous_straight_under_an_option_is_the_menu_before_and_after_an_answer_the_one_it_is_on(self):
+        text = ("==Standard dialogue==\n* '''Bob:''' Which?\n* {{topt|Small.}}\n** '''Bob:''' Here.\n** {{tact|previous}}\n* {{topt|Next.}}\n** {{tselect|Select an option}}\n"
+                "** {{topt|Large.}}\n*** '''Bob:''' Here.\n*** {{tact|previous}}\n** {{topt|Previous.}}\n*** {{tact|previous}}\n** {{topt|Next.}}\n"
+                "*** {{topt|Huge.}}\n**** '''Bob:''' Here.\n**** {{tact|previous2}}\n*** {{topt|Something else.}}\n**** {{tact|previous}}\n*** {{topt|Back to two.}}\n**** {{tact|previous2}}\n")
+        ends = [[o["text"] for o in r["steps"][-1]["expect"]["options"]] for r in dialogue.criteria("Bob", text, "day")]
+        one, two = ["Small.", "Next."], ["Large.", "Previous.", "Next."]
+        self.assertEqual(ends, [one, two, one, two, two, two])
+        self.assertEqual(dialogue.stops(text), (6, {}))
+        alone = "==Standard dialogue==\n* '''Bob:''' Yes?\n* {{topt|Something else.}}\n** {{tact|previous}}\n"
+        self.assertEqual(dialogue.stops(alone), (1, {"returns": 1}))   # no menu shown before it: a run's to find
+        self.assertNotIn("expect", dialogue.criteria("Bob", alone, "day")[0]["steps"][-1])
 
     def test_a_way_the_game_picks_and_a_section_under_its_own_heading_are_not_whole(self):
         pick = "==Standard dialogue==\n* {{trandom}}\n* {{topt|Dialogue 1}}\n** '''Guard:''' Obey!\n** {{tact|end}}\n* {{topt|Dialogue 2}}\n** '''Guard:''' Move!\n** {{tact|end}}\n"

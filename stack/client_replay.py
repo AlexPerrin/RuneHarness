@@ -158,14 +158,14 @@ def play(name: str, slugs: list) -> int:
     sample = release or inputs not in (open(passed).read().split() if os.path.exists(passed) else ())
     try:
         account = f"{name}{who}{time.time_ns()}"   # one no replay has played
-        serial = mobile.start(name, who=who, sample=sample, account=account)
+        serial, played = mobile.start(name, who=who, sample=sample, account=account)
         code, first = 0, ""
         import mobile_login
         for s in slugs:
             if s != slugs[0]:
                 first += mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")   # each start clears the device's log
-                mobile.again(name, who)
-            r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, "HD_MOBILE": json.dumps({"serial": serial})}, stdout=subprocess.PIPE, text=True)
+                played = mobile.again(name, who)[1]
+            r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, "HD_MOBILE": json.dumps({"serial": serial, "account": played})}, stdout=subprocess.PIPE, text=True)
             print(r.stdout, end="")
             if r.returncode == 1 and "FAIL " not in r.stdout:   # it ended on an error of its own: nothing was played
                 raise server.Failed(f"verify.py could not play {s}")

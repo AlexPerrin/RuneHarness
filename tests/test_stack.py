@@ -541,7 +541,7 @@ class Stack(unittest.TestCase):
                     assert more[0] == "7780-a", more   # the desktop it is, named by its port
                 held[client], self.returncode = [], 0
                 played.append((verb, client))
-                self.said = "serial mobile-1" if phone else f"port {'7780-a' if client == 'admin' else '7781-d'} account h1"
+                self.said = "serial mobile-1 account h1m" if phone else f"port {'7780-a' if client == 'admin' else '7781-d'} account h1"
 
             def communicate(self):
                 return self.said, None
@@ -618,6 +618,64 @@ class Stack(unittest.TestCase):
                 mock.patch.dict(os.environ, HD_ON="mobile_admin"), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(0, verify.main(["x"]))
         self.assertEqual(["mobile_admin"], played)
+
+    def test_account_in_a_scenario_is_the_account_of_the_client_that_plays_it(self):
+        said = {"joined": True, "members": [{"name": "{account}"}]}
+        steps = [{"tool": "enter_input", "arguments": {"text": "{account}"}},
+                 {"tool": "run_batch", "arguments": {"steps": [{"tool": "type_chat", "arguments": {"text": "I am {account}!"}}]}, "expect": {"steps": [{"text": "{account}"}]}},
+                 {"tool": "get_fc", "expect": said}]
+        change, on = SimpleNamespace(criteria=[{"id": "a", "source": "s", "on": list(replay.START), "steps": steps}]), {}
+        cfg, real = SimpleNamespace(clients={c: c for c in replay.START}), json.dumps(steps)
+
+        class Started:
+            returncode = 0
+
+            def __init__(self, argv, **_):
+                self.argv = argv[1:]
+
+            def communicate(self):
+                n = ("mobile.py" in self.argv[0], self.argv[-1] == "admin")
+                return f"LOGGED_IN x: {'serial emulator-5560' if n[0] else 'devtools port 7780-k'} account h{n[0]:d}{n[1]:d}\n", None
+
+        class Client(verify.Client):
+            others = False   # the game shows another player
+
+            def __init__(self, name, argv):
+                self.name = name
+
+            def unread(self, steps):
+                return ""
+
+            def call(self, tool, arguments):
+                calls.append((self.name, tool, arguments))
+                me = "someone" if self.others else names[self.name]
+                return True, {"get_fc": {"joined": True, "members": [{"name": me}]}, "run_batch": {"steps": [{"text": me}]}}.get(tool, {})
+
+            def close(self):
+                pass
+
+        def played():
+            calls.clear()
+            with mock.patch.object(verify.facts, "config", return_value=cfg), mock.patch.object(verify.facts, "changes", return_value={"x": change}), \
+                    mock.patch.object(verify, "Client", Client), mock.patch.object(verify, "clear"), mock.patch.dict(os.environ, on), contextlib.redirect_stdout(io.StringIO()) as out:
+                return verify.main(["x"]), out.getvalue()
+        calls, names = [], {"desktop": "h00", "admin": "h01", "mobile": "h10", "mobile_admin": "h11"}
+        with mock.patch.object(replay.subprocess, "Popen", Started):
+            on = replay.clients("x", set(replay.START), {})
+        self.assertEqual((0, 12), (played()[0], len(calls)))
+        for client, name in names.items():
+            where = {"serial": "emulator-5560"} if "mobile" in client else {"port": "7780-k"}   # and the account is no argument
+            self.assertEqual([(client, "enter_input", {**where, "text": name}),
+                              (client, "run_batch", {**where, "steps": [{"tool": "type_chat", "arguments": {"text": f"I am {name}!"}}]}), (client, "get_fc", where)], [c for c in calls if c[0] == client])
+        self.assertEqual(real, json.dumps(steps))
+        with mock.patch.object(Client, "others", True):
+            code, out = played()
+        self.assertEqual((1, 4), (code, out.count("FAIL ")))
+        self.assertIn("step 2 run_batch: steps has no {'text': 'h01'}", out)
+        on = {f"HD_{c.upper()}": '{"port": "7780-k"}' for c in names}
+        code, out = played()
+        self.assertEqual((75, []), (code, calls))   # nobody's name is typed as written
+        self.assertIn("desktop: its account is not given", out)
 
     def test_a_scenario_player_that_ends_on_its_own_error_refuses_no_change(self):   # it read a newer hd.yaml: 34 changes were "played" in 15 min
         changes = {s: SimpleNamespace(criteria=[{"id": s, "steps": [{}]}]) for s in "ab"}

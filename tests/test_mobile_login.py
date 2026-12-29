@@ -260,7 +260,7 @@ class SignIn(unittest.TestCase):
         self.assertIn(FIRST_RUN, out.getvalue())
 
     def test_an_administrators_mobile_is_one_before_its_login_and_an_ordinary_one_never_is(self):
-        rights, logins = {}, []   # Central's accounts, and what each login read of them
+        rights, logins, signed = {}, [], []   # Central's accounts, and what each login read of them
 
         def sql(_, statement):
             name = statement.split("lower(account_name) = '")[1].split("'")[0]
@@ -272,6 +272,7 @@ class SignIn(unittest.TestCase):
             with contextlib.suppress(ml.Refused):   # this phone keeps nothing written to it
                 login.seed()
             logins.append(rights[login.name])
+            signed.append(login.name)
             return "LOGGED_IN"
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out, \
                 mock.patch.multiple(mobile, directory=lambda *a: d, checked=mock.DEFAULT, boot=mock.DEFAULT, install=mock.DEFAULT, stop=mock.DEFAULT, plugins=mock.DEFAULT), \
@@ -282,6 +283,7 @@ class SignIn(unittest.TestCase):
             for words in (["start", "x", "admin"], ["start", "x"], ["again", "x", "admin"], ["again", "x"], ["start", "x", "admin", "as", "y"]):
                 self.assertEqual(0, mobile.main(words), out.getvalue())
             self.assertEqual(["ADMINISTRATOR", "PLAYER", "ADMINISTRATOR", "PLAYER", "ADMINISTRATOR"], logins)
+            self.assertEqual([f"LOGGED_IN x: serial emulator-5560 account {n}" for n in signed], out.getvalue().splitlines())   # the account a scenario names
             with mock.patch.object(mobile.server, "sql", return_value=""):   # an account Central does not hold is no administrator
                 self.assertEqual(75, mobile.main(["start", "x", "admin"]))
 

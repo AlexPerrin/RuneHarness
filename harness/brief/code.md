@@ -8,6 +8,7 @@
      (`wiki_npc_spawns`); `--paths` is all the change may touch.
    - Anything else: `criteria.json` in the change's folder, a list of `{id, text, source, on, steps}`. `steps` are devtools
      calls (`{tool, arguments, expect?}`) a client replays; what is said, held or shown is the `expect` of a reading step.
+     `{account}` in any string of them is the name of the account that plays the step.
      One criterion carries `paths` (globs: the landing refuses a file outside them). `source` names the page or recording,
      never another player's name or chat.
      ```json

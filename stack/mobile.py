@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The mobile of a test server (docs/ARCHITECTURE.md "Stack"): our APK on an Android emulator, on Windows through WSL interop.
 
-  stack/mobile.py start <name> [browser|admin] [as <who>]   an emulator on server-of-<name>, logged in; prints its adb serial. browser: signed
+  stack/mobile.py start <name> [browser|admin] [as <who>]   an emulator on server-of-<name>, logged in; prints its adb serial and account. browser: signed
                                            in at Central's form (a change that touches sign-in), not seeded. admin: its account, one
                                            of its own, an administrator before its first login. as: one more mobile on that
                                            server, with an account of its own; CLIENT_BUILD: the directory of the client.apk and devtools.jar it runs
-  stack/mobile.py again <name> [admin] [as <who>]  that mobile's app as newly installed, logged in with a new account; prints its serial
+  stack/mobile.py again <name> [admin] [as <who>]  that mobile's app as newly installed, logged in with a new account; prints both
   stack/mobile.py stop <name> [as <who>]   gone
 One phone runs at a time on this machine: a start waits for the one before it to end, and says for whose. A serial is not given
 to another while a run that had it lives: adb asks no caller who it is, and a script of that run may still name it.
@@ -151,8 +151,8 @@ def checked(apk: str, state: str, revision: str) -> None:
         raise Failed(f"the APK is not of revision {revision}, the server's")
 
 
-def start(name: str, browser: bool = False, who: str = "", sample: bool = False, account: str = "", admin: bool = False, owner: int = None) -> str:
-    """owner: the process it is for, gone with it (stack/sweep.py); 0: a person's; None: this one."""
+def start(name: str, browser: bool = False, who: str = "", sample: bool = False, account: str = "", admin: bool = False, owner: int = None) -> tuple:
+    """(serial, the account's name). owner: the process it is for, gone with it (stack/sweep.py); 0: a person's; None: this one."""
     on, state, d = server.labels(name), os.path.join(server.STATE, name), directory(name, who)
     if not on:
         raise Failed(f"no server of {name}: stack/server.py up")
@@ -173,22 +173,24 @@ def start(name: str, browser: bool = False, who: str = "", sample: bool = False,
             until(d, adb, "adbd ran as root", lambda: adb("shell", "id", "-u").strip() == "0")
             network.capture(adb, lambda script: subprocess.Popen([ADB, "-s", read(d, "serial"), "shell", f"nohup sh -c '{script}' >/dev/null 2>&1 &"], start_new_session=True))
         install(adb, apk, on)
-        sign_in(d, adb, on, name, account or name + who + " admin" * admin, browser, admin)   # an ordinary start never meets the administrator's account
+        played = sign_in(d, adb, on, name, account or name + who + " admin" * admin, browser, admin)   # an ordinary start never meets the administrator's account
     except BaseException:
         stop(name, keep=True, who=who)
         raise
-    return read(d, "serial")
+    return read(d, "serial"), played
 
 
-def sign_in(d: str, adb, on: dict, name: str, account: str, browser: bool = False, admin: bool = False) -> None:
-    got = ""
+def sign_in(d: str, adb, on: dict, name: str, account: str, browser: bool = False, admin: bool = False) -> str:
+    """The name of the account it is signed in to, which `account` seeds."""
+    login, got = mobile_login.Login(adb, account, on["hd.http"], server.container(name), (lambda who: administrator(name, who)) if admin else None), ""
     try:
-        got = mobile_login.Login(adb, account, on["hd.http"], server.container(name), (lambda who: administrator(name, who)) if admin else None).run(browser)
+        got = login.run(browser)
     finally:
         if got != "LOGGED_IN":
             open(f"{d}/failed.logcat", "w").write(adb("logcat", "-d", "-v", "threadtime"))
     if got != "LOGGED_IN":
         raise Failed(f"mobile: {got}")
+    return login.name
 
 
 def administrator(name: str, account: str) -> None:
@@ -197,8 +199,8 @@ def administrator(name: str, account: str) -> None:
         raise Failed(f"Central holds no account {account} to make an administrator")
 
 
-def again(name: str, who: str = "", admin: bool = False) -> str:
-    """That mobile at a first login: every file of the app gone (its settings, its plugins'), an account no one has played."""
+def again(name: str, who: str = "", admin: bool = False) -> tuple:
+    """(serial, the account's name) of that mobile at a first login: every file of the app gone (its settings, its plugins'), an account no one has played."""
     on, d = server.labels(name), directory(name, who)
     serial = read(d, "serial")
     if not on or not serial:
@@ -207,8 +209,7 @@ def again(name: str, who: str = "", admin: bool = False) -> str:
     if "Success" not in (said := adb("shell", "pm", "clear", PKG)):
         raise Failed(f"the app's data was not cleared: {said.strip()[-300:]}")
     plugins(adb)
-    sign_in(d, adb, on, name, f"{name}{who}{time.time_ns()}", admin=admin)
-    return serial
+    return serial, sign_in(d, adb, on, name, f"{name}{who}{time.time_ns()}", admin=admin)
 
 
 def until(d: str, adb, what: str, done) -> None:
@@ -406,9 +407,11 @@ def main(a: list) -> int:
         if a[-2:-1] == ["as"]:
             a, who = a[:-2], a[-1]
         if a[:1] == ["start"] and (len(a) == 2 or a[2:] in (["browser"], ["admin"])):
-            print(f"LOGGED_IN {a[1]}: serial {start(a[1], a[2:] == ["browser"], who, admin=a[2:] == ["admin"], owner=hook.claude()[0])}")
+            serial, account = start(a[1], a[2:] == ["browser"], who, admin=a[2:] == ["admin"], owner=hook.claude()[0])
+            print(f"LOGGED_IN {a[1]}: serial {serial} account {account}")
         elif a[:1] == ["again"] and (len(a) == 2 or a[2:] == ["admin"]):
-            print(f"LOGGED_IN {a[1]}: serial {again(a[1], who, len(a) == 3)}")
+            serial, account = again(a[1], who, len(a) == 3)
+            print(f"LOGGED_IN {a[1]}: serial {serial} account {account}")
         elif a[:1] == ["stop"] and len(a) == 2:
             stop(a[1], who=who)
             print(f"stopped the mobile of {a[1]}")

@@ -5,7 +5,7 @@
 A criterion with `steps` runs on each client it names, one devtools call after another over that client's MCP server
 (hd.yaml `clients`). A step fails on what it observed: a tool error, a wait_for that was not met, or a value that is not
 the one `expect` names. A step with an argument its tool does not read fails unplayed: the tool would ignore it, and the
-scenario pass on less than it says; so does a run_batch that holds one; --read is that check alone, with no client running. exit 0 all passed · 1 FAIL lines · 75 a client never answered
+scenario pass on less than it says; so does a run_batch that holds one. {account} in a step is the account of the client that plays it; --read is that check alone, with no client running. exit 0 all passed · 1 FAIL lines · 75 a client never answered
 """
 import json
 import os
@@ -143,6 +143,15 @@ def unmet(tool: str, asked: dict, got, expect=None) -> str:
     return "; ".join(never)
 
 
+def named(said, account: str):
+    """A step's value with {account}, in each string it holds, the name of the account that plays it."""
+    if isinstance(said, dict):
+        return {k: named(v, account) for k, v in said.items()}
+    if isinstance(said, list):
+        return [named(v, account) for v in said]
+    return said.replace("{account}", account) if isinstance(said, str) else said
+
+
 def replay(client: Client, where: dict, steps: list) -> str:
     """'' when every step holds, else the first that does not. where: the arguments naming this change's own client."""
     for n, s in enumerate(steps, 1):
@@ -189,13 +198,16 @@ def main(slugs: list) -> int:
                             raise NoClient(f"hd.yaml names no client {on}")
                         clients[on] = Client(on, cfg.clients[on])
                     where = json.loads(os.environ.get(f"HD_{on.upper()}", "{}"))
+                    account = where.pop("account", "")   # no tool's argument
+                    if not account and not read and named(x["steps"], "") != x["steps"]:   # typed as written it is another player's name
+                        raise NoClient(f"{on}: its account is not given, which {slug} {x['id']} names: HD_{on.upper()} takes it as `account`")
                     why = clients[on].unread(x["steps"])
                     if not why and not read:
                         try:
                             if on in played:
                                 clear(clients[on], where)
                             played.add(on)
-                            why = replay(clients[on], where, x["steps"])
+                            why = replay(clients[on], where, named(x["steps"], account))
                         except NoClient as e:
                             raise NoClient(f"{e}, in {slug} {x['id']}")
                     print(f"FAIL verify/{x['id']}@{on} {slug}: {why} -> {x['source']}" if why else f"ok {slug} {x['id']}@{on}")

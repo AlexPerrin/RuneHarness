@@ -60,6 +60,39 @@ class Trap(val owner: Player)
 
 class Approach(var npc: Npc?)
 '''
+FORMS = '''package a
+val ROW by lazy { row() }
+val BLESSINGS = mapOf<String, Int>("obj.a" to 8, "obj.b" to 6)
+fun nest(weights: Map<String, Int>, roll: Int): String {
+    var bound = 0
+    return weights.entries.first { (_, weight) ->
+        bound += weight
+        roll < bound
+    }.key.also { invAdd(it) }
+}
+fun give(): Row? {
+    var left = random.of(100)
+    for (row in rows()) {
+        left -= row.weight
+        if (left < 0) return row
+    }
+    return null
+}
+'''
+ALLOWED = '''package a
+val ROW = row() // by lazy
+val LINES = mapOf("npc.a" to Line("x") { happy }, "npc.b" to Line("y") { sad })
+val STAGES = mapOf(1 to "a", 2 to "b")
+val TILES = setOf(CoordGrid(1, 2, 0), CoordGrid(1, 3, 0))
+enum class Phase(val row: String) { ONE("dbrow.a"), TWO("dbrow.b") }
+fun give(points: Map<Player, Double>) {
+    if (random.of(100) < 5) invAdd("obj.a")
+    var total = 0
+    for (n in counts()) total += n
+    var share = 0.0
+    points.entries.first { share += it.value; random.randomDouble() < share }
+}
+'''
 JAVA = {   # what the compiler makes of it: there is no Kotlin compiler here
     "jakarta/inject/Inject": "import java.lang.annotation.*; @Retention(RetentionPolicy.RUNTIME) public @interface Inject {}",
     "org/rsmod/game/entity/Player": "public class Player {}", "org/rsmod/game/entity/Npc": "public class Npc {}", "org/rsmod/game/entity/PlayerUid": "public class PlayerUid {}",
@@ -76,6 +109,13 @@ class Text(unittest.TestCase):
         code, strings = upstream.split('a("x ${b["k"]} \\" y") // "c"\n/* " /* */ */ d("""r"""", \'"\') `e"f`')
         self.assertEqual([s for _, _, s in strings], ["k", 'x ${b["k"]} \\" y', 'r"'])
         self.assertEqual(re.sub(r" +", " ", code), 'a( b[ ] ) \n d( , ) `e"f`')
+
+    def test_what_is_no_loot_no_table_and_no_deferral_is_let_through(self):
+        shapes = lambda text, path=SOURCE: [rule for _, rule, _ in upstream.shapes(path, *upstream.split(text))]
+        self.assertEqual(shapes(ALLOWED), [])
+        self.assertEqual(shapes(FORMS), ["upstream/lazy", "upstream/own-roll", "upstream/own-roll", "upstream/data-in-kotlin"])
+        self.assertEqual(shapes(FORMS.replace("invAdd(it)", "attack(it)")), ["upstream/lazy", "upstream/data-in-kotlin"])   # an attack is picked, not an item
+        self.assertEqual(shapes('val p = mapOf("obj.a" to 1, "obj.b" to 2)', "content/a/pack/src/main/kotlin/a/Pack.kt"), [])
 
 
 @unittest.skipUnless(TOOL.is_file(), "upstream's tool is in the server's clone")
@@ -144,6 +184,42 @@ val h = "A message of $n" + "obj.whole".takeIf { it.startsWith("obj.") }
             ("upstream/gameval-built", "Traps.kt:8", '"$table.x" is a template'),
             ("upstream/reverse-mapping", "Traps.kt:9", "calls RSCM.getReverseMapping")])
         self.assertFalse((self.d / "checked").exists(), "refused before anything is built")
+
+    def test_what_upstreams_reviews_keep_finding_is_refused_and_the_allowed_form_is_not(self):
+        quirks = "docs/quirks.md"
+        self.put(self.server, {quirks: "# Quirks\nold\n"})
+        self.git("server", "push", "-q", "origin", "main")
+        self.git("server", "fetch", "-q", "origin")
+        self.branch("forms", {quirks: "# Quirks\nold\nnew\n", SOURCE: FORMS})
+        self.assertEqual([(rule, at) for rule, at, _ in self.refused("forms")], [
+            ("upstream/data-in-kotlin", "Traps.kt:3"), ("upstream/lazy", "Traps.kt:2"), ("upstream/own-roll", "Traps.kt:12"),
+            ("upstream/own-roll", "Traps.kt:5"), ("upstream/quirk", "quirks.md:3")])
+        self.assertFalse((self.d / "checked").exists(), "refused before anything is built")
+        self.put(self.server / ".worktrees/forms", {quirks: "# Quirks\n", SOURCE: NAMES, "content/a/src/test/kotlin/a/ATest.kt": "package a\nval t by lazy { 1 }\n"})
+        self.land("forms", "--check")
+
+    def test_what_landed_before_a_rule_is_refused_of_its_package(self):
+        self.branch("first", {SOURCE: FORMS}, feature=False)   # nothing of upstream's is asked of it
+        self.hd("ready", "first")
+        self.land("first")
+        p = self.d / "changes/first/change.md"
+        p.write_text(p.read_text().replace("---\n", "---\nfeature: feat/first\n", 1))
+        self.git("server", "branch", "feat/first", "dev/first")
+        self.hd("ready", "pr-feat-first-server")
+        self.assertIn("FAIL upstream/lazy", self.land("pr-feat-first-server", "--check", ok=1))
+        self.assertIn("upstream/lazy", self.hd("show", "pr-feat-first-server"))   # its failed verdict
+
+    def test_a_package_that_lists_guesses_marks_them_in_its_code(self):
+        self.package()
+        body, w = self.d / "changes/pr-feat-first-server/pr-body.md", self.server / ".worktrees/pr-feat-first-server"
+        body.parent.mkdir(exist_ok=True)
+        body.write_text("## Summary\nx\n\n**Guesses, where I found no source:**\n- the rate\n")
+        self.assertIn("lists guesses and no line of its own marks one", self.hd("ready", "pr-feat-first-server", ok=1))
+        body.write_text("## Summary\nx\n\n**Guesses:** none.\n")
+        self.hd("ready", "pr-feat-first-server")
+        body.write_text("## Summary\nx\n\n**Guesses, where I found no source:**\n- the rate\n")
+        self.put(w, {SOURCE: NAMES + "val rate = 5 // UNVERIFIED: the rate (no recording)\n"})
+        self.hd("ready", "pr-feat-first-server")
 
     def test_a_name_still_unnumbered_is_refused_once_live_has_numbered_it(self):
         self.branch("first", {GAMEVALS: "[gamevals.obj]\nold = -1\nmine = -1\n"})

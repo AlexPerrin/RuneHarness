@@ -1,6 +1,6 @@
-"""What upstream's AGENTS.md refuses that a program can see, on the lines a change with a feature adds to upstream main
+"""What upstream's AGENTS.md and its reviews refuse that a program can see, on the lines a change with a feature adds to upstream main
 (docs/ARCHITECTURE.md "Land"). text(): read from the commit, before anything is built. held(): who keeps a Player or an Npc, read
-from the classes the check compiled. Tests are left out, as upstream's checkGamevals leaves them out."""
+from the classes the check compiled. unmarked(): a package whose text lists guesses its code does not mark. Tests are left out, as upstream's checkGamevals leaves them out."""
 import glob
 import os
 import re
@@ -15,6 +15,11 @@ TABLES = "|".join(("area", "bas", "category", "clientscript", "component", "cont
                    "struct", "synth", "timer", "varbit", "varcon", "varn", "varnpc", "varobj", "varp", "walktrigger"))
 ENTITY = re.compile(r"org\.rsmod\.game\.entity\.(Player|Npc|PathingEntity)")
 HOLDER = re.compile(r"java\.util\.(?!function\.|Comparator)|it\.unimi\.dsi\.fastutil\.|kotlin\.(Pair|Triple)$")   # what keeps what its type arguments name
+
+
+ITEMS = re.compile(r"\b(invAdd\w*|objRepo|ObjRepository|InvObj)\b")   # a file that hands out items: a weighted pick of an attack or a task is no loot
+VALUE = r"(?:[§¶]+|-?\d[\w.]*|true|false|(?:\w+\.)*[A-Z][A-Z0-9_]*)"   # § a gameval's literal, ¶ another string, as shapes() marks them: a constant, no call and no lambda
+PAIR = re.compile(rf"\s*{VALUE}\s+to\s+{VALUE}\s*")
 
 
 def split(text: str) -> tuple:
@@ -78,11 +83,53 @@ def show(repo, commit: str, path: str) -> str:
     return subprocess.run(["git", "-C", repo.path, "cat-file", "blob", f"{commit}:{path}"], capture_output=True, text=True, check=True).stdout
 
 
+def shapes(path: str, code: str, strings: list):
+    """(offset, rule, note) of each form in a main source file that upstream's reviews refuse: split()'s code and strings."""
+    for m in re.finditer(r"\bby\s+lazy\b", code):
+        yield m.start(), "upstream/lazy", "by lazy puts a missing row's error off until a player meets it -> resolve it in startup(), or in a plain val; what an object made in play may never need is a function"
+    if ITEMS.search(code):
+        for m in re.finditer(r"\bvar (\w+)(?:: Int)? = (0\b(?![.\d])|[^\n]*(?:\n[^\n]*)?\b(?:random|nextInt|roll)\w*\b)", code):   # a bound that grows, or a roll that shrinks, by each weight
+            x, near = m[1], code[m.end():m.end() + 500]
+            end = re.search(rf"\b{x} \+= [^\n]+[\s\S]*?(?:\w+ <=? {x}\b|\b{x} >=? \w+)" if m[2] == "0" else rf"\b{x} -= [^\n]+[\s\S]*?\b{x} <=? 0\b", near)
+            if end and (m[2] != "0" or re.search(r"random|nextInt|\broll", code[max(0, m.start() - 300):m.end() + end.end()])):
+                yield m.start(), "upstream/own-roll", f"{x} is a weighted roll of its own -> a table of the drop table system (upstream's docs/drops.md), rolled there"
+    if not re.search(r"[/-]pack/src/", path):
+        marked = list(code)   # the strings back at their offsets, as what they are
+        for start, end, s in strings:
+            marked[start:end] = ("§" if re.fullmatch(rf"(?:{TABLES})\.\w+", s) else "¶") * (end - start)
+        marked = "".join(marked)
+        for m in re.finditer(r"\bmapOf\s*(?:<[^()]*>\s*)?\(", marked):
+            entries, depth, at = [""], 1, m.end()
+            while at < len(marked):
+                c, at = marked[at], at + 1
+                depth += (c in "([{") - (c in ")]}")
+                if not depth:
+                    break
+                entries = [*entries, ""] if c == "," and depth == 1 else [*entries[:-1], entries[-1] + c]
+            entries = [e for e in entries if e.strip()]
+            if sum(e.lstrip().startswith("§") for e in entries) > 1 and all(map(PAIR.fullmatch, entries)):
+                yield m.start(), "upstream/data-in-kotlin", "a map of gamevals to constants is game data -> the cache's own enum or table where it has one (gameval_search), else an [[enum]] of the module's pack, read by its generated accessor"
+
+
+def unmarked(repo, commit: str, since: str, body: str) -> bool:
+    """A PR's text lists guesses, and no line of its own says UNVERIFIED: where one is."""
+    if not re.search(r"^\*\*Guesses[^*\n]*\*\*[:.\s]*+(?!none\b|no\b)\S", body, re.M | re.I):
+        return False
+    for path, lines in added(repo, commit, since).items():
+        if lines and path.endswith((".kt", ".toml")):
+            source = show(repo, commit, path).split("\n")
+            if any(re.search(r"(?://|#) UNVERIFIED: .*\w", source[n - 1]) for n in lines):
+                return False
+    return True
+
+
 def text(repo, commit: str, since: str, live: str, tool) -> list:
-    """[(rule, note)]: a gameval name the code puts together, a direct getReverseMapping, and a custom gameval still -1 that live,
-    the commit this lands on, has numbered. since: what its own lines are told from. tool: ids.upstream_tool's."""
+    """[(rule, note)]: a gameval name the code puts together, a direct getReverseMapping, the shapes(), a line added to docs/quirks.md, and
+    a custom gameval still -1 that live, the commit this lands on, has numbered. since: what its own lines are told from. tool: ids.upstream_tool's."""
     lines, out, unset = added(repo, commit, since), [], []
     for path in lines:
+        if path == "docs/quirks.md" and lines[path]:
+            out.append(("upstream/quirk", f"{path}:{min(lines[path])} adds to the quirks -> make it what the official game does and leave the file alone; a guess is an UNVERIFIED: line where the code makes it"))
         source = show(repo, commit, path) if path.endswith(".kt") or ids.is_ids(path) else ""
         say = lambda at, rule, note: (n := source.count("\n", 0, at) + 1) in lines[path] and out.append((rule, f"{path}:{n} {note}"))
         if path.endswith(".kt"):
@@ -96,6 +143,8 @@ def text(repo, commit: str, since: str, live: str, tool) -> list:
                     say(start, "upstream/gameval-built", f'"{s}" is {why} -> write every full name, as a list where there are several')
             for m in re.finditer(r"^(?!\s*import\b).*?\b(getReverseMapping)\b", code, re.M):
                 say(m.start(1), "upstream/reverse-mapping", "calls RSCM.getReverseMapping -> a type's .gameval, a row's ...Gameval, or register by the type")
+            for at, rule, note in shapes(path, code, strings) if "/src/main/" in path else ():
+                say(at, rule, note)
         elif source:
             table = path.rsplit("/", 1)[-1].removesuffix(".rscm")
             for m in re.finditer(r"^\s*(?:\[gamevals\.([^.\]]+)\]|([^#=\n]+?)\s*=\s*-1)\s*?$", source, re.M):

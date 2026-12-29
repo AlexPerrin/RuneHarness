@@ -12,7 +12,7 @@ harness/hd.py       the list and the commands that write one record each
 harness/land.py     the only way onto a live branch
 harness/room.py     the build slots, the disk's room, who uses an image, the end of what a build leaves, the recovery from a stall
 harness/ids.py      custom ids on a server merge
-harness/upstream.py what upstream's AGENTS.md refuses of a change with a feature
+harness/upstream.py what upstream's AGENTS.md and its reviews refuse of a change with a feature
 harness/publish.py  the card, the approval, the publish; reads of GitHub
 harness/store.py    the five tables, live runs
 harness/hook.py     binds a run to its agent, denials, the hand-back line, the context limit
@@ -50,7 +50,7 @@ copy's card `pr-release-243.3-v0.1.3-client` is a trial and is never published.
 
 | fact | stored as | written by |
 |---|---|---|
-| what is wanted | `change.md`: front matter `track priority deps feature goal hold closed units replaced`, title, body | the user, a plan run, `hd new` |
+| what is wanted | `change.md`: front matter `track priority deps feature goal hold closed units refused_by replaced`, title, body | the user, a plan run, `hd new` |
 | what done means | `criteria.json`: `{id, text, source, on?, steps?, paths?}`: `steps` are replayed, `paths` are all the landing lets the change's own commits and edits on the merge touch, a criterion with neither says why in `judged`. Agreed as the last commit `<slug>: criteria` of this checkout, or an answer after it, holds them; a package's are standing (`facts.STANDING`) | `hd criteria`, before the code: the generators at filing, or the dev's own run |
 | a question, its answer | `ask.yaml`: `{text, options: [{id, text, effect?}], recommend?, propose?, answer?, words?}`; effects `dep`, `waive`, `add`, `correct` (the criteria in `propose` replace their ids), `accept-difference`, `close`; the asking run waits in `hd answered` unless the question is the user's | `hd ask`, `hd answer` |
 | the code | the branch `<prefix>/<slug>`; a package's is its feature | dev |
@@ -168,8 +168,12 @@ flowchart LR
 - `--from <ref>`: a moved pin or upstream main, with every landed change's scenarios in place of a verdict. `--revert`: a
   closed change leaves. `--deploy`: what runs becomes live.
 - **Upstream's rules** (a repo with `gamevals`, a change with a `feature`; `harness/upstream.py`): on the lines the branch adds to
-  what it holds of upstream main and of live (what it builds on has landed), tests left out, `upstream/<rule> <file>:<line>` refuses what AGENTS.md does. Before the merge, from the text:
-  `gameval-built`, `reverse-mapping`, and `unnumbered`, a name still `-1` that live has numbered. After the check, from the classes it
+  what it holds of upstream main and of live (what it builds on has landed), tests left out, `upstream/<rule> <file>:<line>` refuses what AGENTS.md and its reviews do. Before the merge, from the text:
+  `gameval-built`, `reverse-mapping`, `unnumbered`, a name still `-1` that live has numbered, `quirk`, a line added to `docs/quirks.md`, and in Kotlin of `src/main`
+  `lazy`, any `by lazy`, `own-roll`, a whole-number roll taken against a running sum of weights in a file that gives items, and `data-in-kotlin`, a `mapOf` of
+  gamevals to constants outside a pack. A list, a `when` or an enum of gamevals may be the allowed form, so those are the judge's (`reviewed`, `harness/brief/judge.md`).
+  A package's head is read the same way before its check, on its own lines, so what landed before a rule was written is met there; and `hd ready` refuses one whose
+  `pr-body.md` lists guesses while no line of its own says `UNVERIFIED:`. After the check, from the classes it
   compiled: `held-entity`, a field of an object, an injected class, a script or a file that keeps a Player or an Npc, itself, in a
   collection or in a class of the files the change adds lines to. It is in the harness and not in `local/checks` because a tree does not say
   whether its change goes upstream. A landing's worktree is made afresh, so a cached pass has no classes: `state/ok/fork/<tree>-held-<tip>`
@@ -447,7 +451,8 @@ once, a changed never-list the next orchestrator.
 `hd card <feature>` records the acts and exact texts, one card for the feature's packages; `hd approve` is the user's;
 `hd publish` executes the card's steps in order, each logged, and run again goes on from the first not done. A refused
 write spends the approval, and the next card names it. `hd` lists each comment by another on a feature's PR that no triage
-recorded, whatever the package's step (`bots` in hd.yaml: the logins left out), and `hd triage` turns one into a change. A comment
+recorded, whatever the package's step (`bots` in hd.yaml: the logins left out), and `hd triage` turns one into a change. That
+change is marked ready only once it names what refuses the same finding next time, `hd ready --next`, kept as `refused_by` in its `change.md`. A comment
 that a card at the same head already posted, word for word, is read back and not posted again.
 
 While a PR a package builds on is open (`facts.depends`: the nearest, those no other of them builds on), the publish

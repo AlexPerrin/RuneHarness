@@ -4,7 +4,7 @@ description: "Write or judge a package's texts against its commit: a PR's title,
 ---
 # A package's texts
 
-They are files in the package's folder, `changes/<package>/`: `pr-title.txt`, `pr-body.md` and `pr-comment.md`, or a release's
+They are files in the package's folder, `changes/<package>/`: `pr-title.txt`, `pr-body.md` and, on a PR that exists, `pr-comment.md`, or a release's
 `release-tag.txt`, `release-title.txt` and `release-notes.md`. The card shows them and the publish posts them as they stand. Upstream's
 rules are read on its `main` as they stand now: `git show origin/main:<file>` for CONTRIBUTING.md, AGENTS.md and
 `.github/pull_request_template.md`.
@@ -40,7 +40,7 @@ One quest, feature or fix; nothing unrelated, the commits of the PRs it depends 
 ## no-deferral
 No not-done list, no open question, nothing promised for a later PR: every reported defect is fixed in this one.
 ## net-change
-On a PR that exists, `pr-comment.md` covers exactly what the push changes since the last published head, and answers every finding
+A new PR has no comment: its body says it all. On a PR that exists, `pr-comment.md` covers exactly what the push changes since the last published head, and answers every finding
 in one comment.
 ## reviewed
 The questions of `harness/brief/judge.md`, on the code and the tests of the diff.

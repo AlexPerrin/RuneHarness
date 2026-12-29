@@ -167,8 +167,8 @@ def own(c, on: list, needs: str = "") -> dict:
 def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
     """One card for the feature's packages (sister PRs, one per repo), each pkg {slug, repo, head, pr, texts}: per
     package push (unless its PR is at its head) → pr (open a draft) | edit (title or body differ) → ci (if pushed or
-    draft); then each package's comment (pr-comment.md, then each pr-reply-<id>.md not yet answered) and ready (if new
-    or draft). The body of one that builds on an open PR (own) opens with that and the link to its own changes, which takes an edit
+    draft); then the comment of each PR that was there before (pr-comment.md, then each pr-reply-<id>.md not yet answered: a new
+    PR's body says it all) and ready (if new or draft). The body of one that builds on an open PR (own) opens with that and the link to its own changes, which takes an edit
     once a new PR has its number. A replaced one: its comment, then its close. INSERT OR IGNORE the card and its publish_step rows; returns the card id."""
     steps, t, tail, head = [], {}, [], card_head(pkgs)
     for p in pkgs:
@@ -214,7 +214,7 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
             steps.append({"name": "edit", "pr": pr["number"], **k})
         if pushed or pr["draft"]:
             steps.append({"name": "ci", "head": p["head"], **k})
-        if x["comment"]:
+        if pr and x["comment"]:
             tail.append({"name": "comment", "findings": [n[9:-3] for n in replies], "pr": pr and pr["number"], **k})
         if not pr or pr["draft"]:
             tail.append({"name": "ready", "pr": pr and pr["number"], **k})
@@ -309,6 +309,8 @@ def publish(db, card_id: int, repos: dict) -> str:
                     return "stopped: GitHub did not answer the CI read"
                 if not result["ok"]:
                     return f"stopped: CI at {s['head'][:7]} failed: {', '.join(result['failed'])}"
+            elif s["name"] == "comment" and not s["pr"]:   # approved on a card drawn when a new PR still got one
+                result = {"skipped": "a new PR gets no comment"}
             elif s["name"] == "comment":
                 since = db.execute("SELECT min(at) FROM card WHERE feature=? AND head=?", (c["feature"], c["head"])).fetchone()[0]
                 there = read(f"repos/{up}/issues/{pr}/comments?per_page=100&since={since.replace('+00:00', 'Z')}")

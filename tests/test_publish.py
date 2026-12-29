@@ -217,23 +217,33 @@ class Publish(Sandbox):
         head = self.package()
         self.assertIn(f"card feat/x @{head[:7]} is ready to draw", self.next("feat/x"))
         card = self.hd("card", "feat/x")
-        for text in ("push " + head[:7], "open draft PR feat/x", "## Summary", "Did x.", "ready for review", f"approve feat/x {head[:7]}"):
+        for text in ("push " + head[:7], "open draft PR feat/x", "## Summary", "ready for review", f"approve feat/x {head[:7]}"):
             self.assertIn(text, card)
+        self.assertNotIn("comment", card)   # a new PR's body says it all
         self.hd("publish", "feat/x", ok=1)
         self.assertEqual(self.github()["writes"], [])
         self.hd("approve", "feat/x", "0" * 7, ok=1)
         self.hd("approve", "feat/x", head[:7])
-        (self.d / "changes/pr-feat-x-server/pr-comment.md").write_text("Changed after the yes.\n")
+        (self.d / "changes/pr-feat-x-server/pr-body.md").write_text("Changed after the yes.\n")
         self.assertIn("publish feat/x", self.next("feat/x"))
         self.assertIn("published: Up/server#7", self.hd("publish", "feat/x"))
         g = self.github()
-        self.assertEqual([w[0] for w in g["writes"]], ["POST", "POST", "POST"])   # the PR, the comment, ready
-        self.assertEqual((g["pr"]["draft"], g["comments"][0]["body"]), (False, "Did x."))
+        self.assertEqual([w[0] for w in g["writes"]], ["POST", "POST"])   # the PR, ready
+        self.assertEqual((g["pr"]["draft"], g["comments"], g["pr"]["body"]), (False, [], "## Summary\nx\n"))
         self.assertEqual(sh(self.d / "server-fork.git", "git", "rev-parse", "feat/x", env=self.env), head)
 
     def test_a_stopped_publish_goes_on_from_its_next_step(self):
+        import store
         head = self.package()
         self.hd("card", "feat/x")
+        db = store.connect(str(self.d / "state/hd.db"))   # as a card was drawn when a new PR still got a comment
+        steps, texts = (json.loads(x) for x in db.execute("SELECT steps_json, texts_json FROM card").fetchone())
+        steps.insert(3, {**steps[3], "name": "comment", "findings": []})
+        texts["pr-feat-x-server"]["comment"] = "Did x."
+        db.execute("UPDATE card SET steps_json=?, texts_json=?", (json.dumps(steps), json.dumps(texts)))
+        db.execute("UPDATE publish_step SET name='comment' WHERE n=4")
+        db.execute("INSERT INTO publish_step(card, n, name) VALUES (1, 5, 'ready')")
+        db.close()
         self.hd("approve", "feat/x", head[:7])
         (self.d / "github.json").write_text(json.dumps({"pr": None, "comments": [], "writes": [], "check": "failure"}))
         self.assertIn("CI at", self.hd("publish", "feat/x"))
@@ -242,7 +252,8 @@ class Publish(Sandbox):
         g["check"] = "success"
         (self.d / "github.json").write_text(json.dumps(g))
         self.assertIn("published", self.hd("publish", "feat/x"))
-        self.assertEqual([w[0] for w in self.github()["writes"]], ["POST", "POST", "POST"])   # the PR was opened once
+        self.assertEqual([w[0] for w in self.github()["writes"]], ["POST", "POST"])   # the PR was opened once
+        self.assertEqual(self.github()["comments"], [])
 
     def test_a_refused_write_spends_the_approval(self):
         head = self.package()
@@ -403,7 +414,7 @@ class Publish(Sandbox):
                 self.assertIn("publish feat/x", self.next("feat/x"))
                 self.assertIn("published", self.hd("publish", "feat/x"))
                 g = self.github()
-                self.assertEqual(([c["body"] for c in g["comments"]], g["pr"]["state"]), (["Did x.", self.COMMENT], "closed"))
+                self.assertEqual(([c["body"] for c in g["comments"]], g["pr"]["state"]), ([self.COMMENT], "closed"))
 
     def test_a_refused_close_is_drawn_again_and_its_comment_is_not_posted_twice(self):
         self.first()
@@ -416,7 +427,7 @@ class Publish(Sandbox):
         self.assertIn("the last publish was refused", self.hd("card", "feat/x"))
         self.hd("approve", "feat/x", self.closing())
         self.assertIn("published", self.hd("publish", "feat/x"))
-        self.assertEqual([c["body"] for c in self.github()["comments"]], ["Did x.", self.COMMENT])
+        self.assertEqual([c["body"] for c in self.github()["comments"]], [self.COMMENT])
 
     def test_marking_a_feature_replaced_voids_what_was_approved_and_refuses_a_circle(self):
         head = self.package()
@@ -607,7 +618,7 @@ class Publish(Sandbox):
         self.hd("publish", "feat/y", ok=-9)
         self.assertIn("published", self.hd("publish", "feat/y"))
         self.assertTrue(y8()["body"].startswith(self.opens(base, head)), y8()["body"])
-        self.assertEqual((y8()["draft"], [c["body"] for c in self.github()["comments8"]]), (False, ["Did y."]))
+        self.assertEqual((y8()["draft"], self.github().get("comments8")), (False, None))
         waits = f"wait     {slug}  #8 waits for the merge of #7"
         self.assertIn(waits, self.hd())
         self.assertNotIn("hd card feat/y", self.hd())
@@ -621,6 +632,7 @@ class Publish(Sandbox):
         self.assertIn(f"card     feat/y @{head[:7]} is ready to draw", self.hd())
         card = self.out()
         self.assertIn(self.opens(moved, head), card)
+        self.assertIn("comment   ── text ──\nDid y.", card)   # the PR was there before
         g = self.github()
         g["parts"]["feat/y"]["head"]["sha"] = head
         (self.d / "github.json").write_text(json.dumps(g))

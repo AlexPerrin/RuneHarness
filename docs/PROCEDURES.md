@@ -60,7 +60,7 @@ the register when a row shows a redundancy.
 | U2 | The package judged by its standing criteria | qa run | `facts.STANDING`; `pr-text` skill | prose |
 | U3 | The card: every act and exact text | driver or orchestrator | `publish.card`; for a release `release_name` and the replayed APK's sha256 | code |
 | U4 | Approval | the user | `hd approve <feature> <head>`; the hook refuses it to agents | code |
-| U5 | Publish: push, PR, upstream's checks, one comment, ready; or tag, draft, files, release | `hd publish` | `publish.py`, each step logged, resumed from the first not done | code |
+| U5 | Publish: push, PR, upstream's checks, one comment on a PR that was there before, ready; or tag, draft, files, release | `hd publish` | `publish.py`, each step logged, resumed from the first not done | code |
 | U6 | A comment on our PR, a maintainer's or a review bot's, becomes a change; its ready mark names what refuses the finding next time | `hd triage`; dev | `hd.py triage`; `hd ready --next`, `refused_by` in `change.md` | code |
 | U7 | A PR that others replace: one comment that lists them, then the close | `hd replaced`, then U3 to U5 | `facts.next_step`, `publish.replacement` | code |
 | R1 | Release files built | dev run | `./check --release` in a worktree at live | check |

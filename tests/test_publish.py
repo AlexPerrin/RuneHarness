@@ -59,7 +59,7 @@ if "/issues/7/comments?per_page=100&since=" in url: out(200, s["comments"])
 if "/pulls/7/comments?" in url: out(200, [])
 if "/check-runs" in url: out(200, {"check_runs": [{"name": "build", "status": "completed", "conclusion": s["check"]}]})
 if url.endswith("/status"): out(200, {"statuses": []})
-if url == "graphql": next(p for p in (s["pr"], *s.get("parts", {}).values()) if p["node_id"] == data["variables"]["id"])["draft"] = "convertPullRequestToDraft" in data["query"]; out(200, {"data": {}})
+if url == "graphql": next(p for p in (s["pr"], *s.get("parts", {}).values()) if p["node_id"] == data["variables"]["id"])["draft"] = False; out(200, {"data": {}})
 out(404, {})
 """
 
@@ -456,7 +456,7 @@ class Publish(Sandbox):
         self.assertIn(built, self.next(slug))   # open at the head its package has
         shown = self.hd("show", slug)
         self.assertIn(f"branch feat/y (from {head})", shown)
-        self.assertIn("depends on: #7. Its publish leaves it a draft", shown)
+        self.assertIn("depends on: #7. Its publish leaves a new PR", shown)
         kept = (self.d / "github.json").read_text()
         (self.d / "github.json").unlink()
         waits("it has no open PR")
@@ -559,11 +559,17 @@ class Publish(Sandbox):
         self.assertIn("published: Up/server#8", self.hd("publish", "feat/y"))
         return card
 
-    def opens(self, base, head, number=8) -> str:
-        return ("Depends on #7, so this stays a draft until that is merged.\n\n"
+    def opens(self, base, head, number=8, first="Depends on #7, so this stays a draft until that is merged.") -> str:
+        return (f"{first}\n\n"
                 f"[Only this PR's changes](https://github.com/Up/server/pull/{number}/files/{base}..{head}): 1 commit and 1 file. ")
 
     def test_a_pr_on_an_open_one_ends_a_draft_that_links_its_own_changes_and_is_marked_ready_after_the_merge(self):
+        self.published_on_an_open_one(made_ready=False)
+
+    def test_a_dependent_pr_made_ready_by_hand_stays_ready_and_waits_for_the_same_merge(self):
+        self.published_on_an_open_one(made_ready=True)
+
+    def published_on_an_open_one(self, made_ready):
         self.builds()
         slug, w = "pr-feat-y-server", self.d / "server/.worktrees/pr-feat-y-server"
         base, y8 = self.git("server", "rev-parse", "feat/x"), lambda: self.github()["parts"]["feat/y"]
@@ -585,21 +591,30 @@ class Publish(Sandbox):
         self.assertIn("published", self.hd("publish", "feat/y"))
         self.assertTrue(y8()["body"].startswith(self.opens(base, head)), y8()["body"])
         self.assertEqual((y8()["draft"], [c["body"] for c in self.github()["comments8"]]), (True, ["Did y."]))
-        waits = f"wait     {slug}  #8 is a draft until the merge of #7"
+        waits = f"wait     {slug}  #8 is a draft and waits for the merge of #7"
         self.assertIn(waits, self.hd())
         self.assertNotIn("hd card feat/y", self.hd())
 
-        moved = self.commit("pr-feat-x-server", c_txt="1\n")   # the base moves: the link moves with it, and one marked ready goes back
+        first = "Depends on #7, so this stays a draft until that is merged."
+        if made_ready:
+            g = self.github()
+            g["parts"]["feat/y"]["draft"] = False
+            (self.d / "github.json").write_text(json.dumps(g))
+            first, waits = "Depends on #7, which should be merged first.", f"wait     {slug}  #8 waits for the merge of #7"
+            self.assertIn(waits, self.hd())
+            self.assertNotIn("hd card feat/y", self.hd())
+
+        moved = self.commit("pr-feat-x-server", c_txt="1\n")   # the base moves: the link moves with it
         g = self.github()
-        g["pr"]["head"]["sha"], g["parts"]["feat/y"]["draft"] = moved, False
+        g["pr"]["head"]["sha"] = moved
         (self.d / "github.json").write_text(json.dumps(g))
         sh(w, "git", "merge", "-q", "--no-edit", "feat/x", env=self.env)
         head = self.y_ready()
         card = self.out()
-        self.assertIn("back to a draft", card)
-        self.assertIn(self.opens(moved, head), card)
-        self.assertTrue(y8()["draft"])
-        self.x_is(head={"sha": moved})
+        self.assertNotIn("ready for review", card)
+        self.assertEqual("stays a draft until the merge of #7" in card, not made_ready)
+        self.assertIn(self.opens(moved, head, first=first), card)
+        self.assertEqual(y8()["draft"], not made_ready)
         g = self.github()
         g["parts"]["feat/y"]["head"]["sha"] = head
         (self.d / "github.json").write_text(json.dumps(g))
@@ -620,7 +635,7 @@ class Publish(Sandbox):
         self.assertEqual(self.git("server", "diff", "--name-only", squash, "feat/y"), "b.txt")
         self.y_ready()
         card = self.out()
-        self.assertIn("ready for review", card)
+        self.assertEqual("ready for review" in card, not made_ready)
         self.assertNotIn("Depends on", card)
         self.assertEqual((y8()["draft"], y8()["body"]), (False, "## Summary\ny\n"))
         self.assertNotIn("feat/y", self.hd())
@@ -643,10 +658,13 @@ class Publish(Sandbox):
         def listed(needs):
             with mock.patch.multiple(facts, pull=lambda p: pr, depends=lambda *a: needs, tip=lambda p: "h"), mock.patch.object(hd.publish, "comments", lambda *a: []):
                 return hd.feature_lines(cfg, {}, db, {c.slug: (c, facts.Step("card"))})
-        self.assertEqual(listed("Up/library#3"), ["wait     pr-feat-y-server  #8 is a draft until the merge of Up/library#3"])
+        self.assertEqual(listed("Up/library#3"), ["wait     pr-feat-y-server  #8 is a draft and waits for the merge of Up/library#3"])
         self.assertEqual(listed(""), ["card     feat/y @h is ready to draw: hd card feat/y"])
         db.execute("UPDATE card SET steps_json=?", (json.dumps([{"name": "ready", "slug": c.slug}]),))   # published as ready, and made a draft by hand
-        self.assertEqual(listed("#7"), ["wait     pr-feat-y-server  #8 is a draft until the merge of #7"])
+        self.assertEqual(listed("#7"), ["wait     pr-feat-y-server  #8 is a draft and waits for the merge of #7"])
+        self.assertEqual(listed(""), [])
+        pr["draft"] = False
+        self.assertEqual(listed("#7"), ["wait     pr-feat-y-server  #8 waits for the merge of #7"])
         self.assertEqual(listed(""), [])
 
     def test_a_head_on_several_prs_is_told_from_all_of_them(self):

@@ -113,8 +113,9 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   feature's PR is open at the head its package has now, or merged. The package's branch then holds that head, or that merge, and takes each later one by a
   merge, never a forced push; what is checked and counted as its own is the rest; and it is never
   published while such a PR is behind its package. Upstream squashes a PR into one commit, so while such a PR is open the publish
-  leaves it a draft, its body opening with "Depends on #N, so this stays a draft until that is merged." and a link to its own changes
-  alone, both written by the publish. After the merge it takes upstream main, its diff is its own files alone, and its card's last step is ready. A conflict applying a member is the package's dev step.
+  leaves a new one a draft, and one the user made ready as it is. The publish writes how its body opens: "Depends on #N, so this stays a draft until
+  that is merged.", or of a ready one "Depends on #N, which should be merged first.", and a link to its own changes alone. Draft or ready, it waits
+  for that merge with no card. Then it takes upstream main, its diff is its own files alone, and its card marks it ready if it is a draft. A conflict applying a member is the package's dev step.
 - **G5** A check is proved before it is relied on: it refuses a real commit that broke its rule and passes commits qa
   passed. A harness change is proved by its tests, and one to landing or publishing by killing it at each step and
   running it again.

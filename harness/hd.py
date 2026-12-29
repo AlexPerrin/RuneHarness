@@ -71,16 +71,16 @@ def feature_lines(cfg, every, db, steps: dict) -> list:
         c = db.execute("SELECT card.*, a.at AS approved, a.spent_at, a.spent_why FROM card LEFT JOIN approval a ON a.card=card.id WHERE feature=? AND head=? ORDER BY id DESC LIMIT 1", (feature, head)).fetchone()
         if all(p.replaced and prs[p.slug]["state"] != "open" for p, _ in ps) and not (c and c["approved"] and not c["spent_at"]):
             continue   # closed, and no publish of ours stopped at it
-        drafts = {p.slug: facts.depends(cfg, every, p) for p, _ in ps if prs[p.slug].get("draft")}
+        needs = {p.slug: facts.depends(cfg, every, p) for p, _ in ps}
         left = c and [s["slug"] for s in json.loads(c["steps_json"]) if s["name"] == "ready"]
-        if not c or (c["spent_at"] and (c["spent_why"] != "published" or any(not needs and slug not in left for slug, needs in drafts.items()))):   # or it left a draft, and what that waited for is merged
+        if not c or (c["spent_at"] and (c["spent_why"] != "published" or any(prs[p.slug].get("draft") and not needs[p.slug] and p.slug not in left for p, _ in ps))):   # or it left a draft, and what that waited for is merged
             out.append(f"card     {feature} @{head[:7]} is ready to draw: hd card {feature}")
         elif not c["approved"]:
             out.append(f"card     {feature} @{head[:7]} waits for the user: hd card {feature}")
         elif not c["spent_at"]:
             out.append(f"publish  {feature} @{head[:7]} approved, steps left: hd publish {feature}")
         else:
-            out += [f"wait     {slug}  #{prs[slug]['number']} is a draft until the merge of {needs}" for slug, needs in drafts.items() if needs]
+            out += [f"wait     {slug}  #{prs[slug]['number']}{' is a draft and' if prs[slug]['draft'] else ''} waits for the merge of {on}" for slug, on in needs.items() if on]
     if silent:
         out.append(f"wait     GitHub did not answer: no comment and no card is read of {', '.join(silent)}")
     return out
@@ -187,7 +187,7 @@ def show(a) -> None:
     if on:
         print("builds on: " + ", ".join(f"{p.feature} at {at}" for p, at in on))
     if needs := facts.depends(cfg, all, c):
-        print(f"depends on: {needs}. Its publish leaves it a draft until the merge of that, and opens its body with that and the link to its own changes")
+        print(f"depends on: {needs}. Its publish leaves a new PR, or a draft, a draft until the merge of that, and opens its body with that and the link to its own changes")
     if r := next((r for r in store.live_runs(store.connect()) if a.mode and r["change"] == c.slug), None):
         print(f"scratch files, in place of the session's scratchpad: {store.scratch(r)} (this run's alone, removed when it ends: what a successor needs goes in the change's folder)")
     s = facts.next_step(cfg, all, c)

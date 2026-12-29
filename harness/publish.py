@@ -147,10 +147,14 @@ def package(c, pr, comment="") -> dict:
 NUMBER = "<its number>"   # in a new PR's link until it is open
 
 
+def stays_draft(pr) -> bool:
+    """A PR that builds on an open one ends its publish a draft: a new one, and one that is a draft. One that was made ready stays ready."""
+    return not pr or pr["draft"]
+
+
 def own(c, on: list, needs: str = "") -> dict:
     """What of a package's branch is its own, not of the PRs it builds on (`on`: facts.beneath), as the card counts it (own); and while
-    it builds on open ones (`needs`: facts.depends) the two paragraphs that open its body: why it is a draft (first), and, where the
-    diff shows their changes too, a link to its own (link)."""
+    it builds on open ones (`needs`: facts.depends), where the diff shows their changes too, a link to its own (link)."""
     head, ats = facts.tip(c), [at for _, at in on]
     base = facts.joint(c.repo, head, *ats) or facts.told_from(c.repo, head, *ats)
     commits = int(facts.git(c.repo.path, "rev-list", "--count", "--no-merges", *facts.own_commits(c, on)))
@@ -158,10 +162,10 @@ def own(c, on: list, needs: str = "") -> dict:
     count = f"{commits} commit{'s' * (commits != 1)} and {files} file{'s' * (files != 1)}"
     out = {"own": f"{count} of its own"}
     if needs:
-        out |= {"needs": needs, "first": f"Depends on {needs}, so this stays a draft until {'those are' if ',' in needs else 'that is'} merged.", "link": ""}
+        out |= {"needs": needs, "link": ""}
         if facts.unmerged(on):
             out["link"] = (f"[Only this PR's changes](https://github.com/{c.repo.upstream}/pull/{NUMBER}/files/{base}..{head}): {count}. The rest of the diff is from "
-                           "the open PRs this builds on. Once they are merged I will merge `main` in, which leaves only these changes, and mark this ready.")
+                           "the open PRs this builds on. Once they are merged I will merge `main` in, which leaves only these changes.")
     return out
 
 
@@ -169,7 +173,7 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
     """One card for the feature's packages (sister PRs, one per repo), each pkg {slug, repo, head, pr, texts}: per
     package push (unless its PR is at its head) → pr (open a draft) | edit (title or body differ) → ci (if pushed or
     draft); then each package's comment (pr-comment.md, then each pr-reply-<id>.md not yet answered) and ready (if new
-    or draft). One that builds on an open PR (own) ends a draft: no ready, and its body opens with the reason and the link to its own
+    or draft). One that builds on an open PR (own) ends a draft (stays_draft): no ready; its body opens with what it waits for and the link to its own
     changes, which takes an edit once a new PR has its number. A replaced one: its comment, then its close. INSERT OR IGNORE the card and its publish_step rows; returns the card id."""
     steps, t, tail, head = [], {}, [], card_head(pkgs)
     for p in pkgs:
@@ -200,9 +204,11 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
             x["comment"] += "\n\n" + "\n\n".join(texts[n].strip() for n in replies)
         t[p["slug"]] = x
         needs, link = p.get("needs", ""), p.get("link", "")
+        stays = bool(needs) and stays_draft(pr)
         if needs:
-            x.update(needs=needs, opening=f"{p['first']}\n\n{x['body']}",   # as a new PR opens
-                     body="\n\n".join([p["first"], *([link.replace(NUMBER, str(pr["number"]) if pr else NUMBER)] if link else []), x["body"]]))
+            first = f"Depends on {needs}, " + (f"so this stays a draft until {'those are' if ',' in needs else 'that is'} merged." if stays else "which should be merged first.")
+            x.update(needs=needs, stays=stays, opening=f"{first}\n\n{x['body']}",   # as a new PR opens
+                     body="\n\n".join([first, *([link.replace(NUMBER, str(pr["number"]) if pr else NUMBER)] if link else []), x["body"]]))
         pushed = not pr or pr["head"] != p["head"]
         if pushed:
             steps.append({"name": "push", "head": p["head"], "branch": feature, "own": p["own"], **k})
@@ -212,14 +218,11 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
                 steps.append({"name": "edit", "pr": None, **k})
         elif (x["title"] and x["title"] != pr["title"]) or (x["body"].strip() and x["body"].strip() != (pr["body"] or "").strip()):
             steps.append({"name": "edit", "pr": pr["number"], **k})
-        if pushed or not pr or (pr["draft"] and not needs):
+        if pushed or not pr or (pr["draft"] and not stays):
             steps.append({"name": "ci", "head": p["head"], **k})
         if x["comment"]:
             tail.append({"name": "comment", "findings": [n[9:-3] for n in replies], "pr": pr and pr["number"], **k})
-        if needs:
-            if pr and not pr["draft"]:
-                tail.append({"name": "unready", "pr": pr["number"], **k})
-        elif not pr or pr["draft"]:
+        if (not pr or pr["draft"]) and not stays:
             tail.append({"name": "ready", "pr": pr and pr["number"], **k})
     steps += tail   # every PR exists and its CI is green before any comment or ready: sister PRs go out together
     if refusal:
@@ -252,14 +255,13 @@ def render(db, c, repos) -> str:
                 "ci": lambda: f"CI at {s['head'][:7]}",
                 "comment": lambda: f"comment   ── text ──\n{x['comment']}",
                 "ready": lambda: "ready for review",
-                "unready": lambda: "back to a draft",
                 "close": lambda: "close the PR",
                 "tag": lambda: f"tag {s['tag']} at {s['head'][:7]}",
                 "draft": lambda: f"draft release   ── title ──  {x['title']}\n── notes ──\n{x['notes'].rstrip()}",
                 "asset": lambda: f"attach {os.path.basename(s['path'])}   sha256 {s['sha256']}",
                 "release": lambda: "publish the release"}[s["name"]]()
         out.append(f"  {n} {repos[s['repo']].upstream}: {line}")
-    out += [f"  {repos[s['repo']].upstream}{'#' + str(prs[slug]) if slug in prs else ''} stays a draft until the merge of {t[slug]['needs']}: this card does not mark it ready" for slug, s in first.items() if t[slug].get("needs")]
+    out += [f"  {repos[s['repo']].upstream}{'#' + str(prs[slug]) if slug in prs else ''} stays a draft until the merge of {t[slug]['needs']}: this card does not mark it ready" for slug, s in first.items() if t[slug].get("stays")]
     out.append(f"  yes: ! python3 harness/hd.py approve {c['feature']} {c['head'][:7]}   no: hd hold {c['feature']} \"<why>\"   close: ! python3 harness/hd.py close {c['feature']} \"<why>\"")
     return "\n".join(out)
 
@@ -344,14 +346,13 @@ def publish(db, card_id: int, repos: dict) -> str:
             elif s["name"] == "release":
                 write("PATCH", f"repos/{up}/releases/{pr}", {"draft": False})
                 result = {"released": x["tag"]}
-            elif s["name"] in ("ready", "unready"):
+            elif s["name"] == "ready":
                 p = read(f"repos/{up}/pulls/{pr}")
                 if p is None:
                     return "stopped: GitHub did not answer the PR read"
-                act = {"ready": "markPullRequestReadyForReview", "unready": "convertPullRequestToDraft"}[s["name"]]
-                write("POST", "graphql", {"query": f"mutation($id: ID!) {{ {act}(input: {{pullRequestId: $id}}) {{ pullRequest {{ isDraft }} }} }}",
+                write("POST", "graphql", {"query": "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft } } }",
                                           "variables": {"id": p["node_id"]}})
-                result = {s["name"]: pr}
+                result = {"ready": pr}
             db.execute("UPDATE publish_step SET done_at=?, result_json=? WHERE card=? AND n=?", (now(), json.dumps(result), card_id, row["n"]))
     except Refused as e:
         db.execute("UPDATE approval SET spent_at=?, spent_why=? WHERE card=?", (now(), f"refused: {e}", card_id))

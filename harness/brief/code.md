@@ -50,7 +50,7 @@
   it: fix and mark again until it exits 0, and tick the PR's box on the build and the boot from that pass, which `hd show`
   prints. `hd publish` pushes it once the user approved its card. A PR it builds on that moved or
   merged is taken by `git merge` onto the branch, never a rebase; several, as one commit that holds them all and nothing of its own.
-  The publish writes what the body says it depends on, never `pr-body.md`, and leaves the PR a draft until that is merged. A release: as the client track's rules say. Code it lacks is
+  The publish writes what the body says it depends on, never `pr-body.md`, and leaves a new PR a draft until that is merged. A release: as the client track's rules say. Code it lacks is
   a new member, never a commit of its branch alone:
   `hd new <slug> --track <its repo> --title ... --blocks <the package>`, and you hand back `filed <slug>`.
 - A step runs in the foreground; past 180 s it goes to the background and its notification resumes you. Wait for a game event

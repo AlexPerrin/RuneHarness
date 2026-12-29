@@ -519,8 +519,11 @@ def ready(a) -> None:
         raise SystemExit("\n".join([f"hd ready: {c.slug}: its scenarios do not show what its code asks of them:", *(f"  {case}: {at} {what} -> {upstream.CASES[case]}" for case, (at, what) in left.items()),
                                     f"One scenario may show several. A case that does not apply is a criterion {{id, text: why, source, without: <case>}}. Each comes by an answer: hd ask {c.slug} <text> --option add:<what>:correct --recommend add --propose <file of whole criteria>"]))
     if c.members and c.repo.gamevals:
-        for (table, name), (old, new) in ids.as_live(c.repo, c.slug, c.branch, facts.live_commit(c.repo), [at for _, at in facts.beneath(cfg, all, c)]).items():
-            print(f"{table}.{name}: {old} -> {new}, as live has it")
+        plan, unread = ids.settle(c.repo, c.slug, c.branch, [at for _, at in facts.beneath(cfg, all, c)])
+        for (table, name), (old, new, why) in plan.items():
+            print(f"{table}.{name}: {old} -> {new}   ({why})")
+        if unread:
+            print(f"not read for the numbers they give: {', '.join(unread)}")
     if c.members and c.repo.gamevals and upstream.unmarked(c.repo, facts.tip(c), facts.told_from(c.repo, facts.tip(c), *(at for _, at in facts.beneath(cfg, all, c))), c.read("pr-body.md")):
         raise SystemExit(f"hd ready: {c.slug}: pr-body.md lists guesses and no line of its own marks one: `// UNVERIFIED: <what> (<basis>)` in a member where the code makes each guess, `#` in TOML")
     if a.next:

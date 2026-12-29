@@ -76,7 +76,7 @@ flowchart TD
   A -->|no| W{an open ask, else held, else a dep not live?} -->|yes| X([wait, for the first of them])
   W -->|no| C{agreed criteria?} -->|no| Q1[dev: criteria, then code]
   C -->|yes| R{ready mark at the tip?} -->|no| V1[dev]
-  R -->|yes| M{a package whose head lacks a member's commit, or the head it builds on?} -->|yes| V1
+  R -->|yes| M{a package whose head lacks a member's commit, or the head it builds on, or whose own number upstream main took?} -->|yes| V1
   M -->|no| P{a PR's package whose head has not passed alone?} -->|yes| K0[land.py --check]
   K0 -->|refused| V1
   P -->|no| N{a judged criterion?} -->|no| L0[land.py]
@@ -98,8 +98,7 @@ the changes its members need in it, or merged, the commit GitHub names as its me
 its own repo the branch starts at that head, or holds that merge (`facts.beneath`): `hd show` prints where it starts and what to `git merge`. A
 head without it lacks it as it would a member's commit, so a base that moved or merged is a dev run, and an open PR gets an update card. As a base's PR
 is at its package's head whenever a card is drawn and no PR is ever force-pushed, GitHub shows every commit of it there first. What is its own is told from one
-commit (`facts.told_from`): what the head holds of upstream `main` and of those PRs, merged by git where that is several. The check, the new
-gamevals' numbers and the card's count of commits and files read only the rest. GitHub must be able to show the rest too (`facts.apart`), or the head
+commit (`facts.told_from`): what the head holds of upstream `main` and of those PRs, merged by git where that is several. The check and the card's count of commits and files read only the rest. GitHub must be able to show the rest too (`facts.apart`), or the head
 lacks it: while a PR it builds on is open, from one commit of its history that holds all it builds on and nothing of its own (`facts.joint`); once all are
 merged, as its whole diff, where a file no commit of its own changes is one the squash left out and the merge kept. Once its own PR is merged it takes nothing more.
 
@@ -184,11 +183,17 @@ flowchart LR
   whether its change goes upstream. A landing's worktree is made afresh, so a cached pass has no classes: `state/ok/fork/<tree>-held-<tip>`
   says they were read, and without it the check runs again. What it cannot see is in `tracks/fork/track.md`.
 - **Custom ids** (a repo with `gamevals`): a dev writes a new name with `-1` and the merge numbers it. Of two names with one
-  id, upstream main's keeps it, else the live one. Each id given is a free one from upstream's own `fix_gameval_conflicts.py`,
-  at most 65534, an area's at most 32766 (the engine's limit). A `gamevals.toml` or `.rscm` both sides changed is merged by name
+  id, upstream main's keeps it, else the live one. Each id given is from the middle half of what the cache leaves free in its
+  table (`ids.place`): above `max-ids.toml`'s, at most 65534, an area's at most 32766 (the engine's limit). Upstream's own tool, and so everyone there, counts down from the
+  top, a quarter of the table away, and the cache grows from below into another quarter. The name alone gives the row its number is the first free one of, so a name has
+  one number on live and in every package wherever that is free. A `gamevals.toml` or `.rscm` both sides changed is merged by name
   within each section, so it never conflicts and a name is one line: where both changed it, live's, whose number is in use. A number
-  upstream main gave is upstream's only while the name has it. Saves key ids by name. A package never meets that merge:
-  `hd ready` commits live's numbers on its branch (`ids.as_live`) before it marks it, and refuses one upstream main gives to another name.
+  upstream main gave is upstream's only while the name has it. A name of ours that main merged from
+  our PR with another number keeps live's, and takes main's when it has to move. Saves key ids by name. A package never meets that merge, and its
+  numbers need not be live's: `hd ready` numbers what it adds itself, and commits that on its branch (`ids.settle`) before it marks it. A number stays while no other name has it in upstream main,
+  in what the package builds on or in an open PR of upstream (one that cannot be read is named), and upstream's tool leaves it alone. What it builds on is numbered by the package that
+  adds it. A package whose own number main has since given to another name is a `run` in `hd`'s list, which names the numbers
+  (`facts.lost`): its PR's own check says so only when it runs again. The new head is a card like any other.
 
 ## Stack
 

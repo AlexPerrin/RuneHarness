@@ -70,7 +70,9 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
 - **H9** No one writes a custom id: a new name is numbered by the merge, and a landing gives one that clashes, or exceeds
   the client's limit, a free one, with no dev run: the name
   upstream `main` holds keeps its id, else the name already live. Saves key ids by name, so
-  none is lost. A package is renumbered the same way before its card.
+  none is lost. A number is one that
+  neither upstream's contributors nor the cache's growth reach. A package numbers what it adds itself, waits for no landing for it, and
+  when upstream `main` takes one of its numbers its next step is a run.
 - **H10** A moved pin or upstream `main` lands on staging with no dev or qa run once the merge passes its checks and
   the scenarios of every landed change replay. A conflict or a failure becomes a change. No commit of upstream `main` reaches
   staging without that replay, whatever branch brings it.

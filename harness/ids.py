@@ -1,16 +1,20 @@
-"""Custom ids on a server merge (docs/ARCHITECTURE.md "Custom ids"): our side of a clash gets a free id from upstream's own
-fix_gameval_conflicts.py. Saves key varps, inventories and items by name
-(GamePersistenceRscmKeys), so a moved id loses nothing."""
+"""Custom ids (docs/ARCHITECTURE.md "Custom ids"): on a server merge our side of a clash moves, and a package moves its own. What is
+picked is place()'s; the files are read and written by upstream's own fix_gameval_conflicts.py. Saves key varps, inventories and
+items by name (GamePersistenceRscmKeys), so a moved id loses nothing."""
+import functools
+import hashlib
 import importlib.util
 import os
 import subprocess
 import tempfile
 from pathlib import Path
 
-from facts import git, parts_of
+import publish
+from facts import GitError, git, parts_of
 
 LIMIT = 65534   # the client reads 65535 as none
 LIMITS = {"area": 32766}   # the engine's AreaIndex keeps an area id + 1 in a signed short
+RESERVED = {"models": 63999}   # the cache's own of a table that has them nearly everywhere and is not in max-ids.toml: 63175 models at revision 243
 SCRIPT = "tools/scripts/fix_gameval_conflicts.py"
 MANIFEST = ".data/gamevals-binary/max-ids.toml"
 
@@ -24,6 +28,32 @@ def upstream_tool(root: str):
 
 def limit(table: str) -> int:
     return LIMITS.get(table, LIMIT)
+
+
+@functools.lru_cache(maxsize=None)
+def mains_tool(repo):
+    """The tool as upstream main has it, with no worktree: what reads every commit, for a stranger's PR may hold another, and that is not run."""
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / SCRIPT).parent.mkdir(parents=True)
+        (Path(d) / SCRIPT).write_text(git(repo.path, "show", f"{repo.base}:{SCRIPT}") + "\n")
+        return upstream_tool(d)
+
+
+def place(table: str, name: str, reserved: dict, taken=()) -> int:
+    """The number a name of ours gets: the first free one of a row that its name alone gives, so the same wherever it is free. It is in
+    the middle half of what the cache leaves free in the table. Everyone else counts down from the top (upstream's tool gives the
+    highest free number), so they would have to fill a quarter of the table to reach it: of some 48000 free numbers they hold a few
+    hundred. The cache's own grow from below, and have the lowest quarter to grow into."""
+    low, high = {**RESERVED, **reserved}.get(table, -1), limit(table)
+    quarter = (high - low) // 4
+    middle = range(low + quarter + 1, high - quarter + 1)
+    if all(n in taken for n in middle):
+        raise SystemExit(f"no free number for {table}.{name} in {middle.start}..{middle.stop - 1}")
+    n = turn = -1
+    while n not in middle or n in taken:
+        turn += 1
+        n = int.from_bytes(hashlib.sha256(f"{table}.{name}/{turn}".encode()).digest()[:2], "big")
+    return n
 
 
 def names_at(repo_path: str, ref: str, tool) -> dict:
@@ -109,45 +139,113 @@ def renumber(repo, w: str, live: str, CouldNotRun) -> dict:
     {(table, name): (old, new)}."""
     root, tool = Path(w), upstream_tool(w)
     entries = tool.collect_entries(root)
-    value, main = tool.preferred_value, names_at(repo.path, repo.base, tool)
-    upstream = {k for k in entries if k in main and value(entries[k]) == value(main[k])}   # its claim is to the number it gave
+    value, main = tool.preferred_value, {k: tool.preferred_value(e) for k, e in names_at(repo.path, repo.base, tool).items()}
+    upstream = {k for k in entries if k in main and value(entries[k]) == main[k]}   # its claim is to the number it gave
     move = losers(entries, value, upstream, names_at(repo.path, live, tool))
     move += [k for k in sorted(entries) if value(entries[k]) == -1 and k not in upstream]
-    if not move:
-        return {}
-    if not (root / MANIFEST).is_file():
-        raise CouldNotRun(f"{MANIFEST} is missing in {w}: :or-cache:freshCache writes it")
-    old = {k: value(entries[k]) for k in move}
-    tool.apply_plan(root, entries, {k: (old[k], -1, "clash") for k in move}, write=True)
-    cleared = tool.collect_entries(root)
-    plan, reserved = {}, tool.load_max_ids(root)
-    for table in {t for t, _ in move}:   # the tool numbers down from one MAX_ID, so each table is planned under its own
-        tool.MAX_ID = limit(table)
-        plan |= {k: p for k, p in tool.plan_reassignments({k: v for k, v in cleared.items() if k[0] == table}, reserved).items() if k in old}
-    tool.apply_plan(root, cleared, plan, write=True)
-    return {k: (old[k], plan[k][1]) for k in move}
+    held = {k: value(e) for k, e in entries.items() if k not in move}
+    plan = {k: (v, v, "a name in two files") for k, v in held.items() if v != -1 and any(x[2] != v for x in entries[k])}   # main's file and live's
+    if move:
+        if not (root / MANIFEST).is_file():
+            raise CouldNotRun(f"{MANIFEST} is missing in {w}: :or-cache:freshCache writes it")
+        reserved, taken = tool.load_max_ids(root), {}
+        for (table, _), v in [*main.items(), *held.items()]:   # main's too, where live has not merged it yet
+            taken.setdefault(table, set()).add(v)
+        kept = {(table, v) for (table, _), v in held.items()}
+        for k in move:
+            merged = main.get(k, -1)   # a name of ours that main has by now takes the number it has there
+            new = merged if 0 <= merged <= limit(k[0]) and (k[0], merged) not in kept else place(*k, reserved, taken.get(k[0], ()))
+            taken.setdefault(k[0], set()).add(new)
+            plan[k] = (value(entries[k]), new, "clash")
+    tool.apply_plan(root, entries, plan, write=True)
+    return {k: plan[k][:2] for k in move}
 
 
-def as_live(repo, slug: str, branch: str, live: str, beneath=()) -> dict:
-    """Commit live's numbers on a package's branch, in the branch's worktree, for the names it adds to upstream main and
-    the commits it builds on (beneath) or numbers otherwise. Returns {(table, name): (old, new)}, {} when it holds them already."""
+@functools.lru_cache(maxsize=None)
+def numbers(repo, commit: str) -> dict:
+    """(table, name) -> its number at a commit."""
+    tool = mains_tool(repo)
+    return {k: tool.preferred_value(e) for k, e in names_at(repo.path, commit, tool).items()}
+
+
+def numbers_of(repo, head: str, beneath) -> tuple:
+    """(what a package's head gives, what upstream main gives, what each part it builds on gives, the names it adds itself)."""
+    at = lambda ref: numbers(repo, git(repo.path, "rev-parse", f"{ref}^{{commit}}"))
+    there, main, parts = at(head), at(repo.base), [at(x) for x in parts_of(repo, head, *beneath)]
+    return there, main, parts, sorted(k for k in there if k not in main and not any(k in p for p in parts))
+
+
+def lost(repo, head: str, beneath=()) -> list:
+    """The numbers of the names a package adds itself that upstream main gives to another name, as text."""
+    there, main, _, own = numbers_of(repo, head, beneath)
+    taken = {(table, v): name for (table, name), v in main.items() if v != -1}
+    return [f"{t}.{n} {there[t, n]} ({taken[t, there[t, n]]})" for t, n in own if (t, there[t, n]) in taken]
+
+
+def open_prs(repo, but: str) -> tuple:
+    """The names upstream's open PRs add, but that of our branch `but`: ({number: (table, name) -> number}, what could not be read)."""
+    prs, page = [], 0
+    while page == 0 or len(got) == 100:
+        page += 1
+        got = publish.gh(f"repos/{repo.upstream}/pulls?state=open&per_page=100&page={page}")
+        if got is None:
+            return {}, ["upstream's open PRs: GitHub did not answer"]
+        prs += got
+    out, unread = {}, []
+    for pr in prs:
+        head = pr["head"]
+        if head.get("ref") == but and pr["user"]["login"] == publish.OWNER:
+            continue
+        try:
+            if subprocess.run(["git", "-C", repo.path, "cat-file", "-e", head["sha"] + "^{commit}"], capture_output=True).returncode:
+                git(repo.path, "fetch", "-q", "--no-tags", "--no-write-fetch-head", repo.base.split("/")[2], f"refs/pull/{pr['number']}/head")
+            started = git(repo.path, "merge-base", repo.base, head["sha"])
+            if any(is_ids(f) for f in git(repo.path, "diff", "--name-only", started, head["sha"]).splitlines()):
+                before = numbers(repo, started)
+                out[pr["number"]] = {k: v for k, v in numbers(repo, head["sha"]).items() if k not in before}
+        except (GitError, subprocess.CalledProcessError, OSError, ValueError):   # one the tool cannot read says nothing
+            unread.append(f"#{pr['number']}")
+    return out, unread
+
+
+def settle(repo, slug: str, branch: str, beneath=()) -> tuple:
+    """Number what a package adds itself, and commit it on its branch, in the branch's worktree. A name's number stays while no other name
+    has it in upstream main, in what the package builds on (beneath) or in an open PR, and it is one upstream's tool leaves alone. A name it
+    does not add is as the one that adds it has it. Returns ({(table, name): (old, new, why)}, the PRs that could not be read)."""
     trees = subprocess.run(["git", "-C", repo.path, "worktree", "list", "--porcelain"], capture_output=True, text=True, check=True).stdout.split("\n\n")
     w = next((t.split("\n")[0].removeprefix("worktree ") for t in trees if f"branch refs/heads/{branch}" in t.split("\n")), "")
     if not w:
         w = os.path.join(repo.path, ".worktrees", slug)
         git(repo.path, "worktree", "add", "-q", w, branch)
     tool = upstream_tool(w)
-    numbers = lambda ref: {k: tool.preferred_value(e) for k, e in names_at(repo.path, ref, tool).items()}
-    head, main, there, *started = map(numbers, (branch, repo.base, live, *parts_of(repo, branch, *beneath)))
-    ours = {k: there[k] for k, v in head.items() if all(s.get(k) != v for s in started) and there.get(k, -1) != -1}
-    taken = {(table, v): name for (table, name), v in main.items()}
-    if clash := [f"{t}.{n} {new}, which upstream main gives {taken[t, new]}" for (t, n), new in sorted(ours.items()) if taken.get((t, new), n) != n]:
-        raise SystemExit(f"live has {'; '.join(clash)}: land.py --from {repo.base} --repo {repo.key} moves live's first. Where a change lands that, hd ask {slug} with the effect `dep <change>` waits for it")
-    plan = {k: (head[k], new, "live") for k, new in ours.items() if head[k] != new}
-    if not plan:
-        return {}
-    if git(w, "status", "--porcelain"):
-        raise SystemExit(f"{w} holds what is not committed: commit it or take it out, its new names are numbered there")
-    tool.apply_plan(Path(w), tool.collect_entries(Path(w)), plan, write=True)
-    git(w, "commit", "-q", "-a", "--no-verify", "-m", "feat: number the new gamevals")
-    return {k: (old, new) for k, (old, new, _) in plan.items()}
+    there, main, parts, own = numbers_of(repo, f"refs/heads/{branch}", beneath)
+    prs, unread = open_prs(repo, branch) if own else ({}, [])
+    names = {}   # (table, number) -> name -> who gives it
+    for who, given in [("upstream main", main), *(("what it builds on", p) for p in parts), *((f"#{n}", pr) for n, pr in prs.items())]:
+        for (table, name), v in given.items():
+            names.setdefault((table, v), {}).setdefault(name, who)
+    plan, move = {}, []
+    for k, v in there.items():
+        if k in own:
+            continue
+        given = [p[k] for p in parts if k in p] or [main[k]]   # one it adds as main has it by now is main's
+        if v not in given and given[-1] != -1:
+            plan[k] = (v, given[-1], "it is not this package's to number")
+    reserved = tool.load_max_ids(Path(w)) if own else {}
+    for table, name in own:
+        v = there[table, name]
+        other = next(((n, who) for n, who in names.get((table, v), {}).items() if n != name), None)
+        if why := "new" if v == -1 else f"{other[1]} gives it to {other[0]}" if other else "the cache's own" if v <= reserved.get(table, -1) else "past the limit" if v > limit(table) else "":
+            move.append((table, name, v, why))
+        else:
+            names.setdefault((table, v), {})[name] = "this package"
+    for table, name, v, why in move:
+        new = place(table, name, reserved, {n for (t, n), who in names.items() if t == table and set(who) != {name}})
+        names.setdefault((table, new), {})[name] = "this package"
+        plan[table, name] = (v, new, why)
+    if plan:
+        if git(w, "status", "--porcelain"):
+            raise SystemExit(f"{w} holds what is not committed: commit it or take it out, its new names are numbered there")
+        tool.apply_plan(Path(w), tool.collect_entries(Path(w)), plan, write=True)
+        git(w, "commit", "-q", "-a", "--no-verify", "-m", "feat: number the new gamevals")
+    return plan, unread

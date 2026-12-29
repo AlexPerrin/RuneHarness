@@ -537,6 +537,12 @@ def lacks(cfg: Config, all: dict, c: Change) -> str:
     return "; ".join([*(f"{m} ({', '.join(names)})" for m, names in left.items() if names), *(behind or filter(None, [apart(c, on)]))])
 
 
+def lost(cfg: Config, all: dict, c: Change) -> list:
+    """The numbers of a package's own gamevals that upstream main gives to other names by now."""
+    import ids   # it imports this module
+    return ids.lost(c.repo, tip(c), [at for _, at in beneath(cfg, all, c)])
+
+
 def parts_of(repo: Repo, head: str, *others) -> list:
     """What a head holds of upstream main and of these commits: the fewest commits that say it, none in another."""
     at = {x for other in (repo.base, *others) if other for x in git(repo.path, "merge-base", "--all", other, head, ok=(0, 1, 128)).split()}   # 128: a commit this clone does not have
@@ -772,6 +778,8 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
         return Step("run", f"{c.branch} is not marked ready" if at else "no code", "dev", "code")
     if left := lacks(cfg, all, c):   # a member landed, or what it builds on moved, since the mark: no build, judge or card of a head without it
         return Step("run", f"{at[:7]} lacks {left}", "dev", "code")
+    if c.members and c.repo.gamevals and (gone := lost(cfg, all, c)):   # its PR's own check says it only when it runs again
+        return Step("run", f"{at[:7]}: upstream main now gives its numbers to other names: {', '.join(gone)}. `hd ready` moves them", "dev", "code")
     v = current_verdict(c)
     if c.members and not c.repo.releases and not (v and not v.data["ok"]) and not stood(c):   # before its judge, who reads its texts by it
         return Step("check", f"ready at {at[:7]}: that head has not passed alone on upstream main")

@@ -48,8 +48,9 @@
   be shown without it is it `hd new --blocks <yours>`, and you hand back `filed`.
 - A package (`members:` in the brief) never lands and its criteria are standing. An upstream PR: make its branch from the
   base the brief names, `git merge` what it names after that, `git cherry-pick` the members' commits onto it in order (one you adapt keeps its author date and subject), and write `pr-title.txt`, `pr-body.md` and,
-  where its PR exists already, `pr-comment.md` in its folder, each claim true of that head; `hd ready` commits live's
-  numbers for its new gamevals on it. Then `land.py <package> --check` builds, tests and boots that head alone, nothing of live in
+  where its PR exists already, `pr-comment.md` in its folder, each claim true of that head; `hd ready` numbers the gamevals
+  it adds itself and commits that on it: one that is free stays, one that is `-1` or that upstream main, what it builds on or an open PR gives to another
+  name moves, and one of what it builds on is as that has it. So in a merge's conflict in a gamevals file keep every name, with either number. Then `land.py <package> --check` builds, tests and boots that head alone, nothing of live in
   it: fix and mark again until it exits 0, and tick the PR's box on the build and the boot from that pass, which `hd show`
   prints. `hd publish` pushes it once the user approved its card. A PR it builds on that moved or
   merged is taken by `git merge` onto the branch, never a rebase; several, as one commit that holds them all and nothing of its own.

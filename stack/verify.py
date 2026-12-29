@@ -5,7 +5,8 @@
 A criterion with `steps` runs on each client it names, one devtools call after another over that client's MCP server
 (hd.yaml `clients`). A step fails on what it observed: a tool error, a wait_for that was not met, or a value that is not
 the one `expect` names. A step with an argument its tool does not read fails unplayed: the tool would ignore it, and the
-scenario pass on less than it says; so does a run_batch that holds one. {account} in a step is the account of the client that plays it; --read is that check alone, with no client running. exit 0 all passed · 1 FAIL lines · 75 a client never answered
+scenario pass on less than it says; so does a run_batch that holds one. The step `relog` is this program's own: it logs a desktop out by its button and in
+again to the same character. HD_QUESTS plays the criteria of that quest mode alone (`quests`, respect-progress where none is named). {account} in a step is the account of the client that plays it; --read is that check alone, with no client running. exit 0 all passed · 1 FAIL lines · 75 a client never answered
 """
 import json
 import os
@@ -14,8 +15,10 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "harness"))
+sys.path[:0] = [os.path.join(ROOT, "harness"), os.path.join(ROOT, "stack")]
+import desktop_login  # noqa: E402
 import facts  # noqa: E402
+import upstream  # noqa: E402
 
 
 # What each wait_for condition reads (McpTools.checkCondition, with the client's host/plugins/devtools patches); a condition not named reads nothing.
@@ -73,6 +76,10 @@ class Client:
             self.needs = {t["name"]: set(t.get("inputSchema", {}).get("required", ())) for t in listed}
         for n, s in enumerate(steps, 1):
             n, tool, given = f"{batch}{n}", s["tool"], s.get("arguments", {})
+            if tool == "relog":
+                if batch or given or "expect" in s or self.name not in ("desktop", "admin"):
+                    return f"step {n}: relog is a desktop's, a step of its own with no arguments and no expect"
+                continue
             if tool not in self.tools:
                 return f"step {n}: the client has no tool {tool}"
             if missing := sorted(self.needs[tool] - set(given) - WHERE):
@@ -155,6 +162,10 @@ def named(said, account: str):
 def replay(client: Client, where: dict, steps: list) -> str:
     """'' when every step holds, else the first that does not. where: the arguments naming this change's own client."""
     for n, s in enumerate(steps, 1):
+        if s["tool"] == "relog":
+            if why := desktop_login.relog(where["port"]):
+                return f"step {n} relog: {why}"
+            continue
         try:
             ok, got = client.call(s["tool"], {**where, **s.get("arguments", {})})
         except NoClient as e:
@@ -190,6 +201,8 @@ def main(slugs: list) -> int:
             for x in all[slug].criteria:
                 if failed > before and os.environ.get("HD_PREMISE"):   # a premise asks only whether anything of the change is refused
                     break
+                if os.environ.get("HD_QUESTS") not in (None, x.get("quests", upstream.MODES[0])):   # played on a server of that mode, in another run
+                    continue
                 for on in x.get("on", ["desktop"]) if x.get("steps") else ():
                     if on not in os.environ.get("HD_ON", on).split():   # stack/replay.py plays it on that client in another run
                         continue

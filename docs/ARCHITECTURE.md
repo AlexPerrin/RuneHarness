@@ -66,7 +66,7 @@ commits stay local.
 A mark is an annotated tag object under `refs/hd/`, its message JSON; a plain, `--all` or `--tags` push does not send it.
 A ready mark names the one it replaces, so marking the same commit again is a new mark. A verdict names the ready mark and
 the digest of `criteria.json` it judged and counts only while both are current. A change with no judged criterion (each has
-`steps` or `paths`) needs none: its ready mark lands on its check and its scenarios, and its dev may add to a scenario only
+`steps`, `paths` or a `without`) needs none: its ready mark lands on its check and its scenarios, and its dev may add to a scenario only
 steps that get there (`walk_to`, `wait_for`, `find_path`, `set_camera`).
 
 ```mermaid
@@ -328,6 +328,17 @@ A desktop is asked through `mcp/endpoint.py` alone: one connection a call, which
 mirrored loopback loses the FIN, and a later connect from that port, one of WSL's 4096, is never answered by a client that is well. A call no
 connection was made for says so; only one a desktop took and left unanswered is called hung, past what its arguments, a `run_batch`'s steps among them, let it wait.
 
+The step `relog` is `verify.py`'s own (`desktop_login.relog`): a desktop is logged out by its button, asked again while a fight keeps the player in, and logged in to the
+same character. A phone's, and one in a `run_batch`, is refused unplayed.
+
+A criterion's `quests` is the quest mode of the server it is played on, `respect-progress` where it names none. `stack/replay.py` plays those of
+`assume-completed` after the rest, on a second server with clients of its own, brought up only when a change it plays has one: some 90 s more, once a replay. A
+change's pass is kept once it passed in both.
+
+A change whose scenario on a desktop reads the loot tracker's scripts is also read in the RSProx recordings of the logins it played in: a script sent before an
+update of the inventory in the same tick is a `FAIL verify/loot-order@recording` line. The official recordings have both in 1,501 ticks, the script last in every
+one; the client's own history is no witness, as it notes an inventory's change after the scripts of its tick, whichever came first.
+
 Before each scenario after a client's first, `verify.py` closes what the one before left open (Escape, which closes a
 dialogue and a shop alike): a menu still showing takes the digits of the next scenario's first typed line as a pick.
 
@@ -336,7 +347,7 @@ dialogue and a shop alike): a menu still showing takes the digits of the next sc
 `hd criteria <slug>` freezes what done means: `criteria.json` as the dev wrote it, with the scenarios its units produce (each starting at `--at`'s tile, `--paths` as its scope, to which the repo's `spawns`
 folder is added when live places none of the unit's NPCs there: the change must place one); `hd new` takes the same flags, and a change
 filed with them needs no run to have criteria. Run again, it freezes the list as `criteria.json` then has it, a unit's missing rows generated anew. It refuses a branch that holds a commit its base does
-not, a change that is live, a list that alters what an answer waived, added or edited (`facts.decided`), a step `stack/verify.py --read` refuses, and a criterion with neither `steps` nor `paths` and no `judged` reason. Until
+not, a change that is live, a list that alters what an answer waived, added or edited (`facts.decided`), a step `stack/verify.py --read` refuses, and a criterion with neither `steps` nor `paths`, and no `without` or `judged` reason. Until
 then the hook lets the run start no stack. `hd show <slug> judge` prints the last tree `land.py --check` made of the change
 and how its check and replay ended, so a judge runs neither; the landing is the orchestrator's.
 
@@ -345,6 +356,22 @@ they land on one check and one replay, each its own commit; a refusal splits off
 the wait for the repo's lock and inside it, so a landing asked twice is done once (exit 0, "live already") and one whose facts
 moved does nothing (exit 1). `stack/dialogue.py` and `stack/shop.py` write scenarios from the wiki's transcript and stock table. `hd show` ends a brief with its
 track's rules.
+
+**What a server change's scenarios must show** (`harness/upstream.py`): `hd ready` reads the lines the change adds to Kotlin of `src/main`, as
+"Upstream's rules" tells them, with a feature or none (`asked`), and the steps of its criteria (`shown`), and refuses a case that is asked and not shown,
+with the file, the line and what a scenario of it holds (`CASES`). A package's members were read as they were marked; what landed is not read again.
+
+| case | asked by a line that | shown by |
+|---|---|---|
+| `full` | gives an item (`invAdd…`) | `get_inventory` expecting `itemCount` 28, then an act, then a reading |
+| `logout`, `teleport` | in a function or a handler that has a player, makes a region, an instance, an npc, a controller or a loc for good; or, in any, takes an item, waits, and then does more than talk | an act, then `relog`, or `::tele`, then a reading |
+| `quest` | asks `QuestRequirements`, `hasCompletedQuest` or `isQuestCompleted` | a criterion with `quests: respect-progress` and one with `quests: assume-completed`, each with a reading |
+| `loot` | calls the loot tracker, or rolls a drop table (`toDropList`) | `get_script_history` of a script from 7191 to 7198, on a desktop |
+
+A reading is a `get_` or `list_` step with an `expect`. One scenario may show several cases. A case that does not apply is a criterion `{id, text, source, without:
+<case>}` whose text says why; it is not judged. Written before the code it is frozen with the rest; after, it comes as a missing scenario does, by the answer
+to an `hd ask --propose` whose option has the effect `correct`, which edits the criteria it names and adds those that are new. What the program cannot
+see is the brief's: a gift made through a function of another file, a player's npc made by a function that names no player, whether the `::tele` is in the middle or only gets there.
 
 ## The definition
 

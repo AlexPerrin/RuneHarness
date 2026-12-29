@@ -707,8 +707,8 @@ def depends(cfg: Config, all: dict, c: Change) -> str:
 
 
 def judged(c) -> list:
-    """The criteria no program decides: those with neither steps to replay nor paths the landing holds the change to."""
-    return [x["id"] for x in c.criteria if not x.get("steps") and not x.get("paths")]
+    """The criteria no program decides: those with neither steps to replay nor paths the landing holds the change to, nor a case they say does not apply."""
+    return [x["id"] for x in c.criteria if not any(x.get(k) for k in ("steps", "paths", "without"))]
 
 
 def parts(cfg: Config, all: dict, feature: str) -> list:

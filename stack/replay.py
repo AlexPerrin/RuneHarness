@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Replay changes' scenarios on the merged tree (docs/ARCHITECTURE.md "Stack"): its server, the clients the scenarios
 name, each at an account's first login when a change starts (`again` of stack/desktop.py and stack/mobile.py), so none reads what
-another left; then, for a scenario whose unit has official recordings, what our server sent, act by act, beside what they show (stack/ab.py); then
+another left; those of a criterion with `quests: assume-completed` after the rest, on a second server, of that quest mode; then, for one that
+reads the loot tracker's scripts, whether each was sent after the inventory of its tick; then, for a scenario whose unit has official recordings, what our server sent, act by act, beside what they show (stack/ab.py); then
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
 
   stack/replay.py <change>...
@@ -25,13 +26,21 @@ import desktop  # noqa: E402
 import facts  # noqa: E402
 import mobile  # noqa: E402
 import server  # noqa: E402
+import upstream  # noqa: E402
+from upstream import MODES  # noqa: E402
 
 START = {"desktop": ("desktop.py",), "admin": ("desktop.py", "admin"), "mobile": ("mobile.py",), "mobile_admin": ("mobile.py", "admin")}   # hd.yaml `clients`: what starts each
 PHONE = [c for c in START if START[c][0] == "mobile.py"]   # one emulator, its app signed in anew as each: a server has one mobile, and the machine memory for no second
 
 
-def plays_on(change) -> set:
-    return {c for x in change.criteria if x.get("steps") for c in x.get("on", ["desktop"])}
+def plays_on(change, quests="") -> set:
+    """The clients a change's scenarios name; quests: those of that quest mode alone."""
+    return {c for x in change.criteria if x.get("steps") and quests in ("", x.get("quests", MODES[0])) for c in x.get("on", ["desktop"])}
+
+
+def tracked(change, quests: str) -> bool:
+    """A scenario of it on a desktop reads the loot tracker's scripts, whose order its recording shows."""
+    return any("loot" in upstream.shown([x]) for x in change.criteria if x.get("steps") and x.get("quests", MODES[0]) == quests)
 
 
 def parts(on: set) -> list:
@@ -81,18 +90,36 @@ def main(slugs: list) -> int:
             open(files[s], "w").close()
 
     def played(slugs: list, tell=lambda lines: None, keep=lambda s: None) -> tuple:
-        """(exit, what each change said): their scenarios on a server and clients of their own, each change on clients at a first login. Those on the phone first, one after
-        another, then it is gone: another run may wait for it."""
-        code, up, said = 0, {}, dict.fromkeys(slugs, "")
+        """(exit, what each change said): their scenarios on a server and clients of their own, each change on clients at a first login; those of the
+        other quest mode after, on a server of that mode. A change is kept once all of it passed."""
+        code, said, left = 0, dict.fromkeys(slugs, ""), [(s, q) for q in MODES for s in slugs if plays_on(changes[s], q)]
+
+        def over(s: str, quests: str) -> None:
+            left.remove((s, quests))
+            if s not in {x for x, _ in left} and not fails(said[s]):
+                keep(s)
+        for quests in dict.fromkeys(q for _, q in left):
+            code = serve([s for s, q in left if q == quests], quests, said, tell, over) or code
+            if code not in (0, 1):
+                break
+        return code, said
+
+    def serve(slugs: list, quests: str, said: dict, tell, over) -> int:
+        """One server's plays. Those on the phone first, one after another, then it is gone: another run may wait for it."""
+        code, up, logins = 0, {}, {}
         try:
-            server.up(name, tree, owner=os.getpid())
-            plays = [(s, part) for s in slugs for part in parts(plays_on(changes[s]))]
+            server.up(name, tree, quests, owner=os.getpid())
+            plays = [(s, part) for s in slugs for part in parts(plays_on(changes[s], quests))]
             on_phone = [p for p in plays if p[1] & set(PHONE)]
-            compared = {s for s in slugs if folder and any(x.get("recorded") for x in changes[s].criteria)}
+            looted = {s for s in slugs if tracked(changes[s], quests)}
+            compared = {s for s in slugs if folder and quests == MODES[0] and any(x.get("recorded") for x in changes[s].criteria)}
             left = [s for s, _ in plays]
             for n, (s, on) in enumerate(on_phone + [p for p in plays if p not in on_phone], 1):
+                before = desktop.recordings(name) if s in looted else set()
                 up |= clients(name, on, up)   # started when a change first needs it, as in that change's own check
-                one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, **up, "HD_ON": " ".join(on)}, stdout=subprocess.PIPE, text=True)
+                one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, **up, "HD_ON": " ".join(on), "HD_QUESTS": quests}, stdout=subprocess.PIPE, text=True)
+                if s in looted:   # the logins it was played in
+                    logins.setdefault(s, set()).update(desktop.recordings(name) - before)
                 said[s] += one.stdout
                 tell(one.stdout)
                 code = one.returncode or code
@@ -102,20 +129,21 @@ def main(slugs: list) -> int:
                     said[s] += f"kept: {desktop.unanswered(name, one.stdout)}\n"
                     break
                 left.remove(s)
-                if s not in {*left, *compared} and not fails(said[s]):
-                    keep(s)
+                if s not in {*left, *compared, *looted}:
+                    over(s, quests)
                 if n == len(on_phone):
                     mobile.stop(name)
             if code in (0, 1):   # what passed is compared whatever another change failed
-                compared = [s for s in slugs if s in compared and not fails(said[s])]
-                for s, lines in beside(compared, [v["port"] for v in map(json.loads, up.values()) if "port" in v]):
-                    said[s] += lines
-                    tell(lines)
-                    code = 1 if fails(lines) else code
-                for s in compared:
-                    if not fails(said[s]):
-                        keep(s)
-            return code, said
+                read = [s for s in slugs if s in compared | looted]
+                passed = [s for s in read if not fails(said[s])]
+                texts = desktop.transcripts(name, *[v["port"] for v in map(json.loads, up.values()) if "port" in v]) if passed else {}
+                for s, line in [*beside([s for s in passed if s in compared], list(texts.values())), *ordered([s for s in passed if s in looted], logins, texts)]:
+                    said[s] += line
+                    tell(line)
+                    code = 1 if fails(line) else code
+                for s in read:
+                    over(s, quests)
+            return code
         except server.Failed:   # a client that could not sign in says only that: the server's log, gone with it, has the reason
             with open(os.path.join(server.STATE, name, "failed-server.log"), "w") as f:
                 f.write(server.logs(name))
@@ -125,10 +153,16 @@ def main(slugs: list) -> int:
             mobile.stop(name)
             server.down(name)
 
-    def beside(slugs: list, ports: list):
+    def ordered(slugs: list, logins: dict, texts: dict):
+        """(change, line) for each change that reads the loot tracker's scripts: whether one was sent before the inventory of its tick."""
+        for s in slugs:
+            mine = [texts[b] for b in sorted(logins[s]) if b in texts]
+            why = next(filter(None, map(ab.early, mine)), "") if mine else "no desktop of it left an RSProx recording that decodes"
+            yield s, f"FAIL verify/loot-order@recording {s}: {why} -> the inventory first, then the loot tracker, as in every official recording\n" if why else f"ok {s} loot-order@recording\n"
+
+    def beside(slugs: list, ours: list):
         """(change, line) for each recorded option, its scenarios having passed: what our server sent after each recorded option and the acts that follow it, against the official recordings."""
         recorded = {(s, x["id"], op): ids for s in slugs for x in changes[s].criteria for op, ids in x.get("recorded", {}).items()}
-        ours = desktop.transcripts(name, *ports) if recorded and folder else []
         compared = {}
         for (s, id, op), ids in recorded.items() if ours else ():
             if op not in compared:
@@ -141,7 +175,7 @@ def main(slugs: list) -> int:
                 yield s, f"FAIL verify/{id}@recording {s}: after {op}, {'; '.join(why)} -> rsprox {shown}\n"
             else:
                 yield s, f"ok {s} {id}@recording after {what}, as rsprox {shown}\n"
-        for s in dict.fromkeys(s for s, _, _ in recorded) if folder and not ours else ():
+        for s in dict.fromkeys(s for s, _, _ in recorded) if not ours else ():
             yield s, f"FAIL verify/recording@recording {s}: no desktop of the replay left an RSProx recording that decodes -> stack/desktop.py transcripts\n"
 
     try:

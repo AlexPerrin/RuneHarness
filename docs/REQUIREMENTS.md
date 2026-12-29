@@ -84,6 +84,9 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   branch holds code the dev may freeze the list again, but not over what an answer decided. After the freeze
   the dev may correct how a scenario gets there, never what it expects. A package's criteria are standing, of its texts. Once there is code a criterion is added, waived
   or edited only by an answered question, never by the run that judges, and that voids the verdict. A landed change never reopens: new scope is a new change.
+- **G11** What upstream's reviews find most of what a player does is shown by a server change's scenarios wherever its own lines ask it: a full
+  inventory, a logout and a teleport in the middle, both quest modes, the loot tracker. A program reads the lines and the steps and refuses the
+  ready mark for a case that is neither shown nor said, with why, not to apply.
 - **G7** The harness keeps each product's definition of done itself: a committed list of units, each with the source that
   shows it in the official game, written by programs over the sources and revised by any analysis that finds a finer truth.
   A unit the sources show follows them; one an analysis added or a change names is never dropped. A change names the units

@@ -32,6 +32,14 @@ a new account at its first login, in Lumbridge. `interact_npc` finds only what i
 step (`get_dialogue`, `get_inventory`, `get_var`) whose `expect` holds what is said or held. The text is the source's, its line
 breaks left out.
 
+`hd ready` refuses a change whose own lines ask one of these and whose scenarios do not show it, so write them with the criteria; one scenario may show several:
+- it gives an item: `get_inventory` expecting `"itemCount": 28`, the act, then a reading of every item, held or dropped;
+- it takes an item, waits and has more to do, or makes for a player a region, an instance, an npc, a controller or a lasting loc: the act, then in the middle the step
+  `{"tool": "relog"}` (a desktop logs out and in again), then what the player has and what is left behind; the same with `::tele` away;
+- it asks for a quest: one criterion with `"quests": "respect-progress"` and one with `"quests": "assume-completed"`, played on a server of that mode;
+- it gives loot: `get_script_history` of the loot tracker's script (7197 and 7198, or 7191 to 7194), on a desktop. The replay itself refuses one sent before the inventory.
+A case that does not apply is a criterion `{id, text, source, "without": "full|logout|teleport|quest|loot"}`, its text saying why.
+
 ## Rules
 - Game behaviour is the official game's (`accuracy` skill): RSProx recordings and the wiki first. What differs is fixed, never
   recorded as a quirk; what the server cannot do is `hd ask`.

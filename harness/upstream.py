@@ -1,7 +1,9 @@
 """What upstream's AGENTS.md and its reviews refuse that a program can see, on the lines a change with a feature adds to upstream main
 (docs/ARCHITECTURE.md "Land"). text(): read from the commit, before anything is built. held(): who keeps a Player or an Npc, read
-from the classes the check compiled. unmarked(): a package whose text lists guesses its code does not mark. Tests are left out, as upstream's checkGamevals leaves them out."""
+from the classes the check compiled. unmarked(): a package whose text lists guesses its code does not mark. asked() and shown(): what every
+server change's scenarios must show of it, and what they do ("Runs and sessions"). Tests are left out, as upstream's checkGamevals leaves them out."""
 import glob
+import json
 import os
 import re
 import subprocess
@@ -20,6 +22,22 @@ HOLDER = re.compile(r"java\.util\.(?!function\.|Comparator)|it\.unimi\.dsi\.fast
 ITEMS = re.compile(r"\b(invAdd\w*|objRepo|ObjRepository|InvObj)\b")   # a file that hands out items: a weighted pick of an attack or a task is no loot
 VALUE = r"(?:[§¶]+|-?\d[\w.]*|true|false|(?:\w+\.)*[A-Z][A-Z0-9_]*)"   # § a gameval's literal, ¶ another string, as shapes() marks them: a constant, no call and no lambda
 PAIR = re.compile(rf"\s*{VALUE}\s+to\s+{VALUE}\s*")
+
+
+MODES = ("respect-progress", "assume-completed")   # the quest modes a scenario's `quests` names: the first is every other's
+CASES = {   # what upstream's reviews find most of what a player does, and what a scenario of each holds
+    "full": "get_inventory expecting itemCount 28, then the act, then a reading of what was given and what was held (get_inventory, list_ground_items)",
+    "logout": "the act, then `relog` in the middle of it, then a reading of what the player has and what is left behind",
+    "teleport": "the act, then ::tele away in the middle of it, then a reading of what the player has and what is left behind",
+    "quest": f"one criterion with `quests: {MODES[0]}` and one with `quests: {MODES[1]}`, each reading what the player is let do",
+    "loot": "on a desktop, get_script_history of the loot tracker's script (7191 to 7198) with what it was sent"}
+GIVE = r"(?<!fun )(?<!\w\.)\b(?:invAdd\w*)\s*\("
+PLACE = r"\b(?:npcRepo|conRepo|regionRepo|instances)\s*\.\s*(?:add|create\w*)\s*\(|\blocRepo\s*\.\s*(?:add|change)\([^;{}]{0,200}?\bInt\.MAX_VALUE\b"   # a loc for a while gives its place back by itself
+WAIT = r"\b(?:delay\w*|arriveDelay|loadDelay|chat(?:Npc|Player)\w*|mesbox\w*|(?:double)?objbox\w*|choice\d\w*|menu|countDialog|confirm\w+|startDialogue|player(?:Walk|Run|Move)\w*|(?:weak|strong|long)?[qQ]ueue|worldQueues\s*\.\s*add)\s*[({]"
+TAKE = r"\b(?:invDel\w*|invTakeFee|invClear)\s*\("
+DONE = rf"{WAIT}|\b(?:mes|anim|resetAnim|spotanim|sound\w*|midi\w*|face\w*|if|when|while|for)\s*\("   # what follows a wait and moves nothing: a talk's lines, a look
+QUEST = r"\bQuestRequirements\s*\.\s*(?:has\w+|isOnQuest|satisfies)\s*\(|(?<!fun )\b(?:hasCompletedQuest|isQuestCompleted)\s*\("
+LOOT = r"(?<!fun )\blootTracker\w*\s*[.(]|\btoDropList\s*\("
 
 
 def split(text: str) -> tuple:
@@ -121,6 +139,59 @@ def unmarked(repo, commit: str, since: str, body: str) -> bool:
             if any(re.search(r"(?://|#) UNVERIFIED: .*\w", source[n - 1]) for n in lines):
                 return False
     return True
+
+
+def asked(repo, commit: str, since: str) -> dict:
+    """case -> (`file:line`, what the line does) of each of CASES that a change's own lines ask a scenario of."""
+    out = {}
+    for path, lines in kotlin(repo, commit, since).items():
+        code = split(show(repo, commit, path))[0]
+        number = lambda at: code.count("\n", 0, at) + 1
+        code = re.sub(r"(?m)^[ \t]*import .*$", lambda m: " " * len(m[0]), code)
+
+        def own(pattern, what, *cases):
+            if m := next((m for m in re.finditer(pattern, code) if number(m.start()) in lines), None):
+                for case in cases:
+                    out.setdefault(case, (f"{path}:{number(m.start())}", what))
+        own(GIVE, "gives an item", "full")
+        own(QUEST, "asks for a quest", "quest")
+        own(LOOT, "gives loot", "loot")
+        for m in re.finditer(r"(?ms)^( *)(?:[\w@]+ )*fun (?![^\n]*\bstartup\()[^\n]*?\w+\((?:(?!^\1(?:[\w@]+ )*fun ).)*?^\1\}|^( {8})\S[^\n]*\{(?:[^{}\n]*->)?[ \t]*\n.*?^\2\}", code):   # a function, or a handler of startup(): upstream's format closes each at its own indent
+            taken = re.search(rf"({TAKE})[\s\S]*?({WAIT})[\s\S]*", m[0])
+            taken = taken if taken and re.search(r"\b\w+\s*\(", re.sub(DONE, "", m[0][taken.start(2):])) else None
+            hits = [(taken.start(n), taken.start(1), "takes, and waits before all of it is done") for n in (1, 2)] if taken else []
+            if re.match(r"\s*on(?:Op|Player|If)\w*", m[0]) or re.search(r"\b(?:ProtectedAccess|[pP]layer|access)\b", m[0]):   # what the world places for itself is no player's to leave
+                hits += [(x.start(), x.start(), "makes what stays when the player is gone") for x in re.finditer(PLACE, m[0])]
+            for own_at, at, what in hits:
+                if number(m.start() + own_at) in lines:
+                    for case in ("logout", "teleport"):
+                        out.setdefault(case, (f"{path}:{number(m.start() + at)}", what))
+    return out
+
+
+def shown(criteria: list) -> set:
+    """Which of CASES a change's criteria show, told from their steps, or say in a `without` why not."""
+    out, modes = {x["without"] for x in criteria if x.get("without")}, set()
+    for x in criteria:
+        steps = []   # (tool, arguments, expect), a run_batch's own under what it expects
+        for s in x.get("steps", []):
+            inner = s.get("arguments", {}).get("steps", []) if s.get("tool") == "run_batch" else [s]
+            steps += [(i.get("tool", ""), i.get("arguments", {}), i.get("expect", s.get("expect"))) for i in inner]
+        reads = [n for n, (tool, _, expect) in enumerate(steps) if expect and tool.startswith(("get_", "list_"))]
+        acts = [n for n, (tool, _, _) in enumerate(steps) if not tool.startswith(("get_", "list_", "wait_", "find_", "set_camera", "walk_to", "type_chat", "relog"))]
+        between = lambda n: any(a < n for a in acts) and any(r > n for r in reads)
+        for n, (tool, given, expect) in enumerate(steps):
+            if tool == "relog" and between(n):
+                out.add("logout")
+            if tool == "type_chat" and given.get("text", "").startswith("::tele ") and between(n):
+                out.add("teleport")
+            if n in reads and tool == "get_inventory" and '"itemCount": 28' in json.dumps(expect) and any(n < a < r for a in acts for r in reads):
+                out.add("full")
+            if n in reads and tool == "get_script_history" and given.get("scriptId") in range(7191, 7199) and {"desktop", "admin"} & set(x.get("on", ["desktop"])):
+                out.add("loot")
+        if reads:
+            modes.add(x.get("quests"))
+    return out | ({"quest"} if modes >= set(MODES) else set())
 
 
 def text(repo, commit: str, since: str, live: str, tool) -> list:

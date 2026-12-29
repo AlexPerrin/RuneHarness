@@ -126,6 +126,20 @@ def recordings(folder: str, ids: list, op: str) -> list:
     return named + sorted(set(r.stdout.split("\n")) - {"", *named}, key=lambda p: (len(p), p))
 
 
+def early(text: str) -> str:
+    """The first loot tracker script sent before the inventory it lists what came to, in one tick, or ''. The official recordings
+    have the two in 1,501 ticks, the script last in each; a client's own history does not keep their order."""
+    script = ""
+    for line in text.splitlines():
+        if line.startswith("["):
+            script = ""
+        elif m := re.match(r"\s+\[runclientscript\] id=(?:[^,]*\()?(719[1-8])\b", line):
+            script = script or m[1]
+        elif script and re.match(r"\s+\[update_inv_\w+\].*\bid=(?:inv \()?93\b", line):
+            return f"script {script} is sent before the inventory of its tick"
+    return ""
+
+
 def compare(ours: list, official, op: str) -> tuple:
     """What differs after `npc.<symbol>:op<n>` and after each act that follows it, [] when nothing does; and what was compared.
     A replay whose own recording does not show the option the recordings show was not compared, and says so. None: the

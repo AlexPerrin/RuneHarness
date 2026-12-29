@@ -24,7 +24,8 @@ The test server is the one the client's `replay` in hd.yaml names (`server-of-<n
 
 ## Scenarios
 `on: ["mobile"]`. Steps are devtools calls played in order on an account at its first login, in Lumbridge, each scenario's own, the app as newly installed. A mobile finds only
-what is on screen. `wait_for` the state, then a reading step (`get_var`, `get_widget`, `get_client_state`) whose `expect` holds it.
+what is on screen. A step may use a tool, an argument or a `wait_for` condition of the devtools
+that your change adds: `hd criteria` names each, so check its spelling there. `wait_for` the state, then a reading step (`get_var`, `get_widget`, `get_client_state`) whose `expect` holds it.
 
 ## Rules
 - Blocked by the server (it does not serve what the feature needs): `hd new <slug> --track fork --blocks <yours> --title ... --body`

@@ -6,14 +6,14 @@
 `initialize` is answered here; `tools/list` and every other request run `<backend> --call <method> <params>` one at a
 time (the Android bridge takes it, its `ANDROID_SERIAL` a call's
 `serial` argument: one bridge serves every run's mobile, so a call naming none is refused; `tools/list` uses any up's
-mobile), or are POSTed to the desktop client's devtools endpoint (the bring-up's ports 7780+, `tools/list` to the last that logged in;
+mobile where it names none), or are POSTed to the desktop client's devtools endpoint (the bring-up's ports 7780+, `tools/list` naming none to the last that logged in;
 a tool's `port` argument names the client, <port>-<key> as its start printed it, and a call naming none is refused: one bridge
 serves every run; the endpoint answers that key alone, and the bridge knows none by itself), so a client started after the session is used
 on its next call. Desktop requests run each in its own thread: one session's runs share this process, and a call
 answers as soon as its client does, never queued behind another run's long walk_to or wait_for.
 A desktop walk_to walks to its tile at any distance in minimap clicks of at most STEP tiles (walk below).
 A live tools list is cached in ~/.cache/osrs-devtools/tools-<name>.json; without a live client the cache, else
-mcp/devtools-snapshot.json, answers it. A call with no client returns the backend's error, not a dead server.
+mcp/devtools-snapshot.json, answers it. One asked of a client by name is that client's own or an error, and is not cached. A call with no client returns the backend's error, not a dead server.
 A desktop call's answer names a dropped session (the client back at the login screen) after its own content.
 Every request with an id is answered: a desktop call is bounded whole (its connect, then ANSWER_WAIT past what its own
 arguments let it wait), and an exception is an error.
@@ -235,7 +235,13 @@ def session(cmd, port, r):
     return {"result": {**r["result"], "content": [*r["result"].get("content", []), note]}}
 
 
-def tools(name, cmd):
+def tools(name, cmd, where):
+    """The tools list: of the client `where` names, else of any that is up, else as last kept."""
+    if where:
+        r = backend(cmd, "tools/list", {"arguments": where})
+        if "result" not in r:
+            raise RuntimeError((r.get("error") or {}).get("message"))
+        return r["result"]
     cache = os.path.expanduser(f"~/.cache/osrs-devtools/tools-{name}.json")
     port = desktop_up() if cmd[0].startswith("http") else None
     live = {} if port == "" else backend(cmd, "tools/list", {"arguments": {"port": port}} if port else {})
@@ -250,9 +256,9 @@ def tools(name, cmd):
         return {"tools": SNAPSHOT["tools"]}
 
 
-def listed(name, cmd):
+def listed(name, cmd, where):
     """The tools list; a desktop tool takes `port`, which names the client it acts on."""
-    t = tools(name, cmd)
+    t = tools(name, cmd, where)
     if cmd[0].startswith("http"):
         for x in t.get("tools", []):
             x.setdefault("inputSchema", {"type": "object"}).setdefault("properties", {})["port"] = {
@@ -286,7 +292,7 @@ def answer(name, cmd, msg):
         reply(msg["id"], result={**SNAPSHOT["initialize"], "protocolVersion": params.get("protocolVersion")
                                  or SNAPSHOT["initialize"]["protocolVersion"]})
     elif method == "tools/list":
-        reply(msg["id"], result=listed(name, cmd))
+        reply(msg["id"], result=listed(name, cmd, {k: v for k, v in (params.get("arguments") or {}).items() if k in ("port", "serial")}))
     elif method == "ping":
         reply(msg["id"], result={})
     else:

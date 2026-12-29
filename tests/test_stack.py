@@ -488,7 +488,7 @@ class Stack(unittest.TestCase):
         self.assertEqual(["respect-progress"], self.modes)
         played = []
         with mock.patch.object(verify.facts, "config", return_value=SimpleNamespace(clients={"desktop": []})), mock.patch.object(verify.facts, "changes", return_value={"x": SimpleNamespace(criteria=[{"id": "a", "source": "s", "steps": [{}]}, {"source": "s", **one}])}), \
-                mock.patch.object(verify, "Client", lambda *_: SimpleNamespace(tools=(), unread=lambda s: "", close=lambda: None)), mock.patch.object(verify, "replay", lambda *_: played.append(1) or ""):
+                mock.patch.object(verify, "Client", lambda *_: SimpleNamespace(tools=(), unread=lambda *_: "", close=lambda: None)), mock.patch.object(verify, "replay", lambda *_: played.append(1) or ""):
             for one in ("assumed", "a"):
                 with contextlib.redirect_stdout(io.StringIO()) as said:
                     self.assertEqual(0, verify.main([f"x/{one}"]))
@@ -700,6 +700,36 @@ class Stack(unittest.TestCase):
         self.assertEqual("step 2.2: the client has no tool fly_to", unread("fly_to"))
         self.assertIn("step 2.2.1: walk_to does not read range", unread("run_batch", steps=[{"tool": "walk_to", "arguments": {"x": 1, "y": 2, "range": 1}}]))
 
+    def test_what_a_change_adds_to_the_client_is_said_at_the_freeze_and_must_be_in_the_client_that_plays_it(self):
+        def client(**new):   # live's, or one a change added to
+            listed, asked = json.load(open(os.path.join(verify.ROOT, "mcp", "devtools-snapshot.json"))), []
+            by = {t["name"]: t["inputSchema"].setdefault("properties", {}) for t in listed["tools"]}
+            for tool, argument in new.items():
+                by.setdefault(tool, {})[argument] = {"type": "string"}
+            by["wait_for"]["condition"]["description"] += ", eclipse" if new else ""
+            listed["tools"] += [{"name": "fly_to", "inputSchema": {"properties": by["fly_to"]}}] if "fly_to" in by else []
+            c = verify.Client.__new__(verify.Client)
+            c.ask = lambda method, params: asked.append(params) or listed
+            return c, asked
+
+        def wait(**given):
+            return {"tool": "wait_for", "arguments": given}
+        steps = [{"tool": "click", "arguments": {"x": 1, "y": 2, "continues": True}}, {"tool": "fly_to", "arguments": {"height": 1}}, wait(condition="var", type="varp", id=1, since="walk"),
+                 {"tool": "run_batch", "arguments": {"steps": [wait(condition="eclipse", x=1)]}}]
+        want = ["step 1: click does not read continues", "step 2: the client has no tool fly_to", "step 3: wait_for var does not read since", "step 4.1: the client has no wait_for eclipse"]
+        adds = []
+        self.assertEqual("", client()[0].unread(steps, {}, adds))
+        self.assertEqual(want, [a.partition(": say it")[0] for a in adds])
+        for n, why in enumerate(want):   # a server change's, or one played on a client without it
+            self.assertIn(why.partition(": ")[2], client()[0].unread(steps[n:n + 1]))
+        for blind in wait(condition="stat", skill="ATTACK", value=1), wait(condition="dialogue", value=1), {"tool": "get_status", "arguments": {"serial": "a"}}:   # no client reads it
+            self.assertIn("does not read", client()[0].unread([blind], {}, adds := []))
+            self.assertEqual([], adds)
+        self.assertIn("needs y", client()[0].unread([{"tool": "click", "arguments": {"x": 1}}], {}, []))
+        built, asked = client(click="continues", fly_to="height", wait_for="since")
+        self.assertEqual("", built.unread(steps, {"serial": "mine"}))
+        self.assertEqual([{"arguments": {"serial": "mine"}}], asked)   # the one that plays it, whatever else is up
+
     def test_a_scenario_is_played_on_the_client_asked_for_alone(self):
         change, played = SimpleNamespace(criteria=[{"id": "a", "source": "s", "on": ["mobile", "mobile_admin"], "steps": [{}]}]), []
 
@@ -709,7 +739,7 @@ class Stack(unittest.TestCase):
             def __init__(self, name, argv):
                 self.name = name
 
-            def unread(self, steps):
+            def unread(self, *steps):
                 return ""
 
             def close(self):
@@ -739,7 +769,7 @@ class Stack(unittest.TestCase):
             def __init__(self, name, argv):
                 self.name = name
 
-            def unread(self, steps):
+            def unread(self, *steps):
                 return ""
 
             def call(self, tool, arguments):

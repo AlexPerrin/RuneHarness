@@ -334,7 +334,7 @@ was compared with them, whatever another change failed. So `land.py` run again a
 without a pass on that tree, and no other. Each FAIL line of the first pass is said as `first pass: FAIL …`, and kept in
 `state/stack/<worktree>.failed` until that worktree's next replay, as soon as its change was played; `land.py` passes on what its commands say line by line, so a landing that is stopped leaves them. A step fails on a tool error, a `wait_for` answered `met: false` (one inside a `run_batch` too, unless an item of the step's `expect` names that wait alone as `met` false: its `step`, from 0, tells it from another), or an answer without what
 `expect` names (an object: those keys; a string: contained, or a list of its parts, in order; a list: each item is among those there). A step with an argument its
-tool does not read, inside a `run_batch` too, is refused unplayed, for the tool would ignore it, and a `walk_to` ends on arrival. A `wait_for` counts
+tool does not read, inside a `run_batch` too, is refused unplayed, for the tool would ignore it (the tools are those of the client that plays it, asked by its port or serial), and a `walk_to` ends on arrival. A `wait_for` counts
 from the start of the last action before it, not from its own call (the devtools' mark, `McpWaitMark`): the events from there on, and a change against the values held there, so an answer that
 came before the call meets it and an earlier action's does not. A reading leaves the mark, and a wait that ended moves it on; so `verify.py` and the bridge see a `walk_to` arrive by
 readings, never by a wait of their own. The bridge asks a
@@ -363,7 +363,7 @@ one; the client's own history is no witness, as it notes an inventory's change a
 `hd criteria <slug>` freezes what done means: `criteria.json` as the dev wrote it, with the scenarios its units produce (each starting at `--at`'s tile, `--paths` as its scope, to which the repo's `spawns`
 folder is added when live places none of the unit's NPCs there: the change must place one); `hd new` takes the same flags, and a change
 filed with them needs no run to have criteria. Run again, it freezes the list as `criteria.json` then has it, a unit's missing rows generated anew. It refuses a branch that holds a commit its base does
-not, a change that is live, a list that alters what an answer waived, added or edited (`facts.decided`), a step `stack/verify.py --read` refuses, and a criterion with neither `steps` nor `paths`, and no `without` or `judged` reason. Until
+not, a change that is live, a list that alters what an answer waived, added or edited (`facts.decided`), a step `stack/verify.py --read` refuses (a change of a repo whose check builds the client, `built`, may use a tool, an argument or a `wait_for` condition the client does not have yet: the freeze names each, and the replay refuses what the client it built lacks), and a criterion with neither `steps` nor `paths`, and no `without` or `judged` reason. Until
 then the hook lets the run start no stack. `hd show <slug> judge` prints the last tree `land.py --check` made of the change
 and how its check and replay ended, so a judge runs neither; the landing is the orchestrator's.
 

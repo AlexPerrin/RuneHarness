@@ -44,7 +44,7 @@ breaks left out.
 A case that does not apply is a criterion `{id, text, source, "without": "full|logout|teleport|quest|loot"}`, its text saying why.
 
 ## Rules
-- Game behaviour is the official game's (`accuracy` skill): RSProx recordings and the wiki first. What differs is fixed, never
+- Game behaviour is the official game's (`accuracy` skill): RSProx recordings, then the cache, then the wiki. What differs is fixed, never
   recorded as a quirk; what the server cannot do is `hd ask`.
 - Upstream's AGENTS.md and CONTRIBUTING.md on `origin/main` hold. No comments, no KDoc; a guess
   alone has one line where the code makes it, `// UNVERIFIED: <what> (<basis>)`, `#` in TOML; one in `.data/raw-cache` has

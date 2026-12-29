@@ -1,15 +1,19 @@
 ---
 name: accuracy
-description: "A server feature against the official game: its criteria written from RSProx recordings and the wiki before any code, and behaviour checked against them (the dev before `hd ready`; a judge for a judged row)."
+description: "A server feature against the official game: its criteria written from RSProx recordings, the cache and the wiki before any code, and behaviour checked against them (the dev before `hd ready`; a judge for a judged row)."
 ---
 # Accuracy (judgment; the facts come from scripts and tools)
 
 ## Sources, in order
-1. RSProx recordings and the OSRS wiki together (with the cache and Mod posts). Disagreement: cite both, follow the newer.
-   Between recordings a normal-world one decides over a Leagues one, whichever is newer: look for one before a Leagues value is used.
-   A value that only a Leagues recording shows is said to be so, in the criterion's `source` and in the PR.
-2. LostCity and other reference implementations: evidence for a guess, never a source; "per LostCity <file>" in the spec.
-3. The RuneLite plugins that read the mechanic.
+Asked for each claim by itself, as upstream's reviews do; a later source answers only what the earlier ones leave open.
+1. RSProx recordings of the same action on a normal world, of a revision and conditions that fit.
+   A value that only a Leagues (or other special world's) recording shows proves nothing of a normal world: it is said to be so, in the criterion's
+   `source` and in the PR. Look for a normal-world one before it is used.
+2. The cache of the target revision: definitions, ids, params, stored values. A definition alone does not prove what happens in play.
+3. The OSRS wiki, with Mod posts: its revision and update history checked, and what rests on it alone said to. It never overrules a recording or the cache.
+   Where sources disagree, check the revision, the variant and the action again, and cite both.
+4. LostCity and other reference implementations: evidence for a guess, never a source; "per LostCity <file>" in the spec.
+5. The RuneLite plugins that read the mechanic.
 Facts: `grep -liE <packet|text>` over the recordings and `grep -lF` over the clientscripts, in the folders `tracks/fork/track.md` names (Work); `osrs-mcp` (`wiki_page`,
 `wiki_search`, `cache_search`, `gameval_search`). Recordings hold other players' names and chat: cite ids and packets
 only, never commit or quote them.

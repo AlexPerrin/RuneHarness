@@ -775,6 +775,21 @@ class Publish(Sandbox):
         self.hd("hold", "feat/x", "later")
         self.assertIn("is held: later", self.hd("card", "feat/x", ok=1))
 
+    def test_a_push_to_an_open_pr_has_no_card_without_its_comment_and_a_new_pr_needs_none(self):
+        self.package()
+        said = self.d / "changes/pr-feat-x-server/pr-comment.md"
+        said.unlink()
+        card = self.hd("card", "feat/x")   # a new PR
+        self.hd("approve", "feat/x", card.split("@")[1][:7])
+        self.hd("publish", "feat/x")
+        self.commit("pr-feat-x-server", b_txt="1\n")
+        self.hd("ready", "pr-feat-x-server")
+        self.land("pr-feat-x-server", "--check")
+        self.judge("pr-feat-x-server")
+        self.assertIn("pushes to #7 and says nothing there", self.hd("card", "feat/x", ok=1))
+        said.write_text("Did b.\n")
+        self.assertIn("Did b.", self.hd("card", "feat/x"))
+
     def test_a_maintainers_comment_is_triaged_into_a_change_of_the_feature(self):
         head = self.package()
         self.hd("card", "feat/x")

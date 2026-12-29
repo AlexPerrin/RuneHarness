@@ -40,7 +40,7 @@ One quest, feature or fix; nothing unrelated, the commits of the PRs it depends 
 ## no-deferral
 No not-done list, no open question, nothing promised for a later PR: every reported defect is fixed in this one.
 ## net-change
-A new PR has no comment: its body says it all. On a PR that exists, `pr-comment.md` covers exactly what the push changes since the last published head, and answers every finding
+A new PR has no comment: its body says it all. Every push to a PR that exists has one: `pr-comment.md`, a few lines, covers exactly what the push changes since the last published head, and answers every finding
 in one comment.
 ## reviewed
 The questions of `harness/brief/judge.md`, on the code and the tests of the diff.

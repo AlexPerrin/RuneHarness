@@ -167,7 +167,7 @@ def own(c, on: list, needs: str = "") -> dict:
 def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
     """One card for the feature's packages (sister PRs, one per repo), each pkg {slug, repo, head, pr, texts}: per
     package push (unless its PR is at its head) → pr (open a draft) | edit (title or body differ) → ci (if pushed or
-    draft); then the comment of each PR that was there before (pr-comment.md, then each pr-reply-<id>.md not yet answered: a new
+    draft); then the comment of each PR that was there before (pr-comment.md, which every push to one has, then each pr-reply-<id>.md not yet answered: a new
     PR's body says it all) and ready (if new or draft). The body of one that builds on an open PR (own) opens with that and the link to its own changes, which takes an edit
     once a new PR has its number. A replaced one: its comment, then its close. INSERT OR IGNORE the card and its publish_step rows; returns the card id."""
     steps, t, tail, head = [], {}, [], card_head(pkgs)
@@ -204,6 +204,8 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
             x.update(needs=needs, opening=f"{first}\n\n{x['body']}",   # as a new PR opens
                      body="\n\n".join([first, *([link.replace(NUMBER, str(pr["number"]) if pr else NUMBER)] if link else []), x["body"]]))
         pushed = not pr or pr["head"] != p["head"]
+        if pr and pushed and not x["comment"]:
+            raise SystemExit(f"hd card: {p['slug']} pushes to #{pr['number']} and says nothing there: pr-comment.md in its folder, what this push changes")
         if pushed:
             steps.append({"name": "push", "head": p["head"], "branch": feature, "own": p["own"], **k})
         if not pr:

@@ -136,7 +136,7 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   the live commit, the tag (`<OSRS build>-v<n>`, counted per build; no version of our own), the notes and each attached file by
   its digest, and the publish attaches those files alone. A feature's card
   covers every sister PR (one per repo), and its one approval publishes them all; a member added or changed after a
-  publish makes a new card whose one comment covers the net change; a new PR gets none, its body says it all. An id on an open PR changes only by a card.
+  publish makes a new card whose one comment covers the net change: every push to an open PR has one, and a new PR none, its body says it all. An id on an open PR changes only by a card.
   A PR that others replace is closed by a card, its one comment listing them, once the PR of each that builds on
   no other of them is open or merged.
 - **A2** `hd approve <feature> <head>` is the user's alone: their own `!` command, or, in a remote session where `!` cannot be

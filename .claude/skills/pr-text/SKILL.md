@@ -10,10 +10,11 @@ rules are read on its `main` as they stand now: `git show origin/main:<file>` fo
 `.github/pull_request_template.md`.
 
 ## The body
-The template's sections, and in them:
+Of a PR that builds on open ones of ours, the first line is the one `hd show` prints, `Depends on #N.`, and after it which commits
+are its own, as the diff shows the others too until those are merged; once they are, that line goes. Then the template's sections, and in them:
 - **Summary** opens with the PR's place, by upstream's numbers: the issue it is part of, the PR it supersedes, the open or merged PR it
   builds on, or that others build on it. Then what `main` lacks, and what this adds, one bullet a mechanic.
-- **How it was tested** says on which `main` the head was built alone, and apart from it what was played on a client and on what tree;
+- **How it was tested** says on which `main`, and which PRs' heads, the head was built alone, and apart from it what was played on a client and on what tree;
   then what was not played.
 - **Notes for reviewers**, each under its bold name where there is something to say: why a box is unticked, state kept outside
   varbits and varps, **Recordings**, what `main` does not have that this needs, and **Guesses**, each value no source gives.
@@ -34,7 +35,7 @@ ticked by the pass of the head alone that the brief prints; the title a
 `feat:` or `fix:` subject; no link to our fork; the comment naming the head. Every test file the diff adds is named as the dupe test,
 the multi-case rule or the reviewer's request it is.
 ## one-change
-One quest, feature or fix; nothing unrelated; no open upstream PR for the same content; a PR it needs is stated.
+One quest, feature or fix; nothing unrelated, the commits of the PRs it depends on aside; no open upstream PR for the same content; a PR it needs is stated.
 ## no-deferral
 No not-done list, no open question, nothing promised for a later PR: every reported defect is fixed in this one.
 ## net-change

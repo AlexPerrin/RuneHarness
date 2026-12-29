@@ -4,7 +4,7 @@ push. Nothing is live before the push, which git refuses if live moved. Killed a
 
   land.py <change> [--check]            --check: the same merge and checks, no verdict needed, nothing pushed
                                         a merge that brings upstream main's commits to live replays every landed change's scenarios too
-  land.py <package> --check             a PR's package: its head checked as it is, on upstream main, nothing of live in it
+  land.py <package> --check             a PR's package: its head checked as it is, on upstream main and the PRs it builds on, nothing of live in it
   land.py <change>... --premise         their scenarios on live with no code, on one server: is there anything to build?
   land.py --from <ref> --repo <repo>    a moved pin, or upstream main: no verdict; every landed change's scenarios replay
   land.py --revert <change> --why <w>   a closed change leaves live
@@ -344,10 +344,10 @@ def land(cfg, repo, name: str, made_of: list, build, slugs, check_only=False, of
             if new := brought(cfg, repo, w, live):
                 replayed = sorted({*replayed, *landed(cfg, repo, live)})
                 print(f"brings upstream main's {' '.join(x[:9] for x in new)} to {repo.live}: the scenarios of every landed change replay", file=sys.stderr, flush=True)
-            unread = unheld(repo, w, of)
+            unread = unheld(repo, w, of, live)
             check(cfg, repo, w, live, bool(unread))
             for c, passed in unread:
-                if rows := upstream.held(repo, facts.tip(c), w):
+                if rows := upstream.held(repo, facts.tip(c), since(c, live), w):
                     raise Refused(rows)
                 open(passed, "w").close()
             if repo.locked_in:
@@ -391,14 +391,19 @@ def deploy(cfg, repo) -> None:
             run(repo.deploy, ROOT, HD_LIVE=live, HD_BUILT=keep)
 
 
+def since(c, live: str) -> str:
+    """What a change's own lines and files are told from: what its branch holds of upstream main and of live, where what it builds on landed."""
+    return facts.told_from(c.repo, facts.tip(c), live)
+
+
 def scoped(w: str, c, at: str) -> None:
     """A criterion's paths are all the change may touch: refused on the merge just made, before it is committed. The change's files
-    are those of its branch since upstream main and those its dev edited on the merge, but to resolve a conflict: what else of
+    are those of its branch since what it builds on and those its dev edited on the merge, but to resolve a conflict: what else of
     upstream main the branch starts at, and live has not merged, is upstream's."""
     if allowed := [g for x in c.criteria for g in x.get("paths", ())]:
         names = lambda *revs: set(git(w, "diff", "--name-only", "--no-renames", *revs).splitlines())
         edits = names(f"{MERGED}^", MERGED) - set(git(w, "log", "-1", "--format=%b", f"{MERGED}^").splitlines())
-        own = names(f"{c.repo.base}...{at}") | edits
+        own = names(since(c, git(w, "rev-parse", "HEAD")), at) | edits
         out = [f for f in sorted(names("--cached", "HEAD") & own) if not any(fnmatch.fnmatch(f, g) for g in allowed)]
         if out:
             git(w, "update-ref", LEFT, MERGED)   # what a dev committed on the merge is taken back there
@@ -407,15 +412,15 @@ def scoped(w: str, c, at: str) -> None:
 
 def upstreams(w: str, c, at: str) -> None:
     """A change with a feature goes upstream: what its text alone shows of upstream's rules refuses it, before the merge."""
-    if c.feature and c.repo.gamevals and (rows := upstream.text(c.repo, at, git(w, "rev-parse", "HEAD"), ids.upstream_tool(w))):
+    if c.feature and c.repo.gamevals and (rows := upstream.text(c.repo, at, since(c, live := git(w, "rev-parse", "HEAD")), live, ids.upstream_tool(w))):
         raise Refused(rows)
 
 
-def unheld(repo, w: str, cs) -> list:
+def unheld(repo, w: str, cs, live: str) -> list:
     """[(change, the file that says it passed)] of those with a feature whose compiled classes were not read yet for this tree. A
     worktree is made afresh, so only a check that runs leaves classes in it: a cached pass is run again for them."""
     tree = git(w, "rev-parse", "HEAD^{tree}")
-    out = [(c, os.path.join(STATE, "ok", repo.key, f"{tree}-held-{facts.tip(c)}")) for c in cs if c.feature and repo.gamevals and upstream.kotlin(repo, facts.tip(c))]
+    out = [(c, os.path.join(STATE, "ok", repo.key, f"{tree}-held-{facts.tip(c)}")) for c in cs if c.feature and repo.gamevals and upstream.kotlin(repo, facts.tip(c), since(c, live))]
     return [(c, f) for c, f in out if not os.path.exists(f)]
 
 
@@ -426,7 +431,10 @@ def alone(cfg, c) -> str:
     if not head:
         raise SystemExit(f"{c.slug}: no branch {c.branch}")
     with only_one(f"check-{c.slug}.{repo.key}"):
-        base = git(repo.path, "merge-base", repo.base, head)
+        every = facts.changes(cfg)
+        if None in [pr for _, pr in facts.bases(cfg, every, c)]:
+            raise CouldNotRun("GitHub did not answer: what the head builds on is not known")
+        base = facts.told_from(repo, head, *(at for _, at in facts.beneath(cfg, every, c)))
         w = worktree(repo, f"check-{c.slug}", head, [c.slug])
         try:
             once(repo, w, facts.ALONE, repo.alone or checking(repo, base), room.build(cfg), HD_LIVE=facts.live_commit(repo), HD_BASE=base, HD_UPSTREAM=repo.upstream)

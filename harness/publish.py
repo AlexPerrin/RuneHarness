@@ -144,6 +144,15 @@ def package(c, pr, comment="") -> dict:
     return {"slug": c.slug, "repo": c.repo.key, "head": facts.tip(c), "pr": pr or None, "texts": {n: c.read(n) for n in names}, "assets": assets}
 
 
+def own(c, beneath) -> str:
+    """How much of a package's branch is its own, not of the PRs it builds on (facts.beneath). Upstream's squash of one holds
+    its files and not its commits: those are its branch's."""
+    head, on = facts.tip(c), [at for _, at in beneath]
+    commits = facts.git(c.repo.path, "rev-list", "--count", "--no-merges", head, *(f"^{x}" for x in (*facts.parts_of(c.repo, head, *on), *(facts.tip(p) for p, _ in beneath)) if x))
+    files = facts.git(c.repo.path, "diff", "--name-only", "--no-renames", facts.told_from(c.repo, head, *on), head).splitlines()
+    return f"{commits} commits and {len(files)} files of its own"
+
+
 def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
     """One card for the feature's packages (sister PRs, one per repo), each pkg {slug, repo, head, pr, texts}: per
     package push (unless its PR is at its head) → pr (open a draft) | edit (title or body differ) → ci (if pushed or
@@ -178,7 +187,7 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
         t[p["slug"]] = x
         pushed = not pr or pr["head"] != p["head"]
         if pushed:
-            steps.append({"name": "push", "head": p["head"], "branch": feature, **k})
+            steps.append({"name": "push", "head": p["head"], "branch": feature, "own": p["own"], **k})
         if not pr:
             steps.append({"name": "pr", "branch": feature, **k})
         elif (x["title"] and x["title"] != pr["title"]) or (x["body"].strip() and x["body"].strip() != (pr["body"] or "").strip()):
@@ -214,7 +223,7 @@ def render(db, c, repos) -> str:
            + (f"   (the last publish was refused: {t['refusal']})" if t.get("refusal") else "")]
     for n, s in enumerate(steps, 1):
         x = t[s["slug"]]
-        line = {"push": lambda: f"push {s['head'][:7]} → fork {s['branch']}",
+        line = {"push": lambda: f"push {s['head'][:7]} → fork {s['branch']}: {s['own']}",
                 "pr": lambda: f"open draft PR {s['branch']} → main   ── title ──  {x['title']}\n── body ──\n{x['body'].rstrip()}",
                 "edit": lambda: f"edit title/body   ── title ──  {x['title']}\n── body ──\n{x['body'].rstrip()}",
                 "ci": lambda: f"CI at {s['head'][:7]}",

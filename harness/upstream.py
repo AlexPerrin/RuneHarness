@@ -58,10 +58,10 @@ def split(text: str) -> tuple:
     return "".join(out), strings
 
 
-def added(repo, commit: str) -> dict:
-    """file -> the lines a commit adds to what it started from of upstream main, tests left out."""
+def added(repo, commit: str, since: str = "") -> dict:
+    """file -> the lines a commit adds to `since`, else to what it started from of upstream main, tests left out."""
     out, file = {}, ""
-    for line in git(repo.path, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--diff-filter=d", f"{repo.base}...{commit}").splitlines():
+    for line in git(repo.path, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--diff-filter=d", *([since, commit] if since else [f"{repo.base}...{commit}"])).splitlines():
         if line.startswith("+++ b/"):
             file = line[6:].rstrip("\t")
         elif (m := re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)) and not re.search(r"/src/(test|integration)\w*/", file):
@@ -69,19 +69,19 @@ def added(repo, commit: str) -> dict:
     return out
 
 
-def kotlin(repo, commit: str) -> dict:
+def kotlin(repo, commit: str, since: str = "") -> dict:
     """The Kotlin of added() that a module compiles: file -> its lines."""
-    return {p: lines for p, lines in added(repo, commit).items() if p.endswith(".kt") and "/src/main/" in p and lines}
+    return {p: lines for p, lines in added(repo, commit, since).items() if p.endswith(".kt") and "/src/main/" in p and lines}
 
 
 def show(repo, commit: str, path: str) -> str:
     return subprocess.run(["git", "-C", repo.path, "cat-file", "blob", f"{commit}:{path}"], capture_output=True, text=True, check=True).stdout
 
 
-def text(repo, commit: str, live: str, tool) -> list:
+def text(repo, commit: str, since: str, live: str, tool) -> list:
     """[(rule, note)]: a gameval name the code puts together, a direct getReverseMapping, and a custom gameval still -1 that live,
-    the commit this lands on, has numbered. tool: ids.upstream_tool's."""
-    lines, out, unset = added(repo, commit), [], []
+    the commit this lands on, has numbered. since: what its own lines are told from. tool: ids.upstream_tool's."""
+    lines, out, unset = added(repo, commit, since), [], []
     for path in lines:
         source = show(repo, commit, path) if path.endswith(".kt") or ids.is_ids(path) else ""
         say = lambda at, rule, note: (n := source.count("\n", 0, at) + 1) in lines[path] and out.append((rule, f"{path}:{n} {note}"))
@@ -109,11 +109,11 @@ def text(repo, commit: str, live: str, tool) -> list:
     return out
 
 
-def held(repo, commit: str, w: str) -> list:
+def held(repo, commit: str, since: str, w: str) -> list:
     """[(rule, note)]: a field that outlives a call and keeps a Player or an Npc, itself, in a collection or in a class of the files
-    the commit adds lines to. What a field holds is the compiler's word, from the classes in the worktree the check ran in; the
+    the commit adds lines to, its own (since) or those of what it builds on, one line of its own on the way. What a field holds is the compiler's word, from the classes in the worktree the check ran in; the
     source names the line and shows a form AGENTS.md allows."""
-    lines = kotlin(repo, commit)
+    lines, own = kotlin(repo, commit), kotlin(repo, commit, since)
     sources = {p: (lambda s: (s, split(s)[0]))(show(repo, commit, p)) for p in lines}
     fields, classes = {}, {}   # class -> [(field, type, static)]; class -> (its file, made once: injected, or a script)
     for path in lines:
@@ -168,7 +168,7 @@ def held(repo, commit: str, w: str) -> list:
         for name, type, static in fields[cls]:
             if (once or static) and (at := line(cls, name)) and not allowed(cls, name):
                 ways = [(e, ((cls, name), *way)) for e, way in keeps(type, set())]
-                hits = [(classes[c][0], n) for _, way in ways for c, f in way if (n := line(c, f)) in lines[classes[c][0]]]
+                hits = [(classes[c][0], n) for _, way in ways for c, f in way if (n := line(c, f)) in own.get(classes[c][0], ())]
                 if hits:
                     what = ", ".join(dict.fromkeys(e if len(way) == 1 else f"{e} by {re.split(r'[.$]', way[-1][0])[-1]}.{way[-1][1]}" for e, way in ways))
                     place = (path, at) if (path, at) in hits else hits[0]

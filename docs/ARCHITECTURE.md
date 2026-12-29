@@ -75,7 +75,7 @@ flowchart TD
   A -->|no| W{an open ask, else held, else a dep not live?} -->|yes| X([wait, for the first of them])
   W -->|no| C{agreed criteria?} -->|no| Q1[dev: criteria, then code]
   C -->|yes| R{ready mark at the tip?} -->|no| V1[dev]
-  R -->|yes| M{a package whose head lacks a member's commit?} -->|yes| V1
+  R -->|yes| M{a package whose head lacks a member's commit, or the head it builds on?} -->|yes| V1
   M -->|no| P{a PR's package whose head has not passed alone?} -->|yes| K0[land.py --check]
   K0 -->|refused| V1
   P -->|no| N{a judged criterion?} -->|no| L0[land.py]
@@ -90,8 +90,16 @@ once staging's `stack.lock` holds it. A package is derived: the changes of one `
 order; it waits for its members to land, and code it lacks is a new member (`hd new --blocks <package>` gives it the feature).
 A head that lacks a commit a landed member brought to live is its dev's, and `hd ready` refuses it (`facts.unpicked`): the head holds a commit when
 its history has the pick (same author, author date and subject, no commit's time compared with another's) or applying the commit to it changes nothing.
-Amending keeps that name, so `hd ready` refuses a member's commit whose name is on another patch in its package's head (`facts.amended`): dated anew, it is one the package lacks. Where a member depends on a change of another
-feature, a PR's package then waits until upstream `main` holds that feature's PR: the commit GitHub names as its merge, or its squash, is in the clone's. A replaced feature's package waits for the first PRs that take its place (Publish), and has no dev or qa run.
+Amending keeps that name, so `hd ready` refuses a member's commit whose name is on another patch in its package's head (`facts.amended`): dated anew, it is one the package lacks. A replaced feature's package waits for the first PRs that take its place (Publish), and has no dev or qa run.
+
+A package builds on each other feature a member of it depends on a change of (`facts.bases`), and waits (`facts.unopened`) until that feature's PR is open at its package's head, with
+the changes its members need in it, or merged, the commit GitHub names as its merge or its squash being in the clone's upstream `main`. For one in
+its own repo the branch starts at that head, or holds that merge (`facts.beneath`): `hd show` prints where it starts and what to `git merge`. A
+head without it lacks it as it would a member's commit, so a base that moved or merged is a dev run, and an open PR gets an update card. As a base's PR
+is at its package's head whenever a card is drawn and no PR is ever force-pushed, GitHub shows every commit of it there first. `hd ready` refuses a body that does not begin
+`Depends on #N.`, naming the nearest open PRs: those no other of them builds on (`facts.depends`). What is its own is told from one
+commit (`facts.told_from`): what the head holds of upstream `main` and of those PRs, merged by git where that is several. The check, the new
+gamevals' numbers and the card's count of commits and files read only the rest. Once its own PR is merged it takes nothing more.
 
 ## Check
 
@@ -112,11 +120,11 @@ The server's stages, cheapest first, each run only when the one before it passed
 | test | a failed test of a module the change touches. One that also fails on live or on the merged upstream main is named and refuses nothing |
 | boot | a server that does not reach "Server ready", in a network of its own |
 
-A PR's package is checked on its head as it is, with nothing of live in it: `land.py <package> --check` runs the repo's `alone`
+A PR's package is checked on its head as it is, on upstream main and the PRs it builds on, with nothing of live in it: `land.py <package> --check` runs the repo's `alone`
 command there (else its check) in a build slot, its pass `state/ok/<repo>/<tree>-alone`. `hd` lists it as `check` until that head passed,
 before the judge and so before the card, and `hd show` prints the result: the PR's box on the build and the boot is ticked from it. A
 refusal of the marked head is its failed verdict. The server's is `stack/alone.py`: upstream's tree holds no `./check`, so live's
-(`check` and `api/checks`) is laid over it and compares with where the head leaves upstream `main`; around it run upstream's own gameval
+(`check` and `api/checks`) is laid over it and compares with what the head builds on; around it run upstream's own gameval
 jobs, with its snapshot of the revision: `fix_gameval_conflicts.py --check` before anything is built, `checkGamevals -PfailOnMissing` last.
 
 ## Land
@@ -155,11 +163,11 @@ flowchart LR
   merge commit is dated as the live it stands on, so a `--check` and the landing make the same commit and nothing is checked twice.
 - Upstream main's commits reach live only with every landed change's scenarios replayed. A change's branch starts at the commit of it that live
   holds (`facts.start`, printed by `hd show`), so its landing brings none; a merge that does bring one, whatever branch it came by, replays them all beside
-  its own, at `--check` too (`land.brought`). A package's branch starts at upstream main itself.
+  its own, at `--check` too (`land.brought`). A package's branch starts at upstream main itself, or at the PR it builds on.
 - `--from <ref>`: a moved pin or upstream main, with every landed change's scenarios in place of a verdict. `--revert`: a
   closed change leaves. `--deploy`: what runs becomes live.
 - **Upstream's rules** (a repo with `gamevals`, a change with a `feature`; `harness/upstream.py`): on the lines the branch adds to
-  upstream main, tests left out, `upstream/<rule> <file>:<line>` refuses what AGENTS.md does. Before the merge, from the text:
+  what it holds of upstream main and of live (what it builds on has landed), tests left out, `upstream/<rule> <file>:<line>` refuses what AGENTS.md does. Before the merge, from the text:
   `gameval-built`, `reverse-mapping`, and `unnumbered`, a name still `-1` that live has numbered. After the check, from the classes it
   compiled: `held-entity`, a field of an object, an injected class, a script or a file that keeps a Player or an Npc, itself, in a
   collection or in a class of the files the change adds lines to. It is in the harness and not in `local/checks` because a tree does not say

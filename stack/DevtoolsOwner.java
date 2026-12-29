@@ -30,6 +30,10 @@
 // line appended to the file -Dosrstest.refusals names (track.sh: state/<slug>/refused-urls.log; the RuneLite client is a
 // grandchild JVM whose stdout no log keeps), else on stdout. Returning, not throwing: LinkBrowser answers a failed browse
 // with a modal dialog.
+//
+// RSProx's proxy decodes the names of the whole cache anew at each login (BinaryBlob.hookLiveTranscriber makes an OldSchoolCache of its own), 200 MB
+// its heap grows by, and a desktop logs in once a scenario. Two caches of one master index are equal by their own equals and only read once decoded:
+// each login is given the first of its equals, which RSProx's DecoderLoader keeps anyway.
 
 import com.sun.net.httpserver.Filter;
 import com.sun.net.httpserver.HttpContext;
@@ -152,6 +156,7 @@ public final class DevtoolsOwner extends HttpServerProvider
 		instrumentation = inst;
 		inst.redefineModule(Object.class.getModule(), Set.of(), Map.of("jdk.internal.org.objectweb.asm", Set.of(DevtoolsOwner.class.getModule())), Map.of(), Set.of(), Map.of());
 		inst.addTransformer(new NoBrowser(), true);
+		inst.addTransformer(new OneCache());
 		for (Class<?> c : inst.getAllLoadedClasses())
 		{
 			if (c.getName().equals("java.awt.Desktop") || c == ProcessBuilder.class)
@@ -203,6 +208,67 @@ public final class DevtoolsOwner extends HttpServerProvider
 	static <T extends Throwable> void sneak(Throwable t) throws T
 	{
 		throw (T) t;
+	}
+
+	static final Map<Object, Object> CACHES = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** The first of the caches equal to this one: what the rewritten BinaryBlob calls on each it makes. */
+	public static Object first(Object cache)
+	{
+		Object was = CACHES.putIfAbsent(cache, cache);
+		return was == null ? cache : was;
+	}
+
+	static final class OneCache implements ClassFileTransformer
+	{
+		static final String CACHE = "net/rsprox/cache/OldSchoolCache";
+
+		@Override
+		public byte[] transform(Module m, ClassLoader l, String name, Class<?> c, ProtectionDomain d, byte[] b)
+		{
+			if (!"net/rsprox/proxy/binary/BinaryBlob".equals(name))
+			{
+				return null;
+			}
+			boolean[] found = {false};
+			ClassReader r = new ClassReader(b);
+			ClassWriter w = new ClassWriter(r, ClassWriter.COMPUTE_MAXS);   // no frames computed: the inserted code has no branch
+			try
+			{
+				r.accept(new ClassVisitor(NoBrowser.API, w)
+				{
+					@Override
+					public MethodVisitor visitMethod(int acc, String n, String desc, String sig, String[] ex)
+					{
+						return new MethodVisitor(NoBrowser.API, super.visitMethod(acc, n, desc, sig, ex))
+						{
+							@Override
+							public void visitMethodInsn(int op, String owner, String called, String of, boolean itf)
+							{
+								super.visitMethodInsn(op, owner, called, of, itf);
+								if (op == Opcodes.INVOKESPECIAL && owner.equals(CACHE) && called.equals("<init>"))   // new, dup, its arguments, this: the cache is on the stack
+								{
+									found[0] = true;
+									super.visitMethodInsn(Opcodes.INVOKESTATIC, "DevtoolsOwner", "first", "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+									super.visitTypeInsn(Opcodes.CHECKCAST, CACHE);
+								}
+							}
+						};
+					}
+				}, 0);
+			}
+			catch (Throwable e)
+			{
+				System.out.println("[osrs-test] " + e);
+				found[0] = false;
+			}
+			if (!found[0])
+			{
+				System.out.println("[osrs-test] REFUSING: " + name + " makes no " + CACHE + " to share between logins: see OneCache in stack/DevtoolsOwner.java");
+				Runtime.getRuntime().halt(3);   // a desktop that grows by each login would take the host's memory
+			}
+			return w.toByteArray();
+		}
 	}
 
 	static final class NoBrowser implements ClassFileTransformer

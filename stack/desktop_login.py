@@ -237,9 +237,9 @@ def out(port, away=True):
     return f"FAILED: the server kept the player in, asked {ASKS} times to log out"
 
 
-def seen(port):
+def seen(port, first=None):
     """What a logged-in client shows that its account does not decide alone: the window mode (its own setting, by which the server
-    picks the gameframe), the camera, the interfaces drawn, and the player's tile; once two reads agree, as the camera comes to rest."""
+    picks the gameframe), the camera, the interfaces drawn, and the player's tile; once two reads agree, as the camera comes to rest, or one is `first`."""
     def rest():
         was = None
         while True:
@@ -247,7 +247,7 @@ def seen(port):
             s = state(port)
             now = {k: s.get(k) for k in ("resized", "canvasWidth", "canvasHeight", "cameraYaw", "cameraPitch", "cameraZoom", "worldX", "worldY", "plane", "menuOpen")} | {
                 "interfaces": sorted(json.loads(call(port, "list_interfaces"))["visibleInterfaceIds"])}
-            if now == was:
+            if now in (was, first):
                 return now
             was = now
     return whole(rest)

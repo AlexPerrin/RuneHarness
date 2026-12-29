@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Replay changes' scenarios on the merged tree (docs/ARCHITECTURE.md "Stack"): its server, the clients the scenarios
-name, each at an account's first login when a change starts (`again` of stack/desktop.py and stack/mobile.py), so none reads what
-another left; those of a criterion with `quests: assume-completed` after the rest, on a second server, of that quest mode; then, for one that
+name, each at an account's first login when a scenario starts (`again` of stack/desktop.py and stack/mobile.py), so none reads what
+another left on its account; what one leaves in the world (a trap, an item on the ground) is there for the next, until the server goes; those of a criterion with `quests: assume-completed` after the rest, on a second server, of that quest mode; then, for one that
 reads the loot tracker's scripts, whether each was sent after the inventory of its tick; then, for a scenario whose unit has official recordings, what our server sent, act by act, beside what they show (stack/ab.py); then
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
 
-  stack/replay.py <change>...
+  stack/replay.py <change>[/<scenario>]...
 What a change passes is kept as soon as it is known, by the tree and its scenarios (land.py's HD_PASSED; by hand nothing is), and a later replay does not play it.
 The changes that fail are played once more, they alone; what then passes is unsteady, and not kept. The first pass's FAIL lines are said, and kept
-in state/stack/<worktree>.failed until its next replay, as each change ends. A premise (HD_PREMISE) stops at its first refused scenario
+in state/stack/<worktree>.failed until its next replay, as each change ends. A premise (HD_PREMISE) stops at a change's first refused scenario
 and plays nothing again.
 exit 0 all passed · 1 FAIL lines, twice · 75 no server, no client, or unsteady
 """
@@ -27,54 +27,44 @@ import facts  # noqa: E402
 import mobile  # noqa: E402
 import server  # noqa: E402
 import upstream  # noqa: E402
+import verify  # noqa: E402
 from upstream import MODES  # noqa: E402
 
 START = {"desktop": ("desktop.py",), "admin": ("desktop.py", "admin"), "mobile": ("mobile.py",), "mobile_admin": ("mobile.py", "admin")}   # hd.yaml `clients`: what starts each
 PHONE = [c for c in START if START[c][0] == "mobile.py"]   # one emulator, its app signed in anew as each: a server has one mobile, and the machine memory for no second
 
 
-def plays_on(change, quests="") -> set:
-    """The clients a change's scenarios name; quests: those of that quest mode alone."""
-    return {c for x in change.criteria if x.get("steps") and quests in ("", x.get("quests", MODES[0])) for c in x.get("on", ["desktop"])}
-
-
-def tracked(change, quests: str) -> bool:
-    """A scenario of it on a desktop reads the loot tracker's scripts, whose order its recording shows."""
-    return any("loot" in upstream.shown([x]) for x in change.criteria if x.get("steps") and x.get("quests", MODES[0]) == quests)
-
-
-def parts(on: set) -> list:
-    """The clients of a change in the runs that play it: one run, or one for each player its one phone is."""
-    phone = [c for c in PHONE if c in on]
-    return [on - set(phone[1:]), *({c} for c in phone[1:])]
-
-
-def clients(name: str, on: set, up: dict) -> dict:
-    """What tells verify.py each client's port or serial and its account, all at once: one that is up (its answer of before) is at a first login again, another starts."""
-    def words(c):
-        was = next((json.loads(up[k]) for x in (PHONE if c in PHONE else [c]) if (k := f"HD_{x.upper()}") in up), {})
-        return ["again", name, *([was["port"]] if "port" in was else [])] if was else ["start", name]
-    runs = {c: subprocess.Popen([sys.executable, os.path.join(HERE, START[c][0]), *words(c), *START[c][1:]], stdout=subprocess.PIPE, text=True) for c in sorted(on)}
-    said = {c: p.communicate()[0] for c, p in runs.items()}
-    if bad := [c for c, p in runs.items() if p.returncode]:
-        raise server.Failed(said[bad[0]].strip())
-    named = {c: re.search(r"\b(port|serial) (\S+) account (\S+)", said[c]).groups() for c in on}
-    return {f"HD_{c.upper()}": json.dumps({by: which, "account": account}) for c, (by, which, account) in named.items()}
+def client(name: str, c: str, up: dict) -> dict:
+    """What tells verify.py that client's port or serial and its account: one that is up (its answer of before) is at a first login again, else it starts."""
+    was = next((json.loads(up[k]) for x in (PHONE if c in PHONE else [c]) if (k := f"HD_{x.upper()}") in up), {})
+    words = ["again", name, *([was["port"]] if "port" in was else [])] if was else ["start", name]
+    p = subprocess.run([sys.executable, os.path.join(HERE, START[c][0]), *words, *START[c][1:]], stdout=subprocess.PIPE, text=True)
+    if p.returncode:
+        raise server.Failed(p.stdout.strip())
+    by, which, account = re.search(r"\b(port|serial) (\S+) account (\S+)", p.stdout).groups()
+    return {f"HD_{c.upper()}": json.dumps({by: which, "account": account})}
 
 
 def fails(said: str) -> list:
     return [x for x in said.splitlines() if x.startswith("FAIL ")]
 
 
-def main(slugs: list) -> int:
-    checkout = os.getcwd()
+def main(asked: list) -> int:
+    checkout, only = os.getcwd(), {}
+    for slug, id, _ in map(verify.asked, asked):
+        only.setdefault(slug, []).append(id)
+    slugs, only = list(only), {s: () if "" in ids else ids for s, ids in only.items()}
     name, changes = os.path.basename(checkout), facts.changes(facts.config())
     folder, passed = os.environ.get("HD_RECORDINGS", ""), os.environ.get("HD_PASSED", "")
-    files = {s: f"{passed}{s}{facts.scenarios([x for x in changes[s].criteria if x.get('steps')])}" for s in slugs if passed}   # as they are now: one edited while this plays is another
+    files = {s: f"{passed}{s}{facts.scenarios([x for x in changes[s].criteria if x.get('steps')])}" for s in slugs if passed and not only[s]}   # as they are now: one edited while this plays is another
     if before := [s for s in slugs if s in files and os.path.exists(files[s])]:
         print(f"passed on this tree before, not played: {' '.join(before)}", flush=True)
         slugs = [s for s in slugs if s not in before]
-    on = sorted({c for s in slugs for c in plays_on(changes[s])})
+    if unknown := [f"{s}/{i}" for s in slugs for i in only[s] if i not in {x["id"] for x, _ in verify.plays(changes[s])}]:
+        print(f"no such scenario: {', '.join(unknown)}")
+        return 75
+    plays_in = lambda s, quests: [(x, c) for x, c in verify.plays(changes[s]) if x.get("quests", MODES[0]) == quests and (not only[s] or x["id"] in only[s])]
+    on = sorted({c for s in slugs for q in MODES for _, c in plays_in(s, q)})
     failed = os.path.join(server.STATE, f"{name}.failed")   # beside the server's folder, which the next server clears
 
     def tell(lines: str) -> None:
@@ -90,9 +80,9 @@ def main(slugs: list) -> int:
             open(files[s], "w").close()
 
     def played(slugs: list, tell=lambda lines: None, keep=lambda s: None) -> tuple:
-        """(exit, what each change said): their scenarios on a server and clients of their own, each change on clients at a first login; those of the
+        """(exit, what each change said): their scenarios on a server and clients of their own, each on a client at a first login; those of the
         other quest mode after, on a server of that mode. A change is kept once all of it passed."""
-        code, said, left = 0, dict.fromkeys(slugs, ""), [(s, q) for q in MODES for s in slugs if plays_on(changes[s], q)]
+        code, said, left = 0, dict.fromkeys(slugs, ""), [(s, q) for q in MODES for s in slugs if plays_in(s, q)]
 
         def over(s: str, quests: str) -> None:
             left.remove((s, quests))
@@ -109,30 +99,32 @@ def main(slugs: list) -> int:
         code, up, logins = 0, {}, {}
         try:
             server.up(name, tree, quests, owner=os.getpid())
-            plays = [(s, part) for s in slugs for part in parts(plays_on(changes[s], quests))]
-            on_phone = [p for p in plays if p[1] & set(PHONE)]
-            looted = {s for s in slugs if tracked(changes[s], quests)}
-            compared = {s for s in slugs if folder and quests == MODES[0] and any(x.get("recorded") for x in changes[s].criteria)}
-            left = [s for s, _ in plays]
-            for n, (s, on) in enumerate(on_phone + [p for p in plays if p not in on_phone], 1):
+            plays = [(s, x["id"], c) for s in slugs for x, c in plays_in(s, quests)]
+            on_phone = [p for p in plays if p[2] in PHONE]
+            looted = {s for s in slugs if any("loot" in upstream.shown([x]) for x, _ in plays_in(s, quests))}   # one on a desktop reads the loot tracker's scripts, whose order its recording shows
+            compared = {s for s in slugs if folder and quests == MODES[0] and any(x.get("recorded") for x, _ in plays_in(s, quests))}
+            left = [s for s, *_ in plays]
+            for n, (s, id, on) in enumerate(on_phone + [p for p in plays if p not in on_phone], 1):
+                if on_phone and n == len(on_phone) + 1:
+                    mobile.stop(name)
+                if fails(said[s]) and os.environ.get("HD_PREMISE"):   # a premise asks only whether anything of the change is refused
+                    continue
                 before = desktop.recordings(name) if s in looted else set()
-                up |= clients(name, on, up)   # started when a change first needs it, as in that change's own check
-                one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, **up, "HD_ON": " ".join(on), "HD_QUESTS": quests}, stdout=subprocess.PIPE, text=True)
+                up |= client(name, on, up)   # started when a scenario first needs it
+                one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), f"{s}/{id}@{on}"], env={**os.environ, **up}, stdout=subprocess.PIPE, text=True)
                 if s in looted:   # the logins it was played in
                     logins.setdefault(s, set()).update(desktop.recordings(name) - before)
                 said[s] += one.stdout
                 tell(one.stdout)
                 code = one.returncode or code
                 if one.returncode == 1 and not fails(one.stdout):   # it ended on an error of its own: nothing was played
-                    raise server.Failed(f"verify.py could not play {s}")
+                    raise server.Failed(f"verify.py could not play {s}/{id}")
                 if one.returncode not in (0, 1):   # what tells why goes with the clients, below
                     said[s] += f"kept: {desktop.unanswered(name, one.stdout)}\n"
                     break
                 left.remove(s)
                 if s not in {*left, *compared, *looted}:
                     over(s, quests)
-                if n == len(on_phone):
-                    mobile.stop(name)
             if code in (0, 1):   # what passed is compared whatever another change failed
                 read = [s for s in slugs if s in compared | looted]
                 passed = [s for s in read if not fails(said[s])]
@@ -164,7 +156,7 @@ def main(slugs: list) -> int:
 
     def beside(slugs: list, ours: list, bad: dict):
         """(change, line) for each recorded option, its scenarios having passed: what our server sent after each recorded option and the acts that follow it, against the official recordings."""
-        recorded = {(s, x["id"], op): ids for s in slugs for x in changes[s].criteria for op, ids in x.get("recorded", {}).items()}
+        recorded = {(s, x["id"], op): ids for s in slugs for x, _ in plays_in(s, MODES[0]) for op, ids in x.get("recorded", {}).items()}
         compared = {}
         for (s, id, op), ids in recorded.items() if ours else ():
             if op not in compared:
@@ -183,7 +175,7 @@ def main(slugs: list) -> int:
     try:
         if missing := [c for c in on if c not in START]:
             raise server.Failed(f"no bring-up for the client {', '.join(missing)}")
-        tree = server.built(checkout, os.environ["HD_LIVE"])
+        tree = server.built(checkout, os.environ.get("HD_LIVE", "HEAD"))
         if not on:
             return 0
         with contextlib.suppress(FileNotFoundError):

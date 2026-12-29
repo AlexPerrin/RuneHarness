@@ -179,10 +179,14 @@ flowchart LR
 - **Upstream's rules** (a repo with `gamevals`, a change with a `feature`; `harness/upstream.py`): on the lines the branch adds to
   what it holds of upstream main and of live (what it builds on has landed), `upstream/<rule> <file>:<line>` refuses what AGENTS.md and its reviews do. Before the merge, from the text:
   `gameval-built`, `reverse-mapping`, `unnumbered`, a name still `-1` that live has numbered, `quirk`, a line added to `docs/quirks.md`,
-  `mark-in-data`, an `UNVERIFIED` comment in `.data/raw-cache`, `lazy`, any `by lazy` in Kotlin of `src/main` or of a test (no other rule reads a test), and in Kotlin of `src/main` `own-roll`, a whole-number roll taken against a running sum of weights in a file that gives items, and `data-in-kotlin`, a `mapOf` of
-  gamevals to constants outside a pack. A list, a `when` or an enum of gamevals may be the allowed form, so those are the judge's (`reviewed`, `harness/brief/judge.md`).
+  `comment-in-data`, any comment in a TOML of `.data/raw-cache` or an `npcs.toml`, `param-number`, a number under `[npc.params]` for a param whose Kotlin type is a gameval table, `pack-unread`,
+  a pack without a `PluginPack` (the cache build finds packs by that class: it, the check and the boot pass without what is in one that has none), `doc-in-module`, a new `.md` under `content/`, `lazy`, any `by lazy` in Kotlin of `src/main` or of a test (no other rule reads a test), and in Kotlin of `src/main` `own-roll`, a whole-number roll taken against a running sum of weights in a file that gives items, and `data-in-kotlin`, a `mapOf` of
+  gamevals to constants outside a pack, `enum-number`, an enum of the cache by its number, `shop-rates`, `shops.open` given constants where the npc's params have the rates (the price of a sale in a dialogue
+  is no shop's: no param holds it), `every-type`, a pass over all npc or loc types, `silent-lookup`, a `startup()` that returns where a definition is missing, `diary`, a diary's own varbit written or its counts read
+  (a reward may ask whether one is complete), and `constant-case`. A list, a `when` or an enum of gamevals may be the allowed form, as may a varbit set at login, a loc changed beside a door's name and
+  a lookup in play that goes on without what it lacks, so those are the judge's (`reviewed`, `harness/brief/judge.md`).
   A package's head is read the same way before its check, on its own lines, so what landed before a rule was written is met there; and `hd ready` refuses one whose
-  `pr-body.md` lists guesses while it adds code outside `.data/raw-cache` and the names' files and no line of that says `UNVERIFIED:`. After the check, from the classes it
+  `pr-body.md` lists guesses while it adds code outside `.data/raw-cache`, `npcs.toml` and the names' files and no line of that says `UNVERIFIED:`. After the check, from the classes it
   compiled: `held-entity`, a field of an object, an injected class, a script or a file that keeps a Player or an Npc, itself, in a
   collection or in a class of the files the change adds lines to. It is in the harness and not in `local/checks` because a tree does not say
   whether its change goes upstream. A landing's worktree is made afresh, so a cached pass has no classes: `state/ok/fork/<tree>-held-<tip>`
@@ -405,7 +409,8 @@ with the file, the line and what a scenario of it holds (`CASES`). A package's m
 
 | case | asked by a line that | shown by |
 |---|---|---|
-| `full` | gives an item (`invAdd…`) | `get_inventory` expecting `itemCount` 28, then an act, then a reading |
+| `full` | gives an item (`invAdd…`, or the `add` and `insert` of a transaction) | `get_inventory` expecting `itemCount` 28, then an act, then a reading |
+| `sale` | gives an item in a function that takes coins | the same, the last reading one of what the player is told: `get_dialogue`, `get_chat_history` or `get_widget` |
 | `logout`, `teleport` | in a function or a handler that has a player, makes a region, an instance, an npc, a controller or a loc for good; or, in any, takes an item, waits, and then does more than talk | an act, then `relog`, or `::tele`, then a reading |
 | `quest` | asks `QuestRequirements`, `hasCompletedQuest` or `isQuestCompleted` | a criterion with `quests: respect-progress` and one with `quests: assume-completed`, each with a reading |
 | `loot` | calls the loot tracker, or rolls a drop table (`toDropList`) | `get_script_history` of a script from 7191 to 7198, on a desktop |
@@ -489,6 +494,14 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   holds and none of them does, is a `FAIL verify/<id>@recording` line that names the act; a match is an `ok` line, which says
   how many of the acts the recordings show, and counts in the step's `compared`; a replay whose own recording lacks the
   option is a refusal; recordings that show it only walked away from compare nothing and say so.
+- **Held to every recording** (`stack/replay.py` `alike`, `ab.unlike`). Whatever a scenario does, with a unit or none, what our server says in its logins on a desktop is held to all the recordings at once
+  (read in some 25 s, once a replay). A message or a box of the chat of five words or more that a recording has too is as a recording has it: its capitals, punctuation and line breaks (a number is any, but for the
+  commas of a thousand; a line with the player's name is not asked for its breaks), a message or a box and which, the message's type, the expression where the same npc or the player says it, the zoom of the same item; a menu is
+  held to those after a line of the same npc alone, as others word the same options otherwise. And
+  what the recordings show in the same tick every time, in three of them or more and five ticks or more, comes together with ours: a sound with a message, an animation and a spotanim of the player with each other.
+  A difference is `FAIL verify/form@recording`; of a change that is live already it is only told, as no landing is its fix. Words no recording has say nothing, nor does a phone's play, which leaves no recording. The
+  numbers above are measured on the recordings, each held to the others: of 11,929 texts another one has 109 are in a form none of the others shows (a comma a later revision added, a line said twice over), of some 1,000
+  things that go together 7 are apart. A projectile, or a sound with an animation, is apart in one of 25 to 35, so it is the dev's to compare (`accuracy` skill).
 - **The premise.** A repo's `added` command prints what the code at a commit names, with nothing built or run, read once
   per commit (`facts.held`, kept in `state/held`): the server's (`stack/code.py`) every `npc.` and `loc.` symbol, `<symbol>:op<n>`
   for each option a handler is registered for by name, and `<symbol>@x,y,plane` for each spawn. A change with no code whose

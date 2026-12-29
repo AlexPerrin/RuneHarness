@@ -15,7 +15,13 @@ scene are in every window and say nothing; a component's number and where an int
 recording's revision and ours; what is closed depends on what was open. A script, a sound or an inventory that a recording
 also shows after a mere walk comes on its own there (a timer, the music, a fight): no act is said to cause it.
 Missing: what every official window of the act holds and ours does not. Extra: what ours holds and no official window does.
+
+Whatever was done to get there, what our server says and shows is also held to every recording at once, by unlike(). Words the
+official game is recorded saying are said as it says them: their capitals, punctuation and line breaks, as the same kind of
+message or box, with the same speaker, that npc's or the player's expression, and an item box's zoom. And of what one tick
+holds, what the official game always sends with a message or an animation is sent with ours.
 """
+import collections
 import glob
 import os
 import re
@@ -29,6 +35,12 @@ FACTS = (("if_opensub", r"\bid=(-?\d+), type=(\w+)", "opens interface {} as {}")
          ("update_inv_full", r"\bid=(-?\d+)", "sends inventory {}"), ("update_inv_partial", r"\bid=(-?\d+)", "sends inventory {}"),
          ("runclientscript", r"\bid=(-?\d+)", "runs script {}"), ("synth_sound", r"\bid=(-?\d+)", "plays sound {}"),
          ("if_setevents", r"com=(-?\d+):-?\d+.*events=\[([^\]]*)\]", "gives interface {} the events {}"))
+BOX = {"231": "a line of an npc", "217": "a line of the player", "229": "a message box", "193": "an item box", "11": "a box of two items", "219": "a menu"}   # the chatbox's interfaces
+SAID = ("gamemessage", "spam", "mesbox", "engine", "broadcast")   # the messages of the game: the rest are players'
+LINES = r"^local player index|^\s+\[(message_game|if_opensub|if_settext|if_setanim|if_setobject|if_setnpchead|runclientscript|server_tick_end|npc_info\w*|synth_sound|sound_area|sequence|spotanim)(_v[0-9]+)?\]|^ {8}\[\w+\] player=\(index="
+NUMBER = re.compile(r"\d+(?:,\d{3})*")
+WORDS = 5   # fewer are said by anyone to anyone: "What can I do for you?" is the shortest the recordings show both ways
+SHOWN = 3, 5   # the recordings and the ticks that show what goes together
 ALONE = ("sends inventory", "runs script", "plays sound")   # what also comes with no act; an interface opened is always an answer
 
 
@@ -124,6 +136,116 @@ def recordings(folder: str, ids: list, op: str) -> list:
     every = [p for p in glob.glob(os.path.join(folder, "*.txt")) if re.fullmatch(r"\d+\.txt", os.path.basename(p))]
     r = subprocess.run(["grep", "-lE", rf"^\s+\[op{kind}[0-9]_v[0-9]+\] .*(\(id={id}\)|id=[A-Za-z0-9_]+ \({id}\))", "--", *every], capture_output=True, text=True)
     return named + sorted(set(r.stdout.split("\n")) - {"", *named}, key=lambda p: (len(p), p))
+
+
+def words(text: str) -> str:
+    """What a text says, however it is written: no tag, capital, punctuation or number."""
+    return " ".join(re.findall(r"[a-z0-9§]+", NUMBER.sub("0", re.sub(r"<[^<>]*>", "", text.replace("<br>", " "))).lower().replace("'", "")))
+
+
+def alike(a: str, b: str) -> bool:
+    """Two texts of the same words are written alike: a number is any, but for the commas of a thousand."""
+    a, b = (re.sub(r"<(?!br>)[^<>]*>", "", x).strip() for x in (a, b))
+    return NUMBER.sub("0", a) == NUMBER.sub("0", b) and not any(len(x) > 3 < len(y) and ("," in x) != ("," in y) for x, y in zip(NUMBER.findall(a), NUMBER.findall(b)))
+
+
+def sent(text: str) -> tuple:
+    """(what is said: {(its place, its kind, the text, the npc's head (a menu's: who spoke last before it), the expression, the items)}, what each tick holds together: [{fact: how it reads}])"""
+    me, index = player(text), re.search(r"^local player index: (\d+)", text, re.M)
+    mine, own, box, group, asks = f"player=(index={index[1]}," if index else "\n", False, None, "", ""
+    said, ticks, now = set(), [], {}
+
+    def close():
+        if box and box[2]:
+            said.add(("box", *box[1:]))
+    for line in text.splitlines():
+        m = re.match(r"(\s+)\[(\w+?)(?:_v\d+)?\] ?(.*)", line)
+        if not m:
+            continue
+        depth, packet, rest = len(m[1]), m[2], plain(m[3])
+        own = mine in rest if depth == 8 else own and depth > 8
+        id = re.search(r"\bid=(-?\d+)", rest)
+        if packet == "server_tick_end":
+            close()
+            ticks.append(now)
+            now, box = {}, None
+        elif packet == "message_game" and (x := re.match(r'type=(\w+),.*?message="(.*)"$', rest)) and x[1] in SAID:
+            what = x[2].replace(me, "§") if me else x[2]
+            said.add(("message", x[1], what, "", "", ()))
+            if len(words(what).split()) >= WORDS:
+                now["message", words(what)] = f'the message "{what}"'
+        elif packet in ("synth_sound", "sound_area") and id:
+            now["sound", id[1]] = f"sound {id[1]}"
+        elif packet in ("sequence", "spotanim") and depth == 12 and own and id and id[1] != "-1":
+            now[packet, id[1]] = f"{'animation' if packet == 'sequence' else 'spotanim'} {id[1]}"
+        elif packet == "if_opensub" and "type=modal" in rest and id:
+            close()
+            group = id[1]
+            box = ["box", BOX[group], "", "", "", ()] if group in BOX else None
+        elif box and packet == "if_settext" and (x := re.search(rf'com={group}:(\d+), text="(.*)"$', rest)):
+            if x[2] != "Click here to continue" and not (x[1] == "4" and group in ("231", "217")):   # 4 is the speaker's name
+                box[2] += ("|" if box[2] else "") + (x[2].replace(me, "§") if me else x[2])
+        elif box and packet == "if_setnpchead":
+            box[3] = asks = id[1]
+        elif box and packet == "if_setanim":
+            box[4] = id[1]
+        elif box and packet == "if_setobject" and (x := re.search(r"zoomorcount=(-?\d+)", rest)):
+            box[5] += (id[1], x[1]),
+        elif box and group == "219" and packet == "runclientscript" and id[1] == "58":
+            box[2], box[3] = "|".join(re.findall(r'"([^"]*)"', rest)), asks   # "Yes please." is another npc's "Yes, please."
+    return said, ticks
+
+
+def official(folder: str) -> tuple:
+    """What every recording in the folder says and sends together: ({words: [(recording, what is said)]}, {fact: {recording: [its ticks, {another: those it is in too}]}})."""
+    texts, goes = collections.defaultdict(list), collections.defaultdict(dict)
+    for p in sorted(glob.glob(os.path.join(folder, "*.txt"))):
+        if not re.fullmatch(r"\d+\.txt", name := os.path.basename(p)):
+            continue
+        said, ticks = sent(subprocess.run(["grep", "-aE", LINES, p], capture_output=True, text=True, errors="replace").stdout)
+        for x in said:
+            texts[words(x[2])].append((name[:-4], x))
+        for tick in ticks:
+            for fact in tick:
+                if fact[0] != "sound":
+                    seen = goes[fact].setdefault(name[:-4], [0, collections.Counter()])
+                    seen[0] += 1
+                    seen[1].update(x for x in tick if x != fact)
+    return texts, goes
+
+
+def unlike(ours: str, theirs: tuple) -> list:
+    """What our server said or sent another way than every recording that shows it, as what official() made of them; [] where none shows it.
+    Told from the recordings themselves, each held to all the others: see the numbers in docs/ARCHITECTURE.md "Stack"."""
+    (said, ticks), (texts, goes), out = sent(ours), theirs, []
+    for x in sorted(said):
+        same = [(id, y) for id, y in texts.get(words(x[2]), ()) if BOX["219"] not in (x[1], y[1]) or x[3] == y[3]] if len(words(x[2]).split()) >= WORDS else []
+
+        def differs(what, mine, rows, like=lambda a, b: a == b):
+            """rows: (recording, its form) of those that show it."""
+            if rows and not any(like(mine, form) for _, form in rows):
+                shown = dict(reversed([(form, id) for id, form in rows]))
+                out.append(f'"{x[2]}" {what(mine)}, the official game\'s {" or ".join(what(f) for f in list(shown)[:3])} (rsprox {", ".join(list(shown.values())[:3])})')
+        differs(lambda f: f"is {f if f in BOX.values() else 'a message of the chat'}", x[1] if x[0] == "box" else "", [(id, y[1] if y[0] == "box" else "") for id, y in same])
+        if x[0] == "message":
+            differs(lambda f: f"is of type {f}", x[1], [(id, y[1]) for id, y in same if y[0] == "message"])
+        if "§" not in x[2]:   # the length of a name moves the line breaks
+            differs(lambda f: f'is written "{f}"', x[2], [(id, y[2]) for id, y in same], alike)
+        if x[4]:
+            differs(lambda f: f"is said with expression {f}", x[4], [(id, y[4]) for id, y in same if y[4] and y[1] == x[1] and y[3] == x[3]])
+        if x[5]:
+            differs(lambda f: f"has the zoom {', '.join(z for _, z in f)}", x[5], [(id, y[5]) for id, y in same if [i for i, _ in y[5]] == [i for i, _ in x[5]]])
+    recordings, times = SHOWN
+    for tick in ticks:
+        for fact, reads in tick.items():
+            seen = goes.get(fact, {})
+            total = sum(n for n, _ in seen.values())
+            if len(seen) < recordings or total < times:
+                continue
+            for other in set.intersection(*(set(also) for _, also in seen.values())):
+                if other not in tick and (other[0] == "sound") == (fact[0] == "message") and other[0] != "message" and sum(also[other] for _, also in seen.values()) == total:
+                    out.append(f"{reads} comes without {'animation' if other[0] == 'sequence' else other[0]} {other[1]}, which the official game sends with it in each of {total} ticks (rsprox {', '.join(list(seen)[:3])})")
+    return list(dict.fromkeys(out))
 
 
 def early(text: str) -> str:

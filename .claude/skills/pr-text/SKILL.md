@@ -18,7 +18,7 @@ from git and GitHub: `Depends on #N, which should be merged first.`, then the li
   then what was not played.
 - **Notes for reviewers**, each under its bold name where there is something to say: why a box is unticked, state kept outside
   varbits and varps, **Recordings**, what `main` does not have that this needs, and **Guesses**, a list of each value no source gives. Each
-  has its line `// UNVERIFIED: <what> (<basis>)` where the code makes it (`#` in TOML), one in `.data/raw-cache` at the code that uses the data or
+  has its line `// UNVERIFIED: <what> (<basis>)` where the code makes it (`#` in TOML), one in `.data/raw-cache` or an `npcs.toml` at the code that uses the data or
   in this list alone, never in the data file; `hd ready` refuses a list with no such line in a head that has code.
 - **Recordings** is a table with a row for each recording the change rests on: its number linked to
   `https://rsprox.net/download/<number>`, or its id to its `https://rsprox.com/recordings/<id>/?from=<tick>&to=<tick>`; its revision and
@@ -35,7 +35,7 @@ the diff, the results the brief prints and the source each criterion of the memb
 checks it: the body as above, each recording's link, world and ticks true; the template's sections all there and its checks verbatim, only those as checkboxes, a ticked one true, the one on the build and the boot
 ticked by the pass of the head alone that the brief prints; the title a
 `feat:` or `fix:` subject; no link to our fork; the comment naming the head. Every test file the diff adds is named as the dupe test,
-the multi-case rule or the reviewer's request it is. Each guess listed has its `UNVERIFIED:` line in the diff, or is one in `.data/raw-cache`, which the list may hold alone, and each such line is listed.
+the multi-case rule or the reviewer's request it is. Each guess listed has its `UNVERIFIED:` line in the diff, or is one in `.data/raw-cache` or an `npcs.toml`, which the list may hold alone, and each such line is listed.
 ## one-change
 One quest, feature or fix; nothing unrelated, the commits of the PRs it depends on aside; no open upstream PR for the same content; a PR it needs is stated.
 ## no-deferral

@@ -72,6 +72,35 @@ class Account(unittest.TestCase):
         self.assertEqual(["a/one@mobile", "b/one@mobile"], [one for one, _ in given[3:]])   # a premise asks to a change's first refusal
         self.assertEqual([(one, {"serial": "emulator-5560", "account": who}) for one, who in (("a/one@mobile", "h1m"), ("a/two@mobile", "h2m"), ("b/one@mobile", "h3m"))], given[:3])
 
+    def test_the_probe_starts_at_a_first_login_when_a_scenario_was_played_and_the_log_before_it_is_read(self):
+        did, log = [], []
+
+        def verify_run(argv, env, **_):
+            did.append(("plays", json.loads(env["HD_MOBILE"])["account"]))
+            log[:] = LOG.splitlines(True)   # what the scenario threw
+            return subprocess.CompletedProcess([], 0, "ok\n")
+
+        def again(*a):
+            did.append("again")
+            log.clear()   # as a start does
+            return "emulator-5560", "h2m"
+        phone = types.SimpleNamespace(start=lambda *a, **k: ("emulator-5560", "h1m"), again=again, stop=lambda *a, **k: None)
+        changes = {"a": types.SimpleNamespace(criteria=[{"id": "one", "on": ["mobile"], "steps": [{}]}])}
+        with tempfile.TemporaryDirectory() as d, contextlib.chdir(d), mock.patch.dict(sys.modules, mobile=phone, mobile_login=types.SimpleNamespace(device=lambda serial: lambda *a: "".join(log))), \
+                mock.patch.dict(os.environ), mock.patch.object(server, "STATE", d), mock.patch.object(client_replay, "network_inputs", return_value="i"), \
+                mock.patch.object(client_replay.subprocess, "run", verify_run), mock.patch("facts.config"), mock.patch("facts.changes", return_value=changes), \
+                mock.patch.object(client_replay, "probe", lambda *a: did.append("probe") or ["ok"]), contextlib.redirect_stdout(io.StringIO()) as said:
+            os.makedirs("build/check")
+            os.makedirs("tools")
+            Path("tools/api-probe.sh").touch()
+            Path("network-sampled").write_text("i\n")
+            self.assertEqual(0, client_replay.play("live", []))
+            self.assertEqual(["probe"], did)   # no scenario: the app is as its start left it
+            did.clear()
+            self.assertEqual(1, client_replay.play("live", ["a"]))
+        self.assertEqual([("plays", "h1m"), "again", "probe"], did)
+        self.assertIn("FAIL client/exception", said.getvalue())
+
 
 # A client replay and a deploy as processes of their own, on a server of `state` whose docker only answers. Each says when it is
 # on the server and leaves it at a line of its input.

@@ -35,6 +35,7 @@ for line in sys.stdin:
         with open(os.environ["SANDBOX"] + "/played", "a") as f: f.write(json.dumps(m["params"]) + "\\n")
         said = open(os.environ["SANDBOX"] + "/dialogue").read()
         if m["params"]["name"] == "wait_for": r = {"met": bool(said)}
+        elif m["params"]["name"] == "get_client_state": r = {"worldX": 1, "worldY": 1}
         elif m["params"]["name"] == "get_dialogue": r = {"open": True, "text": said, **({"type": "options"} if os.path.exists(os.environ["SANDBOX"] + "/menu") else {})}
         elif m["params"]["name"] == "press_key":
             if os.path.exists(os.environ["SANDBOX"] + "/menu"): os.remove(os.environ["SANDBOX"] + "/menu")

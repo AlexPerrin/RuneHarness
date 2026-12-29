@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -164,6 +165,17 @@ def minimap(call):
     raise RuntimeError("no minimap on screen")
 
 
+LEG = 60   # seconds a click has to move the player, and again for the player to stand
+
+
+def until(seen):
+    """Whether seen() held within LEG. A walk reads and never calls wait_for: one that ends moves on what the caller's next wait counts from."""
+    end = time.monotonic() + LEG
+    while not (held := seen()) and time.monotonic() < end:
+        time.sleep(.1)
+    return held
+
+
 def walk(cmd, params):
     """walk_to over any distance: clicks on the minimap of at most STEP tiles toward the tile, each until the player has
     moved closer to the clicked tile and is idle again. The client's own walk_to clicks the viewport, where a far tile lies
@@ -190,9 +202,16 @@ def walk(cmd, params):
             dx, dy = (sx - px) * 4, (sy - py) * 4
             text(call("click", {"x": round(cx + dx * math.cos(t) + dy * math.sin(t)), "y": round(cy - (dy * math.cos(t) - dx * math.sin(t)))}))
             sd = max(abs(sx - px), abs(sy - py))
-            stuck = not text(call("wait_for", {"condition": "at_tile", "x": sx, "y": sy, "range": sd - 1, "timeoutMs": 60000}))["met"]
+            def closer():
+                at = text(call("get_client_state", {}))
+                return "worldX" in at and max(abs(sx - at["worldX"]), abs(sy - at["worldY"])) < sd
+
+            def idle():
+                at = text(call("get_combat_state", {}))
+                return at["loggedIn"] and not at["moving"] and not at["animating"]
+            stuck = not until(closer)
             if not stuck:
-                text(call("wait_for", {"condition": "idle", "timeoutMs": 60000}))
+                until(idle)
     except RuntimeError as e:
         return {"result": {"content": [{"type": "text", "text": f"walk_to {x},{y}: {e}"}], "isError": True}}
     msg = f"walk_to {x},{y}: at {px},{py}, {d} tiles away; clicked from " + " ".join(f"{p[0]},{p[1]}" for p in seen[:-1]) + (" (stuck: no closer, or back where it clicked before)" if stuck else "")

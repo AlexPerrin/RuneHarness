@@ -324,7 +324,10 @@ was compared with them, whatever another change failed. So `land.py` run again a
 without a pass on that tree, and no other. Each FAIL line of the first pass is said as `first pass: FAIL …`, and kept in
 `state/stack/<worktree>.failed` until that worktree's next replay, as soon as its change was played; `land.py` passes on what its commands say line by line, so a landing that is stopped leaves them. A step fails on a tool error, a `wait_for` answered `met: false` (one inside a `run_batch` too, unless an item of the step's `expect` names that wait alone as `met` false: its `step`, from 0, tells it from another), or an answer without what
 `expect` names (an object: those keys; a string: contained, or a list of its parts, in order; a list: each item is among those there). A step with an argument its
-tool does not read, inside a `run_batch` too, is refused unplayed, for the tool would ignore it, and a `walk_to` ends on arrival. The bridge asks a
+tool does not read, inside a `run_batch` too, is refused unplayed, for the tool would ignore it, and a `walk_to` ends on arrival. A `wait_for` counts
+from the start of the last action before it, not from its own call (the devtools' mark, `McpWaitMark`): the events from there on, and a change against the values held there, so an answer that
+came before the call meets it and an earlier action's does not. A reading leaves the mark, and a wait that ended moves it on; so `verify.py` and the bridge see a `walk_to` arrive by
+readings, never by a wait of their own. The bridge asks a
 busy client again (a read, a walk's click), as while it loads a map region. A client that never answers is exit 75, with the scenario, the step and the call it was asked.
 Before its server and desktops go, `desktop.unanswered` keeps what tells why in `state/unanswered/<server>-<time>/`, which the exit names: the
 JVMs' stacks, their logs, both sides' sockets, Windows' memory and the kernel's log.

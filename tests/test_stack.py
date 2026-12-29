@@ -946,6 +946,28 @@ class Stack(unittest.TestCase):
         self.assertIn("without 'the Doomsayers'", verify.differs({"text": "the Doomsayers"}, said))
         self.assertIn("options has no", verify.differs({"options": [{"text": "Maybe."}]}, said))
 
+    def test_a_wait_after_a_walk_is_met_by_what_came_on_arrival(self):
+        class Client:   # counts as the devtools' wait_for does: a change since the last action's start or the last wait's end
+            at, var, mark = 3200, 0, 0
+
+            def call(self, tool, given):
+                if tool == "walk_to":
+                    self.mark = self.var
+                if tool == "get_client_state":   # on its way at the first look; the var changes as it arrives
+                    self.at += 5
+                    self.var = int(self.at >= 3210)
+                    return True, {"worldX": self.at, "worldY": 3200}
+                if tool != "wait_for":
+                    return True, "Walking"
+                met, self.mark = given["condition"] == "at_tile" or self.var != self.mark, self.var
+                return True, {"met": met}
+        walk, changed = {"tool": "walk_to", "arguments": {"x": 3210, "y": 3200}}, {"tool": "wait_for", "arguments": {"condition": "var", "type": "varp", "id": 1}}
+        with mock.patch.object(verify.time, "sleep"):
+            self.assertEqual("", verify.replay(Client(), {}, [walk, changed]))
+            self.assertIn("step 3 wait_for: never happened", verify.replay(Client(), {}, [walk, changed, changed]))   # the walk's, once
+            with mock.patch.object(verify, "WALK", 0):
+                self.assertEqual("step 1 walk_to: Walking", verify.replay(Client(), {}, [walk, changed]))   # it never got there
+
     def test_a_wait_that_never_came_inside_a_batch_is_named_not_read_past(self):
         wait = {"tool": "wait_for", "arguments": {"condition": "at_tile", "x": 3226, "y": 3218}}
         steps = [{"tool": "run_batch", "arguments": {"steps": [{"tool": "walk_to"}, wait, {"tool": "get_status"}]}, "expect": {"failed": 0, "steps": [{"result": {"content": [{"text": "3228"}]}}]}}]

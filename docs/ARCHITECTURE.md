@@ -96,10 +96,11 @@ A package builds on each other feature a member of it depends on a change of (`f
 the changes its members need in it, or merged, the commit GitHub names as its merge or its squash being in the clone's upstream `main`. For one in
 its own repo the branch starts at that head, or holds that merge (`facts.beneath`): `hd show` prints where it starts and what to `git merge`. A
 head without it lacks it as it would a member's commit, so a base that moved or merged is a dev run, and an open PR gets an update card. As a base's PR
-is at its package's head whenever a card is drawn and no PR is ever force-pushed, GitHub shows every commit of it there first. `hd ready` refuses a body that does not begin
-`Depends on #N.`, naming the nearest open PRs: those no other of them builds on (`facts.depends`). What is its own is told from one
+is at its package's head whenever a card is drawn and no PR is ever force-pushed, GitHub shows every commit of it there first. What is its own is told from one
 commit (`facts.told_from`): what the head holds of upstream `main` and of those PRs, merged by git where that is several. The check, the new
-gamevals' numbers and the card's count of commits and files read only the rest. Once its own PR is merged it takes nothing more.
+gamevals' numbers and the card's count of commits and files read only the rest. GitHub must be able to show the rest too (`facts.apart`), or the head
+lacks it: while a PR it builds on is open, from one commit of its history that holds all it builds on and nothing of its own (`facts.joint`); once all are
+merged, as its whole diff, where a file no commit of its own changes is one the squash left out and the merge kept. Once its own PR is merged it takes nothing more.
 
 ## Check
 
@@ -448,6 +449,12 @@ once, a changed never-list the next orchestrator.
 write spends the approval, and the next card names it. `hd` lists each comment by another on a feature's PR that no triage
 recorded, whatever the package's step (`bots` in hd.yaml: the logins left out), and `hd triage` turns one into a change. A comment
 that a card at the same head already posted, word for word, is read back and not posted again.
+
+While a PR a package builds on is open (`facts.depends`: the nearest, those no other of them builds on), its publish ends with a draft: no
+`ready` step, and `unready` for a PR that was ready. `publish.own` writes what opens its body, never `pr-body.md`, where such an opening is left out: the PRs it
+waits for, and, where they are of its own repo, the link `/pull/<its number>/files/<facts.joint>..<head>`. A new PR opens without the link, and the `edit`
+step after it writes it with the number. `hd` then lists the PR as waiting for the merge. After it the package has a new head, so
+a new card; where its head did not have to change (a PR of another repo), the card is due since the last one had no `ready` step.
 
 `hd replaced <feature> <feature>...` marks a feature as replaced (`replaced:`) and voids what was approved of it. Once the PR of
 each feature named that builds on no other named one is open or merged (of all of them, where each builds on another), its card is,

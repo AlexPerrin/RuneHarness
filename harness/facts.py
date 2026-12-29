@@ -481,12 +481,50 @@ def amended(cfg: Config, all: dict, c: Change) -> str:
                                    if who in picks and not there(c.repo, sha, h)))
 
 
+def joint(repo: Repo, head: str, *others) -> str:
+    """The commit in a head's history that holds all it holds of upstream main and of these commits, and nothing of its own: what GitHub
+    can show the rest from. '' where they were merged each onto its own commits."""
+    parts = parts_of(repo, head, *others)
+    if len(parts) == 1:
+        return parts[0]
+    without = [f"^{x}" for x in parts]
+    merges = git(repo.path, "rev-list", "--reverse", "--topo-order", "--merges", head, *without).split()
+    return next((x for x in merges if all(is_ancestor(repo, p, x) for p in parts) and git(repo.path, "rev-list", "--count", "--no-merges", x, *without) == "0"), "")
+
+
+def own_commits(c: Change, on: list) -> list:
+    """The revisions that are a package's own commits, not those of what it builds on (beneath). Upstream's squash of a PR holds its files
+    and not its commits: those are its branch's."""
+    head = tip(c)
+    return [head, *(f"^{x}" for x in (*parts_of(c.repo, head, *(at for _, at in on)), *(tip(p) for p, _ in on)) if x)]
+
+
+def unmerged(on: list) -> bool:
+    """A PR of those a branch holds (beneath) is not merged yet."""
+    return any(not (pull(p) or {}).get("merged_at") for p, _ in on)
+
+
+def apart(c: Change, on: list) -> str:
+    """Why GitHub cannot show a package's own changes alone, or ''. While a PR beneath is open they are shown from one commit; once all
+    are merged the PR's whole diff is they, but for what a base had and its squash has not, which a merge of main keeps."""
+    head, ats = tip(c), [at for _, at in on]
+    if not on:
+        return ""
+    if unmerged(on):
+        return "" if joint(c.repo, head, *ats) else f"one commit that holds {' and '.join(x[:9] for x in parts_of(c.repo, head, *ats))} and nothing of its own (git merge them in a worktree at the first, then git merge that)"
+    main = told_from(c.repo, head, *ats)
+    names = lambda *args: set(git(c.repo.path, *args, "--name-only", "--no-renames").splitlines()) - {""}
+    stray = names("diff", main, head) - names("log", "--format=", "--no-merges", *own_commits(c, on))
+    return f"upstream main's {', '.join(sorted(stray))}, which no commit of its own changes (git checkout {main[:9]} -- each, and commit)" if stray else ""
+
+
 def lacks(cfg: Config, all: dict, c: Change) -> str:
-    """What a package's head lacks of its landed members and of the PRs it builds on, or ''."""
+    """What a package's head lacks of its landed members and of the PRs it builds on, or of a diff that is its own (apart), or ''."""
     head = tip(c)
     left = {m: unpicked(c.repo, sha, head) for m in c.members if head and (sha := landing(cfg, all[m]))}
-    return "; ".join([*(f"{m} ({', '.join(names)})" for m, names in left.items() if names),
-                      *(f"{p.feature} at {at[:9]} (git merge)" for p, at in beneath(cfg, all, c) if head and not is_ancestor(c.repo, at, head))])
+    on = beneath(cfg, all, c) if head else []
+    behind = [f"{p.feature} at {at[:9]} (git merge)" for p, at in on if not is_ancestor(c.repo, at, head)]
+    return "; ".join([*(f"{m} ({', '.join(names)})" for m, names in left.items() if names), *(behind or filter(None, [apart(c, on)]))])
 
 
 def parts_of(repo: Repo, head: str, *others) -> list:
@@ -651,7 +689,7 @@ def unopened(cfg: Config, all: dict, c: Change) -> str:
 
 
 def depends(cfg: Config, all: dict, c: Change) -> str:
-    """How the body of a PR that builds on open ones begins: it names the nearest, those no other of them builds on. '' where none is open."""
+    """The open PRs a PR builds on, and stays a draft for: the nearest, those no other of them builds on. '' where none is open."""
     every = {(p.feature, p.repo.key): p for p in packages(cfg, all).values()}
 
     def under(p, seen):
@@ -662,7 +700,7 @@ def depends(cfg: Config, all: dict, c: Change) -> str:
         return seen
     on = [(p, pr) for p, pr in bases(cfg, all, c) if pr and pr["state"] == "open"]
     near = [(p, pr) for p, pr in on if not any((p.feature, p.repo.key) in under(q, set()) for q, _ in on if q != p)]
-    return f"Depends on {', '.join(('' if p.repo == c.repo else p.repo.upstream) + '#' + str(pr['number']) for p, pr in near)}." if near else ""
+    return ", ".join(("" if p.repo == c.repo else p.repo.upstream) + "#" + str(pr["number"]) for p, pr in near)
 
 
 def judged(c) -> list:

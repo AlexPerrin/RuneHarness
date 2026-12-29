@@ -21,7 +21,7 @@ The actors:
   the console. Scarce: 12 approvals, 9 holds, 46 closes and 148 answers in v8's 47 hours, most answers spent
   unblocking agents from the harness itself.
 - **maintainers** of OpenRune: review our PRs on their own schedule, ask for changes, merge. One feature per PR, no
-  deferral, few tests, rules revised at any time. A PR that builds on another is taken while that one is open: it says "Depends on #N." We have no write access to their repos.
+  deferral, few tests, rules revised at any time. Each PR is squashed into one commit, so one that builds on another is opened while that one is open, but stays a draft until it is merged: "Depends on #N." We have no write access to their repos.
 - **agents**: Claude Code sessions. A **dev** writes what "done" means from the sources, has it frozen, and builds the
   change to it in one run; a **qa** judges only what no program can show; a **reader** looks things up for them; the
   **orchestrator** is the one long-lived autonomous session, the meta level over every track: it spawns the others
@@ -170,7 +170,7 @@ the user's approval `hd publish` pushes the tag, opens a draft, attaches the fil
 The user names a change's `feature`. Per repo, the feature's package is upstream `main`, or the open PRs of ours it builds on, plus its members' commits, checked,
 and judged by the standing criteria of upstream's rules (one change, no deferral, every claim true of the head). `hd card <feature>`
 shows every act and exact text for all its PRs; `hd publish`, after the user's approval, pushes, opens or edits the PR, waits
-for upstream's checks, posts one comment and marks it ready. A maintainer's comment becomes a new change of that feature by
+for upstream's checks, posts one comment and marks it ready; a PR that builds on an open one stays a draft, and a card after that one's merge marks it ready. A maintainer's comment becomes a new change of that feature by
 `hd triage`; when it lands the package is built again and a new card follows, and one for each PR that builds on it once it is published.
 
 ### Routine work no change starts

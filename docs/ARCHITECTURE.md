@@ -77,7 +77,7 @@ flowchart TD
   A -->|no| W{an open ask, else held, else a dep not live?} -->|yes| X([wait, for the first of them])
   W -->|no| C{agreed criteria?} -->|no| Q1[dev: criteria, then code]
   C -->|yes| R{ready mark at the tip?} -->|no| V1[dev]
-  R -->|yes| M{a package whose head lacks a member's commit, or the head it builds on, or whose own number upstream main took?} -->|yes| V1
+  R -->|yes| M{a package whose head lacks a member's commit, or, unless it is published, the head it builds on, or whose own number upstream main took?} -->|yes| V1
   M -->|no| P{a PR's package whose head has not passed alone?} -->|yes| K0[land.py --check]
   K0 -->|refused| V1
   P -->|no| N{a judged criterion?} -->|no| L0[land.py]
@@ -97,7 +97,10 @@ Amending keeps that name, so `hd ready` refuses a member's commit whose name is 
 A package builds on each other feature a member of it depends on a change of (`facts.bases`), and waits (`facts.unopened`) until that feature's PR is open at its package's head, with
 the changes its members need in it, or merged, the commit GitHub names as its merge or its squash being in the clone's upstream `main`. For one in
 its own repo the branch starts at that head, or holds that merge (`facts.beneath`): `hd show` prints where it starts and what to `git merge`. A
-head without it lacks it as it would a member's commit, so a base that moved or merged is a dev run, and an open PR gets an update card. As a base's PR
+head without it lacks it as it would a member's commit, so a base that merged is a dev run, and an open PR gets an update card. A base that only moved
+is one for a head that is not published, or that needs a run anyway; a published head that lacks nothing else stays as it is (`facts.keeps`), listed as
+waiting for the base's merge, since the squash makes it take upstream `main` after that whatever it took before. It does not stay where it conflicts with upstream
+`main`, where `main` gave its number to another name, or where a check at it is red. As a base's PR
 is at its package's head whenever a card is drawn and no PR is ever force-pushed, GitHub shows every commit of it there first. What is its own is told from one
 commit (`facts.told_from`): what the head holds of upstream `main` and of those PRs, merged by git where that is several. The check and the card's count of commits and files read only the rest. GitHub must be able to show the rest too (`facts.apart`), or the head
 lacks it: while a PR it builds on is open, from one commit of its history that holds all it builds on and nothing of its own (`facts.joint`); once all are

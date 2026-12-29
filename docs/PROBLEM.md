@@ -171,7 +171,7 @@ The user names a change's `feature`. Per repo, the feature's package is upstream
 and judged by the standing criteria of upstream's rules (one change, no deferral, every claim true of the head). `hd card <feature>`
 shows every act and exact text for all its PRs; `hd publish`, after the user's approval, pushes, opens or edits the PR, waits
 for upstream's checks, posts one comment and marks it ready; one that builds on an open PR says so first, and a card after that one's merge takes that away. A maintainer's comment becomes a new change of that feature by
-`hd triage`; when it lands the package is built again and a new card follows, and one for each PR that builds on it once it is published.
+`hd triage`; when it lands the package is built again and a new card follows, and one for each PR that builds on it once it is merged.
 
 ### Routine work no change starts
 

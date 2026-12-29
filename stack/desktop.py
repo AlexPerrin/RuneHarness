@@ -262,7 +262,7 @@ def again(name: str, port: str, admin: bool = False) -> tuple:
     if got == "LOGGED_IN":
         first = json.load(open(f"{d}/first"))
         try:
-            desktop_login.call(port, "set_camera", yaw=first["cameraYaw"])
+            desktop_login.call(port, "set_camera", **first["camera"])
             now = desktop_login.seen(port, first)
             if now == first:
                 return port, account

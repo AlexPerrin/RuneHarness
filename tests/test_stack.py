@@ -786,18 +786,27 @@ class Stack(unittest.TestCase):
             self.assertEqual(75, replay.main(["a", "b"]))
         self.assertEqual(1, ran.call_count)
 
+    def test_where_the_terrain_left_the_camera_is_no_setting_a_desktop_keeps(self):   # 1343 or 1344 by the way it came there: five desktops ended for it
+        login, shows = desktop.desktop_login, []
+        for pitch in 1343, 1344:
+            with mock.patch.object(login, "state", return_value={"resized": False, "cameraYaw": 0, "cameraPitch": pitch}), \
+                    mock.patch.object(login, "call", side_effect=lambda port, tool, **a: {"set_camera": '{"yaw":0,"pitch":1024}', "list_interfaces": '{"visibleInterfaceIds": [161]}'}.get(tool)):
+                shows.append(login.seen("7780-k"))
+        self.assertEqual(*shows)
+        self.assertEqual({"yaw": 0, "pitch": 1024}, shows[0]["camera"])
+
     def test_a_desktop_that_keeps_something_of_its_own_gives_way_to_a_new_one(self):
         with tempfile.TemporaryDirectory() as desk:
             os.makedirs(f"{desk}/run/1")
             open(f"{desk}/run/1/owner", "w").write("v10:x 1-1")
             open(f"{desk}/run/1/guard", "w").write(desktop.desktop_login.digest("k"))
-            open(f"{desk}/run/1/first", "w").write('{"resized": false, "cameraYaw": 0}')
+            open(f"{desk}/run/1/first", "w").write('{"resized": false, "camera": {"yaw": 0, "pitch": 1024}}')
             for acts, resized, saved, want in (
                     (["LOGIN_SCREEN", "LOGGED_IN"], False, ["", "7"], "7780-k"),     # its character is removed once its save is written
                     (["LOGIN_SCREEN", "LOGGED_IN"], True, ["7"], "7781-n"),          # the client kept its window mode
                     (["FAILED: the server kept the player in"], False, [], "7781-n")):
                 with mock.patch.multiple(desktop, DESK=desk, end=mock.DEFAULT, start=mock.DEFAULT) as on, mock.patch.object(desktop.time, "sleep"), \
-                        mock.patch.multiple(desktop.desktop_login, RUN=f"{desk}/run", act=mock.Mock(side_effect=acts), call=mock.DEFAULT, seen=lambda port, first: {"resized": resized, "cameraYaw": 0}), \
+                        mock.patch.multiple(desktop.desktop_login, RUN=f"{desk}/run", act=mock.Mock(side_effect=acts), call=mock.DEFAULT, seen=lambda port, first: {"resized": resized, "camera": {"yaw": 0, "pitch": 1024}}), \
                         mock.patch.object(desktop.server, "sql", side_effect=saved) as sql, contextlib.redirect_stderr(io.StringIO()):
                     on["start"].return_value = "7781-n", "h2"
                     self.assertEqual(want, desktop.again("x", "7780-k")[0])

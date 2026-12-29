@@ -26,8 +26,7 @@ import facts  # noqa: E402
 import mobile  # noqa: E402
 import server  # noqa: E402
 
-START = {"desktop": ("desktop.py", "port"), "admin": ("desktop.py", "port", "admin"), "mobile": ("mobile.py", "serial"),
-         "mobile_admin": ("mobile.py", "serial", "admin")}   # hd.yaml `clients`: what starts each, and what of its answer names it to its devtools
+START = {"desktop": ("desktop.py",), "admin": ("desktop.py", "admin"), "mobile": ("mobile.py",), "mobile_admin": ("mobile.py", "admin")}   # hd.yaml `clients`: what starts each
 PHONE = [c for c in START if START[c][0] == "mobile.py"]   # one emulator, its app signed in anew as each: a server has one mobile, and the machine memory for no second
 
 
@@ -42,16 +41,16 @@ def parts(on: set) -> list:
 
 
 def clients(name: str, on: set, up: dict) -> dict:
-    """What tells verify.py each client's port, all at once: one that is up (its answer of before) is at a first login again, another starts."""
+    """What tells verify.py each client's port or serial and its account, all at once: one that is up (its answer of before) is at a first login again, another starts."""
     def words(c):
         was = next((json.loads(up[k]) for x in (PHONE if c in PHONE else [c]) if (k := f"HD_{x.upper()}") in up), {})
         return ["again", name, *([was["port"]] if "port" in was else [])] if was else ["start", name]
-    runs = {c: subprocess.Popen([sys.executable, os.path.join(HERE, START[c][0]), *words(c), *START[c][2:]], stdout=subprocess.PIPE, text=True) for c in sorted(on)}
+    runs = {c: subprocess.Popen([sys.executable, os.path.join(HERE, START[c][0]), *words(c), *START[c][1:]], stdout=subprocess.PIPE, text=True) for c in sorted(on)}
     said = {c: p.communicate()[0] for c, p in runs.items()}
     if bad := [c for c, p in runs.items() if p.returncode]:
         raise server.Failed(said[bad[0]].strip())
-    named = {c: re.search(rf"\b{START[c][1]} (\S+)", said[c])[1] for c in on}
-    return {f"HD_{c.upper()}": json.dumps({START[c][1]: v}) for c, v in named.items()}
+    named = {c: re.search(r"\b(port|serial) (\S+) account (\S+)", said[c]).groups() for c in on}
+    return {f"HD_{c.upper()}": json.dumps({by: which, "account": account}) for c, (by, which, account) in named.items()}
 
 
 def fails(said: str) -> list:

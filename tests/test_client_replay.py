@@ -1,15 +1,20 @@
 """What a client replay refuses in the device's log."""
+import contextlib
+import io
+import json
 import os
 import select
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent / d) for d in ("stack", "harness")]
 import client_replay  # noqa: E402
+import server  # noqa: E402
 
 LOG = """12-26 01:12:54.1  100  200 I osrsrl-host: plugin started: Quest Helper
 12-26 01:12:54.2  100  200 E osrsrl-host: uncaught exception in event subscriber
@@ -45,6 +50,23 @@ class Released(unittest.TestCase):
         self.assertEqual(client_replay.as_released(adb(""), Login(["LOGGED_IN", "LOGGED_IN"]), "a.apk"), [])
         said = client_replay.as_released(adb(LOG, "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]"), Login(["FAILED: the app died"]), "a.apk")
         self.assertEqual([l.split(" ", 2)[1] for l in said], ["client/restart", "client/upgrade", "client/exception"])
+
+
+class Account(unittest.TestCase):
+    def test_each_change_is_played_with_the_account_its_start_signed_in(self):
+        given = []
+
+        def verify_run(argv, env, **_):
+            given.append((argv[-1], json.loads(env["HD_MOBILE"])))
+            return subprocess.CompletedProcess([], 0, "ok\n")
+        phone = types.SimpleNamespace(start=lambda *a, **k: ("emulator-5560", "h1m"), again=lambda *a: ("emulator-5560", "h2m"), stop=lambda *a, **k: None)
+        with tempfile.TemporaryDirectory() as d, contextlib.chdir(d), mock.patch.dict(sys.modules, mobile=phone, mobile_login=types.SimpleNamespace(device=lambda serial: lambda *a: "")), \
+                mock.patch.dict(os.environ), mock.patch.object(server, "STATE", d), mock.patch.object(client_replay, "network_inputs", return_value="i"), \
+                mock.patch.object(client_replay.subprocess, "run", verify_run), contextlib.redirect_stdout(io.StringIO()):
+            os.makedirs("build/check")
+            Path("network-sampled").write_text("i\n")
+            self.assertEqual(0, client_replay.play("live", ["a", "b"]))
+        self.assertEqual([("a", {"serial": "emulator-5560", "account": "h1m"}), ("b", {"serial": "emulator-5560", "account": "h2m"})], given)
 
 
 # A client replay and a deploy as processes of their own, on a server of `state` whose docker only answers. Each says when it is

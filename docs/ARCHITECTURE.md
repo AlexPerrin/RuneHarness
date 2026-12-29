@@ -306,7 +306,8 @@ What is kept by hand, and nothing removes:
 
 A repo's `replay` command runs on the merged tree with the changes to replay; the default is `stack/verify.py` on the clients
 that run. `stack/verify.py <slug>...` runs each criterion that has `steps` on every client it names: one devtools call after another
-over that client's MCP server. The server changes of a replay that fail, and they alone, are played once more on a new server; what then passes is
+over that client's MCP server. `{account}` in any string of a step's arguments or `expect` is the name of the account that plays it, which
+each client's start prints beside its port or serial and a replay gives in `HD_<CLIENT>`; a scenario that says it where none is given is exit 75. The server changes of a replay that fail, and they alone, are played once more on a new server; what then passes is
 unsteady, exit 75, neither a pass nor the dev's failure. What a change passes in the first pass is kept at once, as the empty file
 `state/ok/<repo>/<tree>--<slug>-<digest of its scenarios>` (its start is land.py's `HD_PASSED`; a replay by hand keeps nothing), one with recordings once it
 was compared with them, whatever another change failed. So `land.py` run again after a replay that was unsteady, refused or stopped plays the changes

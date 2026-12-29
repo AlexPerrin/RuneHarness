@@ -426,7 +426,8 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   returns is followed: to options already shown (previous, initial, other: read, not picked; previous with nothing said since the pick is
   the menu before the one picked on, and the run's where there is none; previous2 and previous3 there are the run's where the menu picked on may be
   counted or not, as transcripts differ), on below (continues), through
-  the branch of the same option above or below (played once) or from the one other place its last line is said. A way that
+  the branch of the same option above or below (played once, its first way) or from the one other place its last line is
+  said, each looked up from where the page says it; one that leads back into itself, or to a place that says only the same, is the run's. A way that
   opens a shop of the definition whose `npc` is the dialogue's reads that shop's stock and title (`stack/shop.py`: each item
   under the name its own page's infobox gives, where the table lists it by a page title such as 'Thorny hedge (bagged)'; the
   title is the shop's infobox's, read without regard to case or a closing full stop), and the change names the shop's unit too.

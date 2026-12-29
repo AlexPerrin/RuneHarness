@@ -216,6 +216,51 @@ class Generated(unittest.TestCase):
         self.assertNotIn("then", said)
         self.assertEqual(said["steps"][-1]["expect"], {"type": "options", "options": [{"option": 1, "text": "Pointers"}]})
 
+    def test_same_as_above_after_a_line_whose_one_other_place_says_the_same_is_a_runs(self):
+        seal = "* {{topt|Yes.}}\n** '''Seren:''' Here is what you seek:\n** {{tact|above}}\n** '''Seren:''' So it ends.\n** {{tact|end}}\n"
+        text = "==First==\n* '''Seren:''' Again?\n" + seal + "==Second==\n* '''Seren:''' Again?\n" + seal
+        self.assertEqual([r["then"] for r in dialogue.criteria("Seren", text, "d")], ["above", "above"])
+        self.assertEqual(len(dialogue.sections(text)["Second"]), 6)   # the page's own rows, none taken
+
+    def test_a_menu_that_leads_back_into_itself_is_taken_once(self):
+        text = """==Talk==
+* {{topt|Who?}}
+** '''Bob:''' Bob.
+** {{topt|Why?}}
+*** {{tact|below}}
+* {{topt|Why?}}
+** '''Bob:''' Because.
+** {{topt|Who?}}
+*** {{tact|above}}
+"""
+        rows = {r["id"]: r for r in dialogue.criteria("Bob", text, "d")}
+        way = rows["talk-who-why-who-why"]   # Who? leads to Why?, that to Who?, and its Why? is where it began
+        self.assertEqual([s["expect"]["text"] for s in way["steps"] if "text" in s.get("expect", {})], ["Bob.", "Because.", "Bob."])
+        self.assertEqual(way["then"], "below")
+
+    def test_same_as_in_a_branch_taken_is_looked_up_from_where_the_page_says_it(self):
+        text = """==Boats==
+* {{topt|Yes}}
+** '''Bob:''' Aboard!
+** {{tact|end}}
+* {{topt|Sail?}}
+** {{topt|Yes}}
+*** {{tact|above}}
+* {{topt|Lost it?}}
+** {{topt|Yes}}
+*** '''Bob:''' A shame.
+*** {{tact|end}}
+* {{topt|Again?}}
+** {{topt|Sail?}}
+*** {{tact|above}}
+"""
+        again = next(r for r in dialogue.criteria("Bob", text, "d") if r["id"] == "boats-again-sail-yes")
+        self.assertEqual(again["steps"][-2]["expect"]["text"], "Aboard!")   # not the Yes nearest to the copy
+
+    def test_a_branch_taken_that_is_empty_takes_nothing_of_the_next_section(self):
+        text = "==One==\n* {{topt|Bye}}\n==Two==\n** '''Bob:''' Elsewhere.\n* {{topt|Bye}}\n** {{tact|above}}\n"
+        self.assertEqual([r[1] for r in dialogue.sections(text)["Two"]], ["line", "option"])
+
 
 if __name__ == "__main__":
     unittest.main()

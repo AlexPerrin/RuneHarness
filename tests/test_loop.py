@@ -67,6 +67,21 @@ class Loop(Sandbox):
         (self.d / "changes/late/criteria.json").write_text(json.dumps(TALK[:1]))
         self.assertIn("already holds code", self.hd("criteria", "late", ok=1))
 
+    def test_a_client_change_freezes_a_scenario_of_what_it_adds_and_the_client_it_built_must_have_it(self):
+        adds = [{**TALK[0], "steps": [{"tool": "get_dialogue", "arguments": {"page": 1}, "expect": {"open": True}}]}]
+        self.cfg["repos"]["client"]["built"] = ["built.out"]
+        (self.d / "hd.yaml").write_text(json.dumps(self.cfg))
+        for slug, track in ("app", "client"), ("doom", "server"):
+            self.change(slug, track, criteria=False)
+            (self.d / f"changes/{slug}/criteria.json").write_text(json.dumps(adds))
+        self.assertIn("step 1: get_dialogue does not read page", self.hd("criteria", "doom", ok=1))
+        self.assertIn("app talk@desktop: step 1: get_dialogue does not read page", self.hd("criteria", "app"))
+        self.commit("app", "client", a_txt="1\n")
+        self.assertIn("step 1: get_dialogue does not read page", self.land("app", "--check", ok=1))   # not added after all, or misspelt
+        devtools = self.d / "devtools.py"
+        devtools.write_text(devtools.read_text().replace('"get_dialogue": []', '"get_dialogue": ["page"]'))
+        self.land("app", "--check")
+
     def test_criteria_are_frozen_again_until_the_branch_holds_code(self):
         self.change("x", criteria=False)
         f = self.d / "changes/x/criteria.json"

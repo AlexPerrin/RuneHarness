@@ -7,7 +7,8 @@ A criterion with `steps` runs on each client it names, one devtools call after a
 the one `expect` names. A step with an argument its tool does not read fails unplayed: the tool would ignore it, and the
 scenario pass on less than it says; so does a run_batch that holds one. The step `relog` is this program's own: it logs a desktop out by its button and in
 again to the same character. It puts nothing back between two scenarios: stack/replay.py and stack/client_replay.py ask for one at a time, each at a
-first login. {account} in a step is the account of the client that plays it; --read is that check alone, with no client running. exit 0 all passed · 1 FAIL lines · 75 a client never answered
+first login. {account} in a step is the account of the client that plays it; --read is that check alone, with no client running: a step of a
+change to the client itself may use what no client has yet, and each such use is said in an `adds` line. exit 0 all passed · 1 FAIL lines · 75 a client never answered
 """
 import json
 import os
@@ -22,9 +23,10 @@ import desktop_login  # noqa: E402
 import facts  # noqa: E402
 
 
-# What each wait_for condition reads (McpTools.checkCondition, with the client's host/plugins/devtools patches); a condition not named reads nothing.
+# What each wait_for condition reads (McpTools.checkCondition, with the client's host/plugins/devtools patches).
 NPC = {"npcIndex", "npcName", "actorName"}
-READS = {"at_tile": {"x", "y", "range"}, "npc_dead": NPC, "interface_open": {"interfaceId"}, "interface_closed": {"interfaceId"},
+READS = {**dict.fromkeys(("idle", "dialogue", "in_combat", "out_of_combat", "world", "menu", "hintarrow"), set()),
+         "at_tile": {"x", "y", "range"}, "npc_dead": NPC, "interface_open": {"interfaceId"}, "interface_closed": {"interfaceId"},
          "chat_message": {"textContains"}, "hitsplat": {"actorName"}, "projectile": {"projectileId"}, "animation": NPC | {"animationId"},
          "spotanim": NPC | {"animationId"}, "var": {"type", "id", "value"}, "stat": {"skill"}, "game_state": {"state"},
          "object_spawn": {"objectId", "objectName"}, "object_despawn": {"objectId", "objectName"}, "interacting": {"source", "target"},
@@ -69,12 +71,20 @@ class Client:
                 return msg["result"]
         raise NoClient(f"{self.name}: its server ended")
 
-    def unread(self, steps: list, batch: str = "") -> str:
-        """'' when every step's tool reads every argument the step gives it, else the first that does not. batch: the step whose run_batch holds these."""
+    def unread(self, steps: list, where: dict = {}, adds: list = None, batch: str = "") -> str:
+        """'' when every step's tool reads every argument the step gives it, else the first that does not. where: the arguments naming
+        the client that is to play them, whose own tools count, else any's. adds: takes what the client does not have, for a change that
+        is to add it, in place of a refusal. batch: the step whose run_batch holds these."""
+        def lacks(why: str) -> str:
+            if adds is None:
+                return why
+            adds.append(why)
+            return ""
         if not getattr(self, "tools", None):
-            listed = self.ask("tools/list", {})["tools"]
+            listed = self.ask("tools/list", {"arguments": where} if where else {})["tools"]
             self.tools = {t["name"]: set(t.get("inputSchema", {}).get("properties", {})) for t in listed}
             self.needs = {t["name"]: set(t.get("inputSchema", {}).get("required", ())) for t in listed}
+            self.waits = {w for t in listed if t["name"] == "wait_for" for w in re.findall(r"\w+", (t["inputSchema"]["properties"].get("condition") or {}).get("description", ""))}
         for n, s in enumerate(steps, 1):
             n, tool, given = f"{batch}{n}", s["tool"], s.get("arguments", {})
             if tool == "relog":
@@ -82,15 +92,25 @@ class Client:
                     return f"step {n}: relog is a desktop's, a step of its own with no arguments and no expect"
                 continue
             if tool not in self.tools:
-                return f"step {n}: the client has no tool {tool}"
+                if why := lacks(f"step {n}: the client has no tool {tool}"):
+                    return why
+                continue
             if missing := sorted(self.needs[tool] - set(given) - WHERE):
                 return f"step {n}: {tool} needs {', '.join(missing)}"
-            reads, what = self.tools[tool], tool
+            what, ignored = tool, set(WHERE)
             if tool == "wait_for":
-                reads, what = reads & READS.get(given.get("condition"), set()) | {"condition", "timeoutMs"}, f"wait_for {given.get('condition')}"
-            if lost := sorted(set(given) - (reads - WHERE if batch else reads)):   # the bridge takes them from the batch, not from its steps
-                return f"step {n}: {what} does not read {', '.join(lost)}: say it with a step whose answer `expect` checks"
-            if tool == "run_batch" and (why := self.unread(given["steps"], f"{n}.")):
+                on = given.get("condition")
+                what = f"wait_for {on}"
+                if on in READS:
+                    ignored |= set().union(*READS.values()) - READS[on]   # an argument no condition here reads is one the client added since
+                elif on not in self.waits and (why := lacks(f"step {n}: the client has no {what}")):
+                    return why
+            says = "step {}: {} does not read {}: say it with a step whose answer `expect` checks".format
+            if lost := sorted(set(given) & ignored):
+                return says(n, what, ", ".join(lost))
+            if (new := sorted(set(given) - self.tools[tool])) and (why := lacks(says(n, what, ", ".join(new)))):
+                return why
+            if tool == "run_batch" and (why := self.unread(given["steps"], where, adds, f"{n}.")):
                 return why
         return ""
 
@@ -230,7 +250,10 @@ def main(slugs: list) -> int:
                     account = where.pop("account", "")   # no tool's argument
                     if not account and not read and named(x["steps"], "") != x["steps"]:   # typed as written it is another player's name
                         raise NoClient(f"{on}: its account is not given, which {slug} {x['id']} names: HD_{on.upper()} takes it as `account`")
-                    why = clients[on].unread(x["steps"])
+                    adds = [] if read and all[slug].repo.built else None   # a repo whose check builds the client: the replay asks the one it built
+                    why = clients[on].unread(x["steps"], {} if read else where, adds)
+                    for new in adds or ():
+                        print(f"adds {slug} {x['id']}@{on}: {new.partition(': say it')[0]}")
                     if not why and not read:
                         try:
                             why = replay(clients[on], where, named(x["steps"], account))

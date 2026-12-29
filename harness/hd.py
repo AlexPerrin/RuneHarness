@@ -480,6 +480,8 @@ def criteria(a) -> None:
     r = subprocess.run([sys.executable, os.path.join(store.ROOT, "stack", "verify.py"), "--read", c.slug], capture_output=True, text=True)
     if r.returncode:
         raise SystemExit(f"hd criteria: not frozen, the steps' form is refused:\n{r.stdout.strip()}")
+    if adds := [l.removeprefix("adds ") for l in r.stdout.splitlines() if l.startswith("adds ")]:
+        print("\n".join(["not in the client yet: the change adds each, or it is misspelt and `land.py --check` refuses it:", *(f"  {l}" for l in adds)]))
     facts.save(c.dir, f"{c.slug}: criteria", always=True)   # the freeze, where another command already committed the file
     n = lambda k: sum(1 for x in rows if x.get(k))
     print(f"{c.slug}: criteria ({n('steps')} replayed, {n('paths')} of paths, {n('judged')} judged)")

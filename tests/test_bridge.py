@@ -105,7 +105,7 @@ class Bridge(unittest.TestCase):
     def test_the_tools_are_asked_of_a_desktop_that_is_up_or_of_none(self):   # of a port nobody listens on, each scenario player waited out a connect
         with tempfile.TemporaryDirectory() as t, mock.patch.object(bridge, "DESKTOPS", t), mock.patch.dict(os.environ, HOME=t), \
                 mock.patch.object(bridge, "post", return_value={"result": {"tools": []}}) as post:
-            self.assertEqual(bridge.SNAPSHOT["tools"], bridge.tools("desktop", ["http://127.0.0.1:7780/mcp"])["tools"])
+            self.assertEqual(bridge.SNAPSHOT["tools"], bridge.tools("desktop", ["http://127.0.0.1:7780/mcp"], {})["tools"])
             post.assert_not_called()
             for n, at in ("2", 5), ("4", 9), ("5", None):   # 5 is starting
                 os.mkdir(f"{t}/{n}")
@@ -113,8 +113,22 @@ class Bridge(unittest.TestCase):
                     with open(f"{t}/{n}/first", "w"):
                         pass
                     os.utime(f"{t}/{n}/first", (at, at))
-            bridge.tools("desktop", ["http://127.0.0.1:7780/mcp"])
+            bridge.tools("desktop", ["http://127.0.0.1:7780/mcp"], {})
             self.assertEqual("7783", post.call_args.args[2]["arguments"]["port"])
+
+    def test_the_tools_of_a_client_asked_for_by_name_are_its_own_or_an_error(self):   # a replay was told those of another run's mobile
+        own = '{"result": {"tools": [{"name": "own"}]}}'
+        with tempfile.TemporaryDirectory() as t, mock.patch.dict(os.environ, HOME=t), mock.patch.object(bridge, "mobiles", return_value=["theirs"]), mock.patch.object(bridge, "reply") as reply, \
+                mock.patch.object(bridge.subprocess, "run", return_value=mock.Mock(stdout=own)) as ran, mock.patch.object(bridge.endpoint, "ask", return_value=(200, own)) as asked:
+            for cmd, where in (["bridge"], {"serial": "mine"}), (["http://127.0.0.1:7780/mcp"], {"port": "7783-k"}):
+                ask = {"id": 1, "method": "tools/list", "params": {"arguments": where}}
+                bridge.answer("x", cmd, ask)
+                self.assertEqual("own", reply.call_args.kwargs["result"]["tools"][0]["name"])
+                with mock.patch.object(bridge, "request", return_value={"error": {"message": "gone"}}):
+                    self.assertRaisesRegex(RuntimeError, "gone", bridge.answer, "x", cmd, ask)
+            self.assertEqual("mine", ran.call_args.kwargs["env"]["ANDROID_SERIAL"])
+            self.assertEqual((7783, "k"), asked.call_args.args[:2])
+            self.assertEqual([], os.listdir(t))   # not kept: a later freeze reads what is
 
 
 if __name__ == "__main__":

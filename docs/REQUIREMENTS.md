@@ -122,7 +122,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   upstream's own jobs, its nightly build and boot included, pass on that head alone before its card, its texts are judged against
   its net diff. A member depending on another feature's change holds only the package, never the dev work, and only until that
   feature's PR is open at the head its package has now, or merged. The package's branch then holds that head, or that merge, and takes each later one by a
-  merge, never a forced push; what is checked and counted as its own is the rest; and it is never
+  merge, never a forced push: that merge once the PR is merged, and a new head of an open one only while the package is not published or with
+  another update it needs (a member, a conflict with upstream main, a number main took, a red check), so no push brings its readers nothing new; what is checked and counted as its own is the rest; and it is never
   published while such a PR is behind its package. Upstream squashes a PR into one commit, so while such a PR is open the publish
   opens its body with "Depends on #N, which should be merged first." and a link to its own changes alone, and marks it ready as any other. With
   no new head it waits for that merge with no card. Then it takes upstream main, its diff is its own files alone, and its card takes that opening away. A conflict applying a member is the package's dev step.

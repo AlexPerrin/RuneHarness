@@ -104,6 +104,10 @@ def checks(upstream, sha) -> list | None:
     return list(out.values())
 
 
+def red(check: dict) -> bool:
+    return check["status"] == "completed" and check["conclusion"] not in ("success", "skipped", "neutral")
+
+
 def answered(upstream: str, number: int) -> set:
     """Ids (REST id and node id) of others' comments on the PR older than our latest comment there: answered already."""
     cs = comments(upstream, number)
@@ -369,7 +373,7 @@ def ci(head, T) -> dict | None:
         if runs and all(r["status"] == "completed" for r in runs):
             failed, passed_over = [], {}
             for r in runs:
-                if r["conclusion"] not in ("success", "skipped", "neutral"):
+                if red(r):
                     by_move, saw = moved(T, r)
                     print(f"red: {r['name']}: {saw}", flush=True)   # at once: a later step may stop
                     if by_move:

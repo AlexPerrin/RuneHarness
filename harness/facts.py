@@ -529,12 +529,27 @@ def apart(c: Change, on: list) -> str:
 
 
 def lacks(cfg: Config, all: dict, c: Change) -> str:
-    """What a package's head lacks of its landed members and of the PRs it builds on, or of a diff that is its own (apart), or ''."""
+    """What a package's head lacks of its landed members and of the PRs it builds on, or of a diff that is its own (apart), or ''. A new head
+    of an open PR beneath is taken with what else it lacks, never alone by a head that is published (keeps)."""
     head = tip(c)
-    left = {m: unpicked(c.repo, sha, head) for m in c.members if head and (sha := landing(cfg, all[m]))}
+    picks = {m: unpicked(c.repo, sha, head) for m in c.members if head and (sha := landing(cfg, all[m]))}
+    left = [f"{m} ({', '.join(names)})" for m, names in picks.items() if names]
     on = beneath(cfg, all, c) if head else []
-    behind = [f"{p.feature} at {at[:9]} (git merge)" for p, at in on if not is_ancestor(c.repo, at, head)]
-    return "; ".join([*(f"{m} ({', '.join(names)})" for m, names in left.items() if names), *(behind or filter(None, [apart(c, on)]))])
+    behind = [(p, at) for p, at in on if not is_ancestor(c.repo, at, head)]
+    if behind and not left and not any((pull(p) or {}).get("merged_at") for p, _ in behind) and keeps(cfg, all, c):
+        behind = []
+    return "; ".join(left + ([f"{p.feature} at {at[:9]} (git merge)" for p, at in behind] or [x for x in [apart(c, on)] if x]))
+
+
+def keeps(cfg: Config, all: dict, c: Change) -> bool:
+    """A package's PR is open at its head, and upstream main asks nothing of that head: no conflict, no number given to another name, no red
+    check. It then waits for the merge of the PR beneath: upstream's squash makes it take main in after that, whatever it took before."""
+    import publish   # it imports this module
+    pr, head = pull(c) or {}, tip(c)
+    return (pr.get("state") == "open" and pr["head"] == head
+            and "\n" not in git(c.repo.path, "merge-tree", "--write-tree", "--name-only", "--no-messages", c.repo.base, head, ok=(0, 1))   # the tree, then each file in conflict
+            and not (c.repo.gamevals and lost(cfg, all, c))
+            and not any(publish.red(x) for x in publish.checks(c.repo.upstream, head) or ()))
 
 
 def lost(cfg: Config, all: dict, c: Change) -> list:

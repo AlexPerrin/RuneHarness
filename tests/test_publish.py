@@ -730,6 +730,70 @@ git write-tree
         self.assertEqual((y8()["draft"], y8()["body"]), (False, "## Summary\ny\n"))
         self.assertNotIn("feat/y", self.hd())
 
+    def test_a_published_package_takes_a_new_head_beneath_it_only_with_what_else_it_needs(self):
+        from unittest import mock
+
+        import facts
+        import publish
+        self.builds()
+        slug, w = "pr-feat-y-server", self.d / "server/.worktrees/pr-feat-y-server"
+        run, waits = f'Agent(dev, "hd show {slug} code")', f"wait     {slug}  #8 waits for the merge of #7"
+        self.y_ready(b_txt="1\n")
+        first = self.git("server", "rev-parse", "feat/x")
+
+        def moves(**files):
+            at = self.commit("pr-feat-x-server", **files)
+            self.x_is(head={"sha": at})
+            return at
+
+        def lacks(at):
+            self.assertIn(run, self.next(slug))
+            self.assertIn(f"lacks feat/x at {at[:9]}", self.next(slug))
+            self.assertNotIn(waits, self.hd())
+        lacks(moves(c_txt="1\n"))   # not published yet
+        sh(w, "git", "merge", "-q", "--no-edit", "feat/x", env=self.env)
+        head = self.y_ready()
+        self.hd("approve", "feat/y", self.hd("card", "feat/y").split("@")[1][:7])
+        (self.d / "kill").write_text("before PATCH")   # the PR is open, its link not written yet
+        self.hd("publish", "feat/y", ok=-9)
+        moved = moves(c_txt="2\n")
+        self.assertIn("steps left: hd publish feat/y", self.hd())   # what the user approved goes on
+        self.assertIn("published", self.hd("publish", "feat/y"))
+        self.assertIn(waits, self.hd())
+        self.assertNotIn(run, self.hd())
+        self.assertNotIn("lacks", self.hd("show", slug))
+
+        g = self.github()   # a red check at that head
+        (self.d / "github.json").write_text(json.dumps({**g, "check": "failure"}))
+        lacks(moved)
+        (self.d / "github.json").write_text(json.dumps(g))
+        self.assertIn(waits, self.hd())
+        main = self.git("server", "rev-parse", "refs/remotes/origin/main")   # upstream main rewrote a file of its own
+        self.git("server", "checkout", "-q", "--detach", main)
+        (self.server / "b.txt").write_text("main's\n")
+        self.git("server", "add", "b.txt")
+        self.git("server", "commit", "-qm", "main's b")
+        self.git("server", "update-ref", "refs/remotes/origin/main", "HEAD")
+        lacks(moved)
+        self.git("server", "update-ref", "refs/remotes/origin/main", main)
+        self.assertIn(waits, self.hd())
+        repo = facts.Repo("server", str(self.server), "fork", "staging", "refs/remotes/origin/main", upstream="Up/server", gamevals=True)
+        c = facts.Change(slug, repo, "/none", "y", feature="feat/y", members=("y",))
+        for gone, keeps in (([], True), (["obj.y 5 (z)"], False)):   # upstream main gave its number away
+            with mock.patch.multiple(facts, pull=lambda p: {"state": "open", "head": head}, lost=lambda *a: gone), mock.patch.object(publish, "checks", lambda *a: None):
+                self.assertEqual(facts.keeps(None, {}, c), keeps)
+
+        self.change("y2", feature="feat/y")   # a finding's change landed: one run takes both
+        self.commit("y2", d_txt="1\n")
+        self.hd("ready", "y2")
+        self.judge("y2")
+        self.land("y2")
+        self.assertIn(run, self.next(slug))
+        self.assertRegex(self.next(slug), rf"lacks y2 \(.*\); feat/x at {moved[:9]}")
+        self.commit(slug, d_txt="1\n")
+        self.assertIn(f"feat/x at {moved[:9]}", self.hd("ready", slug, ok=1))
+        sh(w, "git", "reset", "-q", "--hard", head, env=self.env)
+
     def test_a_published_pr_waits_and_gets_its_card_at_the_merge_though_its_head_is_the_same(self):
         import types
         from unittest import mock

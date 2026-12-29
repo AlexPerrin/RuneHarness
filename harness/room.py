@@ -166,6 +166,12 @@ def scopes() -> dict:
     return owned(f"{slices()}/{UNIT}-*.scope")
 
 
+def building() -> bool:
+    """Whether this process is of a build, so what it waits for the slot waits for too: the kernel's own word, which its children cannot lose."""
+    with open("/proc/self/cgroup") as f:
+        return f"/{UNIT}-" in f.read()
+
+
 def kill(scope: str) -> bool:
     """Every process of it, the daemons that left its process group among them."""
     try:

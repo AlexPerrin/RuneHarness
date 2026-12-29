@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Replay changes' scenarios on the merged tree (docs/ARCHITECTURE.md "Stack"): its server, the clients the scenarios
-name, one at a time, each at an account's first login when a scenario starts (`again` of stack/desktop.py and stack/mobile.py), so none reads what
+name, one at a time (the one phone given up between two scenarios to what needs it for fewer), each at an account's first login when a scenario starts (`again` of stack/desktop.py and stack/mobile.py), so none reads what
 another left on its account; what one leaves in the world (a trap, an item on the ground) is there for the next, until the server goes; those of a criterion with `quests: assume-completed` after the rest, on a second server, of that quest mode; then, for one that
 reads the loot tracker's scripts, whether each was sent after the inventory of its tick; then, for a scenario whose unit has official recordings, what our server sent, act by act, beside what they show (stack/ab.py); then
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
@@ -49,6 +49,10 @@ def client(name: str, c: str, up: dict, promise: str) -> dict:
 def machine(c: str) -> str:
     """What that client plays on: one phone for all of its kind, or a desktop of its own."""
     return "phone" if c in PHONE else c
+
+
+def on_phone(plays: list) -> int:
+    return sum(machine(c) == "phone" for _, _, c in plays)
 
 
 def fails(said: str) -> list:
@@ -102,17 +106,22 @@ def main(asked: list) -> int:
 
     def serve(slugs: list, quests: str, said: dict, tell, over) -> int:
         """One server's plays, one client after another, as each scenario plays on one: those on the phone first, then it is gone, as another run may wait
-        for it. The server is brought up once Windows has the memory of a client, which stays this replay's until the server goes."""
+        for it. The server is brought up once Windows has the memory of a client, which stays this replay's until the server goes: with the phone, where
+        that is given to one that needs it for less, and what is left is played on another server once it is this one's turn again."""
         plays = sorted(((s, x["id"], c) for s in slugs for x, c in plays_in(s, quests)), key=lambda p: (machine(p[2]) != "phone", machine(p[2])))
-        first, more = "phone" if machine(plays[0][2]) == "phone" else "desktop", 0
-        while True:
-            with memory.promised(first, name, more=more) as promise:
+        code, more = 0, 0
+        while plays:
+            first = "phone" if machine(plays[0][2]) == "phone" else "desktop"
+            with memory.promised(first, name, more=more, plays=on_phone(plays) or 1) as promise:
                 try:
                     had = memory.unpromised(promise)
                     server.up(name, tree, quests, owner=os.getpid())
                     has = memory.unpromised(promise)
                     if has >= memory.TAKES[first] + memory.SPARE:
-                        return play(plays, slugs, quests, said, tell, over, promise)
+                        code = play(plays, slugs, quests, said, tell, over, promise) or code
+                        if code not in (0, 1):
+                            break
+                        continue
                     more = min(max(had - has, 0), memory.SERVER)   # what the server took of Windows' memory: it goes, and waits for that too. The rest is others'
                     print(f"the server left Windows {has:.1f} GB, too little for the {first}: it goes until there is more", file=sys.stderr, flush=True)
                 except server.Failed:   # a client that could not sign in says only that: the server's log, gone with it, has the reason
@@ -123,8 +132,10 @@ def main(asked: list) -> int:
                     desktop.stop(name)
                     mobile.stop(name)
                     server.down(name)
+        return code
 
     def play(plays: list, slugs: list, quests: str, said: dict, tell, over, promise: str) -> int:
+        """Takes each play off the list as it is played. What is left there at the end was not: the phone is another's first."""
         code, up, logins, texts, bad, now = 0, {}, {}, {}, {}, ""
         looted = {s for s in slugs if any("loot" in upstream.shown([x]) for x, _ in plays_in(s, quests))}   # one on a desktop reads the loot tracker's scripts, whose order its recording shows
         compared = {s for s in slugs if folder and quests == MODES[0] and any(x.get("recorded") for x, _ in plays_in(s, quests))}
@@ -135,9 +146,15 @@ def main(asked: list) -> int:
             if now != "phone" and any(s in compared | looted and not fails(said[s]) for s in slugs):
                 for known, new in zip((texts, bad), desktop.transcripts(name, *[v["port"] for v in map(json.loads, up.values()) if "port" in v])):
                     known |= new
-        for s, id, on in plays:
+        while plays:
+            s, id, on = plays[0]
             if fails(said[s]) and os.environ.get("HD_PREMISE"):   # a premise asks only whether anything of the change is refused
+                plays.pop(0)
                 continue
+            if now == machine(on) == "phone" and (other := memory.shorter(name, on_phone(plays))):   # at least one was played since it came
+                print(f"the phone goes to {other}, which needs it for less: the {len(plays)} scenarios left are played after", file=sys.stderr, flush=True)
+                return code
+            plays.pop(0)
             if now and machine(on) != now:   # the next one's memory is this one's: promised before it is free
                 record()
                 memory.owe(promise, "desktop")
@@ -174,7 +191,7 @@ def main(asked: list) -> int:
     def ordered(slugs: list, logins: dict, texts: dict, bad: dict):
         """(change, line) for each change that reads the loot tracker's scripts: whether one was sent before the inventory of its tick."""
         for s in slugs:
-            mine = sorted(logins[s])
+            mine = sorted(logins.get(s, ()))   # none: it played on the phone alone, before that was given away
             why = next(filter(None, [*(ab.early(texts[b]) for b in mine if b in texts), *(bad[b] for b in mine if b in bad)]), "")
             if not why and not any(b in texts for b in mine):
                 why = "no login of a desktop was seen in its play"

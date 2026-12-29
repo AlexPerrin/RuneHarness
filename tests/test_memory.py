@@ -26,7 +26,7 @@ class Memory(unittest.TestCase):
         self.said, self.phone = io.StringIO(), ()
         real = time.sleep
         for p in (mock.patch.dict(os.environ, HD_SLOTS=d.name), mock.patch.multiple(memory, free=lambda: self.has, up=lambda: self.there),
-                  mock.patch.object(memory.time, "sleep", lambda s: real(.02)), mock.patch.object(memory.room, "scopes", lambda: self.builds),
+                  mock.patch.object(memory.time, "sleep", lambda s: real(.02)), mock.patch.multiple(memory.room, scopes=lambda: self.builds, building=lambda: False),
                   mock.patch.object(memory.facts, "checks", lambda c: {f"check-{c}"}), mock.patch.object(mobile, "up", lambda: self.phone),
                   mock.patch.multiple(desktop, every=lambda: [(str(n), name, who, "", "") for n, (kind, name, who) in enumerate(self.there) if kind == "desktop"], marked=lambda n: ["1"]),
                   contextlib.redirect_stderr(self.said)):
@@ -41,13 +41,13 @@ class Memory(unittest.TestCase):
             ends.set()
             t.join(10)
 
-    def start(self, name, kind="desktop", who="", tier="P2", landing=False, promise=False):
+    def start(self, name, kind="desktop", who="", tier="P2", landing=False, promise=False, plays=1):
         """One that starts in a thread, in the queue when this returns; it is logged in once its event is set. promise: a replay's, which then starts no client."""
         ends = threading.Event()
 
         def run():
             try:
-                with (memory.promised if promise else memory.starting)(kind, name, who) as got:
+                with (memory.promised if promise else memory.starting)(kind, name, who, plays=plays) as got:
                     self.promises[name] = got
                     self.began.append(name)
                     ends.wait(20)
@@ -119,7 +119,7 @@ class Memory(unittest.TestCase):
         self.real(.2)
         self.assertNotIn("b", self.began)
         self.has = 2.5   # what is not the harness's took some
-        with mock.patch.dict(os.environ, HD_PROMISE=self.promises["check-a"]):
+        with mock.patch.dict(os.environ, HD_PROMISE=self.promises["check-a"], HD_PLACE="P3 1 1 1"):
             client = threading.Thread(target=lambda: memory.starting("desktop", "check-a").__enter__() or self.began.append("its client"))
             client.start()
             self.until(lambda: self.names() == ["b", "check-a"])
@@ -144,9 +144,30 @@ class Memory(unittest.TestCase):
         self.start("d", "phone")
         self.until(lambda: "the phone of d waits for the phone of check-b to end" in self.said.getvalue())   # promised, not up yet
 
+    def test_the_phone_goes_to_the_fewest_scenarios_and_what_waits_for_it_stands_as_its_best(self):
+        self.has, self.phone = 50, ("check-a", "")
+        self.start("check-hours", "phone", tier="P1", promise=True, plays=200)
+        self.start("check-few", "phone", tier="P3", plays=3)
+        self.start("check-few-later", "phone", tier="P3", plays=3)
+        self.assertEqual("check-few", memory.shorter("check-a", 4))
+        self.assertEqual("", memory.shorter("check-a", 3))   # as few: it would only pass to and fro
+        self.assertEqual("check-few-later", memory.shorter("check-check-few", 4))   # its own run's stays until this is over
+        self.has, self.phone = 0, ()
+        self.start("d", tier="P2")
+        self.has = 4.0   # for one of them
+        self.until(lambda: self.began)
+        self.real(.2)
+        self.assertEqual(["check-few"], self.began)   # before d too: a P1 waits behind it
+        self.has = 50
+        self.until(lambda: self.began == ["check-few", "d"])
+        self.ends("check-few")
+        self.until(lambda: self.began[2:] == ["check-few-later"])
+        self.ends("check-few-later")
+        self.until(lambda: self.began[3:] == ["check-hours"])
+
     def test_a_killed_start_holds_off_none(self):
         self.has = 4.9
-        script = f"import sys, time; sys.path[:0] = {sys.path[:2]!r}; import memory; memory.free = lambda: 50\nmemory.facts.turn = lambda *a: 'P2 1 1 1'\nwith memory.starting('desktop', 'killed'): print('in', flush=True); time.sleep(60)"
+        script = f"import sys, time; sys.path[:0] = {sys.path[:2]!r}; import memory; memory.free = lambda: 50; memory.room.building = lambda: False\nmemory.facts.turn = lambda *a: 'P2 1 1 1'\nwith memory.starting('desktop', 'killed'): print('in', flush=True); time.sleep(60)"
         p = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, text=True)
         self.assertEqual("in\n", p.stdout.readline())
         self.start("b")
@@ -222,7 +243,7 @@ class Read(unittest.TestCase):
                 self.assertRaisesRegex(memory.Failed, "no memory", mobile.start, "x", who="w", owner=0)
                 on["boot"].assert_not_called()
             claim.assert_not_called()
-            self.assertEqual([mock.call("desktop", "x", "w"), mock.call("phone", "x", "w")], asked.call_args_list)
+            self.assertEqual([mock.call("desktop", "x", "w"), mock.call("phone", "x", "w", 1)], asked.call_args_list)
 
 
 if __name__ == "__main__":

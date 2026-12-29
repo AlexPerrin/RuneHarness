@@ -56,6 +56,32 @@ class Room(unittest.TestCase):
         t.join(10)
         self.assertTrue(inside.is_set())
 
+    def test_a_build_that_asks_for_a_client_is_refused_and_the_next_one_starts(self):
+        """2026-12-29: a P3 harness check waited in its slot for the phone a replay of hours had, two P1 builds behind it."""
+        ask = (f"import sys; sys.path[:0] = {sys.path[:2]!r}; import memory; memory.room.UNIT = {room.UNIT!r}\n"
+               "with memory.starting('phone', 'live', 'check-h'): pass")
+        began, first = [], threading.Event()
+
+        def build(place, cmd):
+            with room.build(CFG) as scope:
+                began.append(place)
+                first.set()
+                return subprocess.run([*scope, sys.executable, "-c", cmd], capture_output=True, text=True, timeout=60)
+        with room.queued("promise", "1", "check-merge", "", place="P1 1 0 1") as replay:   # it has the phone until this is left
+            with open(os.path.join(os.environ["HD_SLOTS"], "queue", replay()), "w") as f:
+                f.write("phone 2.9")
+            with mock.patch.dict(os.environ, HD_PLACE="P3 1 1 2"):
+                harness = []
+                t = threading.Thread(target=lambda: harness.append(build("P3 1 1 2", ask)))
+                t.start()
+                self.assertTrue(first.wait(10))
+            with mock.patch.dict(os.environ, HD_PLACE="P1 1 1 3"):
+                self.assertEqual(0, build("P1 1 1 3", "").returncode)
+            t.join(10)
+        self.assertEqual(["P3 1 1 2", "P1 1 1 3"], began)
+        self.assertIn("the phone of live as check-h is asked for inside a build", harness[0].stderr)
+        self.assertFalse(room.building())
+
     def test_the_slot_goes_to_the_best_place_and_a_dead_process_has_none(self):
         """The waits of 2026-12-29: three tidy-ups that came later were built before the fix of a P1."""
         built, ts, waits = [], [], lambda: len(room.queue("build"))

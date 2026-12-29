@@ -160,11 +160,11 @@ def play(name: str, slugs: list) -> int:
     sample = release or inputs not in (open(passed).read().split() if os.path.exists(passed) else ())
     try:
         account = f"{name}{who}{time.time_ns()}"   # one no replay has played
-        serial, played = mobile.start(name, who=who, sample=sample, account=account)
-        code, first = 0, ""
-        import mobile_login
         all, refused = facts.changes(facts.config()) if slugs else {}, set()
         plays = [(s, f"{s}/{x['id']}@{c}") for s in slugs for x, c in verify.plays(all[s])]
+        serial, played = mobile.start(name, who=who, sample=sample, account=account, plays=max(len(plays), 1))
+        code, first = 0, ""
+        import mobile_login
         for n, (s, one) in enumerate(plays):
             if s in refused and os.environ.get("HD_PREMISE"):   # a premise asks only whether anything of the change is refused
                 continue

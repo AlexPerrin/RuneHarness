@@ -54,8 +54,8 @@ when the cause is in its design; a limit found is a bug of the change on its mec
 - Times for the user are US Eastern.
 - A commit of the harness made in a session goes from its worktree, once `./check` passes, to `main` (`git push origin HEAD:main`), then
   `python3 harness/land.py --deploy harness` from the main checkout, which also holds the local commits of `changes/`.
-- The machine is remote and the user often away: WSL, Docker and tailscaled are never restarted, no memory limits are set, nothing
-  builds outside `land.py` or `room.build`, and no phone starts with Windows near 1 GB free.
+- The machine is remote and the user often away: WSL, Docker and tailscaled are never restarted, no memory limits are set, and nothing
+  builds outside `land.py` or `room.build`.
 - The user operates no client: an agent does any client step.
 - Hooks live in the committed `.claude/settings.json`, never the personal `settings.local.json`.
 

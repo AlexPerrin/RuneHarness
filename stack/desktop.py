@@ -31,6 +31,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import desktop_login  # noqa: E402
+import memory  # noqa: E402
 import server  # noqa: E402
 import hook  # noqa: E402
 import room  # noqa: E402
@@ -204,8 +205,13 @@ def account_of(name: str, n: str) -> str:
 
 
 def start(name: str, admin: bool = False, who: str = "", script: str = "") -> tuple:
-    """It is for the process its server is for; on a server that is for none, a deployed one, for the session that starts it.
+    """Once Windows has the memory for it. It is for the process its server is for; on a server that is for none, a deployed one, for the session that starts it.
     script: "<pid> <start tick>" of a process whose end alone is enough for it to go."""
+    with memory.starting("desktop", name, who):
+        return started(name, admin, who, script)
+
+
+def started(name: str, admin: bool, who: str, script: str) -> tuple:
     on, state = server.labels(name), os.path.join(server.STATE, name)
     if not on:
         raise Failed(f"no server of {name}: stack/server.py up")

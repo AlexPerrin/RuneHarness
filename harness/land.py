@@ -359,7 +359,7 @@ def land(cfg, repo, name: str, made_of: list, build, slugs, check_only=False, of
                 except Moved:
                     continue
             else:
-                verify(cfg, w, repo, live, replayed)
+                verify(cfg, w, repo, live, replayed, **({} if check_only else {"HD_LANDING": "1"}))   # its clients start before a check's
             head = git(w, "rev-parse", "HEAD")
             every = facts.changes(cfg)
             for s in replayed:   # what was replayed here is what progress counts

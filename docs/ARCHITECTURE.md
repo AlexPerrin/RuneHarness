@@ -26,6 +26,7 @@ stack/desktop.py    its desktops: RuneLite through RSProx on Windows
 stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario for each way through, each line an expect
 stack/network.py    what the app asked the network for during a client replay
 stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
+stack/memory.py     when a desktop or a mobile may start: Windows' free memory, one start at a time
 stack/library.py    Central's and FileStore's own build: check, publish; the RSProt a server's tree names
 stack/ktlint.py     the Kotlin of a commit as upstream's formatter writes it, without Gradle
 stack/alone.py      a server package's head under live's check and upstream's gameval jobs
@@ -263,6 +264,12 @@ read or did not take its one tap or text among them, is read once more and then 
 cannot name does at once, its log kept as `failed.logcat`. `stop` ends the emulator while it still holds its port, and its DNS relay. What an
 emulator writes, gigabytes, is in a directory of its own named after its port (`hd-temp/<port>` beside the AVDs), as one that is killed
 deletes none of it: it goes at the `stop`, and before the next start on that port.
+
+A desktop or a phone starts once Windows has free what that kind takes (2 GB, 2.9 GB) and 1 GB more, and once the start before it is logged in, so has its
+memory, or has failed (`stack/memory.py`). The starts queue in `~/.cache/hd/starts`, a file each, void once its process has ended: a landing's first
+(`HD_LANDING`, which `land.py` gives its replay), then in the order they came. One that waits says what for on its check's output. No wait has a time limit, and nothing counts the clients.
+Where every client that is up is of a run that itself waits here, a `--check`'s own run among them, and no build runs, no wait would end: the last of those runs in the
+queue exits 75 and names its clients, whose end gives the others their memory.
 
 One phone runs at a time on this machine: a start takes a flock (`state/emulator-port.lock` of the main checkout) that the emulator's launcher inherits,
 so it is held until the emulator ends, whatever became of the start. The next start waits, naming the mobile it waits for, and first ends an emulator whose launcher was killed.

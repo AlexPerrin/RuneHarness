@@ -23,7 +23,7 @@ The test server is the one the client's `replay` in hd.yaml names (`server-of-<n
 - Read state with the devtools' data tools; a screenshot only for how something is drawn. Never keyevent BACK in game.
 
 ## Scenarios
-`on: ["mobile"]`. Steps are devtools calls played in order on a new account at its first login, in Lumbridge. A mobile finds only
+`on: ["mobile"]`. Steps are devtools calls played in order on an account at its first login, in Lumbridge, each scenario's own, the app as newly installed. A mobile finds only
 what is on screen. `wait_for` the state, then a reading step (`get_var`, `get_widget`, `get_client_state`) whose `expect` holds it.
 
 ## Rules

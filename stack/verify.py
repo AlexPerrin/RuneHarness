@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Replay the scenarios of one or more changes on running clients (docs/ARCHITECTURE.md "Verify").
 
-  stack/verify.py [--read] <change>...
+  stack/verify.py [--read] <change>[/<scenario>[@<client>]]...
 A criterion with `steps` runs on each client it names, one devtools call after another over that client's MCP server
 (hd.yaml `clients`). A step fails on what it observed: a tool error, a wait_for that was not met, or a value that is not
 the one `expect` names. A step with an argument its tool does not read fails unplayed: the tool would ignore it, and the
 scenario pass on less than it says; so does a run_batch that holds one. The step `relog` is this program's own: it logs a desktop out by its button and in
-again to the same character. HD_QUESTS plays the criteria of that quest mode alone (`quests`, respect-progress where none is named). {account} in a step is the account of the client that plays it; --read is that check alone, with no client running. exit 0 all passed · 1 FAIL lines · 75 a client never answered
+again to the same character. It puts nothing back between two scenarios: stack/replay.py and stack/client_replay.py ask for one at a time, each at a
+first login. {account} in a step is the account of the client that plays it; --read is that check alone, with no client running. exit 0 all passed · 1 FAIL lines · 75 a client never answered
 """
 import json
 import os
@@ -19,7 +20,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "harness"), os.path.join(ROOT, "stack")]
 import desktop_login  # noqa: E402
 import facts  # noqa: E402
-import upstream  # noqa: E402
 
 
 # What each wait_for condition reads (McpTools.checkCondition, with the client's host/plugins/devtools patches); a condition not named reads nothing.
@@ -113,6 +113,17 @@ class Client:
         self.p.stdout.close()
 
 
+def asked(what: str) -> tuple:
+    """(change, scenario, client) of <change>[/<scenario>[@<client>]], '' for what is not said."""
+    slug, _, one = what.partition("/")
+    return slug, *one.partition("@")[::2]
+
+
+def plays(c: facts.Change) -> list:
+    """(criterion, client) of each play of a change's scenarios, in order."""
+    return [(x, on) for x in c.criteria if x.get("steps") for on in x.get("on", ["desktop"])]
+
+
 def differs(want, got, at="") -> str:
     """'' when got holds everything want names, else the first place it does not."""
     if isinstance(want, dict) and list(want) == ["any"]:   # the game picks: one of these is there
@@ -198,28 +209,19 @@ def replay(client: Client, where: dict, steps: list) -> str:
     return ""
 
 
-def clear(client: Client, where: dict) -> None:
-    """Nothing the scenario before left open: a menu still showing takes the digits of the next one's first typed line as a pick."""
-    if {"press_key", "wait_for"} <= set(client.tools):   # Escape closes a dialogue and a shop alike, and nothing when nothing is open
-        client.call("press_key", {**where, "key": "Escape"})
-        client.call("wait_for", {**where, "condition": "ticks", "value": 2})
-
-
 def main(slugs: list) -> int:
     read, slugs = "--read" in slugs, [s for s in slugs if s != "--read"]
-    cfg, all, clients, failed, played = facts.config(), None, {}, 0, set()
+    cfg, all, clients, failed = facts.config(), None, {}, 0
     all = facts.changes(cfg)
     try:
-        for slug in slugs:
+        for slug, only, client in map(asked, slugs):
+            if only and not any(x["id"] == only for x, _ in plays(all[slug])):   # edited since it was asked for
+                raise NoClient(f"{slug} has no scenario {only}")
             before = failed
-            for x in all[slug].criteria:
+            for x, on in plays(all[slug]):
                 if failed > before and os.environ.get("HD_PREMISE"):   # a premise asks only whether anything of the change is refused
                     break
-                if os.environ.get("HD_QUESTS") not in (None, x.get("quests", upstream.MODES[0])):   # played on a server of that mode, in another run
-                    continue
-                for on in x.get("on", ["desktop"]) if x.get("steps") else ():
-                    if on not in os.environ.get("HD_ON", on).split():   # stack/replay.py plays it on that client in another run
-                        continue
+                if only in ("", x["id"]) and client in ("", on):
                     if on not in clients:
                         if on not in cfg.clients:
                             raise NoClient(f"hd.yaml names no client {on}")
@@ -231,9 +233,6 @@ def main(slugs: list) -> int:
                     why = clients[on].unread(x["steps"])
                     if not why and not read:
                         try:
-                            if on in played:
-                                clear(clients[on], where)
-                            played.add(on)
                             why = replay(clients[on], where, named(x["steps"], account))
                         except NoClient as e:
                             raise NoClient(f"{e}, in {slug} {x['id']}")

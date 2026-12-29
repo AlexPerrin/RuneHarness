@@ -433,15 +433,15 @@ class Stack(unittest.TestCase):
             seen.append(look())
 
         def verify_run(argv, env, **_):
-            slug, = argv[2:]
-            self.assertEqual(self.modes[-1], env["HD_QUESTS"])
+            slug, id, _ = replay.verify.asked(argv[2])
+            self.assertEqual(self.modes[-1], next(x for x in changes[slug].criteria if x["id"] == id).get("quests", "respect-progress"))
             there.update((logins or {}).get(slug, ()))
             seen.append(look())
             played[-1].append(slug)
             code = passes[len(played) - 1].get(slug, 0)
             return subprocess.CompletedProcess([], code, f"FAIL verify/{slug}@desktop {slug}: x -> s\n" if code == 1 else f"ok {slug}\n")
         with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=up, down=mock.DEFAULT, STATE=t.name) as on, \
-                mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), mock.patch.object(replay, "clients", return_value={}) as clients, \
+                mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), mock.patch.object(replay, "client", return_value={}) as clients, \
                 mock.patch.object(replay.desktop, "unanswered", return_value="/kept") as unanswered, mock.patch.object(replay.desktop, "transcripts", side_effect=[(t if isinstance(t, dict) else dict(enumerate(t)), {}) for t in transcripts]), \
                 mock.patch.object(replay.desktop, "recordings", lambda _: set(there)), \
                 mock.patch.object(replay.ab, "recordings", return_value=[]), mock.patch.object(replay.ab, "compare", return_value=([], "Talk-to")), \
@@ -467,6 +467,7 @@ class Stack(unittest.TestCase):
         self.assertEqual((75, ["ab"]), (code, played))
         self.assertIn("kept: /kept", said)
         self.assertEqual((1, ["abc"], ["verify/b@desktop"]), (lambda r: (r[0], r[1], r[3]))(self.replayed({"b": 1}, premise=True)))
+        self.assertEqual((1, ["aabc"]), self.replayed({"b": 1}, premise=True, more={s: {"id": "more", "steps": [{}]} for s in "ab"})[:2])   # to a change's first refusal
 
     def test_a_comparison_that_fails_is_played_again_for_the_changes_compared(self):
         code, played, _, refused, _ = self.replayed({}, {}, transcripts=([], []))
@@ -488,10 +489,12 @@ class Stack(unittest.TestCase):
         played = []
         with mock.patch.object(verify.facts, "config", return_value=SimpleNamespace(clients={"desktop": []})), mock.patch.object(verify.facts, "changes", return_value={"x": SimpleNamespace(criteria=[{"id": "a", "source": "s", "steps": [{}]}, {"source": "s", **one}])}), \
                 mock.patch.object(verify, "Client", lambda *_: SimpleNamespace(tools=(), unread=lambda s: "", close=lambda: None)), mock.patch.object(verify, "replay", lambda *_: played.append(1) or ""):
-            for mode, says in {"assume-completed": "ok x assumed@desktop\n", "respect-progress": "ok x a@desktop\n"}.items():
-                with mock.patch.dict(os.environ, HD_QUESTS=mode), contextlib.redirect_stdout(io.StringIO()) as said:
-                    self.assertEqual(0, verify.main(["x"]))
-                self.assertEqual(says, said.getvalue())
+            for one in ("assumed", "a"):
+                with contextlib.redirect_stdout(io.StringIO()) as said:
+                    self.assertEqual(0, verify.main([f"x/{one}"]))
+                self.assertEqual(f"ok x {one}@desktop\n", said.getvalue())
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(75, verify.main(["x/gone"]))   # edited away since it was asked for: no pass
 
     def test_a_loot_tracker_script_sent_before_the_inventory_of_its_tick_refuses_its_change(self):   # the client's own history shows either order alike
         script, inv = "    [runclientscript] id=7197, types=[int], values=[57]\n", "    [update_inv_partial] com=-1:64209, id=inv (93)\n"
@@ -501,7 +504,7 @@ class Stack(unittest.TestCase):
         loot = {"id": "tracked", "steps": [{"tool": "get_script_history", "arguments": {"scriptId": 7197}, "expect": {"total": 1}}]}
         play = lambda texts: self.replayed({}, {}, more={"a": loot, "b": loot}, logins={"a": ["1"], "b": ["2", "3"]}, transcripts=(texts, texts))
         code, played, _, refused, _ = play({"0": bad, "1": good, "2": good, "3": bad})
-        self.assertEqual((1, ["abc", "b"], ["verify/loot-order@recording"]), (code, played, refused))
+        self.assertEqual((1, ["aabbc", "bb"], ["verify/loot-order@recording"]), (code, played, refused))
         self.assertEqual(1, play({"2": good, "3": good})[0])   # a left none that decodes
 
     def test_the_order_is_read_in_every_login_of_a_play_however_few_were_written_by_its_end(self):
@@ -554,7 +557,7 @@ class Stack(unittest.TestCase):
                     if open_ and not ended:
                         late.append((f"{open_[-1][0]}.bin", open_[-1][1]))
                 with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, down=mock.DEFAULT, STATE=f"{t}/state"), mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), \
-                        mock.patch.object(replay, "clients", return_value={"HD_ADMIN": '{"port": "7780-k"}'}), mock.patch.object(replay.facts, "config"), \
+                        mock.patch.object(replay, "client", return_value={"HD_ADMIN": '{"port": "7780-k"}'}), mock.patch.object(replay.facts, "config"), \
                         mock.patch.object(replay.facts, "changes", return_value={"a": change}), mock.patch.object(replay.subprocess, "run", side_effect=verify_run), \
                         mock.patch.multiple(replay.desktop, DESK=f"{t}/desk", win=lambda p: p, windows=windows, marked=lambda n: [] if ended else ["1"]), \
                         mock.patch.object(replay.desktop.desktop_login, "act", side_effect=logout), mock.patch.object(replay.desktop.time, "sleep", slept), \
@@ -631,49 +634,42 @@ class Stack(unittest.TestCase):
             verify.replay(client, {"port": "7780-secret"}, [{"tool": "get_status"}, {"tool": "press_key", "arguments": {"key": "Escape"}}])
         self.assertEqual('admin: no answer, asked press_key {"key": "Escape"}, step 2', str(e.exception))
 
-    def test_a_change_reads_nothing_the_one_before_it_left(self):   # 35 together refused what each alone passed
-        """Each client's account holds what was played on it: a change passes when its own scenario is all it finds there."""
-        held, played, changes = {}, [], {s: SimpleNamespace(criteria=[{"id": s, "on": on, "steps": [{}]}]) for s, on in
-                                         {"a": ["admin", "mobile"], "b": ["admin"], "c": ["desktop"], "d": ["admin", "mobile"], "e": ["mobile_admin"], "f": ["mobile", "mobile_admin"]}.items()}
+    def test_a_scenario_reads_nothing_the_one_before_it_left(self):   # 35 changes together refused what each alone passed; a wand one scenario wielded refused the next of its change
+        """Each client's account holds what was played on it: a scenario passes when it is all it finds there."""
+        held, played, on = {}, [], {"a": ["admin", "mobile"], "b": ["admin"], "c": ["desktop"], "d": ["mobile", "mobile_admin"]}
+        changes = {s: SimpleNamespace(criteria=[{"id": f"{s}{n}", "on": on[s], "steps": [{}]} for n in ((1, 2) if s == "b" else (1,))]) for s in on}
 
-        class Started:
-            def __init__(self, argv, **_):
-                script, verb, name, *more = argv[1:]
-                phone, rights = script.endswith("mobile.py"), "admin" if more[-1:] == ["admin"] else ""
-                client = "mobile" + "_admin" * bool(rights) if phone else "admin" if more[-1:] == ["admin"] else "desktop"
-                if phone:   # one emulator: it is no longer the player it was
-                    held.pop("mobile", None), held.pop("mobile_admin", None)
-                elif verb == "again":
-                    assert more[0] == "7780-a", more   # the desktop it is, named by its port
-                held[client], self.returncode = [], 0
-                played.append((verb, client))
-                self.said = "serial mobile-1 account h1m" if phone else f"port {'7780-a' if client == 'admin' else '7781-d'} account h1"
-
-            def communicate(self):
-                return self.said, None
-
-        def verify_run(argv, env, **_):
-            slug, = argv[2:]
-            on = env["HD_ON"].split()
-            for c in on:
+        def run(argv, env=None, **_):
+            script, *words = argv[1:]
+            if script.endswith("verify.py"):
+                slug, id, c = replay.verify.asked(words[0])
                 self.assertIn(f"HD_{c.upper()}", env)
-                held[c].append(slug)
-            bad = [c for c in on if held[c] != [slug]]
-            played.append(slug)
-            return subprocess.CompletedProcess([], int(bool(bad)), f"FAIL verify/{slug}@{bad[0]} {slug}: x -> s\n" if bad else f"ok {slug}\n")
+                held[c].append(id)
+                played.append(words[0])
+                return subprocess.CompletedProcess(argv, int(held[c] != [id]), f"ok {id}\n" if held[c] == [id] else f"FAIL verify/{id}@{c} {slug}: x -> s\n")
+            phone, admin = script.endswith("mobile.py"), words[-1] == "admin"
+            c = "mobile" + "_admin" * admin if phone else "admin" if admin else "desktop"
+            if phone:   # one emulator: it is no longer the player it was
+                held.pop("mobile", None), held.pop("mobile_admin", None)
+            elif words[0] == "again":
+                self.assertEqual("7780-a", words[2])   # the desktop it is, named by its port
+            held[c] = []
+            played.append((words[0], c))
+            return subprocess.CompletedProcess(argv, 0, "serial mobile-1 account h1m" if phone else f"port {'7780-a' if c == 'admin' else '7781-d'} account h1")
         with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, down=mock.DEFAULT), \
                 mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop", lambda name: played.append("no phone")), \
                 mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
-                mock.patch.object(replay.subprocess, "Popen", Started), mock.patch.object(replay.subprocess, "run", side_effect=verify_run), \
+                mock.patch.object(replay.subprocess, "run", side_effect=run), \
                 mock.patch.dict(os.environ, HD_LIVE="l"), contextlib.redirect_stdout(io.StringIO()) as said:
-            self.assertEqual(0, replay.main(["a", "b", "c", "d", "e", "f"]), said.getvalue())
-            # the phone's changes one after another, and it is another run's before the rest is played
-            self.assertEqual([("start", "admin"), ("start", "mobile"), "a", ("again", "admin"), ("again", "mobile"), "d", ("again", "mobile_admin"), "e",
-                              ("again", "mobile"), "f", ("again", "mobile_admin"), "f", "no phone", ("again", "admin"), "b", ("start", "desktop"), "c", "no phone"], played)
-            self.assertEqual("ok a\nok b\nok c\nok d\nok e\nok f\nok f\n", said.getvalue())   # in the order the changes were given
+            self.assertEqual(0, replay.main(list("abcd")), said.getvalue())
+            # the phone's one after another, and it is another run's before the rest is played
+            self.assertEqual([("start", "mobile"), "a/a1@mobile", ("again", "mobile"), "d/d1@mobile", ("again", "mobile_admin"), "d/d1@mobile_admin", "no phone",
+                              ("start", "admin"), "a/a1@admin", ("again", "admin"), "b/b1@admin", ("again", "admin"), "b/b2@admin", ("start", "desktop"), "c/c1@desktop", "no phone"], played)
+            self.assertEqual("ok a1\nok a1\nok b1\nok b2\nok c1\nok d1\nok d1\n", said.getvalue())   # in the order the changes were given
             played.clear(), held.clear()
-            self.assertEqual(0, replay.main(["b", "c"]))
-            self.assertEqual([("start", "admin"), "b", ("start", "desktop"), "c", "no phone"], played)   # none started
+            self.assertEqual(0, replay.main(["b/b2"]))   # by hand, one of them
+            self.assertEqual([("start", "admin"), "b/b2@admin", "no phone"], played)
+            self.assertEqual(75, replay.main(["b/b3"]))
 
     def test_a_wait_says_only_what_its_condition_reads(self):   # an item that came before the wait is no change: its count is what is waited for
         listed = {"tools": json.load(open(os.path.join(verify.ROOT, "mcp", "devtools-snapshot.json")))["tools"]}
@@ -704,7 +700,7 @@ class Stack(unittest.TestCase):
         self.assertEqual("step 2.2: the client has no tool fly_to", unread("fly_to"))
         self.assertIn("step 2.2.1: walk_to does not read range", unread("run_batch", steps=[{"tool": "walk_to", "arguments": {"x": 1, "y": 2, "range": 1}}]))
 
-    def test_a_scenario_is_played_on_the_clients_of_its_run_alone(self):
+    def test_a_scenario_is_played_on_the_client_asked_for_alone(self):
         change, played = SimpleNamespace(criteria=[{"id": "a", "source": "s", "on": ["mobile", "mobile_admin"], "steps": [{}]}]), []
 
         class Client:
@@ -721,8 +717,8 @@ class Stack(unittest.TestCase):
         cfg = SimpleNamespace(clients={"mobile": [], "mobile_admin": []})
         with mock.patch.object(verify.facts, "config", return_value=cfg), mock.patch.object(verify.facts, "changes", return_value={"x": change}), \
                 mock.patch.object(verify, "Client", Client), mock.patch.object(verify, "replay", lambda c, where, steps: played.append(c.name) or ""), \
-                mock.patch.dict(os.environ, HD_ON="mobile_admin"), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(0, verify.main(["x"]))
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, verify.main(["x/a@mobile_admin"]))
         self.assertEqual(["mobile_admin"], played)
 
     def test_account_in_a_scenario_is_the_account_of_the_client_that_plays_it(self):
@@ -733,15 +729,9 @@ class Stack(unittest.TestCase):
         change, on = SimpleNamespace(criteria=[{"id": "a", "source": "s", "on": list(replay.START), "steps": steps}]), {}
         cfg, real = SimpleNamespace(clients={c: c for c in replay.START}), json.dumps(steps)
 
-        class Started:
-            returncode = 0
-
-            def __init__(self, argv, **_):
-                self.argv = argv[1:]
-
-            def communicate(self):
-                n = ("mobile.py" in self.argv[0], self.argv[-1] == "admin")
-                return f"LOGGED_IN x: {'serial emulator-5560' if n[0] else 'devtools port 7780-k'} account h{n[0]:d}{n[1]:d}\n", None
+        def started(argv, **_):
+            n = ("mobile.py" in argv[1], argv[-1] == "admin")
+            return subprocess.CompletedProcess(argv, 0, f"LOGGED_IN x: {'serial emulator-5560' if n[0] else 'devtools port 7780-k'} account h{n[0]:d}{n[1]:d}\n")
 
         class Client(verify.Client):
             others = False   # the game shows another player
@@ -763,11 +753,11 @@ class Stack(unittest.TestCase):
         def played():
             calls.clear()
             with mock.patch.object(verify.facts, "config", return_value=cfg), mock.patch.object(verify.facts, "changes", return_value={"x": change}), \
-                    mock.patch.object(verify, "Client", Client), mock.patch.object(verify, "clear"), mock.patch.dict(os.environ, on), contextlib.redirect_stdout(io.StringIO()) as out:
+                    mock.patch.object(verify, "Client", Client), mock.patch.dict(os.environ, on), contextlib.redirect_stdout(io.StringIO()) as out:
                 return verify.main(["x"]), out.getvalue()
         calls, names = [], {"desktop": "h00", "admin": "h01", "mobile": "h10", "mobile_admin": "h11"}
-        with mock.patch.object(replay.subprocess, "Popen", Started):
-            on = replay.clients("x", set(replay.START), {})
+        with mock.patch.object(replay.subprocess, "run", started):
+            on = {k: v for c in replay.START for k, v in replay.client("x", c, {}).items()}
         self.assertEqual((0, 12), (played()[0], len(calls)))
         for client, name in names.items():
             where = {"serial": "emulator-5560"} if "mobile" in client else {"port": "7780-k"}   # and the account is no argument
@@ -789,25 +779,34 @@ class Stack(unittest.TestCase):
         self.addCleanup(state.cleanup)
         os.makedirs(os.path.join(state.name, os.path.basename(os.getcwd())))   # a server's own, where a replay that could not run leaves its log
         with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, down=mock.DEFAULT, STATE=state.name, logs=lambda name: ""), \
-                mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), mock.patch.object(replay, "clients", return_value={}), \
+                mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), mock.patch.object(replay, "client", return_value={}), \
                 mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
                 mock.patch.object(replay.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "")) as ran, \
                 mock.patch.dict(os.environ, HD_LIVE="l"), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(75, replay.main(["a", "b"]))
         self.assertEqual(1, ran.call_count)
 
+    def test_where_the_terrain_left_the_camera_is_no_setting_a_desktop_keeps(self):   # 1343 or 1344 by the way it came there: five desktops ended for it
+        login, shows = desktop.desktop_login, []
+        for pitch in 1343, 1344:
+            with mock.patch.object(login, "state", return_value={"resized": False, "cameraYaw": 0, "cameraPitch": pitch}), \
+                    mock.patch.object(login, "call", side_effect=lambda port, tool, **a: {"set_camera": '{"yaw":0,"pitch":1024}', "list_interfaces": '{"visibleInterfaceIds": [161]}'}.get(tool)):
+                shows.append(login.seen("7780-k"))
+        self.assertEqual(*shows)
+        self.assertEqual({"yaw": 0, "pitch": 1024}, shows[0]["camera"])
+
     def test_a_desktop_that_keeps_something_of_its_own_gives_way_to_a_new_one(self):
         with tempfile.TemporaryDirectory() as desk:
             os.makedirs(f"{desk}/run/1")
             open(f"{desk}/run/1/owner", "w").write("v10:x 1-1")
             open(f"{desk}/run/1/guard", "w").write(desktop.desktop_login.digest("k"))
-            open(f"{desk}/run/1/first", "w").write('{"resized": false, "cameraYaw": 0}')
+            open(f"{desk}/run/1/first", "w").write('{"resized": false, "camera": {"yaw": 0, "pitch": 1024}}')
             for acts, resized, saved, want in (
                     (["LOGIN_SCREEN", "LOGGED_IN"], False, ["", "7"], "7780-k"),     # its character is removed once its save is written
                     (["LOGIN_SCREEN", "LOGGED_IN"], True, ["7"], "7781-n"),          # the client kept its window mode
                     (["FAILED: the server kept the player in"], False, [], "7781-n")):
                 with mock.patch.multiple(desktop, DESK=desk, end=mock.DEFAULT, start=mock.DEFAULT) as on, mock.patch.object(desktop.time, "sleep"), \
-                        mock.patch.multiple(desktop.desktop_login, RUN=f"{desk}/run", act=mock.Mock(side_effect=acts), call=mock.DEFAULT, seen=lambda port: {"resized": resized, "cameraYaw": 0}), \
+                        mock.patch.multiple(desktop.desktop_login, RUN=f"{desk}/run", act=mock.Mock(side_effect=acts), call=mock.DEFAULT, seen=lambda port, first: {"resized": resized, "camera": {"yaw": 0, "pitch": 1024}}), \
                         mock.patch.object(desktop.server, "sql", side_effect=saved) as sql, contextlib.redirect_stderr(io.StringIO()):
                     on["start"].return_value = "7781-n", "h2"
                     self.assertEqual(want, desktop.again("x", "7780-k")[0])
@@ -925,6 +924,32 @@ class Stack(unittest.TestCase):
                     self.assertRaises(desktop.desktop_login.Gone, desktop.desktop_login.call, stale, "type_chat", text="::invclear")
                     self.assertIn("FAILED", desktop.desktop_login.act(stale, "logout"))
                 self.assertIn("acted", json.dumps(bridge.post(f"http://127.0.0.1:{number}/mcp", "tools/list", {})))   # what tools there are is no run's
+
+    def test_a_desktops_logins_share_one_decoded_cache(self):   # RSProx decoded one a login: 37 logins held 6.7 GB
+        cache = """package net.rsprox.cache;
+public class OldSchoolCache {
+    final int index;
+    public OldSchoolCache(int index) { this.index = index; }
+    public int hashCode() { return index; }
+    public boolean equals(Object o) { return o instanceof OldSchoolCache && ((OldSchoolCache) o).index == index; }
+}"""
+        blob = """package net.rsprox.proxy.binary;
+import net.rsprox.cache.OldSchoolCache;
+public class BinaryBlob {
+    static OldSchoolCache login(int index) { return %s; }
+    public static void main(String[] a) { System.out.println((login(1) == login(1)) + " " + (login(1) == login(2))); }
+}"""
+        exports = ["--add-exports", "jdk.httpserver/sun.net.httpserver=ALL-UNNAMED", "--add-exports", "java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED"]
+        for makes, says in ("new OldSchoolCache(index)", "true false"), ("null", "REFUSING"):   # an RSProx that makes it elsewhere is seen, not run
+            with tempfile.TemporaryDirectory() as t:
+                for f, text in {"OldSchoolCache": cache, "BinaryBlob": blob % makes}.items():
+                    with open(f"{t}/{f}.java", "w") as to:
+                        to.write(text)
+                subprocess.run(["javac", "-nowarn", *exports, "-d", f"{t}/c", f"{t}/OldSchoolCache.java", f"{t}/BinaryBlob.java", os.path.join(desktop.HERE, "DevtoolsOwner.java")], check=True, capture_output=True)
+                with open(f"{t}/m", "w") as to:
+                    to.write("Premain-Class: DevtoolsOwner\nCan-Retransform-Classes: true\n")
+                subprocess.run(["jar", "cfm", f"{t}/owner.jar", f"{t}/m", "-C", f"{t}/c", "."], check=True)
+                self.assertIn(says, subprocess.run(["java", f"-javaagent:{t}/owner.jar", "-cp", f"{t}/c", "net.rsprox.proxy.binary.BinaryBlob"], capture_output=True, text=True).stdout)
 
     def test_a_live_runs_serial_is_not_given_to_another(self):   # adb asks no caller who it is
         with self.one_phone() as one, mock.patch.object(mobile.store, "connect"), mock.patch.object(mobile.facts, "checks", lambda c: {f"check-{c}"}), \

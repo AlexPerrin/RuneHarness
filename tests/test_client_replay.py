@@ -53,20 +53,24 @@ class Released(unittest.TestCase):
 
 
 class Account(unittest.TestCase):
-    def test_each_change_is_played_with_the_account_its_start_signed_in(self):
-        given = []
+    def test_each_scenario_is_played_with_an_account_of_its_own(self):
+        given, accounts, refused = [], iter("23456"), False
+        changes = {"a": types.SimpleNamespace(criteria=[{"id": i, "on": ["mobile"], "steps": [{}]} for i in ("one", "two")]), "b": types.SimpleNamespace(criteria=[{"id": "one", "on": ["mobile"], "steps": [{}]}])}
 
         def verify_run(argv, env, **_):
             given.append((argv[-1], json.loads(env["HD_MOBILE"])))
-            return subprocess.CompletedProcess([], 0, "ok\n")
-        phone = types.SimpleNamespace(start=lambda *a, **k: ("emulator-5560", "h1m"), again=lambda *a: ("emulator-5560", "h2m"), stop=lambda *a, **k: None)
+            return subprocess.CompletedProcess([], int(refused), "FAIL x\n" if refused else "ok\n")
+        phone = types.SimpleNamespace(start=lambda *a, **k: ("emulator-5560", "h1m"), again=lambda *a: ("emulator-5560", f"h{next(accounts)}m"), stop=lambda *a, **k: None)
         with tempfile.TemporaryDirectory() as d, contextlib.chdir(d), mock.patch.dict(sys.modules, mobile=phone, mobile_login=types.SimpleNamespace(device=lambda serial: lambda *a: "")), \
                 mock.patch.dict(os.environ), mock.patch.object(server, "STATE", d), mock.patch.object(client_replay, "network_inputs", return_value="i"), \
-                mock.patch.object(client_replay.subprocess, "run", verify_run), contextlib.redirect_stdout(io.StringIO()):
+                mock.patch.object(client_replay.subprocess, "run", verify_run), mock.patch("facts.config"), mock.patch("facts.changes", return_value=changes), contextlib.redirect_stdout(io.StringIO()):
             os.makedirs("build/check")
             Path("network-sampled").write_text("i\n")
             self.assertEqual(0, client_replay.play("live", ["a", "b"]))
-        self.assertEqual([("a", {"serial": "emulator-5560", "account": "h1m"}), ("b", {"serial": "emulator-5560", "account": "h2m"})], given)
+            refused, os.environ["HD_PREMISE"] = True, "1"
+            self.assertEqual(1, client_replay.play("live", ["a", "b"]))
+        self.assertEqual(["a/one@mobile", "b/one@mobile"], [one for one, _ in given[3:]])   # a premise asks to a change's first refusal
+        self.assertEqual([(one, {"serial": "emulator-5560", "account": who}) for one, who in (("a/one@mobile", "h1m"), ("a/two@mobile", "h2m"), ("b/one@mobile", "h3m"))], given[:3])
 
 
 # A client replay and a deploy as processes of their own, on a server of `state` whose docker only answers. Each says when it is

@@ -84,17 +84,6 @@ class Land(Sandbox):
         self.assertIn("land.py y", self.next("y"))
         self.assertEqual(self.live(), before)
 
-    def test_a_scenario_starts_with_nothing_the_one_before_left_open(self):
-        step = [{"tool": "get_dialogue", "arguments": {}}]
-        self.change("x", criteria=[{"id": "one", "text": "t", "source": "s", "steps": step}, {"id": "two", "text": "t", "source": "s", "steps": step}])
-        self.commit("x", a_txt="1\n")
-        self.hd("ready", "x")
-        (self.d / "menu").write_text("")   # the first scenario ends on its options
-        self.land("x", "--check")
-        self.assertEqual([__import__("json").loads(l)["name"] for l in (self.d / "played").read_text().splitlines()],
-                         ["get_dialogue", "press_key", "wait_for", "get_dialogue"])
-        self.assertFalse((self.d / "menu").exists())
-
     def test_what_a_check_built_is_kept_for_the_replay_and_the_deploy_and_built_again_only_where_it_is_gone(self):
         import json, shutil
         self.cfg["repos"]["server"].update(deploy=f'test -e "$HD_BUILT/built.out" && echo "$HD_LIVE" > {self.d}/running')

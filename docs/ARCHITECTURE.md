@@ -266,27 +266,31 @@ A start passes over the port, so the serial, that a live run's mobile or its che
 names it): adb asks no caller for a key, and a script of that run may still name the serial.
 
 `stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
-tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`, a player; `mobile_admin`, an administrator), each when a change first
-needs it, runs `stack/verify.py` on them, one change after another, those that play on the phone first, and stops the phone with the last of
+tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`, a player; `mobile_admin`, an administrator), each when a scenario first
+needs it, runs `stack/verify.py` on them, one scenario after another, those that play on the phone first, and stops the phone with the last of
 them, since another run may wait for it. The results are printed in the order the changes were given. It leaves nothing up but the tree's image: `stack/server.py up <slug> <tree>` plays it by hand.
+`stack/replay.py <change>/<scenario>...`, run in a worktree a check built, plays those scenarios alone, as a landing does.
 
-**Each change starts at a first login**, so in a batch it reads what it reads in its own check and nothing another left. Before a
-change plays on a client an earlier one played on:
+**Each scenario starts at a first login**, so it reads the same alone, beside its change's others and in a batch, and none resets what
+another left on the account. Before a scenario plays on a client an earlier one played on:
 
 - `stack/desktop.py again <name> <port>` puts back what the client keeps itself (its window mode, by which the server picks the
   gameframe, and its camera), logs it out (an administrator the server keeps in for a fight is first moved out of it), closes the chatbox the client keeps at its
   login screen (its scripts run once more at the next login and would send a chat filter; `/chatbox/closed` of stack/DevtoolsOwner.java), removes its character once the logout's save is written (the account keeps its
-  rights; all else the server holds of a player goes with the character) and logs it in to a new one: 10 s, where a start is 45.
+  rights; all else the server holds of a player goes with the character) and logs it in to a new one: 5 to 7 s, where a start is 25 to 45. A server command that did the same would have to name each thing a player holds, and miss the next one added.
   What the client shows then is compared with what it showed at its first login (`first` in its directory: window mode, camera,
   interfaces, tile). One that differs, or could not log out, ends with its recordings kept, and another desktop starts.
+  RSProx decodes the cache anew at each login, 200 MB more held each time; stack/DevtoolsOwner.java gives each login the first one decoded, so a
+  desktop holds the same however many scenarios it plays, and one whose RSProx makes it otherwise does not run.
 - `stack/mobile.py again <name>` clears the app's data, puts the plugins back and signs in with a new account, an administrator's with `admin`; the emulator
-  stays up. `mobile` and `mobile_admin` are one phone: a change that names both is played on one, then on the other.
+  stays up: 40 s. `mobile` and `mobile_admin` are one phone.
 
-What is of the world and of no player (a shop's stock, an item on the ground) stays as the change before left it.
+What is of the world and of no player (a trap laid, a shop's stock, an item on the ground, a door) stays as the scenario before left it: only
+a server's restart ends it, 14 s more each time, so a scenario that leaves such a thing leaves it at a place of its own.
 
 `stack/client_replay.py <server> <slug>...` is the client's `replay` command: the APK its `./check` left in `build/check/`, on one
 more mobile of that server (`mobile.py start <server> as <who>`, an account new at each replay), which must install it, sign in and draw the
-game before any scenario plays, each further change after a `mobile.py again`; a crash of the app or an exception the plugin host caught in the device's log is a `FAIL client/exception`
+game before any scenario plays, each further one after a `mobile.py again`; a crash of the app or an exception the plugin host caught in the device's log is a `FAIL client/exception`
 line (the log is `build/check/replay.logcat`); then the mobile is gone. A tree whose network inputs (`tools/patch_telemetry.py`,
 `tools/repack.sh`, `store.sha256`) no sample has passed is sampled as well (`stack/network.py`): every name the app's uid had
 resolved and every remote of its sockets, from before the install; a name that is not allowed or a remote that is neither the
@@ -315,7 +319,7 @@ What is kept by hand, and nothing removes:
 ## Verify
 
 A repo's `replay` command runs on the merged tree with the changes to replay; the default is `stack/verify.py` on the clients
-that run. `stack/verify.py <slug>...` runs each criterion that has `steps` on every client it names: one devtools call after another
+that run. `stack/verify.py <slug>[/<scenario>[@<client>]]...` runs each criterion that has `steps` on every client it names: one devtools call after another
 over that client's MCP server. `{account}` in any string of a step's arguments or `expect` is the name of the account that plays it, which
 each client's start prints beside its port or serial and a replay gives in `HD_<CLIENT>`; a scenario that says it where none is given is exit 75. The server changes of a replay that fail, and they alone, are played once more on a new server; what then passes is
 unsteady, exit 75, neither a pass nor the dev's failure. What a change passes in the first pass is kept at once, as the empty file
@@ -347,9 +351,6 @@ A change whose scenario on a desktop reads the loot tracker's scripts is also re
 update of the inventory in the same tick is a `FAIL verify/loot-order@recording` line. A login is known by the name RSProx reserves as it begins
 (`<name>.bin.part`), since `<name>.bin` is first written minutes in or at the logout; a login without a recording that decodes is refused with which of these it was. The official recordings have both in 1,501 ticks, the script last in every
 one; the client's own history is no witness, as it notes an inventory's change after the scripts of its tick, whichever came first.
-
-Before each scenario after a client's first, `verify.py` closes what the one before left open (Escape, which closes a
-dialogue and a shop alike): a menu still showing takes the digits of the next scenario's first typed line as a pick.
 
 ## Runs and sessions
 

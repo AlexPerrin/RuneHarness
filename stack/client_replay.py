@@ -6,7 +6,7 @@ server that runs, logged in, then gone. Run by land.py in the merged worktree, w
   stack/client_replay.py <server> --release      the tree's ./check --release APK, as a release is used: a new install, a
                                                  start after a force-stop, an install over itself; always sampled; passed, its
                                                  sha256 is recorded (state/stack/release-replayed), which hd card asks of an APK
-Each change's scenarios start on the app as newly installed, with an account of their own (stack/mobile.py again).
+Each scenario starts on the app as newly installed, with an account of its own (stack/mobile.py again).
 With no scenario it still proves the build: the app installs, signs in and draws the game, on a network seen closed. Then
 the tree's API probe runs in that app (`probe` below): its report is the measure of the client's API units. Either
 way the device's log must hold no exception the plugin host caught for a plugin, nor a crash of the app. A tree whose
@@ -151,8 +151,10 @@ def play(name: str, slugs: list) -> int:
     slugs = [] if release else slugs
     checkout = os.getcwd()
     os.environ["CLIENT_BUILD"] = os.path.join(checkout, "build", "check")
+    import facts
     import mobile   # reads CLIENT_BUILD
     import server
+    import verify
     who = os.path.basename(checkout)
     passed, inputs = os.path.join(server.STATE, "network-sampled"), network_inputs(checkout)
     sample = release or inputs not in (open(passed).read().split() if os.path.exists(passed) else ())
@@ -161,14 +163,20 @@ def play(name: str, slugs: list) -> int:
         serial, played = mobile.start(name, who=who, sample=sample, account=account)
         code, first = 0, ""
         import mobile_login
-        for s in slugs:
-            if s != slugs[0]:
+        all, refused = facts.changes(facts.config()) if slugs else {}, set()
+        plays = [(s, f"{s}/{x['id']}@{c}") for s in slugs for x, c in verify.plays(all[s])]
+        for n, (s, one) in enumerate(plays):
+            if s in refused and os.environ.get("HD_PREMISE"):   # a premise asks only whether anything of the change is refused
+                continue
+            if n:
                 first += mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")   # each start clears the device's log
                 played = mobile.again(name, who)[1]
-            r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), s], env={**os.environ, "HD_MOBILE": json.dumps({"serial": serial, "account": played})}, stdout=subprocess.PIPE, text=True)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), one], env={**os.environ, "HD_MOBILE": json.dumps({"serial": serial, "account": played})}, stdout=subprocess.PIPE, text=True)
             print(r.stdout, end="")
             if r.returncode == 1 and "FAIL " not in r.stdout:   # it ended on an error of its own: nothing was played
-                raise server.Failed(f"verify.py could not play {s}")
+                raise server.Failed(f"verify.py could not play {one}")
+            if r.returncode == 1:
+                refused.add(s)
             code = r.returncode or code
             if r.returncode not in (0, 1):
                 break

@@ -22,13 +22,16 @@ The last line of a `--check` that passed names the tree; one its scenarios refus
 - `python3 stack/desktop.py start <slug> [admin]`: one more desktop, logged in; it prints the `port`, `<n>-<key>`, every
   `osrs-devtools-desktop` call takes, and a script's own (`stack/desktop_login.py` `call`): no other names it. A member, or an administrator who can use commands (`::tele`, `::item`). `stop <slug>`: all.
   On a server not named after your change (`live`) both end in `as <slug>`: yours alone, gone with your run.
+- `python3 stack/desktop.py again <slug> <port> [admin]`: that desktop at a first login again, as each scenario finds it; it prints the port, which may be another.
+- `python3 <the harness's root>/stack/replay.py <slug>/<scenario>...`, run in the worktree `--check` named: those scenarios as the landing plays them, on a server and clients of their own.
 - `python3 stack/mobile.py start <slug> [admin]`: our Android app, a player or an administrator; its `serial` goes to `osrs-devtools-mobile`. `stop <slug>`.
 - Read state with the devtools' data tools; a screenshot only for how something is drawn. Take down what you brought up.
 
 ## Scenarios
 A scenario proves what the change adds, once, by the shortest way to it: `on` admin (`mobile_admin` on a phone), `::tele` beside the target, wait for the tile,
 act. No scenario travels, unless travel is the change, and no two prove the same thing. Steps are devtools calls played in order on
-a new account at its first login, in Lumbridge. `interact_npc` finds only what is loaded, on mobile only what is on screen; prefer a target that stands still; `wait_for` the state, then a reading
+an account at its first login, in Lumbridge, each scenario's own: nothing of another is held, worn, open or in a varbit, so none resets it. What one leaves in the world (a trap, an item
+on the ground, a shop's stock) the next does find: leave it at a tile no other uses. `interact_npc` finds only what is loaded, on mobile only what is on screen; prefer a target that stands still; `wait_for` the state, then a reading
 step (`get_dialogue`, `get_inventory`, `get_var`) whose `expect` holds what is said or held. The text is the source's, its line
 breaks left out.
 

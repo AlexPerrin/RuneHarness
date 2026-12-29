@@ -393,25 +393,46 @@ def remove(n: str, d: str) -> None:
 
 
 def recordings(name: str) -> set:
-    """RSProx's recording of each login of that server's desktops, begun as the login is."""
-    return {b for _, d in mine(name) for b in glob.glob(f"{d}/home/.rsprox/binary/*/*.bin")}
+    """RSProx's recording of each login of that server's desktops, from the moment the login begins: it is <name>.bin.part alone until its first
+    write, some minutes in or at the logout, and <name>.bin from then on."""
+    return {b.removesuffix(".part") for _, d in mine(name) for x in ("bin", "bin.part") for b in glob.glob(f"{d}/home/.rsprox/binary/*/*.{x}")}
 
 
-def transcripts(name: str, *ports) -> dict:
-    """What RSProx recorded of each desktop of that server, as text by its recording: those that run, named by their ports, are logged out, which
-    ends their recordings, and each recording is decoded by the RSProx it ran through."""
-    out = {}
+def written(b: str) -> int:
+    """When RSProx last wrote that recording, 0 before its first write."""
+    try:
+        return os.stat(b).st_mtime_ns
+    except FileNotFoundError:
+        return 0
+
+
+def transcripts(name: str, *ports) -> tuple:
+    """What RSProx recorded of each desktop of that server, as ({recording: its text}, {recording: why there is none}): those that run, named by their
+    ports, are logged out, which writes the rest of their recordings, and each is decoded by the RSProx it ran through. A login in neither is of
+    a desktop `again` ended before anything was played on it."""
+    texts, bad = {}, {}
     for port in ports:
+        n = str(desktop_login.split(port)[0] - 7779)
+        parts = glob.glob(f"{DESK}/run/{n}/home/.rsprox/binary/*/*.bin.part")
+        was = {p: written(p.removesuffix(".part")) for p in parts}
         desktop_login.act(port, "logout")
+        # the login screen comes before the write; a recording that was closed earlier is not written again, and loses its .part within a minute
+        while any(os.path.exists(p) and written(p.removesuffix(".part")) == at for p, at in was.items()):
+            if not marked(n):
+                raise Failed(f"desktop {n} ended before RSProx wrote its recording")
+            time.sleep(1)
+        bad |= {b: f"RSProx never wrote {os.path.basename(b)}" for b in (p.removesuffix(".part") for p in was) if not written(b)}
     for n, d in mine(name):
         folder = f"{d}/home/.rsprox/binary"
         for i, b in enumerate(sorted(glob.glob(f"{folder}/*/*.bin"))):
             shutil.copy(b, f"{folder}/ours{i}.bin")
-            windows(f"{DESK}/jdk/bin/java.exe", f"-Duser.home={win(d)}\\home", "-cp", win(f"{DESK}/rsprox/lib-{RSPROX[:12]}") + "\\*", "net.rsprox.proxy.cli.TranscribeCommandKt", "-name", f"ours{i}",
-                    ok=lambda rc: True)
-            if os.path.exists(f"{folder}/ours{i}.txt"):
-                out[b] = open(f"{folder}/ours{i}.txt", errors="replace").read()
-    return out
+            try:
+                windows(f"{DESK}/jdk/bin/java.exe", f"-Duser.home={win(d)}\\home", "-cp", win(f"{DESK}/rsprox/lib-{RSPROX[:12]}") + "\\*", "net.rsprox.proxy.cli.TranscribeCommandKt", "-name", f"ours{i}")
+                with open(f"{folder}/ours{i}.txt", errors="replace") as f:
+                    texts[b] = f.read()
+            except (Failed, FileNotFoundError) as e:
+                bad[b] = f"RSProx does not decode {os.path.basename(b)}: {' '.join(str(e).split())}"
+    return texts, bad
 
 
 def stop(name: str, who: str = "") -> int:

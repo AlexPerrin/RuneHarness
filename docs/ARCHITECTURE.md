@@ -336,7 +336,8 @@ A criterion's `quests` is the quest mode of the server it is played on, `respect
 change's pass is kept once it passed in both.
 
 A change whose scenario on a desktop reads the loot tracker's scripts is also read in the RSProx recordings of the logins it played in: a script sent before an
-update of the inventory in the same tick is a `FAIL verify/loot-order@recording` line. The official recordings have both in 1,501 ticks, the script last in every
+update of the inventory in the same tick is a `FAIL verify/loot-order@recording` line. A login is known by the name RSProx reserves as it begins
+(`<name>.bin.part`), since `<name>.bin` is first written minutes in or at the logout; a login without a recording that decodes is refused with which of these it was. The official recordings have both in 1,501 ticks, the script last in every
 one; the client's own history is no witness, as it notes an inventory's change after the scripts of its tick, whichever came first.
 
 Before each scenario after a client's first, `verify.py` closes what the one before left open (Escape, which closes a
@@ -431,7 +432,7 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   whose heading is another option of the NPC (the unit's `starts`) is opened by that option. A unit's symbols are those of
   its name that have Talk-to. `hd define` prints the sum: its largest kind is the next rule of the generator.
 - **Compared with the official game** (`stack/replay.py` `beside`). When such scenarios pass, each desktop is logged out,
-  the RSProx recording of its own session decoded (`desktop.transcripts`), and `stack/ab.py` compares what our server sent
+  the RSProx recording of its own session decoded once the logout is written (`desktop.transcripts`), and `stack/ab.py` compares what our server sent
   after the option, and after each act that follows it up to the next option, walk elsewhere or command, with what the
   official recordings show after the same act: the interfaces opened, inventories sent, scripts run, sounds
   played and events given, which no client revision renumbers. The recordings are those the unit names and every other that

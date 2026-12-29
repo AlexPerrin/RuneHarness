@@ -442,7 +442,7 @@ class Stack(unittest.TestCase):
             return subprocess.CompletedProcess([], code, f"FAIL verify/{slug}@desktop {slug}: x -> s\n" if code == 1 else f"ok {slug}\n")
         with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=up, down=mock.DEFAULT, STATE=t.name) as on, \
                 mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), mock.patch.object(replay, "clients", return_value={}) as clients, \
-                mock.patch.object(replay.desktop, "unanswered", return_value="/kept") as unanswered, mock.patch.object(replay.desktop, "transcripts", side_effect=[t if isinstance(t, dict) else dict(enumerate(t)) for t in transcripts]), \
+                mock.patch.object(replay.desktop, "unanswered", return_value="/kept") as unanswered, mock.patch.object(replay.desktop, "transcripts", side_effect=[(t if isinstance(t, dict) else dict(enumerate(t)), {}) for t in transcripts]), \
                 mock.patch.object(replay.desktop, "recordings", lambda _: set(there)), \
                 mock.patch.object(replay.ab, "recordings", return_value=[]), mock.patch.object(replay.ab, "compare", return_value=([], "Talk-to")), \
                 mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
@@ -503,6 +503,77 @@ class Stack(unittest.TestCase):
         code, played, _, refused, _ = play({"0": bad, "1": good, "2": good, "3": bad})
         self.assertEqual((1, ["abc", "b"], ["verify/loot-order@recording"]), (code, played, refused))
         self.assertEqual(1, play({"2": good, "3": good})[0])   # a left none that decodes
+
+    def test_the_order_is_read_in_every_login_of_a_play_however_few_were_written_by_its_end(self):
+        """RSProx's files as a play leaves them: a login is <name>.bin.part alone until its logout writes <name>.bin, a while after the login screen."""
+        script, inv = "    [runclientscript] id=7197, types=[int], values=[57]\n", "    [update_inv_partial] com=-1:64209, id=inv (93)\n"
+        good, early = f"[1]\n{inv}{script}", f"[1]\n{script}{inv}"
+        change = SimpleNamespace(criteria=[{"id": "t", "on": ["admin"], "steps": [{"tool": "get_script_history", "arguments": {"scriptId": 7197}, "expect": {"total": 1}}]}])
+
+        def play(*texts, ended=False, broken="", unseen=False, unwritten=False):
+            """What the replay says of a play whose logins got `texts`, each but the last ended by a relog. ended: its desktop's JVMs are gone at the logout; broken: the decoder's last words; unwritten: RSProx gave the name up without a write."""
+            with tempfile.TemporaryDirectory() as t:
+                folder, late, open_ = f"{t}/desk/run/1/home/.rsprox/binary/openrune-qa", [], []
+                os.makedirs(folder)
+                os.makedirs(f"{t}/desk/jdk/bin")
+                os.makedirs(f"{t}/state/{os.path.basename(os.getcwd())}")
+                with open(f"{t}/desk/run/1/owner", "w") as f:
+                    f.write(f"v10:{os.path.basename(os.getcwd())} 0 0 ")
+
+                def write(name, text):
+                    with open(f"{folder}/{name}", "w") as f:
+                        f.write(text)
+
+                def login(text):
+                    if open_:   # RSProx gives up the name of the login before
+                        os.remove(f"{folder}/{open_[-1][0]}.bin.part")
+                    open_.append((f"login{len(open_)}", text))
+                    write(f"{open_[-1][0]}.bin.part", "")
+
+                def verify_run(argv, **_):
+                    for text in () if unseen else texts:
+                        if open_:
+                            write(f"{open_[-1][0]}.bin", open_[-1][1])
+                        login(text)
+                    return subprocess.CompletedProcess(argv, 0, "ok a\n")
+
+                def slept(_):
+                    if unwritten:
+                        os.remove(f"{folder}/{open_[-1][0]}.bin.part")
+                    elif late:
+                        write(*late.pop())
+
+                def windows(*a, **_):
+                    if broken:
+                        raise desktop.Failed(f"java.exe: {broken}")
+                    at = f"{t}/desk/run/1/home/.rsprox/binary/{a[-1]}"
+                    shutil.copy(f"{at}.bin", f"{at}.txt")
+                    return ""
+
+                def logout(*_):
+                    if open_ and not ended:
+                        late.append((f"{open_[-1][0]}.bin", open_[-1][1]))
+                with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, down=mock.DEFAULT, STATE=f"{t}/state"), mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), \
+                        mock.patch.object(replay, "clients", return_value={"HD_ADMIN": '{"port": "7780-k"}'}), mock.patch.object(replay.facts, "config"), \
+                        mock.patch.object(replay.facts, "changes", return_value={"a": change}), mock.patch.object(replay.subprocess, "run", side_effect=verify_run), \
+                        mock.patch.multiple(replay.desktop, DESK=f"{t}/desk", win=lambda p: p, windows=windows, marked=lambda n: [] if ended else ["1"]), \
+                        mock.patch.object(replay.desktop.desktop_login, "act", side_effect=logout), mock.patch.object(replay.desktop.time, "sleep", slept), \
+                        mock.patch.dict(os.environ, HD_LIVE="l", HD_RECORDINGS="", HD_PREMISE="1", HD_PASSED=""), contextlib.redirect_stdout(io.StringIO()) as said:
+                    code = replay.main(["a"])
+                return code, said.getvalue()
+        ok, refused = (0, "ok a\nok a loot-order@recording\n"), "script 7197 is sent before the inventory of its tick"
+        self.assertEqual(ok, play(good))
+        self.assertEqual(ok, play(good, good))
+        for texts in (early,), (early, good), (good, early):
+            code, said = play(*texts)
+            self.assertEqual(1, code)
+            self.assertIn(refused, said)
+        for why, how in {"no login of a desktop was seen in its play": {"unseen": True}, "RSProx never wrote login0.bin": {"unwritten": True},
+                         "RSProx does not decode login0.bin: java.exe: out of memory": {"broken": "out of\nmemory"}}.items():
+            code, said = play(good, **how)
+            self.assertEqual(1, code)
+            self.assertIn(f"FAIL verify/loot-order@recording a: {why} -> ", said)
+        self.assertEqual((75, "desktop 1 ended before RSProx wrote its recording\n"), play(good, good, ended=True))   # the host's, though the login before it was written
 
     def test_a_replay_plays_only_what_has_not_passed_on_its_tree(self):
         def tree():

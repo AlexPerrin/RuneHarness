@@ -65,8 +65,9 @@ class Room(unittest.TestCase):
         def build(place, cmd):
             with room.build(CFG) as scope:
                 began.append(place)
+                env = dict(os.environ)   # the test changes it once `first` is set, and a fork meanwhile fails
                 first.set()
-                return subprocess.run([*scope, sys.executable, "-c", cmd], capture_output=True, text=True, timeout=60)
+                return subprocess.run([*scope, sys.executable, "-c", cmd], env=env, capture_output=True, text=True, timeout=60)
         with room.queued("promise", "1", "check-merge", "", place="P1 1 0 1") as replay:   # it has the phone until this is left
             with open(os.path.join(os.environ["HD_SLOTS"], "queue", replay()), "w") as f:
                 f.write("phone 2.9")

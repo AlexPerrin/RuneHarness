@@ -456,7 +456,7 @@ class Publish(Sandbox):
         self.assertIn(built, self.next(slug))   # open at the head its package has
         shown = self.hd("show", slug)
         self.assertIn(f"branch feat/y (from {head})", shown)
-        self.assertIn("depends on: #7. Its publish leaves a new PR", shown)
+        self.assertIn("depends on: #7. Its publish opens its body", shown)
         kept = (self.d / "github.json").read_text()
         (self.d / "github.json").unlink()
         waits("it has no open PR")
@@ -559,17 +559,11 @@ class Publish(Sandbox):
         self.assertIn("published: Up/server#8", self.hd("publish", "feat/y"))
         return card
 
-    def opens(self, base, head, number=8, first="Depends on #7, so this stays a draft until that is merged.") -> str:
-        return (f"{first}\n\n"
+    def opens(self, base, head, number=8) -> str:
+        return ("Depends on #7, which should be merged first.\n\n"
                 f"[Only this PR's changes](https://github.com/Up/server/pull/{number}/files/{base}..{head}): 1 commit and 1 file. ")
 
-    def test_a_pr_on_an_open_one_ends_a_draft_that_links_its_own_changes_and_is_marked_ready_after_the_merge(self):
-        self.published_on_an_open_one(made_ready=False)
-
-    def test_a_dependent_pr_made_ready_by_hand_stays_ready_and_waits_for_the_same_merge(self):
-        self.published_on_an_open_one(made_ready=True)
-
-    def published_on_an_open_one(self, made_ready):
+    def test_a_pr_on_an_open_one_goes_out_ready_with_a_link_to_its_own_changes_until_the_merge(self):
         self.builds()
         slug, w = "pr-feat-y-server", self.d / "server/.worktrees/pr-feat-y-server"
         base, y8 = self.git("server", "rev-parse", "feat/x"), lambda: self.github()["parts"]["feat/y"]
@@ -579,30 +573,20 @@ class Publish(Sandbox):
         self.assertNotIn("By hand", card)
         self.assertNotIn("earlier head", card)
         self.assertIn("## Summary\ny", card)
-        self.assertNotIn("ready for review", card)
-        self.assertIn("stays a draft until the merge of #7", card)
+        self.assertIn("ready for review", card)
         self.hd("approve", "feat/y", head[:7])
         (self.d / "kill").write_text("before PATCH")   # the PR is open, its link not written yet
         self.hd("publish", "feat/y", ok=-9)
-        self.assertEqual(y8()["body"], "Depends on #7, so this stays a draft until that is merged.\n\n## Summary\ny\n")
+        self.assertEqual(y8()["body"], "Depends on #7, which should be merged first.\n\n## Summary\ny\n")
         self.assertIn("steps left: hd publish feat/y", self.hd())
         (self.d / "kill").write_text("after PATCH")   # written, and not logged
         self.hd("publish", "feat/y", ok=-9)
         self.assertIn("published", self.hd("publish", "feat/y"))
         self.assertTrue(y8()["body"].startswith(self.opens(base, head)), y8()["body"])
-        self.assertEqual((y8()["draft"], [c["body"] for c in self.github()["comments8"]]), (True, ["Did y."]))
-        waits = f"wait     {slug}  #8 is a draft and waits for the merge of #7"
+        self.assertEqual((y8()["draft"], [c["body"] for c in self.github()["comments8"]]), (False, ["Did y."]))
+        waits = f"wait     {slug}  #8 waits for the merge of #7"
         self.assertIn(waits, self.hd())
         self.assertNotIn("hd card feat/y", self.hd())
-
-        first = "Depends on #7, so this stays a draft until that is merged."
-        if made_ready:
-            g = self.github()
-            g["parts"]["feat/y"]["draft"] = False
-            (self.d / "github.json").write_text(json.dumps(g))
-            first, waits = "Depends on #7, which should be merged first.", f"wait     {slug}  #8 waits for the merge of #7"
-            self.assertIn(waits, self.hd())
-            self.assertNotIn("hd card feat/y", self.hd())
 
         moved = self.commit("pr-feat-x-server", c_txt="1\n")   # the base moves: the link moves with it
         g = self.github()
@@ -610,11 +594,9 @@ class Publish(Sandbox):
         (self.d / "github.json").write_text(json.dumps(g))
         sh(w, "git", "merge", "-q", "--no-edit", "feat/x", env=self.env)
         head = self.y_ready()
+        self.assertIn(f"card     feat/y @{head[:7]} is ready to draw", self.hd())
         card = self.out()
-        self.assertNotIn("ready for review", card)
-        self.assertEqual("stays a draft until the merge of #7" in card, not made_ready)
-        self.assertIn(self.opens(moved, head, first=first), card)
-        self.assertEqual(y8()["draft"], not made_ready)
+        self.assertIn(self.opens(moved, head), card)
         g = self.github()
         g["parts"]["feat/y"]["head"]["sha"] = head
         (self.d / "github.json").write_text(json.dumps(g))
@@ -635,12 +617,11 @@ class Publish(Sandbox):
         self.assertEqual(self.git("server", "diff", "--name-only", squash, "feat/y"), "b.txt")
         self.y_ready()
         card = self.out()
-        self.assertEqual("ready for review" in card, not made_ready)
         self.assertNotIn("Depends on", card)
         self.assertEqual((y8()["draft"], y8()["body"]), (False, "## Summary\ny\n"))
         self.assertNotIn("feat/y", self.hd())
 
-    def test_a_published_draft_waits_and_gets_its_ready_card_at_the_merge_though_its_head_is_the_same(self):
+    def test_a_published_pr_waits_and_gets_its_card_at_the_merge_though_its_head_is_the_same(self):
         import types
         from unittest import mock
 
@@ -649,22 +630,18 @@ class Publish(Sandbox):
         import store
         server = facts.Repo("server", "/", "origin", "main", "refs/remotes/origin/main", upstream="Up/server")
         c = facts.Change("pr-feat-y-server", server, "/none", "y", feature="feat/y", members=("y",))
-        db = store.connect(str(self.d / "draft.db"))
-        db.execute("INSERT INTO card(feature, head, steps_json, texts_json, digest, at) VALUES ('feat/y', 'h', ?, '{}', 'd', 'then')", (json.dumps([{"name": "comment", "slug": c.slug}]),))
+        db = store.connect(str(self.d / "same.db"))
+        db.execute("INSERT INTO card(feature, head, steps_json, texts_json, digest, at) VALUES ('feat/y', 'h', '[]', ?, 'd', 'then')", (json.dumps({c.slug: {"needs": "Up/library#3"}}),))
         db.execute("INSERT INTO approval(card, at, spent_at, spent_why) VALUES (1, 'then', 'then', 'published')")
         cfg = types.SimpleNamespace(bots=())
-        pr = {"number": 8, "state": "open", "draft": True, "merged_at": None, "head": "h"}
+        pr = {"number": 8, "state": "open", "draft": False, "merged_at": None, "head": "h"}
 
         def listed(needs):
             with mock.patch.multiple(facts, pull=lambda p: pr, depends=lambda *a: needs, tip=lambda p: "h"), mock.patch.object(hd.publish, "comments", lambda *a: []):
                 return hd.feature_lines(cfg, {}, db, {c.slug: (c, facts.Step("card"))})
-        self.assertEqual(listed("Up/library#3"), ["wait     pr-feat-y-server  #8 is a draft and waits for the merge of Up/library#3"])
+        self.assertEqual(listed("Up/library#3"), ["wait     pr-feat-y-server  #8 waits for the merge of Up/library#3"])
         self.assertEqual(listed(""), ["card     feat/y @h is ready to draw: hd card feat/y"])
-        db.execute("UPDATE card SET steps_json=?", (json.dumps([{"name": "ready", "slug": c.slug}]),))   # published as ready, and made a draft by hand
-        self.assertEqual(listed("#7"), ["wait     pr-feat-y-server  #8 is a draft and waits for the merge of #7"])
-        self.assertEqual(listed(""), [])
-        pr["draft"] = False
-        self.assertEqual(listed("#7"), ["wait     pr-feat-y-server  #8 waits for the merge of #7"])
+        db.execute("UPDATE card SET texts_json=?", (json.dumps({c.slug: {}}),))   # published without it
         self.assertEqual(listed(""), [])
 
     def test_a_head_on_several_prs_is_told_from_all_of_them(self):

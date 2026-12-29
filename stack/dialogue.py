@@ -83,37 +83,60 @@ SAME = {"above": -1, "above2": -1, "seeabove": -1, "below": 1, "below2": 1, "see
 RETURNS = {*SHOWN, *SAME, "other", "continue", "continues"}
 
 
-def same(rows: list) -> list:
-    """An option whose whole branch is 'same as above' (or below) has the branch of the nearest option of the same text
-    that way in the page: one way through it, enough to show the option leads there."""
+def there(rows: list, i: int) -> int:
+    """The row whose branch the 'same as above' (or below) at row i names, -1 for none: under an option, the nearest option of
+    the same text that way in the page; after a line, the one other place that way that says the line. Neither is a place
+    that itself says only 'same as' next, nor one row i is under."""
+    key, d, _, _, text = rows[i]
+    at = i - 1
+    if at < 0 or rows[at][2] not in ("option", "line"):
+        return -1
+    under = rows[at][2] == "option"
+    if rows[at][1] != d - under or under and i + 1 < len(rows) and rows[i + 1][1] >= d:   # under an option it is the whole branch
+        return -1
+    said = 4 if under else 3   # an option by its text, a line by its speaker too
+    found = [j for j in (range(at - 1, -1, -1) if SAME[text] < 0 else range(i + 1, len(rows))) if rows[j][2] == rows[at][2] and rows[j][said:] == rows[at][said:]]
+    for j in found if under or len(found) == 1 else ():
+        within = j < i and (rows[j][0] == key or not under) and all(r[1] >= rows[j][1] + under for r in rows[j + 1:i])
+        after = rows[j + 1] if j + 1 < len(rows) else ("", 0, "", "", "")
+        follows = under or after[0] == rows[j][0] and after[1] >= rows[j][1]
+        if follows and not within and not (after[2] == "act" and after[4] in SAME):
+            return j
+    return -1
+
+
+def taken(rows: list) -> list:
+    """The page's rows with each 'same as' replaced by the branch it names, looked up from where the page says it. Under an
+    option that is one way through it, the first, enough to show the option leads there: its other ways are the other
+    option's own scenarios. One met again inside its own branch stays: a way back into itself."""
+    to = {i: j for i, r in enumerate(rows) if r[2] == "act" and r[4] in SAME and (j := there(rows, i)) >= 0}
     out = []
-    for i, (key, d, kind, who, text) in enumerate(rows):
-        opt = rows[i - 1] if i else None
-        if kind == "act" and text in SAME and opt and opt[2] == "option" and opt[1] == d - 1 and (i + 1 == len(rows) or rows[i + 1][1] < d):
-            step = SAME[text]
-            j = i - 1 + step
-            while 0 <= j < len(rows) and not (rows[j][2] == "option" and rows[j][4] == opt[4] and j != i - 1
-                                              and not (j + 1 < len(rows) and rows[j + 1][2] == "act" and rows[j + 1][4] in SAME)
-                                              and not (j < i and rows[j][0] == key and all(r[1] > rows[j][1] for r in rows[j + 1:i]))):   # not the one it is under
-                j += step
-            if 0 <= j < len(rows):
-                out[-1] = (*opt[:3], (opt[3][0], True), opt[4])   # played once: its ways are the other option's own scenarios
-                k = j + 1
-                while k < len(rows) and rows[k][0] == rows[j][0] and rows[k][1] > rows[j][1]:
-                    out.append((key, rows[k][1] - rows[j][1] + opt[1], *rows[k][2:]))
-                    k += 1
-                continue
-        if kind == "act" and text in SAME and opt and opt[2] == "line" and opt[1] == d:   # after a line said once more that way: what follows it there
-            there = [j for j in (range(i - 1) if SAME[text] < 0 else range(i + 1, len(rows))) if rows[j][2:] == opt[2:]]
-            if len(there) == 1 and not (there[0] < i and all(r[1] >= rows[there[0]][1] for r in rows[there[0]:i])):   # not a way back into itself
-                j = there[0]
-                k = j + 1
-                while k < len(rows) and rows[k][0] == rows[j][0] and rows[k][1] >= rows[j][1]:
-                    out.append((key, rows[k][1] - rows[j][1] + d, *rows[k][2:]))
-                    k += 1
-                if k > j + 1:
-                    continue
-        out.append(rows[i])
+
+    def put(i: int, home: str, key: str, low: int, by: int, inside: tuple, first: bool) -> None:
+        """The rows from i on of the section home no less deep than low, each `by` deeper, under the heading key; `first`: one way."""
+        menus = {}   # depth -> whether the first option of the menu open there is behind, None where the game picks
+        while i < len(rows) and rows[i][0] == home and rows[i][1] >= low:
+            _, d, kind, who, text = rows[i]
+            menus = {n: v for n, v in menus.items() if n < d or n == d and kind == "option"}
+            if i in to and i not in inside:
+                j = to[i]
+                under = rows[j][2] == "option"
+                if under:
+                    out[-1] = (*out[-1][:3], (out[-1][3][0], True), out[-1][4])   # played once
+                put(j + 1, rows[j][0], key, rows[j][1] + under, d + by - rows[j][1] - under, (*inside, i), first or under)
+            else:
+                out.append((key, d + by, kind, who, text))
+            i += 1
+            if kind == "random":
+                menus[d] = None
+            elif kind == "option" and first and menus.get(d, False) is not None:
+                while menus.get(d) and i < len(rows) and rows[i][0] == home and rows[i][1] > d:   # an option after the first is read, never picked
+                    i += 1
+                menus[d] = True
+
+    for i, r in enumerate(rows):
+        if not i or rows[i - 1][0] != r[0]:
+            put(i, r[0], r[0], 0, 0, (), False)
     return out
 
 
@@ -145,10 +168,7 @@ def sections(text: str) -> dict:
             else:
                 continue   # a select title, a note: nothing the client shows as a line
             flat.append(("/".join(path), *row))
-    size = len(flat)
-    while (once := same(flat)) != flat and len(once) <= 20 * size + 1000:   # a branch taken from above may itself say 'same as above'
-        flat = once
-    for key, *row in flat:
+    for key, *row in taken(flat):
         out.setdefault(key, []).append(tuple(row))
     return out
 

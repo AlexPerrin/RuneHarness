@@ -32,6 +32,7 @@ import mobile_login  # noqa: E402
 import server  # noqa: E402
 import facts  # noqa: E402
 import hook  # noqa: E402
+import memory  # noqa: E402
 import room  # noqa: E402
 import store  # noqa: E402
 from desktop import SYS, copy, listening, win, windows  # noqa: E402
@@ -165,15 +166,16 @@ def start(name: str, browser: bool = False, who: str = "", sample: bool = False,
     stop(name, who=who)
     os.makedirs(d, exist_ok=True)
     try:
-        boot(d, owner)
-        adb = mobile_login.device(read(d, "serial"))
-        if sample:   # what the app asks the network for, from before it is installed: adbd as root, which drops its reverses, so first
-            import network
-            adb("root")
-            until(d, adb, "adbd ran as root", lambda: adb("shell", "id", "-u").strip() == "0")
-            network.capture(adb, lambda script: subprocess.Popen([ADB, "-s", read(d, "serial"), "shell", f"nohup sh -c '{script}' >/dev/null 2>&1 &"], start_new_session=True))
-        install(adb, apk, on)
-        played = sign_in(d, adb, on, name, account or name + who + " admin" * admin, browser, admin)   # an ordinary start never meets the administrator's account
+        with alone(d) as lock, memory.starting("phone", name, who):
+            boot(d, owner, lock)
+            adb = mobile_login.device(read(d, "serial"))
+            if sample:   # what the app asks the network for, from before it is installed: adbd as root, which drops its reverses, so first
+                import network
+                adb("root")
+                until(d, adb, "adbd ran as root", lambda: adb("shell", "id", "-u").strip() == "0")
+                network.capture(adb, lambda script: subprocess.Popen([ADB, "-s", read(d, "serial"), "shell", f"nohup sh -c '{script}' >/dev/null 2>&1 &"], start_new_session=True))
+            install(adb, apk, on)
+            played = sign_in(d, adb, on, name, account or name + who + " admin" * admin, browser, admin)   # an ordinary start never meets the administrator's account
     except BaseException:
         stop(name, keep=True, who=who)
         raise
@@ -329,11 +331,10 @@ def prepared(d: str, dns: str, lock) -> str:
     return avd
 
 
-def boot(d: str, owner: int) -> None:
-    with alone(d) as lock:
-        open(f"{d}/owner", "w").write(f"{owner} {store.pid_start(owner)}" if owner else "")
-        dns = resolver(d)
-        adb = emulator(d, dns, prepared(d, dns, lock), lock, "-read-only")
+def boot(d: str, owner: int, lock) -> None:
+    open(f"{d}/owner", "w").write(f"{owner} {store.pid_start(owner)}" if owner else "")
+    dns = resolver(d)
+    adb = emulator(d, dns, prepared(d, dns, lock), lock, "-read-only")
     settled(d, adb)
     if bad := reachable(adb):
         raise Failed(f"the mobile's network is not closed: {bad}")
@@ -378,6 +379,15 @@ def alive(d: str) -> bool:
     """Its launcher runs, as it does while its emulator does; none recorded: none was killed."""
     pid, _, start = read(d, "launcher").partition(" ")
     return not pid or store.pid_start(int(pid)) == int(start)
+
+
+def up() -> tuple:
+    """(server, who) of the phone that runs, () when none does."""
+    d = read(*os.path.split(ONE_PHONE))
+    if not d or not read(d, "launcher") or not alive(d):
+        return ()
+    name, who = d.split("/")[-2:]
+    return name, who.removeprefix("mobile").removeprefix("-")
 
 
 def end(d: str) -> None:

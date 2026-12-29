@@ -106,6 +106,13 @@ class Land(Sandbox):
         self.land("--deploy", "server")   # its deploy needs what is gone
         self.assertEqual(len((self.d / "checked").read_text().split()), 2)
 
+    def test_a_replay_is_told_that_it_is_a_landings(self):   # its clients start before a check's (stack/memory.py)
+        self.write_config(replay='echo "${HD_LANDING:-check}" >> "$SANDBOX/told"; exit 75; :')
+        self.passed("x", code_txt="two\n")
+        self.land("x", "--check", ok=75)
+        self.land("x", ok=75)
+        self.assertEqual(["check", "1"], (self.d / "told").read_text().split())
+
     def test_a_replay_is_told_where_the_passes_of_its_tree_are(self):
         self.write_config(replay='echo "$HD_TREE $HD_PASSED" >> "$SANDBOX/told"; exit 75; :')
         self.change("x", criteria=[{"id": "talk", "text": "t", "source": "s", "steps": [{"tool": "get_dialogue", "arguments": {}}]}])

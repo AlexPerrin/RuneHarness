@@ -914,6 +914,7 @@ class Stack(unittest.TestCase):
     def test_a_desktop_is_for_what_its_server_is_for_else_for_the_session_that_starts_it(self):
         me = f"{os.getpid()} {desktop.store.pid_start(os.getpid())}"
         with tempfile.TemporaryDirectory() as desk, mock.patch.multiple(desktop, DESK=desk, compiled=lambda: ("", ""), listening=set, launch=mock.DEFAULT, foreign=lambda n: [], sign_in=lambda *a: ("", "")), \
+                mock.patch.object(desktop.memory, "starting", return_value=contextlib.nullcontext()), \
                 mock.patch.multiple(desktop.desktop_login, act=lambda *a: "LOGGED_IN", seen=lambda port: {}), mock.patch.object(desktop.store, "sweep") as sweep:
             for label, session, who, want in (("7 8", os.getpid(), "", ("", "7 8")), ("", os.getpid(), "x", ("x", me)), ("", 0, "", ("", ""))):
                 with mock.patch.object(desktop.server, "labels", return_value={"hd.revision": "243", "hd.https": "1", "hd.owner": label}), mock.patch.object(desktop.hook, "claude", return_value=(session, "")):
@@ -928,6 +929,7 @@ class Stack(unittest.TestCase):
     def test_a_desktop_can_be_for_a_script_too(self):   # its session, the orchestrator's, lives for days
         me, script = (f"{pid} {desktop.store.pid_start(pid)}" for pid in (os.getpid(), os.getppid()))
         with tempfile.TemporaryDirectory() as desk, mock.patch.multiple(desktop, DESK=desk, compiled=lambda: ("", ""), listening=set, launch=mock.DEFAULT, foreign=lambda n: [], sign_in=lambda *a: ("", "")), \
+                mock.patch.object(desktop.memory, "starting", return_value=contextlib.nullcontext()), \
                 mock.patch.multiple(desktop.desktop_login, RUN=f"{desk}/run", act=lambda *a: "LOGGED_IN", seen=lambda port: {}, there=lambda port: True), mock.patch.object(desktop.store, "sweep") as sweep, \
                 mock.patch.object(desktop.hook, "claude", return_value=(os.getpid(), "")), mock.patch.object(desktop.room, "hold"), contextlib.redirect_stdout(io.StringIO()) as said:
             for label, how, want in (("", "live for", ("", me, script)), ("", "live admin as x for", ("x", me, script)), ("7 8", "x for", ("", "7 8", script))):

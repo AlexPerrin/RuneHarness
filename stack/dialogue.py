@@ -6,7 +6,7 @@ section, every line, speaker and option an `expect`, so what is said is replayed
 A section is named by its heading, or parent/heading; none means every section that is a dialogue. The steps start at the
 click on the npc: how the player gets there and the state a section needs (a quest's stage) go before them, and are the
 author's. A way that returns is followed: to options the transcript has shown (previous, initial, other: they are read, not
-picked), on below (continues), or through the branch of the same option above or below. A scenario ends where the
+picked; previous straight under an option is the menu before the one it is on), on below (continues), or through the branch of the same option above or below. A scenario ends where the
 transcript does: at its end, or at the first thing it does that is not a line (a shop opens, an item is given). One item named by its own wiki page is read in the inventory. Any other the
 row carries as `then`: hd reads a shop of the definition that the npc runs with that shop's own steps;
 any other is named in the criterion's text for a reading step to check.
@@ -77,7 +77,7 @@ def shown(menu: list, pick: int = 0) -> tuple:
     return "options", state, out, at
 
 
-SHOWN = {"previous": 1, "previous2": 2, "previous3": 3, "initial": 0}   # the menu a way returns to: how many back, 0 the first
+SHOWN = {"previous": 1, "previous2": 2, "previous3": 3, "initial": 0}   # the menu a way returns to: how many back, 0 the first; `previous` straight under an option is one more
 SAME = {"above": -1, "above2": -1, "seeabove": -1, "below": 1, "below2": 1, "seebelow": 1}
 RETURNS = {*SHOWN, *SAME, "other", "continue", "continues"}
 
@@ -166,8 +166,12 @@ def ways(rows: list, i: int = 0, depth: int = 1, menus: tuple = ()) -> list:
             if d > depth:
                 continue
             return [way + [("on", "", "", 0)]]
-        if kind == "act" and text in SHOWN and len(menus) >= max(SHOWN[text], 1):
-            return [way + [shown(menus[-SHOWN[text]][0] if SHOWN[text] else menus[0][0])]]
+        if kind == "act" and text in SHOWN:
+            back = SHOWN[text]
+            if text == "previous" and i and rows[i - 1][1] == "option" and rows[i - 1][0] < d:   # nothing said since the pick: the menu before
+                back = 2
+            if len(menus) >= max(back, 1):
+                return [way + [shown(menus[-back][0] if back else menus[0][0])]]
         if kind == "act" and text == "other" and menus:
             return [way + [("others", *shown([o for n, o in enumerate(menus[-1][0], 1) if n != menus[-1][1]])[1:])]]
         if kind == "case":   # the cases side by side: one line each, any of them is said and the way goes on; more, a run writes it

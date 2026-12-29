@@ -423,7 +423,8 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   not filed without one. Such a change is held from its first commit until its criteria are written, so no list between
   offers a run on it.
 - **A dialogue's scenarios** (`stack/dialogue.py`) are one for each way through each section of its transcript. A way that
-  returns is followed: to options already shown (previous, initial, other: read, not picked), on below (continues), through
+  returns is followed: to options already shown (previous, initial, other: read, not picked; previous with nothing said since the pick is
+  the menu before the one picked on, and the run's where there is none), on below (continues), through
   the branch of the same option above or below (played once) or from the one other place its last line is said. A way that
   opens a shop of the definition whose `npc` is the dialogue's reads that shop's stock and title (`stack/shop.py`: each item
   under the name its own page's infobox gives, where the table lists it by a page title such as 'Thorny hedge (bagged)'; the

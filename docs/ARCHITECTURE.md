@@ -10,7 +10,7 @@ out a card the user approved.
 harness/facts.py    a change's folder, the marks, what is live, next_step(); hd.yaml
 harness/hd.py       the list and the commands that write one record each
 harness/land.py     the only way onto a live branch
-harness/room.py     the build slots, the disk's room, who uses an image, the end of what a build leaves, the recovery from a stall
+harness/room.py     the one order of all that waits, the build slots, the disk's room, who uses an image, the end of what a build leaves, the recovery from a stall
 harness/ids.py      custom ids on a server merge
 harness/upstream.py what upstream's AGENTS.md and its reviews refuse of a change with a feature
 harness/publish.py  the card, the approval, the publish; reads of GitHub
@@ -26,7 +26,7 @@ stack/desktop.py    its desktops: RuneLite through RSProx on Windows
 stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario for each way through, each line an expect
 stack/network.py    what the app asked the network for during a client replay
 stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
-stack/memory.py     when a desktop or a mobile may start: Windows' free memory, one start at a time
+stack/memory.py     when a desktop or a mobile may start, and a replay its server: Windows' free memory, promised to one after another
 stack/library.py    Central's and FileStore's own build: check, publish; the RSProt a server's tree names
 stack/ktlint.py     the Kotlin of a commit as upstream's formatter writes it, without Gradle
 stack/alone.py      a server package's head under live's check and upstream's gameval jobs
@@ -138,6 +138,10 @@ flowchart LR
   P -->|accepted: it is live| D[deploy]
 ```
 
+- What waits on this machine goes in one order (`facts.turn`, given on as `HD_PLACE`): the change's best tier as `hd` sorts, a landing before a check, a change something open waits for
+  before one nothing does, then the `land.py` that began first. Each wait, for a build slot, a landing's or a check's lock, or a client's memory, is a file in `~/.cache/hd/queue` named after what it
+  waits for, that place and its process, void once that has ended (`room.queue`); only the first takes what is free. What holds a lock stands where the best stands that waits for it, so the
+  build of a P3 landing goes before a P2 check while a P1 landing waits behind it.
 - One landing per repo at a time, one `--check` per change (flock, freed with the process); a check holds one of the machine's
   `builds` slots, and runs in a systemd scope named after its process, killed whole when it ends. A build whose process is gone is killed before the next takes its slot, so two never overlap; one that runs while the whole machine stalls for memory (`/proc/pressure/memory`) is killed and exits 75 (`harness/room.py`). Each build's Kotlin daemons write their ports in a folder of its own, named after its scope and removed with it (`GRADLE_OPTS`, `kotlin.daemon.options`): a killed daemon leaves its file, and under WSL a connect to a port nothing listens on hangs. The push is the commit point: git refuses it when live
   moved, and the landing goes round again.
@@ -242,7 +246,7 @@ another port than upstream's own test server), no idle logout (a run's client id
 `respect-progress` (the example skips every quest check), the sign-in's secret. The realm runs at live's rates, with world
 256 beside 255, every new character a member.
 
-`stack/desktop.py start <name>` adds a desktop: signed in through that server's Central as an account of its own, logged in with
+`stack/desktop.py start <name>` adds a desktop: signed in through that server's Central as an account of its own, an administrator's never an ordinary one's, logged in with
 Play alone, its `port` printed: `<devtools port>-<key>`, which names it in every call, its devtools endpoint answering that key alone
 (stack/DevtoolsOwner.java). The key is made at the start and only printed, so a script with the port of a desktop that is gone is
 refused by the one that has the port now, whatever it reads there. A desktop is one directory, `DESKTOP_DIR/run/<N>`, claimed by its mkdir and holding all
@@ -265,22 +269,24 @@ cannot name does at once, its log kept as `failed.logcat`. `stop` ends the emula
 emulator writes, gigabytes, is in a directory of its own named after its port (`hd-temp/<port>` beside the AVDs), as one that is killed
 deletes none of it: it goes at the `stop`, and before the next start on that port.
 
-A desktop or a phone starts once Windows has free what that kind takes (2 GB, 2.9 GB) and 1 GB more, and once the start before it is logged in, so has its
-memory, or has failed (`stack/memory.py`). The starts queue in `~/.cache/hd/starts`, a file each, void once its process has ended: a landing's first
-(`HD_LANDING`, which `land.py` gives its replay), then in the order they came. One that waits says what for on its check's output. No wait has a time limit, and nothing counts the clients.
-Where every client that is up is of a run that itself waits here, a `--check`'s own run among them, and no build runs, no wait would end: the last of those runs in the
+A desktop or a phone starts once Windows has free what that kind takes (2 GB, 2.9 GB) and 1 GB more, besides what others were promised and have not taken (`stack/memory.py`).
+A start's promise is a file beside the queue of all that waits (`room.queue`, Land), whose order it takes: it counts until the client is logged in, so has its memory, or its process has ended.
+A replay is promised its client's memory before it brings its server up, and until that server goes; where the server itself took it from Windows, it goes, and the replay waits for that too, 2 GB at most.
+It has one client at a time, as a scenario plays on one: the next has the memory of the one before, so no replay holds one client and waits for another. One that waits says what for on its
+check's output. No wait has a time limit, and nothing counts the clients.
+Where every client that is up is of a run that itself waits here, a `--check`'s own run among them, and neither a build nor a replay that was promised its client runs, no wait would end: the last of those runs in the
 queue exits 75 and names its clients, whose end gives the others their memory.
 
-One phone runs at a time on this machine: a start takes a flock (`state/emulator-port.lock` of the main checkout) that the emulator's launcher inherits,
-so it is held until the emulator ends, whatever became of the start. The next start waits, naming the mobile it waits for, and first ends an emulator whose launcher was killed.
+One phone runs at a time on this machine: a start waits, by the same queue, until none is up or promised, naming the one it waits for, and meanwhile holds off no desktop. It then takes a flock
+(`state/emulator-port.lock` of the main checkout) that the emulator's launcher inherits, so it is held until the emulator ends, whatever became of the start, and first ends an emulator whose launcher was killed.
 A `--check` that would wait for the mobile its own run left up exits 75 and names it.
 A start passes over the port, so the serial, that a live run's mobile or its check's was the last to have (`state/emulator-port.lock.<port>`
 names it): adb asks no caller for a key, and a script of that run may still name the serial.
 
 `stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
 tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`, a player; `mobile_admin`, an administrator), each when a scenario first
-needs it, runs `stack/verify.py` on them, one scenario after another, those that play on the phone first, and stops the phone with the last of
-them, since another run may wait for it. The results are printed in the order the changes were given. It leaves nothing up but the tree's image: `stack/server.py up <slug> <tree>` plays it by hand.
+needs it and stopped after the last that does, runs `stack/verify.py` on them, one scenario after another, those that play on the phone first,
+since another run may wait for it. The results are printed in the order the changes were given. It leaves nothing up but the tree's image: `stack/server.py up <slug> <tree>` plays it by hand.
 `stack/replay.py <change>/<scenario>...`, run in a worktree a check built, plays those scenarios alone, as a landing does.
 
 **Each scenario starts at a first login**, so it reads the same alone, beside its change's others and in a batch, and none resets what

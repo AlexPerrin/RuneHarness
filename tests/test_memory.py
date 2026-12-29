@@ -1,4 +1,4 @@
-"""A client starts once Windows has the memory for it, one after another (REQUIREMENTS H7)."""
+"""A client starts once Windows has the memory for it, the best place first (REQUIREMENTS H7)."""
 import contextlib
 import io
 import os
@@ -22,12 +22,12 @@ class Memory(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        self.d, self.has, self.there, self.builds, self.began, self.failed, self.going = d.name, 0.7, [], [], [], {}, {}
-        self.said = io.StringIO()
+        self.d, self.has, self.there, self.builds, self.began, self.failed, self.going, self.promises = d.name, 0.7, [], [], [], {}, {}, {}
+        self.said, self.phone = io.StringIO(), ()
         real = time.sleep
         for p in (mock.patch.dict(os.environ, HD_SLOTS=d.name), mock.patch.multiple(memory, free=lambda: self.has, up=lambda: self.there),
                   mock.patch.object(memory.time, "sleep", lambda s: real(.02)), mock.patch.object(memory.room, "scopes", lambda: self.builds),
-                  mock.patch.object(memory.facts, "checks", lambda c: {f"check-{c}"}),
+                  mock.patch.object(memory.facts, "checks", lambda c: {f"check-{c}"}), mock.patch.object(mobile, "up", lambda: self.phone),
                   mock.patch.multiple(desktop, every=lambda: [(str(n), name, who, "", "") for n, (kind, name, who) in enumerate(self.there) if kind == "desktop"], marked=lambda n: ["1"]),
                   contextlib.redirect_stderr(self.said)):
             p.__enter__()
@@ -41,25 +41,27 @@ class Memory(unittest.TestCase):
             ends.set()
             t.join(10)
 
-    def start(self, name, kind="desktop", who="", landing=False):
-        """One that starts in a thread, in the queue when this returns; it is logged in once its event is set."""
+    def start(self, name, kind="desktop", who="", tier="P2", landing=False, promise=False):
+        """One that starts in a thread, in the queue when this returns; it is logged in once its event is set. promise: a replay's, which then starts no client."""
         ends = threading.Event()
 
         def run():
             try:
-                with memory.starting(kind, name, who):
+                with (memory.promised if promise else memory.starting)(kind, name, who) as got:
+                    self.promises[name] = got
                     self.began.append(name)
-                    ends.wait(10)
+                    ends.wait(20)
             except memory.Failed as e:
                 self.failed[name] = str(e)
         t = threading.Thread(target=run)
         self.going[name] = t, ends
-        with mock.patch.dict(os.environ, {"HD_LANDING": "1"} if landing else {}):
+        with mock.patch.dict(os.environ, HD_PLACE=f"{tier} {int(not landing)} 1 {time.time_ns()}"):
             t.start()
-            self.until(lambda: name in self.began or name in self.failed or any(memory.of(f)[1] == name for f in self.names()))
+            self.until(lambda: name in self.began or name in self.failed or name in self.names())
 
     def names(self):
-        return os.listdir(f"{self.d}/starts") if os.path.isdir(f"{self.d}/starts") else []
+        """The servers of what waits, the first to go first."""
+        return [memory.of(f)[1] for f in memory.room.queue("memory")]
 
     def until(self, true):
         end = time.monotonic() + 10
@@ -77,7 +79,7 @@ class Memory(unittest.TestCase):
             with self.subTest(kind=kind):
                 self.has = short
                 self.start(kind, kind)
-                self.until(lambda: f"the {kind} of {kind} waits for Windows to have {enough:.1f} GB free\n" in self.said.getvalue())
+                self.until(lambda: f"the {kind} of {kind} waits for Windows to have {enough:.1f} GB free that nothing was promised\n" in self.said.getvalue())
                 self.real(.2)
                 self.assertNotIn(kind, self.began)
                 self.has = enough
@@ -86,36 +88,69 @@ class Memory(unittest.TestCase):
         self.assertEqual(2, self.said.getvalue().count("waits for"))   # once each, however long
         self.assertEqual([], self.names())
 
-    def test_a_start_waits_until_the_one_before_is_logged_in(self):   # two at once each saw the same free memory
-        self.has = 50
+    def test_what_one_that_starts_has_yet_to_take_is_not_the_next_ones(self):   # two at once each saw the same free memory
+        self.has = 4.9
         self.start("a")
         self.until(lambda: self.began == ["a"])
         self.start("b")
-        self.until(lambda: "the desktop of b waits for the desktop of a to be logged in" in self.said.getvalue())
-        self.assertEqual(["a"], self.began)
-        self.ends("a")
-        self.until(lambda: self.began == ["a", "b"])
-
-    def test_a_landing_goes_first_but_never_into_a_start(self):
-        self.has = 50
-        self.start("a")
-        self.until(lambda: self.began == ["a"])
-        self.start("check-b")
-        self.start("land-c", landing=True)
+        self.until(lambda: "the desktop of b waits for Windows to have 3.0 GB free that nothing was promised" in self.said.getvalue())
         self.real(.2)
         self.assertEqual(["a"], self.began)
-        self.ends("a")
-        self.until(lambda: self.began == ["a", "land-c"])
-        self.ends("land-c")
-        self.until(lambda: self.began == ["a", "land-c", "check-b"])
+        self.has = 5.0   # enough for both: neither waits for the other's login
+        self.until(lambda: self.began == ["a", "b"])
+
+    def test_the_best_place_goes_first(self):
+        for name, how in {"check-3": {"tier": "P3"}, "check-2": {}, "check-2-later": {}, "land-2": {"landing": True}, "check-1": {"tier": "P1"}}.items():
+            self.start(name, **how)
+        order = ["check-1", "land-2", "check-2", "check-2-later", "check-3"]
+        self.assertEqual(order, self.names())
+        self.has = 3
+        for n, name in enumerate(order, 1):
+            self.until(lambda: len(self.began) == n)
+            self.real(.1)
+            self.assertEqual(order[:n], self.began)
+            self.ends(name)
+
+    def test_a_replays_promise_holds_against_a_better_one_until_its_client_has_its_memory(self):
+        self.has = 3.0
+        self.start("check-a", tier="P3", promise=True)
+        self.until(lambda: self.began == ["check-a"])
+        self.start("b", tier="P1")
+        self.real(.2)
+        self.assertNotIn("b", self.began)
+        self.has = 2.5   # what is not the harness's took some
+        with mock.patch.dict(os.environ, HD_PROMISE=self.promises["check-a"]):
+            client = threading.Thread(target=lambda: memory.starting("desktop", "check-a").__enter__() or self.began.append("its client"))
+            client.start()
+            self.until(lambda: self.names() == ["b", "check-a"])
+        self.real(.2)
+        self.assertEqual(["check-a"], self.began)
+        self.has = 3.0
+        self.until(lambda: self.began == ["check-a", "its client"])   # though b's place is better: a server is up for it
+        client.join()
+        self.real(.2)
+        self.assertNotIn("b", self.began)   # it has not logged in
+        memory.owe(self.promises["check-a"])
+        self.until(lambda: "b" in self.began)
+
+    def test_one_that_waits_for_the_phone_holds_off_no_desktop(self):
+        self.has, self.phone = 50, ("live", "x")
+        self.start("check-b", "phone", tier="P1")
+        self.until(lambda: "the phone of check-b waits for the phone of live as x to end\n" in self.said.getvalue())
+        self.start("c", tier="P3")
+        self.until(lambda: self.began == ["c"])
+        self.phone = ()
+        self.until(lambda: self.began == ["c", "check-b"])
+        self.start("d", "phone")
+        self.until(lambda: "the phone of d waits for the phone of check-b to end" in self.said.getvalue())   # promised, not up yet
 
     def test_a_killed_start_holds_off_none(self):
-        self.has = 50
-        script = f"import sys, time; sys.path[:0] = {sys.path[:2]!r}; import memory; memory.free = lambda: 50\nwith memory.starting('desktop', 'killed'): print('in', flush=True); time.sleep(60)"
+        self.has = 4.9
+        script = f"import sys, time; sys.path[:0] = {sys.path[:2]!r}; import memory; memory.free = lambda: 50\nmemory.facts.turn = lambda *a: 'P2 1 1 1'\nwith memory.starting('desktop', 'killed'): print('in', flush=True); time.sleep(60)"
         p = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, text=True)
         self.assertEqual("in\n", p.stdout.readline())
         self.start("b")
-        self.until(lambda: "waits for the desktop of killed" in self.said.getvalue())
+        self.until(lambda: "the desktop of b waits for" in self.said.getvalue())
         p.kill()
         p.wait()
         p.stdout.close()
@@ -146,6 +181,9 @@ class Memory(unittest.TestCase):
             self.start(name, who=who)
             self.until(lambda: name in self.failed)
             self.assertIn(memory.called(*there), self.failed.pop(name))
+        self.has, self.phone = 50, ("live", "x")
+        self.start("check-x", "phone")
+        self.until(lambda: "stack/mobile.py stop live as x" in self.failed.get("check-x", ""))
 
     def test_one_that_holds_nothing_waits_on(self):   # what holds the memory is not the harness's
         self.start("a")

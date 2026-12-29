@@ -15,7 +15,6 @@ exit 0 landed (or checked) · 1 the change fails, one line each · 75 could not 
 import fnmatch
 import argparse
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -59,10 +58,16 @@ class Moved(Exception):
 
 @contextlib.contextmanager
 def only_one(name: str):
+    """Freed when the process dies. While it is held, its holder stands where the best stands that waits for it (room.queued)."""
     os.makedirs(STATE, exist_ok=True)
+    held = os.environ.get("HD_HOLDS", "")
     with open(os.path.join(STATE, f"{name}.lock"), "w") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)   # freed when the process dies
-        yield
+        room.wait(name, lambda: room.taken(f))
+        os.environ["HD_HOLDS"] = f"{held} {name}"
+        try:
+            yield
+        finally:
+            os.environ["HD_HOLDS"] = held
 
 
 def worktree(repo, name: str, at: str, made_of: list) -> str:
@@ -359,7 +364,7 @@ def land(cfg, repo, name: str, made_of: list, build, slugs, check_only=False, of
                 except Moved:
                     continue
             else:
-                verify(cfg, w, repo, live, replayed, **({} if check_only else {"HD_LANDING": "1"}))   # its clients start before a check's
+                verify(cfg, w, repo, live, replayed)
             head = git(w, "rev-parse", "HEAD")
             every = facts.changes(cfg)
             for s in replayed:   # what was replayed here is what progress counts
@@ -632,6 +637,8 @@ def main() -> int:
     if sum(map(bool, (a.change, a.ref, a.revert, a.deploy))) != 1 or bool(a.ref) != bool(a.repo) or (a.check and len(a.change) != 1) or (a.premise and not a.change):
         p.error("one of: <change> [--check] | <change> <change>... | --from <ref> --repo <repo> | --revert <change> | --deploy <repo>")
     cfg = facts.config()
+    every = facts.changes(cfg)
+    os.environ["HD_PLACE"] = facts.turn(cfg, every, a.change or [a.revert], not (a.check or a.premise))   # its locks, its build and its replay's clients all go by it
     try:
         if a.deploy:
             deploy(cfg, cfg.repos[a.deploy])
@@ -639,7 +646,6 @@ def main() -> int:
         if a.ref:
             head = land_ref(cfg, cfg.repos[a.repo], a.ref)
         else:
-            every = facts.changes(cfg)
             cs = [{**(facts.packages(cfg, every) if a.check else {}), **every}.get(s) for s in a.change or [a.revert]]
             if None in cs:
                 p.error(f"no change {' '.join(a.change or [a.revert])}")

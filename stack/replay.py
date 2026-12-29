@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Replay changes' scenarios on the merged tree (docs/ARCHITECTURE.md "Stack"): its server, the clients the scenarios
-name, each at an account's first login when a scenario starts (`again` of stack/desktop.py and stack/mobile.py), so none reads what
+name, one at a time, each at an account's first login when a scenario starts (`again` of stack/desktop.py and stack/mobile.py), so none reads what
 another left on its account; what one leaves in the world (a trap, an item on the ground) is there for the next, until the server goes; those of a criterion with `quests: assume-completed` after the rest, on a second server, of that quest mode; then, for one that
 reads the loot tracker's scripts, whether each was sent after the inventory of its tick; then, for a scenario whose unit has official recordings, what our server sent, act by act, beside what they show (stack/ab.py); then
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
@@ -24,6 +24,7 @@ sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
 import ab  # noqa: E402
 import desktop  # noqa: E402
 import facts  # noqa: E402
+import memory  # noqa: E402
 import mobile  # noqa: E402
 import server  # noqa: E402
 import upstream  # noqa: E402
@@ -34,15 +35,20 @@ START = {"desktop": ("desktop.py",), "admin": ("desktop.py", "admin"), "mobile":
 PHONE = [c for c in START if START[c][0] == "mobile.py"]   # one emulator, its app signed in anew as each: a server has one mobile, and the machine memory for no second
 
 
-def client(name: str, c: str, up: dict) -> dict:
+def client(name: str, c: str, up: dict, promise: str) -> dict:
     """What tells verify.py that client's port or serial and its account: one that is up (its answer of before) is at a first login again, else it starts."""
     was = next((json.loads(up[k]) for x in (PHONE if c in PHONE else [c]) if (k := f"HD_{x.upper()}") in up), {})
     words = ["again", name, *([was["port"]] if "port" in was else [])] if was else ["start", name]
-    p = subprocess.run([sys.executable, os.path.join(HERE, START[c][0]), *words, *START[c][1:]], stdout=subprocess.PIPE, text=True)
+    p = subprocess.run([sys.executable, os.path.join(HERE, START[c][0]), *words, *START[c][1:]], env={**os.environ, "HD_PROMISE": promise}, stdout=subprocess.PIPE, text=True)
     if p.returncode:
         raise server.Failed(p.stdout.strip())
     by, which, account = re.search(r"\b(port|serial) (\S+) account (\S+)", p.stdout).groups()
     return {f"HD_{c.upper()}": json.dumps({by: which, "account": account})}
+
+
+def machine(c: str) -> str:
+    """What that client plays on: one phone for all of its kind, or a desktop of its own."""
+    return "phone" if c in PHONE else c
 
 
 def fails(said: str) -> list:
@@ -95,55 +101,75 @@ def main(asked: list) -> int:
         return code, said
 
     def serve(slugs: list, quests: str, said: dict, tell, over) -> int:
-        """One server's plays. Those on the phone first, one after another, then it is gone: another run may wait for it."""
-        code, up, logins = 0, {}, {}
-        try:
-            server.up(name, tree, quests, owner=os.getpid())
-            plays = [(s, x["id"], c) for s in slugs for x, c in plays_in(s, quests)]
-            on_phone = [p for p in plays if p[2] in PHONE]
-            looted = {s for s in slugs if any("loot" in upstream.shown([x]) for x, _ in plays_in(s, quests))}   # one on a desktop reads the loot tracker's scripts, whose order its recording shows
-            compared = {s for s in slugs if folder and quests == MODES[0] and any(x.get("recorded") for x, _ in plays_in(s, quests))}
-            left = [s for s, *_ in plays]
-            for n, (s, id, on) in enumerate(on_phone + [p for p in plays if p not in on_phone], 1):
-                if on_phone and n == len(on_phone) + 1:
+        """One server's plays, one client after another, as each scenario plays on one: those on the phone first, then it is gone, as another run may wait
+        for it. The server is brought up once Windows has the memory of a client, which stays this replay's until the server goes."""
+        plays = sorted(((s, x["id"], c) for s in slugs for x, c in plays_in(s, quests)), key=lambda p: (machine(p[2]) != "phone", machine(p[2])))
+        first, more = "phone" if machine(plays[0][2]) == "phone" else "desktop", 0
+        while True:
+            with memory.promised(first, name, more=more) as promise:
+                try:
+                    had = memory.unpromised(promise)
+                    server.up(name, tree, quests, owner=os.getpid())
+                    has = memory.unpromised(promise)
+                    if has >= memory.TAKES[first] + memory.SPARE:
+                        return play(plays, slugs, quests, said, tell, over, promise)
+                    more = min(max(had - has, 0), memory.SERVER)   # what the server took of Windows' memory: it goes, and waits for that too. The rest is others'
+                    print(f"the server left Windows {has:.1f} GB, too little for the {first}: it goes until there is more", file=sys.stderr, flush=True)
+                except server.Failed:   # a client that could not sign in says only that: the server's log, gone with it, has the reason
+                    with open(os.path.join(server.STATE, name, "failed-server.log"), "w") as f:
+                        f.write(server.logs(name))
+                    raise
+                finally:
+                    desktop.stop(name)
                     mobile.stop(name)
-                if fails(said[s]) and os.environ.get("HD_PREMISE"):   # a premise asks only whether anything of the change is refused
-                    continue
-                before = desktop.recordings(name) if s in looted else set()
-                up |= client(name, on, up)   # started when a scenario first needs it
-                one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), f"{s}/{id}@{on}"], env={**os.environ, **up}, stdout=subprocess.PIPE, text=True)
-                if s in looted:   # the logins it was played in
-                    logins.setdefault(s, set()).update(desktop.recordings(name) - before)
-                said[s] += one.stdout
-                tell(one.stdout)
-                code = one.returncode or code
-                if one.returncode == 1 and not fails(one.stdout):   # it ended on an error of its own: nothing was played
-                    raise server.Failed(f"verify.py could not play {s}/{id}")
-                if one.returncode not in (0, 1):   # what tells why goes with the clients, below
-                    said[s] += f"kept: {desktop.unanswered(name, one.stdout)}\n"
-                    break
-                left.remove(s)
-                if s not in {*left, *compared, *looted}:
-                    over(s, quests)
-            if code in (0, 1):   # what passed is compared whatever another change failed
-                read = [s for s in slugs if s in compared | looted]
-                passed = [s for s in read if not fails(said[s])]
-                texts, bad = desktop.transcripts(name, *[v["port"] for v in map(json.loads, up.values()) if "port" in v]) if passed else ({}, {})
-                for s, line in [*beside([s for s in passed if s in compared], list(texts.values()), bad), *ordered([s for s in passed if s in looted], logins, texts, bad)]:
-                    said[s] += line
-                    tell(line)
-                    code = 1 if fails(line) else code
-                for s in read:
-                    over(s, quests)
-            return code
-        except server.Failed:   # a client that could not sign in says only that: the server's log, gone with it, has the reason
-            with open(os.path.join(server.STATE, name, "failed-server.log"), "w") as f:
-                f.write(server.logs(name))
-            raise
-        finally:
-            desktop.stop(name)
-            mobile.stop(name)
-            server.down(name)
+                    server.down(name)
+
+    def play(plays: list, slugs: list, quests: str, said: dict, tell, over, promise: str) -> int:
+        code, up, logins, texts, bad, now = 0, {}, {}, {}, {}, ""
+        looted = {s for s in slugs if any("loot" in upstream.shown([x]) for x, _ in plays_in(s, quests))}   # one on a desktop reads the loot tracker's scripts, whose order its recording shows
+        compared = {s for s in slugs if folder and quests == MODES[0] and any(x.get("recorded") for x, _ in plays_in(s, quests))}
+        left = [s for s, *_ in plays]
+
+        def record() -> None:
+            """What RSProx recorded of the desktop that is up, for the changes that are compared and did not fail."""
+            if now != "phone" and any(s in compared | looted and not fails(said[s]) for s in slugs):
+                for known, new in zip((texts, bad), desktop.transcripts(name, *[v["port"] for v in map(json.loads, up.values()) if "port" in v])):
+                    known |= new
+        for s, id, on in plays:
+            if fails(said[s]) and os.environ.get("HD_PREMISE"):   # a premise asks only whether anything of the change is refused
+                continue
+            if now and machine(on) != now:   # the next one's memory is this one's: promised before it is free
+                record()
+                memory.owe(promise, "desktop")
+                (mobile if now == "phone" else desktop).stop(name)
+                up = {}
+            now = machine(on)
+            before = desktop.recordings(name) if s in looted else set()
+            up |= client(name, on, up, promise)   # started when a scenario first needs it
+            one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), f"{s}/{id}@{on}"], env={**os.environ, **up}, stdout=subprocess.PIPE, text=True)
+            if s in looted:   # the logins it was played in
+                logins.setdefault(s, set()).update(desktop.recordings(name) - before)
+            said[s] += one.stdout
+            tell(one.stdout)
+            code = one.returncode or code
+            if one.returncode == 1 and not fails(one.stdout):   # it ended on an error of its own: nothing was played
+                raise server.Failed(f"verify.py could not play {s}/{id}")
+            if one.returncode not in (0, 1):   # what tells why goes with the clients
+                said[s] += f"kept: {desktop.unanswered(name, one.stdout)}\n"
+                return code
+            left.remove(s)
+            if s not in {*left, *compared, *looted}:
+                over(s, quests)
+        record()   # what passed is compared whatever another change failed
+        read = [s for s in slugs if s in compared | looted]
+        passed = [s for s in read if not fails(said[s])]
+        for s, line in [*beside([s for s in passed if s in compared], list(texts.values()), bad), *ordered([s for s in passed if s in looted], logins, texts, bad)]:
+            said[s] += line
+            tell(line)
+            code = 1 if fails(line) else code
+        for s in read:
+            over(s, quests)
+        return code
 
     def ordered(slugs: list, logins: dict, texts: dict, bad: dict):
         """(change, line) for each change that reads the loot tracker's scripts: whether one was sent before the inventory of its tick."""

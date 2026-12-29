@@ -166,7 +166,7 @@ def start(name: str, browser: bool = False, who: str = "", sample: bool = False,
     stop(name, who=who)
     os.makedirs(d, exist_ok=True)
     try:
-        with alone(d) as lock, memory.starting("phone", name, who):
+        with memory.starting("phone", name, who), alone(d) as lock:
             boot(d, owner, lock)
             adb = mobile_login.device(read(d, "serial"))
             if sample:   # what the app asks the network for, from before it is installed: adbd as root, which drops its reverses, so first
@@ -223,24 +223,12 @@ def until(d: str, adb, what: str, done) -> None:
 
 @contextlib.contextmanager
 def alone(d: str):
-    """This mobile is the machine's one phone: the lock, which its emulator is to hold (`emulator`). It reads whose phone it is, the directory."""
+    """This mobile is the machine's one phone, once memory.py let it start: the lock, which its emulator is to hold (`emulator`). It reads whose phone it is, the directory."""
     with open(ONE_PHONE, "a+") as lock:
-        said = ""
-        while True:
-            free = room.taken(lock)
-            lock.seek(0)
-            up = lock.read()
-            if free:
-                break
-            if up and up != said:
-                (name, who), (mine, me) = (x.split("/")[-2:] for x in (up, d))
-                label = name + who.removeprefix("mobile").replace("-", " as ", 1)
-                if (me[7:] or mine) in facts.checks(who[7:] or name):   # it would wait for the run that waits for it
-                    raise Failed(f"the mobile of {label} is this run's own and one runs at a time: stack/mobile.py stop {label}, then again")
-                print(f"waits for the mobile of {label} to end", file=sys.stderr, flush=True)
-                said = up
+        while not room.taken(lock):   # the last one's processes are ending
             time.sleep(1)
-        if up:
+        lock.seek(0)
+        if up := lock.read():
             end(up)   # its launcher was killed: Windows leaves the emulator that started
         lock.truncate(0)
         lock.write(d)

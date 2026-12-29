@@ -106,12 +106,24 @@ class Land(Sandbox):
         self.land("--deploy", "server")   # its deploy needs what is gone
         self.assertEqual(len((self.d / "checked").read_text().split()), 2)
 
-    def test_a_replay_is_told_that_it_is_a_landings(self):   # its clients start before a check's (stack/memory.py)
-        self.write_config(replay='echo "${HD_LANDING:-check}" >> "$SANDBOX/told"; exit 75; :')
+    def test_a_build_and_a_replay_stand_where_their_change_does(self):
+        """Its best tier as hd sorts, a landing first, then what something waits for; a check's file in the queue is gone with it."""
+        self.write_config(replay='echo "$HD_PLACE" >> "$SANDBOX/told"; exit 75; :')
         self.passed("x", code_txt="two\n")
         self.land("x", "--check", ok=75)
         self.land("x", ok=75)
-        self.assertEqual(["check", "1"], (self.d / "told").read_text().split())
+        self.change("y", priority="P1", deps="x")
+        self.land("x", "--check", ok=75)
+        told = [x.split() for x in (self.d / "told").read_text().splitlines()]
+        self.assertEqual([["P2", "1", "1"], ["P2", "0", "1"], ["P1", "1", "0"]], [x[:3] for x in told])
+        self.assertEqual(sorted(x[3] for x in told), [x[3] for x in told])
+        self.assertEqual([], list((self.d / "slots/queue").iterdir()))
+
+    def test_a_package_waits_for_its_members(self):
+        self.change("x", feature="feat/x")
+        self.change("y")
+        script = f"import sys; sys.path.insert(0, {str(ROOT / 'harness')!r}); import facts; c = facts.config(); print(*[facts.turn(c, facts.changes(c), [s], False)[:6] for s in ('x', 'y', 'none')], sep='|')"
+        self.assertEqual("P2 1 0|P2 1 1|P2 1 1", subprocess.run([sys.executable, "-c", script], env=self.env, capture_output=True, text=True).stdout.strip())
 
     def test_a_replay_is_told_where_the_passes_of_its_tree_are(self):
         self.write_config(replay='echo "$HD_TREE $HD_PASSED" >> "$SANDBOX/told"; exit 75; :')

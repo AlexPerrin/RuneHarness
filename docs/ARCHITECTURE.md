@@ -515,6 +515,12 @@ recorded, whatever the package's step (`bots` in hd.yaml: the logins left out), 
 change is marked ready only once it names what refuses the same finding next time, `hd ready --next`, kept as `refused_by` in its `change.md`. A comment
 that a card at the same head already posted, word for word, is read back and not posted again.
 
+A red check stops the publish, the approval kept, unless it is red by main's move (`publish.moved`). Upstream's formatting job checks each
+file of the merge it checked out that differs from main as it is when the job runs, so what main rewrote after that merge was made
+counts as the PR's; run again it checks the same merge. It is passed over when none of the files it names is changed by that merge, main has changed
+each since the merge's base, and `format` leaves the files the merge changes as they are, since GitHub keeps only the first ten names. The output says of each
+red check what was seen, and the step's log keeps what was passed over.
+
 While a PR a package builds on is open (`facts.depends`: the nearest, those no other of them builds on), the publish
 writes what opens its body, never `pr-body.md`, where such an opening is left out: the PRs it depends on, and, where they are of its own
 repo, the link `/pull/<its number>/files/<facts.joint>..<head>` (`publish.own`). A new PR opens without the link, and the `edit`

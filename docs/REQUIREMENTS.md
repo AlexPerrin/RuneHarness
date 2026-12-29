@@ -150,7 +150,7 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   the logins `hd.yaml` names, which only report; the driver triages it as a finding, an ask of the user, or an acknowledgement;
   a finding is a new change of the PR's feature carrying it as a criterion, which lands on staging before the PR is
   packaged again; one comment per published head answers every finding; CI is never re-run at a head but by the
-  user's word.
+  user's word. A check that is red only because upstream main moved after the merge it checked was made is not the package's: the publish says so and goes on.
 - **A4** A question to the user carries typed options, each with its effect (a dependency, a waived or added criterion, an
   accepted difference, a close, a repo move, an act only the user may take); the decision takes one option or several
   and applies each effect. A run names its recommended option; an internal one (a dependency, a waived or added criterion,

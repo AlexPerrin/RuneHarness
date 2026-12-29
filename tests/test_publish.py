@@ -57,7 +57,9 @@ if url.endswith("/issues/7/comments") and method == "POST":
 if "/issues/7/comments?per_page=100&page=" in url: n = 100 * int(url.rsplit("=", 1)[1]); out(200, s["comments"][n - 100:n])
 if "/issues/7/comments?per_page=100&since=" in url: out(200, s["comments"])
 if "/pulls/7/comments?" in url: out(200, [])
-if "/check-runs" in url: out(200, {"check_runs": [{"name": "build", "status": "completed", "conclusion": s["check"]}]})
+if "/check-runs?" in url: out(200, {"check_runs": [{"id": 5, "name": "build", "status": "completed", "conclusion": s["check"]}]})
+if "/check-runs/5/annotations" in url: out(200, s.get("annotations", []))
+if url.endswith("/actions/jobs/5/logs"): out(200, s["log"]) if "log" in s else out(404, {})
 if url.endswith("/status"): out(200, {"statuses": []})
 if url == "graphql": next(p for p in (s["pr"], *s.get("parts", {}).values()) if p["node_id"] == data["variables"]["id"])["draft"] = False; out(200, {"data": {}})
 out(404, {})
@@ -254,6 +256,77 @@ class Publish(Sandbox):
         self.assertIn("published", self.hd("publish", "feat/x"))
         self.assertEqual([w[0] for w in self.github()["writes"]], ["POST", "POST"])   # the PR was opened once
         self.assertEqual(self.github()["comments"], [])
+
+    def test_a_check_red_by_mains_move_alone_does_not_stop_the_publish_and_any_other_red_does(self):
+        # the formatter of this world: a file that holds "loose" is not formatted
+        (self.d / "format").write_text("""#!/bin/sh
+[ -e "$SANDBOX/no-format" ] && { echo "could not run: no java"; exit 75; }
+c=$1; shift 2; export GIT_INDEX_FILE=$SANDBOX/format-index; git read-tree "$c"
+for f; do b=$(git show "$c:$f" | sed s/loose/tight/ | git hash-object -w --stdin); git update-index --cacheinfo "100644,$b,$f"; done
+git write-tree
+""")
+        self.write_config(format=f"sh {self.d}/format")
+        up = self.d / "up"
+        sh(self.d, "git", "clone", "-q", "server-up.git", "up", env=self.env)
+
+        def main_moves(**files):
+            for n, text in files.items():
+                (up / n.replace("_", ".")).write_text(text)
+            sh(up, "git", "add", ".", env=self.env)
+            sh(up, "git", "commit", "-qm", "main moves", env=self.env)
+            sh(up, "git", "push", "-q", "origin", "HEAD:main", env=self.env)
+        main_moves(old_kt="loose\n", still_kt="loose\n")
+        head = self.package()
+        self.assertIn("red only for files that main changed while it ran", self.hd("card", "feat/x"))
+        self.hd("approve", "feat/x", head[:7])
+
+        def merge(own="1\n"):   # what GitHub made of the head and main, and the job checks out
+            sh(up, "git", "fetch", "-q", self.server, head, env=self.env)
+            sh(up, "git", "checkout", "-q", "--detach", base, env=self.env)
+            sh(up, "git", "merge", "-q", "--no-ff", "--no-commit", head, env=self.env)
+            (up / "a.txt").write_text(own)
+            sh(up, "git", "add", ".", env=self.env)
+            sh(up, "git", "commit", "-qm", "merge", env=self.env)
+            at = sh(up, "git", "rev-parse", "HEAD", env=self.env)
+            sh(up, "git", "push", "-q", "-f", "origin", "HEAD:refs/pull/7/merge", env=self.env)
+            sh(up, "git", "checkout", "-q", "main", env=self.env)
+            return at
+        base = sh(up, "git", "rev-parse", "HEAD", env=self.env)
+        clean, loose = merge(), merge("loose\n")
+        sh(up, "git", "push", "-q", "origin", f"{clean}:refs/pull/8/merge", env=self.env)
+        main_moves(old_kt="tight\n")
+        note = lambda path, message="Not formatted. Run it.": {"annotation_level": "failure", "path": path, "message": message}
+        exit1 = note(".github", "Process completed with exit code 1.")
+
+        def publishes(at, *notes, log=True):
+            g = self.github() if (self.d / "github.json").exists() else {"pr": None, "comments": [], "writes": []}
+            g.pop("log", None)
+            g |= {"check": "failure", "annotations": [exit1, *notes]} | ({"log": f"fetch origin +{at}:refs/remotes/pull/7/merge\n"} if log else {})
+            (self.d / "github.json").write_text(json.dumps(g))
+            return self.hd("publish", "feat/x")
+        old = note("old.kt")
+        for why, said in {
+            "names no file": publishes(clean),
+            "GitHub did not give what it said": publishes(clean, old, log=False),
+            "the package's: a.txt": publishes(clean, old, note("a.txt")),
+            "as main had them": publishes(clean, old, note("still.kt")),
+            "red: build: failure\n": publishes(clean, note("old.kt", "error: cannot find symbol")),
+            "and the package's: a.txt": publishes(loose, old),   # past the names GitHub kept
+        }.items():
+            with self.subTest(why):
+                self.assertIn("red: build: failure" if why == "names no file" else why, said)
+                self.assertRegex(said, "stopped: CI at .* failed: build")
+        (self.d / "no-format").write_text("")
+        said = publishes(clean, old)
+        self.assertIn("could not be read: could not run: no java", said)
+        self.assertIn("stopped", said)
+        (self.d / "no-format").unlink()
+        self.assertEqual(len(self.github()["writes"]), 1)   # the PR, and nothing since
+        said = publishes(clean, old)
+        self.assertIn(f"red: build: not the package's: it checked {clean[:9]}", said)
+        self.assertIn("(old.kt)", said)
+        self.assertIn("published", said)
+        self.assertEqual([w[1] for w in self.github()["writes"]][1:], ["graphql"])   # ready, and no other act
 
     def test_a_refused_write_spends_the_approval(self):
         head = self.package()

@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import time
 
@@ -91,15 +92,15 @@ def comments(upstream: str, number: int) -> list:
 
 
 def checks(upstream, sha) -> list | None:
-    """The latest check run per name at sha plus the commit statuses, as {name, status, conclusion}; None when unknown."""
+    """The latest check run per name at sha plus the commit statuses, as {id, name, status, conclusion}, a status with no id; None when unknown."""
     runs, st = gh(f"repos/{upstream}/commits/{sha}/check-runs?per_page=100"), gh(f"repos/{upstream}/commits/{sha}/status")
     if runs is None or st is None:
         return None
     out = {}
     for r in runs["check_runs"]:   # newest first
-        out.setdefault(r["name"], {"name": r["name"], "status": r["status"], "conclusion": r["conclusion"]})
+        out.setdefault(r["name"], {"id": r["id"], "name": r["name"], "status": r["status"], "conclusion": r["conclusion"]})
     for x in st["statuses"]:
-        out.setdefault(x["context"], {"name": x["context"], "status": "completed" if x["state"] != "pending" else "in_progress", "conclusion": x["state"]})
+        out.setdefault(x["context"], {"id": None, "name": x["context"], "status": "completed" if x["state"] != "pending" else "in_progress", "conclusion": x["state"]})
     return list(out.values())
 
 
@@ -248,7 +249,7 @@ def render(db, c, repos) -> str:
         line = {"push": lambda: f"push {s['head'][:7]} → fork {s['branch']}: {s['own']}",
                 "pr": lambda: f"open draft PR {s['branch']} → main   ── title ──  {x['title']}\n── body ──\n{x['body'].rstrip()}",
                 "edit": lambda: "edit body: the link to its own changes, which it opened without, with its number" if not s["pr"] else f"edit title/body   ── title ──  {x['title']}\n── body ──\n{x['body'].rstrip()}",
-                "ci": lambda: f"CI at {s['head'][:7]}",
+                "ci": lambda: f"CI at {s['head'][:7]}" + (" (a formatting check red only for files that main changed while it ran does not stop it)" if repos[s["repo"]].format else ""),
                 "comment": lambda: f"comment   ── text ──\n{x['comment']}",
                 "ready": lambda: "ready for review",
                 "close": lambda: "close the PR",
@@ -278,7 +279,7 @@ class Refused(Exception):
 
 def publish(db, card_id: int, repos: dict) -> str:
     """Each publish_step with done_at NULL, in order, with the card's texts, on its package's repo. ci: wait until every
-    check at the head concluded; a failure → stop, the approval kept. A write
+    check at the head concluded; a failure of the package's (moved) → stop, the approval kept. A write
     refused → approval spent, stop. A read unknown (quota) → stop with no step done; run again, it goes on. Returns what happened, one line."""
     c = db.execute("SELECT * FROM card WHERE id=?", (card_id,)).fetchone()
     steps, t = json.loads(c["steps_json"]), json.loads(c["texts_json"])
@@ -366,9 +367,53 @@ def ci(head, T) -> dict | None:
         if runs is None:
             return None
         if runs and all(r["status"] == "completed" for r in runs):
-            failed = [r["name"] for r in runs if r["conclusion"] not in ("success", "skipped", "neutral")]
-            return {"ok": not failed, "failed": failed, "checks": [r["name"] for r in runs]}
+            failed, passed_over = [], {}
+            for r in runs:
+                if r["conclusion"] not in ("success", "skipped", "neutral"):
+                    by_move, saw = moved(T, r)
+                    print(f"red: {r['name']}: {saw}", flush=True)   # at once: a later step may stop
+                    if by_move:
+                        passed_over[r["name"]] = saw
+                    else:
+                        failed.append(r["name"])
+            return {"ok": not failed, "failed": failed, "checks": [r["name"] for r in runs], "passed_over": passed_over}
         wait(30)
+
+
+def moved(T, r) -> tuple:
+    """(whether a red check is so only because upstream main moved after the merge it checked was made, what was seen). Upstream's
+    formatting job checks each file of that merge that differs from main as it is when the job runs: one that main has rewritten since counts
+    as the PR's. GitHub keeps ten of the names, so that none of the package's files is among the rest is asked of the repo's `format`."""
+    if not (r["id"] and T.format):
+        return False, r["conclusion"]
+    said, (status, _, log) = gh(f"repos/{T.upstream}/check-runs/{r['id']}/annotations?per_page=100"), transport("GET", f"repos/{T.upstream}/actions/jobs/{r['id']}/logs")
+    if said is None or status != 200:
+        return False, f"{r['conclusion']}; GitHub did not give what it said"
+    said = [a for a in said if a["annotation_level"] == "failure" and a["path"] != ".github"]   # there: the step's exit code
+    files, at = {a["path"] for a in said}, re.search(r"\+([0-9a-f]{40}):refs/remotes/pull/\d+/merge\b", log)
+    if not (files and at and all(a["message"].startswith("Not formatted") for a in said)):
+        return False, r["conclusion"]
+    merge, main = at[1], T.base.split("/")[2]
+    names = lambda *revs: set(facts.git(T.path, "diff", "--name-only", "--no-renames", *revs).splitlines())
+    some = lambda fs: ", ".join(sorted(fs)[:3]) + (f" and {len(fs) - 3} more" if len(fs) > 3 else "")
+    try:
+        facts.git(T.path, "fetch", "-q", main)
+        facts.git(T.path, "fetch", "-q", main, merge)
+        base = facts.git(T.path, "rev-parse", f"{merge}^1")
+        if ours := files & names(base, merge):
+            return False, f"not formatted, and the package's: {some(ours)}"
+        if still := files - names(base, T.base):
+            return False, f"not formatted, not the package's, and as main had them at {base[:9]}: {some(still)}"
+        own = sorted(names("--diff-filter=d", base, merge))
+        f = subprocess.run(f"{T.format} {merge} {merge} {shlex.join(own)}", shell=True, cwd=T.path, capture_output=True, text=True, env={**os.environ, "HD_ROOT": ROOT})
+        if f.returncode:
+            return False, f"it names none of the package's files, and whether they are formatted could not be read: {(f.stdout + f.stderr).strip()[-200:]}"
+        if ours := names(merge, f.stdout.split()[-1]):
+            return False, f"not formatted, and the package's: {some(ours)}"
+    except facts.GitError as e:
+        return False, f"{r['conclusion']}; {e}"
+    return True, (f"not the package's: it checked {merge[:9]}, a merge into main at {base[:9]}, against a later main, which has changed the files "
+                  f"it names since ({some(files)}); the package's own are formatted")
 
 
 def read(url):

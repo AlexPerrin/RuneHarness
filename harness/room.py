@@ -1,4 +1,4 @@
-"""The machine kept usable (docs/ARCHITECTURE.md "Land"): builds run one a slot, nothing of a build outlives the process that
+"""The machine kept usable (docs/ARCHITECTURE.md "Land"): what waits goes in one order, builds run one a slot, nothing of a build outlives the process that
 started it, a build is killed when the whole machine stalls for memory, and none starts while the disk is low. Nothing is
 limited in how much it takes."""
 import contextlib
@@ -93,6 +93,60 @@ def taken(f) -> bool:
         return False
 
 
+LAST = "P2 1 1"   # where one stands that land.py did not place (facts.turn): a check of the middle tier nothing waits for
+
+
+def queue(what: str) -> list:
+    """What waits for it, or is recorded under that name, the first to go first: file names, each `<what> <its place> <its process> <words>`. One whose
+    process has ended is none."""
+    d, out = os.path.join(slots(), "queue"), []
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else ():
+        if f.startswith(f"{what} "):
+            pid, start = f.split(" ")[5:7]
+            if store.pid_start(int(pid)) == int(start):
+                out.append(f)
+            else:
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(f"{d}/{f}")
+    return out
+
+
+def words(f: str) -> list:
+    return f.split(" ")[7:]
+
+
+@contextlib.contextmanager
+def queued(what: str, *said, place: str = ""):
+    """In the queue until it is left, however the process ends. Yields what gives its file name there as of now: it stands where the best stands that
+    waits for a lock it holds (HD_HOLDS), or a better one would wait for all that goes before this."""
+    d, own, at = os.path.join(slots(), "queue"), place or os.environ.get("HD_PLACE") or f"{LAST} {time.time_ns()}", ""
+    os.makedirs(d, exist_ok=True)
+
+    def mine() -> str:
+        nonlocal at
+        best = min([own, *(" ".join(f.split(" ")[1:5]) for x in os.environ.get("HD_HOLDS", "").split() for f in queue(x))])
+        now = " ".join([what, best, str(os.getpid()), str(store.pid_start(os.getpid())), *said])
+        if not at:
+            open(f"{d}/{now}", "w").close()
+        elif now != at:
+            os.rename(f"{d}/{at}", f"{d}/{now}")
+        at = now
+        return now
+    try:
+        mine()
+        yield mine
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(f"{d}/{at}")
+
+
+def wait(what: str, free) -> None:
+    """Until this is the first that waits for it and free() takes it."""
+    with queued(what) as mine:
+        while not (mine() == queue(what)[0] and free()):
+            time.sleep(1)
+
+
 def slices() -> str:
     me = os.getuid()
     return f"/sys/fs/cgroup/user.slice/user-{me}.slice/user@{me}.service/app.slice"
@@ -159,8 +213,7 @@ def build(cfg):
     os.makedirs(d, exist_ok=True)
     with contextlib.ExitStack() as files:
         fs = [files.enter_context(open(os.path.join(d, f"build.{i}.lock"), "a")) for i in range(1, cfg.builds + 1)]   # v9's builds lock them too
-        while not any(taken(f) for f in fs):
-            time.sleep(1)
+        wait("build", lambda: any(taken(f) for f in fs))
         if why := low(cfg):   # as it is now, after the wait
             raise CouldNotRun(why)
         sweep()

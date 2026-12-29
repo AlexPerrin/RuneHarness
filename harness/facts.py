@@ -805,3 +805,12 @@ def order(all: dict) -> list:
                     best[d], moved = best[c.slug], True
     rank = lambda c: 0 if c.repo.key == "harness" else 1 if c.members else 2
     return [(best[c.slug], c) for c in sorted(all.values(), key=lambda c: (rank(c), best[c.slug], c.slug))]
+
+
+def turn(cfg: Config, all: dict, slugs, lands: bool) -> str:
+    """Where what is done for these changes stands among all that waits on this machine (room.queue), as text that sorts: their best tier, as
+    `order` has it, a landing first, then one that something open waits for, then the one that began first. What is for no change is of the middle tier."""
+    both = {**packages(cfg, all), **all}
+    waited = {s for c in both.values() if not c.closed for s in (*c.deps, *c.members)}
+    tier = min((t for t, c in order(both) if c.slug in slugs), default="P2")
+    return f"{tier} {int(not lands)} {int(not waited & set(slugs))} {time.time_ns()}"

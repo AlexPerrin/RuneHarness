@@ -200,8 +200,9 @@ def claim(name: str, who: str, owner: str, script: str) -> tuple:
     raise Failed("no free desktop instance")
 
 
-def account_of(name: str, n: str) -> str:
-    return f"h{int(hashlib.sha1(name.encode()).hexdigest(), 16) % 10**9:09d}{n}"   # a login name takes 12; digits only: letters of a hash can spell a word Central's list refuses (a55)
+def account_of(name: str, n: str, admin: bool) -> str:
+    """An ordinary start never meets the administrator's account, which the desktop of that number before it may have had."""
+    return f"h{int(hashlib.sha1((name + ' admin' * admin).encode()).hexdigest(), 16) % 10**9:09d}{n}"   # a login name takes 12; digits only: letters of a hash can spell a word Central's list refuses (a55)
 
 
 def start(name: str, admin: bool = False, who: str = "", script: str = "") -> tuple:
@@ -227,7 +228,8 @@ def started(name: str, admin: bool, who: str, script: str) -> tuple:
         store.sweep(int(script.split()[0]))
     n, d = claim(name, who, owner, script)
     try:
-        account = account_of(name, n)
+        account = account_of(name, n, admin)
+        open(f"{d}/account", "w").write(account)
         session, character = sign_in(state, on["hd.https"], account)
         if admin:   # read at the login
             server.sql(name, f"update accounts set rights = 'ADMINISTRATOR' where lower(account_name) = '{account}'")
@@ -256,10 +258,11 @@ def again(name: str, port: str, admin: bool = False) -> tuple:
     """That desktop as at its first login: logged out, its character gone, logged in to a new one. One that then does not show
     what it showed at first (a setting the client keeps, as the window mode) ends, its recordings kept, and another starts."""
     n = str(desktop_login.split(port)[0] - 7779)
-    d, account = f"{DESK}/run/{n}", account_of(name, n)
+    d = f"{DESK}/run/{n}"
     who, script = next(((by, script) for m, its, by, _, script in every() if (m, its) == (n, name)), (None, ""))
     if who is None or not desktop_login.there(port):
         raise Failed(f"no desktop of {name} on {port}")
+    account = open(f"{d}/account").read()
     got = desktop_login.act(port, "logout")
     if got == "LOGIN_SCREEN":
         while not server.sql(name, FORGET.format(account)):

@@ -56,6 +56,44 @@ class Room(unittest.TestCase):
         t.join(10)
         self.assertTrue(inside.is_set())
 
+    def test_the_slot_goes_to_the_best_place_and_a_dead_process_has_none(self):
+        """The waits of 2026-12-29: three tidy-ups that came later were built before the fix of a P1."""
+        built, ts, waits = [], [], lambda: len(room.queue("build"))
+
+        def one(place):
+            with room.build(CFG):
+                built.append(place)
+
+        def come(place):
+            n = waits()
+            with mock.patch.dict(os.environ, HD_PLACE=place):
+                ts.append(threading.Thread(target=one, args=(place,)))
+                ts[-1].start()
+                self.until(lambda: waits() == n + 1)
+        script = f"import sys; sys.path.insert(0, {os.path.join(ROOT, 'harness')!r}); import room; room.wait('build', lambda: False)"
+        with room.build(CFG):
+            with subprocess.Popen([sys.executable, "-c", script], env={**os.environ, "HD_PLACE": "P0 0 0 1"}) as p:
+                self.until(lambda: waits() == 1)
+                for place in ("P3 1 1 10", "P1 1 1 13", "P1 1 1 12", "P1 1 0 14", "P1 0 1 15"):
+                    come(place)
+                self.assertTrue(room.queue("build")[0].startswith("build P0 0 0 1 "))
+                p.kill()
+        for t in ts:
+            t.join(30)
+        self.assertEqual(["P1 0 1 15", "P1 1 0 14", "P1 1 1 12", "P1 1 1 13", "P3 1 1 10"], built)
+
+    def test_what_holds_a_lock_stands_where_the_best_that_waits_for_it_does(self):
+        """A P3 landing whose build let every P2 check go first held up the P1 landing behind it."""
+        with mock.patch.object(land, "STATE", os.environ["HD_SLOTS"]), mock.patch.dict(os.environ, HD_PLACE="P3 0 1 10", HD_HOLDS=""), land.only_one("land.fork"):
+            with room.queued("build") as mine, room.queued("build", place="P2 1 1 11") as check:
+                check = check()
+                self.assertEqual([check, mine()], room.queue("build"))
+                with room.queued("land.fork", place="P1 0 1 12"):
+                    self.assertTrue(mine().startswith("build P1 0 1 12 "))
+                    self.assertEqual([mine(), check], room.queue("build"))
+                mine()   # as each look does
+                self.assertEqual([check, mine()], room.queue("build"))
+
     def test_a_build_takes_its_daemons_with_it_and_has_no_limit(self):
         with room.build(CFG) as scope:
             pid = int(land.run("setsid sleep 300 >/dev/null 2>&1 & echo $!; cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max >&2", "/tmp", scope).split()[0])

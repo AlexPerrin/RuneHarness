@@ -280,9 +280,10 @@ them, since another run may wait for it. The results are printed in the order th
 another left on the account. Before a scenario plays on a client an earlier one played on:
 
 - `stack/desktop.py again <name> <port>` puts back what the client keeps itself (its window mode, by which the server picks the
-  gameframe, and its camera), logs it out (an administrator the server keeps in for a fight is first moved out of it), closes the chatbox the client keeps at its
+  gameframe, and its camera), logs it out (an administrator the server keeps in for a fight is first moved out of it, and asked again once the client has loaded the map there: one logged out
+  while it loads a map stays in a game with no server until it calls the connection lost), closes the chatbox the client keeps at its
   login screen (its scripts run once more at the next login and would send a chat filter; `/chatbox/closed` of stack/DevtoolsOwner.java), removes its character once the logout's save is written (the account keeps its
-  rights; all else the server holds of a player goes with the character) and logs it in to a new one: 5 to 7 s, where a start is 25 to 45. A server command that did the same would have to name each thing a player holds, and miss the next one added.
+  rights; all else the server holds of a player goes with the character) and logs it in to a new one, from the notice such an end leaves too (`/login/page` says which page the client is on and what it reads, as a failed login does): 5 to 7 s, where a start is 25 to 45. A server command that did the same would have to name each thing a player holds, and miss the next one added.
   What the client shows then is compared with what it showed at its first login (`first` in its directory: window mode, camera,
   interfaces, tile). One that differs, or could not log out, ends with its recordings kept, and another desktop starts.
   RSProx decodes the cache anew at each login, 200 MB more held each time; stack/DevtoolsOwner.java gives each login the first one decoded, so a

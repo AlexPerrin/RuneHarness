@@ -829,6 +829,26 @@ class Stack(unittest.TestCase):
             with mock.patch.multiple(login, call=call, state=state, ask=mock.DEFAULT), mock.patch.object(login.time, "sleep"):
                 self.assertEqual("LOGIN_SCREEN", login.logout("7780-k"))
             self.assertEqual((asks, moves), (did.count("invoke_menu_action"), did.count(login.AWAY)))
+            self.assertEqual(moves, sum(x == login.AWAY and y == "wait_for" for x, y in zip(did, did[1:])))   # logged out while its client loads the map there, it was back in a game with no server
+
+    def test_a_login_closes_the_notice_the_last_session_left_and_a_failed_one_says_what_the_page_reads(self):
+        login = desktop.desktop_login
+        lost, play, kicked = "9\nUnexpected server response", "10\nLoaded world map", "24\nYou were disconnected from the server."
+        for pages, submits, enters, want in (
+                ([play], True, 1, "LOGGED_IN"),
+                ([lost, play], True, 2, "LOGGED_IN"),
+                ([kicked], True, 1, "FAILED: Enter does not close login page 24 | You were disconnected from the server."),   # a click alone does
+                ([play], False, 1, "FAILED: Enter started no login: login page 10 | Loaded world map")):
+            keys, at = [], list(pages)
+
+            def call(port, name, key):   # Enter closes a notice, or is the one key of Play
+                keys.append(at[0])
+                if len(at) > 1:
+                    at.pop(0)
+            with mock.patch.multiple(login, call=call, ask=lambda port, path: at[0], inventory=lambda port: "LOGGED_IN",
+                                     state=lambda port: {"gameState": "LOGGED_IN" if submits and keys[-1:] == [play] else "LOGIN_SCREEN"}):
+                self.assertEqual(want, login.act("7780-k", "login"))
+            self.assertEqual(enters, len(keys))
 
     def test_a_scenario_logs_out_in_the_middle_and_goes_on_as_the_same_character(self):
         listed = {"tools": json.load(open(os.path.join(verify.ROOT, "mcp", "devtools-snapshot.json")))["tools"]}

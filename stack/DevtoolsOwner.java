@@ -21,6 +21,7 @@
 // GET /chatbox/closed closes and unloads the chatbox of a client at its login screen. The client keeps the gameframe it had until
 // the next login replaces it, and runs its scripts there once more with the vars cleared: a chatbox left with a dialogue open, or
 // noted in another window mode, then sets the private chat filter to those vars' 0, which the server takes for the player's choice.
+// GET /login/page answers the number of the login page the client is on and what it reads, a line each.
 //
 // A test desktop opens no URL (Privacy: no desktop contacts Jagex or RuneScape, not even through the user's browser): the
 // client's refusal pages have buttons that open secure.runescape.com, the game client through java.awt.Desktop.browse and
@@ -113,8 +114,61 @@ public final class DevtoolsOwner extends HttpServerProvider
 		});
 	}
 
-	/** Answers once the act has run on the client's thread: 200, or 500 and why not. */
+	/** The number of the login page the client is on and what it reads, a line each. */
+	static void page(HttpExchange x) throws IOException
+	{
+		StringBuilder said = new StringBuilder();
+		onClient(x, (api, client) ->
+		{
+			said.append(api.getMethod("getLoginIndex").invoke(client));
+			for (java.lang.reflect.Field f : client.getClass().getClassLoader().loadClass(LoginPage.holder(client.getClass())).getDeclaredFields())
+			{
+				if (f.getType() == String.class && java.lang.reflect.Modifier.isStatic(f.getModifiers()))
+				{
+					f.setAccessible(true);
+					String text = f.get(null) == null ? "" : ((String) f.get(null)).trim();
+					said.append(text.contains(" ") ? "\n" + text : "");   // one word is what was typed, or the characters a field takes
+				}
+			}
+		}, said);
+	}
+
+	/** A class of its own: ASM is not exported to this one's until premain has run. */
+	static final class LoginPage
+	{
+		/** The class whose field the page's number is. What the page reads is in its other fields, whose names each client build changes. */
+		static String holder(Class<?> client) throws IOException
+		{
+			String[] holder = {null};
+			try (InputStream b = client.getResourceAsStream("/" + client.getName().replace('.', '/') + ".class"))
+			{
+				new ClassReader(b.readAllBytes()).accept(new ClassVisitor(NoBrowser.API)
+				{
+					@Override
+					public MethodVisitor visitMethod(int acc, String n, String desc, String sig, String[] ex)
+					{
+						return !n.equals("getLoginIndex") ? null : new MethodVisitor(NoBrowser.API)
+						{
+							@Override
+							public void visitFieldInsn(int op, String owner, String f, String of)
+							{
+								holder[0] = owner.replace('/', '.');
+							}
+						};
+					}
+				}, 0);
+			}
+			return holder[0];
+		}
+	}
+
 	static void onClient(HttpExchange x, Act act) throws IOException
+	{
+		onClient(x, act, new StringBuilder("done"));
+	}
+
+	/** Answers once the act has run on the client's thread: 200 and what it said, or 500 and why not. */
+	static void onClient(HttpExchange x, Act act, CharSequence said) throws IOException
 	{
 		String failed;
 		try
@@ -148,7 +202,7 @@ public final class DevtoolsOwner extends HttpServerProvider
 		{
 			failed = "" + e;
 		}
-		answer(x, failed.isEmpty() ? 200 : 500, "text/plain", (failed.isEmpty() ? "done" : "not done: " + failed).getBytes(StandardCharsets.UTF_8));
+		answer(x, failed.isEmpty() ? 200 : 500, "text/plain", (failed.isEmpty() ? "" + said : "not done: " + failed).getBytes(StandardCharsets.UTF_8));
 	}
 
 	public static void premain(String args, Instrumentation inst) throws Exception
@@ -374,6 +428,7 @@ public final class DevtoolsOwner extends HttpServerProvider
 		{
 			s.createContext("/window/fixed", DevtoolsOwner::fixed);
 			s.createContext("/chatbox/closed", DevtoolsOwner::closed);
+			s.createContext("/login/page", DevtoolsOwner::page);
 		}
 		return s;
 	}

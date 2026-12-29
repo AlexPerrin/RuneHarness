@@ -753,6 +753,20 @@ class Publish(Sandbox):
         self.assertIn("members not landed: server-7-c900", self.next("pr-feat-x-server"))
         self.assertNotIn("triage", self.hd())
 
+    def test_a_finding_names_what_refuses_it_next_time_before_it_is_ready(self):
+        self.package()
+        self.change("x2")
+        self.commit("x2", two="2\n")
+        self.hd("ready", "x2")   # no finding: nothing is asked
+        import store
+        store.connect(str(self.d / "state/hd.db")).execute("INSERT INTO finding(comment_id, repo, pr, triage, change) VALUES (900, 'o/r', 7, 'finding', 'x2')")
+        self.assertIn("answers a finding", self.hd("ready", "x2", ok=1))
+        for bad in ("nothing", "none:", "scenario: no-such"):
+            self.assertIn("--next is", self.hd("ready", "x2", "--next", bad, ok=1))
+        self.hd("ready", "x2", "--next", "rule: upstream/lazy")
+        self.assertIn("refused_by: 'rule: upstream/lazy'", (self.d / "changes/x2/change.md").read_text())
+        self.hd("ready", "x2")   # said once
+
     def test_a_bots_review_is_triaged_whatever_the_package_waits_for_and_a_reporters_never(self):
         head = self.package()
         self.hd("card", "feat/x")

@@ -410,9 +410,11 @@ def scoped(w: str, c, at: str) -> None:
             raise Refused([(f"scope/path", f"{c.slug}: {f} is outside what the criteria let this change touch ({', '.join(allowed)})") for f in out])
 
 
-def upstreams(w: str, c, at: str) -> None:
-    """A change with a feature goes upstream: what its text alone shows of upstream's rules refuses it, before the merge."""
-    if c.feature and c.repo.gamevals and (rows := upstream.text(c.repo, at, since(c, live := git(w, "rev-parse", "HEAD")), live, ids.upstream_tool(w))):
+def upstreams(w: str, c, at: str, live: str = "", base: str = "") -> None:
+    """A change with a feature goes upstream: what its text alone shows of upstream's rules refuses it, before anything is built. live and
+    base are a package's, whose worktree holds nothing of live and whose members may have landed before a rule was written: base is what its own lines are told from."""
+    live = live or git(w, "rev-parse", "HEAD")
+    if c.feature and c.repo.gamevals and (rows := upstream.text(c.repo, at, base or since(c, live), live, ids.upstream_tool(w))):
         raise Refused(rows)
 
 
@@ -437,6 +439,7 @@ def alone(cfg, c) -> str:
         base = facts.told_from(repo, head, *(at for _, at in facts.beneath(cfg, every, c)))
         w = worktree(repo, f"check-{c.slug}", head, [c.slug])
         try:
+            upstreams(w, c, head, facts.live_commit(repo), base)
             once(repo, w, facts.ALONE, repo.alone or checking(repo, base), room.build(cfg), HD_LIVE=facts.live_commit(repo), HD_BASE=base, HD_UPSTREAM=repo.upstream)
         except Refused as e:
             if (r := facts.ready(c)) and r.commit == head == facts.tip(c):

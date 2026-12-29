@@ -1,6 +1,6 @@
 ---
 name: pr-text
-description: "Write or judge a package's texts against its commit: a PR's title, body and comment, or a release's notes. A judge reads the package's standing criteria by it: claims, one-change, no-deferral, net-change; notes-needs and notes-changes for a release."
+description: "Write or judge a package's texts against its commit: a PR's title, body and comment, or a release's notes. A judge reads the package's standing criteria by it: claims, one-change, no-deferral, net-change, reviewed; notes-needs and notes-changes for a release."
 ---
 # A package's texts
 
@@ -17,7 +17,8 @@ from git and GitHub: `Depends on #N, which should be merged first.`, then the li
 - **How it was tested** says on which `main`, and which PRs' heads, the head was built alone, and apart from it what was played on a client and on what tree;
   then what was not played.
 - **Notes for reviewers**, each under its bold name where there is something to say: why a box is unticked, state kept outside
-  varbits and varps, **Recordings**, what `main` does not have that this needs, and **Guesses**, each value no source gives.
+  varbits and varps, **Recordings**, what `main` does not have that this needs, and **Guesses**, a list of each value no source gives. Each
+  has its line `// UNVERIFIED: <what> (<basis>)` where the code makes it (`#` in TOML); `hd ready` refuses a list with no such line in the head.
 - **Recordings** is a table with a row for each recording the change rests on: its number linked to
   `https://rsprox.net/download/<number>`, or its id to its `https://rsprox.com/recordings/<id>/?from=<tick>&to=<tick>`; its revision and
   its world (`~/osrs-plugins-reverse/re/ref/rsprox/index.json` has both, for rsprox.com the recording's own answer: `accuracy` skill), a
@@ -33,7 +34,7 @@ the diff, the results the brief prints and the source each criterion of the memb
 checks it: the body as above, each recording's link, world and ticks true; the template's sections all there and its checks verbatim, only those as checkboxes, a ticked one true, the one on the build and the boot
 ticked by the pass of the head alone that the brief prints; the title a
 `feat:` or `fix:` subject; no link to our fork; the comment naming the head. Every test file the diff adds is named as the dupe test,
-the multi-case rule or the reviewer's request it is.
+the multi-case rule or the reviewer's request it is. Each guess listed has its `UNVERIFIED:` line in the diff, and each such line is listed.
 ## one-change
 One quest, feature or fix; nothing unrelated, the commits of the PRs it depends on aside; no open upstream PR for the same content; a PR it needs is stated.
 ## no-deferral
@@ -41,6 +42,8 @@ No not-done list, no open question, nothing promised for a later PR: every repor
 ## net-change
 On a PR that exists, `pr-comment.md` covers exactly what the push changes since the last published head, and answers every finding
 in one comment.
+## reviewed
+The questions of `harness/brief/judge.md`, on the code and the tests of the diff.
 ## notes-needs, notes-changes (a release)
 The notes say what the release needs to run, and name each member's change and nothing that is not in the commit.
 

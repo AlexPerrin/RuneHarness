@@ -12,7 +12,7 @@ nothing. The other commands write one record each, for the actor named.
   hd measure <track> [--limit n]        file every unit live's code handles and a program writes whole: the premise measures them
   hd unit <slug> <unit>... [--off]      name the units a filed change makes true, or take off what it does not
   hd progress [track] [--gaps | --todo [gap]]   how much of the definition is true, what is left and what stands before it
-  hd ready <slug>                       dev: the branch's tip is done
+  hd ready <slug> [--next <what>]       dev: the branch's tip is done; for a finding, what refuses the same one next time
   hd verdict <slug> <rows.json>         qa: [{id, ok, note}] for every judged criterion
   hd ask <slug> <text> --option id:text[:effect] ... [--recommend id]      hd answer <slug> <option> [words]
   hd hold <slug|feature> [why] [--lift]        hd stop <slug>        hd restart
@@ -39,6 +39,7 @@ import ids  # noqa: E402
 import publish  # noqa: E402
 import room  # noqa: E402
 import store  # noqa: E402
+import upstream  # noqa: E402
 
 LAND = f"python3 {store.ROOT}/harness/land.py"
 
@@ -494,6 +495,12 @@ def ready(a) -> None:
     if again := facts.amended(cfg, all, c):
         raise SystemExit(f"hd ready: {c.branch}: its package's head has a pick under the author, author date and subject of {again}, and not this patch: date each anew (git commit --amend --no-edit --date=now), and the package picks it once it landed")
     goal_stands(c)
+    if a.next:
+        kind, _, what = a.next.partition(": ")
+        if kind not in ("rule", "scenario", "question", "none") or not what.strip() or kind == "scenario" and not any(x["id"] == what and x.get("steps") for x in c.criteria):
+            raise SystemExit("hd ready: --next is `rule: <the check's rule, or the harness change filed for it>`, `scenario: <the id of a replayed criterion of this change>`, `question: <a judge's>` or `none: <why>`")
+    elif not c.refused_by and store.connect().execute("SELECT 1 FROM finding WHERE change=?", (c.slug,)).fetchone():
+        raise SystemExit(f'hd ready: {c.slug} answers a finding: --next "rule|scenario|question|none: <what refuses the same finding next time, or why nothing can>"')
     for x in c.criteria:   # with no judge to read a scenario's route, a dev's step may not say what the scenario must show
         was = {y["id"]: y for y in facts.agreed(c)}.get(x["id"], {})
         if not facts.judged(c) and x.get("steps") and [s for s in x["steps"] if s not in was.get("steps", []) and not route(s)]:
@@ -501,6 +508,11 @@ def ready(a) -> None:
     if c.members and c.repo.gamevals:
         for (table, name), (old, new) in ids.as_live(c.repo, c.slug, c.branch, facts.live_commit(c.repo), [at for _, at in facts.beneath(cfg, all, c)]).items():
             print(f"{table}.{name}: {old} -> {new}, as live has it")
+    if c.members and c.repo.gamevals and upstream.unmarked(c.repo, facts.tip(c), facts.told_from(c.repo, facts.tip(c), *(at for _, at in facts.beneath(cfg, all, c))), c.read("pr-body.md")):
+        raise SystemExit(f"hd ready: {c.slug}: pr-body.md lists guesses and no line of its own marks one: `// UNVERIFIED: <what> (<basis>)` in a member where the code makes each guess, `#` in TOML")
+    if a.next:
+        edit(c, refused_by=a.next)
+        facts.save(c.dir, f"{c.slug}: what refuses its finding next time")
     print(f"{c.slug}: ready {facts.set_ready(c).commit}")
 
 
@@ -729,7 +741,7 @@ def main() -> None:
     cmd("criteria", criteria, one, *gen)
     cmd("unit", unit, one, ("unit", {"nargs": "+"}), ("--off", {"action": "store_true"}))
     cmd("measure", measure, ("track", {}), ("--limit", {"type": int, "default": 0}), ("--priority", {"default": "P2"}), ("--wikitext", {}))
-    cmd("ready", ready, one)
+    cmd("ready", ready, one, ("--next", {"default": ""}))
     cmd("verdict", verdict, one, ("rows", {}))
     cmd("ask", ask, one, ("text", {}), ("--option", {"action": "append", "required": True}), ("--recommend", {}), ("--propose", {"default": ""}))
     cmd("answered", answered, one)

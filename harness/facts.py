@@ -105,6 +105,7 @@ class Change:
     closed: str = ""
     units: tuple = ()     # the units of the definition of done it makes true (dialogue:Herquin)
     members: tuple = ()   # a feature's package: the slugs it carries
+    refused_by: str = ""  # of a finding: what refuses the same one next time, "rule|scenario|question|none: <what, or why>"
     replaced: tuple = ()  # the features that take its feature's place: its PR is closed, naming theirs
 
     @property
@@ -138,10 +139,12 @@ STANDING = {   # a package's criteria (the pr-text skill): none is written, none
     "pr": [{"id": "claims", "text": "every claim of the title, body and comment is true of the head", "source": "upstream's template and rules", "judged": TEXT},
            {"id": "one-change", "text": "one feature, nothing unrelated, no commit of another PR but those it builds on, no pin and no fork-only change", "source": "upstream's rules", "judged": TEXT},
            {"id": "no-deferral", "text": "nothing a reviewer reported or the feature needs is left for later", "source": "upstream's rules", "judged": TEXT},
-           {"id": "net-change", "text": "the comment covers the net change since the last published head", "source": "the last card", "judged": TEXT}],
+           {"id": "net-change", "text": "the comment covers the net change since the last published head", "source": "the last card", "judged": TEXT},
+           {"id": "reviewed", "text": "its data and its tests answer the questions of harness/brief/judge.md on what upstream's reviews find", "source": "upstream's AGENTS.md and its reviews",
+            "judged": "whether data is already elsewhere, and what a test would miss, takes a reader of both"}],
     "release": [{"id": "notes-needs", "text": "the notes say what the release needs to run", "source": "the release's files", "judged": TEXT},
                 {"id": "notes-changes", "text": "the notes name each member's change, and nothing that is not in the commit", "source": "the members", "judged": TEXT}]}
-FIELDS = {"track", "priority", "deps", "feature", "goal", "hold", "closed", "units", "replaced"}
+FIELDS = {"track", "priority", "deps", "feature", "goal", "hold", "closed", "units", "refused_by", "replaced"}
 
 
 def parse(folder: str, cfg: Config) -> Change:
@@ -158,7 +161,7 @@ def parse(folder: str, cfg: Config) -> Change:
         raise SystemExit(f"{slug}: track must be one of {', '.join(cfg.repos)} and priority P0 to P4")
     title = next((line[2:].strip() for line in m[2].splitlines() if line.startswith("# ")), slug)
     return Change(slug, cfg.repos[f["track"]], folder, title, f.get("priority", "P2"), tuple(f.get("deps") or ()),
-                  *(str(f.get(k) or "") for k in ("feature", "goal", "hold", "closed")), tuple(f.get("units") or ()), replaced=tuple(f.get("replaced") or ()))
+                  *(str(f.get(k) or "") for k in ("feature", "goal", "hold", "closed")), tuple(f.get("units") or ()), refused_by=str(f.get("refused_by") or ""), replaced=tuple(f.get("replaced") or ()))
 
 
 def changes(cfg: Config) -> dict:

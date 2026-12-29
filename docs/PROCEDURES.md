@@ -52,13 +52,13 @@ the register when a row shows a redundancy.
 | L4 | Push; refused when live moved, then again from L2 | `land.py` | `land.push` | code |
 | L5 | Deploy: what runs becomes what is live | `land.py`, or the `deploy` line | `land.deploy`, hd.yaml `deploy` and `running`; the test server's restart waits for the client replays on it (`server.used`) | code |
 | U1 | A package: upstream main, or the open PRs it builds on, plus the members' commits | dev run | `changes/<package>/` with `members:`; `pr-title.txt`, `pr-body.md`, `pr-comment.md`; a head without a member's commit, or the head it builds on, is no check, judge or card (`facts.lacks`) | prose, code |
-| U1b | A package's new names carry live's numbers | dev runs the command | `hd ready`: `ids.as_live` commits them on its branch, then marks it | code |
-| U1c | A package's head built and booted alone, on upstream main and the PRs it builds on | dev after `hd ready`, or the `check` line | `land.py <package> --check`: `land.alone`, hd.yaml `alone` (`stack/alone.py`) | check |
+| U1b | A package's new names carry live's numbers, and a guess its text lists is marked in its code | dev runs the command | `hd ready`: `ids.as_live` commits them on its branch, `upstream.unmarked` refuses, then the mark | code |
+| U1c | A package's head built and booted alone, on upstream main and the PRs it builds on | dev after `hd ready`, or the `check` line | `land.py <package> --check`: `land.alone`, `upstream.text` on its own lines first, hd.yaml `alone` (`stack/alone.py`) | check |
 | U2 | The package judged by its standing criteria | qa run | `facts.STANDING`; `pr-text` skill | prose |
 | U3 | The card: every act and exact text | driver or orchestrator | `publish.card`; for a release `release_name` and the replayed APK's sha256 | code |
 | U4 | Approval | the user | `hd approve <feature> <head>`; the hook refuses it to agents | code |
 | U5 | Publish: push, PR, upstream's checks, one comment, ready; or tag, draft, files, release | `hd publish` | `publish.py`, each step logged, resumed from the first not done | code |
-| U6 | A comment on our PR, a maintainer's or a review bot's, becomes a change | `hd triage` | `hd.py triage` | code |
+| U6 | A comment on our PR, a maintainer's or a review bot's, becomes a change; its ready mark names what refuses the finding next time | `hd triage`; dev | `hd.py triage`; `hd ready --next`, `refused_by` in `change.md` | code |
 | U7 | A PR that others replace: one comment that lists them, then the close | `hd replaced`, then U3 to U5 | `facts.next_step`, `publish.replacement` | code |
 | R1 | Release files built | dev run | `./check --release` in a worktree at live | check |
 | R2 | The release APK used as released | dev runs the command | `stack/client_replay.py <server> --release`; `state/stack/release-replayed` | replay |

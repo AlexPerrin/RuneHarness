@@ -119,7 +119,7 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   passed. A harness change is proved by its tests, and one to landing or publishing by killing it at each step and
   running it again.
 - **G6** Every failure closes at a layer: the fix of a failed verdict, a fault or a maintainer's finding adds a check or
-  a scenario that refuses it, or a code change that makes it impossible, and names which. Prose needs a stated reason.
+  a scenario that refuses it, or a code change that makes it impossible, and names which: for a maintainer's finding, before its change is ready, and "none" with why is an answer. Prose needs a stated reason.
   A rule leaves the prose when its check lands.
 
 ## A. Authority

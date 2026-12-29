@@ -161,7 +161,7 @@ flowchart LR
   commit of the merge as the dev left it on the one git made. The next check and the landing put that difference on their own merge, three ways, and
   name its files; a file in conflict is resolved once an edit answers it and no marker is left. A later commit in the worktree corrects it (`git
   update-ref -d refs/land/<slug>` starts afresh), `hd show` prints how to read it, and a conflict typed there and not committed is refused
-  as `land/uncommitted`, the worktree kept. For a `--from` the name is `ref-<ref>`.
+  as `land/uncommitted`, the worktree kept, until `git checkout -f` there drops it. For a `--from` the name is `ref-<ref>`.
 - A library (`locked_in`: Central, FileStore) lands with the server built with it. Its merge passes its own check
   (`stack/library.py check`) and is left where the server's check reads libraries (`publish`); then the server's live with that
   commit in `stack.lock` is checked and plays the scenarios. Both pass, then the library is pushed and right after it the server;

@@ -111,7 +111,8 @@ def keep(w: str) -> None:
     if not left or head == left:
         return
     if left == merged and head == ref(w, f"{merged}^^1"):   # refused at the merge, before anything was built there, and no commit since
-        if tree_of(w) != git(w, "rev-parse", f"{left}^{{tree}}"):
+        dropped = not ref(w, "MERGE_HEAD") and git(w, "rev-parse", "HEAD^{tree}")   # git checkout -f and git merge --abort end the merge
+        if tree_of(w) not in (git(w, "rev-parse", f"{left}^{{tree}}"), dropped):
             raise Refused([("land/uncommitted", f"what is typed in {w} is not committed -> git add and commit it there, or git checkout -f there to drop it")])
         return
     tree = tree_of(w, merged, git(w, "diff-tree", "-r", "--no-renames", left, head))

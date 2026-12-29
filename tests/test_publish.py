@@ -169,6 +169,30 @@ class Publish(Sandbox):
         self.hd("ready", slug)
         self.assertTrue(self.next(slug).startswith("check "), self.next(slug))
 
+    def test_a_package_waits_for_the_change_an_answer_names_until_it_lands(self):
+        from unittest import mock
+
+        import facts
+        import hook
+        slug = "pr-feat-x-server"
+        self.package()
+        self.commit(slug, b_txt="1\n")
+        self.change("later", priority="P2")
+        self.assertIn(f'Agent(dev, "hd show {slug} code")', self.next(slug))
+        self.hd("ask", slug, "its number is main's now", "--option", "merge:wait:dep later", "--option", "now:go on", "--recommend", "merge")
+        self.hd("answer", slug, "merge", "fine")
+        self.assertFalse((self.d / "changes" / slug / "change.md").exists())
+        self.assertIn(f"hand back `{slug}: filed later`", self.hd("answered", slug))
+        with mock.patch.dict(os.environ, self.env), mock.patch.object(facts, "CONFIG", self.env["HD_CONFIG"]):
+            self.assertEqual(hook.unrecorded({"change": slug}, f"{slug}: filed later"), "")
+        self.assertRegex(self.next(slug), f"^wait {slug} .*dep later has not landed$")
+        self.commit("later", l_txt="1\n")
+        self.hd("ready", "later")
+        self.judge("later")
+        self.land("later")
+        self.assertIn(f'Agent(dev, "hd show {slug} code")', self.next(slug))
+        self.assertNotIn("hand back", self.hd("answered", slug))
+
     def test_a_member_amended_after_its_pick_is_dated_anew_and_its_package_lacks_it(self):
         self.package()
         slug, w = "pr-feat-x-server", self.d / "server/.worktrees/pr-feat-x-server"

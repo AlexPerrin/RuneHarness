@@ -142,7 +142,7 @@ def as_live(repo, slug: str, branch: str, live: str, beneath=()) -> dict:
     ours = {k: there[k] for k, v in head.items() if all(s.get(k) != v for s in started) and there.get(k, -1) != -1}
     taken = {(table, v): name for (table, name), v in main.items()}
     if clash := [f"{t}.{n} {new}, which upstream main gives {taken[t, new]}" for (t, n), new in sorted(ours.items()) if taken.get((t, new), n) != n]:
-        raise SystemExit(f"live has {'; '.join(clash)}: land.py --from {repo.base} --repo {repo.key} moves live's first")
+        raise SystemExit(f"live has {'; '.join(clash)}: land.py --from {repo.base} --repo {repo.key} moves live's first. Where a change lands that, hd ask {slug} with the effect `dep <change>` waits for it")
     plan = {k: (head[k], new, "live") for k, new in ours.items() if head[k] != new}
     if not plan:
         return {}

@@ -36,6 +36,7 @@ the register when a row shows a redundancy.
 | L6 | The repo's definition measured again after a landing | `land.py` | `hd define <repo>` | code |
 | D1 | A run is bound to its change, one at a time; no stack before agreed criteria | hook | `hook.py pre_tool_use` on `hd show <slug> <mode>` of a change that exists; `store.start_run` | code |
 | D2 | Code on the change's branch | the same dev run | `harness/brief/code.md`, `tracks/<track>/track.md`, skills | prose |
+| D2a | The change's files formatted as upstream's check wants them, with no build slot | `land.py --check` | `land.format_branch`, `land.format_merge`, `hd.yaml` `format` (`stack/ktlint.py`) | code |
 | D3 | The branch merged with live, in a worktree | dev runs the command | `land.py --check`: `merge`, `worktree` | code |
 | D4 | Custom ids numbered, id files merged by name | `land.py` | `ids.renumber`, `ids.union` | code |
 | D5 | The repo's check | `land.py` | `land.check` runs `./check --base <live>`; cached per tree in `state/ok/` | check |

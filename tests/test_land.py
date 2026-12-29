@@ -288,6 +288,21 @@ class Land(Sandbox):
         self.on_the_merge("y", code_txt=kept)
         self.land("y", "--check")
 
+    def test_a_check_worktree_put_back_to_its_head_holds_nothing_typed(self):
+        """Its merge is made afresh; while that merge is open, a resolution typed there is refused, one that is live's side whole too."""
+        self.passed("x", code_txt="one\nX\nthree\n")
+        self.land("x")
+        self.change("y")
+        self.commit("y", code_txt="one\nY\nthree\n")
+        self.land("y", "--check", ok=1)
+        for back in (("checkout", "-f"), ("merge", "--abort")):
+            w = self.on_the_merge("y", commit=False, code_txt="one\nX\nthree\n")
+            self.assertIn("FAIL land/uncommitted", self.land("y", "--check", ok=1))
+            sh(w, "git", *back, env=self.env)
+            out = self.land("y", "--check", ok=1)
+            self.assertIn("FAIL land/conflict code.txt", out)
+            self.assertNotIn("land/uncommitted", out)
+
     def test_what_a_commit_on_the_merge_touches_outside_the_scope_is_taken_back_there(self):
         self.change("y", criteria=[{"id": "scope", "text": "t", "source": "s", "paths": ["a.txt", "BAD"]}])
         self.commit("y", a_txt="1\n", BAD="1\n")

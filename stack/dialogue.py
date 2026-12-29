@@ -6,7 +6,8 @@ section, every line, speaker and option an `expect`, so what is said is replayed
 A section is named by its heading, or parent/heading; none means every section that is a dialogue. The steps start at the
 click on the npc: how the player gets there and the state a section needs (a quest's stage) go before them, and are the
 author's. A way that returns is followed: to options the transcript has shown (previous, initial, other: they are read, not
-picked; previous straight under an option is the menu before the one it is on), on below (continues), or through the branch of the same option above or below. A scenario ends where the
+picked; previous straight under an option is the menu before the one it is on; previous2 and previous3 there are a run's to read
+where the menu picked on may be counted or not), on below (continues), or through the branch of the same option above or below. A scenario ends where the
 transcript does: at its end, or at the first thing it does that is not a line (a shop opens, an item is given). One item named by its own wiki page is read in the inventory. Any other the
 row carries as `then`: hd reads a shop of the definition that the npc runs with that shop's own steps;
 any other is named in the criterion's text for a reading step to check.
@@ -77,7 +78,7 @@ def shown(menu: list, pick: int = 0) -> tuple:
     return "options", state, out, at
 
 
-SHOWN = {"previous": 1, "previous2": 2, "previous3": 3, "initial": 0}   # the menu a way returns to: how many back, 0 the first; `previous` straight under an option is one more
+SHOWN = {"previous": 1, "previous2": 2, "previous3": 3, "initial": 0}   # the menu a way returns to: how many back, 0 the first; straight under an option `previous` is one more, a number is a run's where one more is a menu too
 SAME = {"above": -1, "above2": -1, "seeabove": -1, "below": 1, "below2": 1, "seebelow": 1}
 RETURNS = {*SHOWN, *SAME, "other", "continue", "continues"}
 
@@ -168,9 +169,11 @@ def ways(rows: list, i: int = 0, depth: int = 1, menus: tuple = ()) -> list:
             return [way + [("on", "", "", 0)]]
         if kind == "act" and text in SHOWN:
             back = SHOWN[text]
-            if text == "previous" and i and rows[i - 1][1] == "option" and rows[i - 1][0] < d:   # nothing said since the pick: the menu before
+            straight = i and rows[i - 1][1] == "option" and rows[i - 1][0] < d   # nothing said since the pick
+            if straight and text == "previous":   # the menu before
                 back = 2
-            if len(menus) >= max(back, 1):
+            either = straight and back and text != "previous" and len(menus) > back   # a number counts the menu picked on or not, by transcript, and a menu is there for both
+            if len(menus) >= max(back, 1) and not either:
                 return [way + [shown(menus[-back][0] if back else menus[0][0])]]
         if kind == "act" and text == "other" and menus:
             return [way + [("others", *shown([o for n, o in enumerate(menus[-1][0], 1) if n != menus[-1][1]])[1:])]]

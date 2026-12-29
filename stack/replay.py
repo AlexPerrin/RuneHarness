@@ -136,8 +136,8 @@ def main(slugs: list) -> int:
             if code in (0, 1):   # what passed is compared whatever another change failed
                 read = [s for s in slugs if s in compared | looted]
                 passed = [s for s in read if not fails(said[s])]
-                texts = desktop.transcripts(name, *[v["port"] for v in map(json.loads, up.values()) if "port" in v]) if passed else {}
-                for s, line in [*beside([s for s in passed if s in compared], list(texts.values())), *ordered([s for s in passed if s in looted], logins, texts)]:
+                texts, bad = desktop.transcripts(name, *[v["port"] for v in map(json.loads, up.values()) if "port" in v]) if passed else ({}, {})
+                for s, line in [*beside([s for s in passed if s in compared], list(texts.values()), bad), *ordered([s for s in passed if s in looted], logins, texts, bad)]:
                     said[s] += line
                     tell(line)
                     code = 1 if fails(line) else code
@@ -153,14 +153,16 @@ def main(slugs: list) -> int:
             mobile.stop(name)
             server.down(name)
 
-    def ordered(slugs: list, logins: dict, texts: dict):
+    def ordered(slugs: list, logins: dict, texts: dict, bad: dict):
         """(change, line) for each change that reads the loot tracker's scripts: whether one was sent before the inventory of its tick."""
         for s in slugs:
-            mine = [texts[b] for b in sorted(logins[s]) if b in texts]
-            why = next(filter(None, map(ab.early, mine)), "") if mine else "no desktop of it left an RSProx recording that decodes"
+            mine = sorted(logins[s])
+            why = next(filter(None, [*(ab.early(texts[b]) for b in mine if b in texts), *(bad[b] for b in mine if b in bad)]), "")
+            if not why and not any(b in texts for b in mine):
+                why = "no login of a desktop was seen in its play"
             yield s, f"FAIL verify/loot-order@recording {s}: {why} -> the inventory first, then the loot tracker, as in every official recording\n" if why else f"ok {s} loot-order@recording\n"
 
-    def beside(slugs: list, ours: list):
+    def beside(slugs: list, ours: list, bad: dict):
         """(change, line) for each recorded option, its scenarios having passed: what our server sent after each recorded option and the acts that follow it, against the official recordings."""
         recorded = {(s, x["id"], op): ids for s in slugs for x in changes[s].criteria for op, ids in x.get("recorded", {}).items()}
         compared = {}
@@ -176,7 +178,7 @@ def main(slugs: list) -> int:
             else:
                 yield s, f"ok {s} {id}@recording after {what}, as rsprox {shown}\n"
         for s in dict.fromkeys(s for s, _, _ in recorded) if not ours else ():
-            yield s, f"FAIL verify/recording@recording {s}: no desktop of the replay left an RSProx recording that decodes -> stack/desktop.py transcripts\n"
+            yield s, f"FAIL verify/recording@recording {s}: {'; '.join(bad.values()) or 'RSProx wrote no recording of a desktop of the replay'} -> stack/desktop.py transcripts\n"
 
     try:
         if missing := [c for c in on if c not in START]:

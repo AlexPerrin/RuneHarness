@@ -55,7 +55,7 @@ the register when a row shows a redundancy.
 | L4 | Push; refused when live moved, then again from L2 | `land.py` | `land.push` | code |
 | L5 | Deploy: what runs becomes what is live | `land.py`, or the `deploy` line | `land.deploy`, hd.yaml `deploy` and `running`; the test server's restart waits for the client replays on it (`server.used`) | code |
 | U1 | A package: upstream main, or the open PRs it builds on, plus the members' commits | dev run | `changes/<package>/` with `members:`; `pr-title.txt`, `pr-body.md`, `pr-comment.md`; a head without a member's commit, or the head it builds on, is no check, judge or card (`facts.lacks`) | prose, code |
-| U1b | A package's own new names have numbers no one else has, and a guess its text lists is marked in its code | dev runs the command | `hd ready`: `ids.settle` commits them on its branch, `upstream.unmarked` refuses, then the mark | code |
+| U1b | A package's own new names have numbers no one else has, and a guess its text lists is marked in its code, where it has any | dev runs the command | `hd ready`: `ids.settle` commits them on its branch, `upstream.unmarked` refuses, then the mark | code |
 | U1c | A package's head built and booted alone, on upstream main and the PRs it builds on | dev after `hd ready`, or the `check` line | `land.py <package> --check`: `land.alone`, `upstream.text` on its own lines first, hd.yaml `alone` (`stack/alone.py`) | check |
 | U2 | The package judged by its standing criteria | qa run | `facts.STANDING`; `pr-text` skill | prose |
 | U3 | The card: every act and exact text | driver or orchestrator | `publish.card`; for a release `release_name` and the replayed APK's sha256 | code |

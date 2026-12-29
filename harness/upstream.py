@@ -1,7 +1,7 @@
 """What upstream's AGENTS.md and its reviews refuse that a program can see, on the lines a change with a feature adds to upstream main
 (docs/ARCHITECTURE.md "Land"). text(): read from the commit, before anything is built. held(): who keeps a Player or an Npc, read
 from the classes the check compiled. unmarked(): a package whose text lists guesses its code does not mark. asked() and shown(): what every
-server change's scenarios must show of it, and what they do ("Runs and sessions"). Tests are left out, as upstream's checkGamevals leaves them out."""
+server change's scenarios must show of it, and what they do ("Runs and sessions"). Of a test only a by lazy is read: upstream's checkGamevals leaves tests out."""
 import glob
 import json
 import os
@@ -15,6 +15,7 @@ from room import CouldNotRun
 TABLES = "|".join(("area", "bas", "category", "clientscript", "component", "content", "controller", "currency", "dbcol", "dbrow", "dbtable", "enum", "font", "headbar", "hitmark",
                    "hunt", "interface", "inv", "jingle", "loc", "mesanim", "midi", "models?", "npc", "obj", "param", "projanim", "queue", "seq", "spotanim", "stalk", "stat",
                    "struct", "synth", "timer", "varbit", "varcon", "varn", "varnpc", "varobj", "varp", "walktrigger"))
+TEST, DATA = re.compile(r"/src/(test|integration)\w*/"), ".data/raw-cache/"
 ENTITY = re.compile(r"org\.rsmod\.game\.entity\.(Player|Npc|PathingEntity)")
 HOLDER = re.compile(r"java\.util\.(?!function\.|Comparator)|it\.unimi\.dsi\.fastutil\.|kotlin\.(Pair|Triple)$")   # what keeps what its type arguments name
 
@@ -81,13 +82,13 @@ def split(text: str) -> tuple:
     return "".join(out), strings
 
 
-def added(repo, commit: str, since: str = "") -> dict:
-    """file -> the lines a commit adds to `since`, else to what it started from of upstream main, tests left out."""
+def added(repo, commit: str, since: str = "", tests: bool = False) -> dict:
+    """file -> the lines a commit adds to `since`, else to what it started from of upstream main; those of tests only if asked."""
     out, file = {}, ""
     for line in git(repo.path, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--diff-filter=d", *([since, commit] if since else [f"{repo.base}...{commit}"])).splitlines():
         if line.startswith("+++ b/"):
             file = line[6:].rstrip("\t")
-        elif (m := re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)) and not re.search(r"/src/(test|integration)\w*/", file):
+        elif (m := re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)) and (tests or not TEST.search(file)):
             out.setdefault(file, set()).update(range(int(m[1]), int(m[1]) + int(m[2] or 1)))
     return out
 
@@ -102,9 +103,11 @@ def show(repo, commit: str, path: str) -> str:
 
 
 def shapes(path: str, code: str, strings: list):
-    """(offset, rule, note) of each form in a main source file that upstream's reviews refuse: split()'s code and strings."""
+    """(offset, rule, note) of each form in a source file that upstream's reviews refuse, of a test the by lazy alone: split()'s code and strings."""
     for m in re.finditer(r"\bby\s+lazy\b", code):
         yield m.start(), "upstream/lazy", "by lazy puts a missing row's error off until a player meets it -> resolve it in startup(), or in a plain val; what an object made in play may never need is a function"
+    if TEST.search(path):
+        return
     if ITEMS.search(code):
         for m in re.finditer(r"\bvar (\w+)(?:: Int)? = (0\b(?![.\d])|[^\n]*(?:\n[^\n]*)?\b(?:random|nextInt|roll)\w*\b)", code):   # a bound that grows, or a roll that shrinks, by each weight
             x, near = m[1], code[m.end():m.end() + 500]
@@ -130,15 +133,15 @@ def shapes(path: str, code: str, strings: list):
 
 
 def unmarked(repo, commit: str, since: str, body: str) -> bool:
-    """A PR's text lists guesses, and no line of its own says UNVERIFIED: where one is."""
+    """A PR's text lists guesses, and of its own lines of code none says UNVERIFIED: where one is. Lines of data and of names alone have no place for it."""
     if not re.search(r"^\*\*Guesses[^*\n]*\*\*[:.\s]*+(?!none\b|no\b)\S", body, re.M | re.I):
         return False
-    for path, lines in added(repo, commit, since).items():
-        if lines and path.endswith((".kt", ".toml")):
-            source = show(repo, commit, path).split("\n")
-            if any(re.search(r"(?://|#) UNVERIFIED: .*\w", source[n - 1]) for n in lines):
-                return False
-    return True
+    code = {p: lines for p, lines in added(repo, commit, since).items() if lines and p.endswith((".kt", ".toml")) and not p.startswith(DATA) and not ids.is_ids(p)}
+    for path, lines in code.items():
+        source = show(repo, commit, path).split("\n")
+        if any(re.search(r"(?://|#) UNVERIFIED: .*\w", source[n - 1]) for n in lines):
+            return False
+    return bool(code)
 
 
 def asked(repo, commit: str, since: str) -> dict:
@@ -195,16 +198,23 @@ def shown(criteria: list) -> set:
 
 
 def text(repo, commit: str, since: str, live: str, tool) -> list:
-    """[(rule, note)]: a gameval name the code puts together, a direct getReverseMapping, the shapes(), a line added to docs/quirks.md, and
+    """[(rule, note)]: a gameval name the code puts together, a direct getReverseMapping, the shapes(), a line added to docs/quirks.md, a guess's mark in the raw cache, and
     a custom gameval still -1 that live, the commit this lands on, has numbered. since: what its own lines are told from. tool: ids.upstream_tool's."""
-    lines, out, unset = added(repo, commit, since), [], []
+    lines, out, unset = added(repo, commit, since, tests=True), [], []
     for path in lines:
         if path == "docs/quirks.md" and lines[path]:
             out.append(("upstream/quirk", f"{path}:{min(lines[path])} adds to the quirks -> make it what the official game does and leave the file alone; a guess is an UNVERIFIED: line where the code makes it"))
-        source = show(repo, commit, path) if path.endswith(".kt") or ids.is_ids(path) else ""
+        test, data = TEST.search(path), path.startswith(DATA) and path.endswith(".toml")
+        source = show(repo, commit, path) if path.endswith(".kt") or data or ids.is_ids(path) and not test else ""
         say = lambda at, rule, note: (n := source.count("\n", 0, at) + 1) in lines[path] and out.append((rule, f"{path}:{n} {note}"))
+        for m in re.finditer(r"#[ \t]*UNVERIFIED\b", source) if data else ():
+            say(m.start(), "upstream/mark-in-data", "marks a guess in the raw cache -> its UNVERIFIED: line is at the code that uses the data, else the guess is in the PR's list alone")
         if path.endswith(".kt"):
             code, strings = split(source)
+            for at, rule, note in shapes(path, code, strings) if test or "/src/main/" in path else ():
+                say(at, rule, note)
+            if test:
+                continue
             for start, end, s in strings:
                 full, template = re.match(rf"({TABLES})\.", s), re.search(r"(?<!\\)\$[{A-Za-z_]", s)
                 why = ("a template" if template and (full or re.match(r"\s*\.\s*asRSCM\b", code[end:])) or full and re.search(r"%\d*[sd]", s)
@@ -214,9 +224,7 @@ def text(repo, commit: str, since: str, live: str, tool) -> list:
                     say(start, "upstream/gameval-built", f'"{s}" is {why} -> write every full name, as a list where there are several')
             for m in re.finditer(r"^(?!\s*import\b).*?\b(getReverseMapping)\b", code, re.M):
                 say(m.start(1), "upstream/reverse-mapping", "calls RSCM.getReverseMapping -> a type's .gameval, a row's ...Gameval, or register by the type")
-            for at, rule, note in shapes(path, code, strings) if "/src/main/" in path else ():
-                say(at, rule, note)
-        elif source:
+        elif source and ids.is_ids(path):
             table = path.rsplit("/", 1)[-1].removesuffix(".rscm")
             for m in re.finditer(r"^\s*(?:\[gamevals\.([^.\]]+)\]|([^#=\n]+?)\s*=\s*-1)\s*?$", source, re.M):
                 table = m[1] or table

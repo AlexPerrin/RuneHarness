@@ -177,12 +177,12 @@ flowchart LR
 - `--from <ref>`: a moved pin or upstream main, with every landed change's scenarios in place of a verdict. `--revert`: a
   closed change leaves. `--deploy`: what runs becomes live.
 - **Upstream's rules** (a repo with `gamevals`, a change with a `feature`; `harness/upstream.py`): on the lines the branch adds to
-  what it holds of upstream main and of live (what it builds on has landed), tests left out, `upstream/<rule> <file>:<line>` refuses what AGENTS.md and its reviews do. Before the merge, from the text:
-  `gameval-built`, `reverse-mapping`, `unnumbered`, a name still `-1` that live has numbered, `quirk`, a line added to `docs/quirks.md`, and in Kotlin of `src/main`
-  `lazy`, any `by lazy`, `own-roll`, a whole-number roll taken against a running sum of weights in a file that gives items, and `data-in-kotlin`, a `mapOf` of
+  what it holds of upstream main and of live (what it builds on has landed), `upstream/<rule> <file>:<line>` refuses what AGENTS.md and its reviews do. Before the merge, from the text:
+  `gameval-built`, `reverse-mapping`, `unnumbered`, a name still `-1` that live has numbered, `quirk`, a line added to `docs/quirks.md`,
+  `mark-in-data`, an `UNVERIFIED` comment in `.data/raw-cache`, `lazy`, any `by lazy` in Kotlin of `src/main` or of a test (no other rule reads a test), and in Kotlin of `src/main` `own-roll`, a whole-number roll taken against a running sum of weights in a file that gives items, and `data-in-kotlin`, a `mapOf` of
   gamevals to constants outside a pack. A list, a `when` or an enum of gamevals may be the allowed form, so those are the judge's (`reviewed`, `harness/brief/judge.md`).
   A package's head is read the same way before its check, on its own lines, so what landed before a rule was written is met there; and `hd ready` refuses one whose
-  `pr-body.md` lists guesses while no line of its own says `UNVERIFIED:`. After the check, from the classes it
+  `pr-body.md` lists guesses while it adds code outside `.data/raw-cache` and the names' files and no line of that says `UNVERIFIED:`. After the check, from the classes it
   compiled: `held-entity`, a field of an object, an injected class, a script or a file that keeps a Player or an Npc, itself, in a
   collection or in a class of the files the change adds lines to. It is in the harness and not in `local/checks` because a tree does not say
   whether its change goes upstream. A landing's worktree is made afresh, so a cached pass has no classes: `state/ok/fork/<tree>-held-<tip>`

@@ -12,6 +12,7 @@ import upstream
 
 TOOL = Path.home() / "src/OpenRune-Server" / ids.SCRIPT
 SOURCE, GAMEVALS = "content/a/src/main/kotlin/a/Traps.kt", "content/a/src/main/resources/gamevals.toml"
+TEST, DATA = "content/a/src/test/kotlin/a/ATest.kt", ".data/raw-cache/map/area/a.toml"
 NAMES = '''package a
 val old = "obj.old_$n"
 '''
@@ -267,8 +268,19 @@ val h = "A message of $n" + "obj.whole".takeIf { it.startsWith("obj.") }
             ("upstream/data-in-kotlin", "Traps.kt:3"), ("upstream/lazy", "Traps.kt:2"), ("upstream/own-roll", "Traps.kt:12"),
             ("upstream/own-roll", "Traps.kt:5"), ("upstream/quirk", "quirks.md:3")])
         self.assertFalse((self.d / "checked").exists(), "refused before anything is built")
-        self.put(self.server / ".worktrees/forms", {quirks: "# Quirks\n", SOURCE: NAMES, "content/a/src/test/kotlin/a/ATest.kt": "package a\nval t by lazy { 1 }\n"})
-        self.land("forms", "--check")
+        self.put(self.server / ".worktrees/forms", {quirks: "# Quirks\n", SOURCE: NAMES, TEST: FORMS.replace("by lazy {", "= run {") + 'val a = "loc.trap_" + kind // by lazy\n'})
+        self.land("forms", "--check")   # of a test, by lazy alone is refused
+
+    def test_a_lazy_test_and_a_mark_in_the_raw_cache_are_refused_where_added_and_not_where_removed(self):
+        self.put(self.server, {TEST: "package a\nval old by lazy { 1 }\n", DATA: "# UNVERIFIED: old (none)\nx = 1\n"})
+        self.git("server", "push", "-q", "origin", "main")
+        self.git("server", "push", "-q", "fork", "main:staging")
+        self.git("server", "fetch", "-q", "--all")
+        self.branch("added", {TEST: "package a\nval old by lazy { 1 }\nval t by lazy { 1 }\n", DATA: "# UNVERIFIED: old (none)\nx = 1\ny = -1 # UNVERIFIED: the outline (none)\n# a note\n"})
+        self.assertEqual([(rule, at) for rule, at, _ in self.refused("added")], [("upstream/lazy", "ATest.kt:3"), ("upstream/mark-in-data", "a.toml:3")])
+        self.assertFalse((self.d / "checked").exists(), "refused before anything is built")
+        self.branch("removed", {TEST: "package a\nval old = 1\n", DATA: "x = 1\n"})
+        self.land("removed", "--check")
 
     def test_a_change_that_gives_an_item_is_marked_once_a_full_inventory_is_shown_or_said_not_to_apply(self):
         for slug, row in {"shown": {"id": "full", "text": "held and dropped", "source": "wiki", "on": ["admin"], "steps": [FULL, ACT, READ]},
@@ -305,6 +317,9 @@ val h = "A message of $n" + "obj.whole".takeIf { it.startsWith("obj.") }
         body, w = self.d / "changes/pr-feat-first-server/pr-body.md", self.server / ".worktrees/pr-feat-first-server"
         body.parent.mkdir(exist_ok=True)
         body.write_text("## Summary\nx\n\n**Guesses, where I found no source:**\n- the rate\n")
+        self.put(w, {DATA: "x = 1 # UNVERIFIED: x (no recording)\n"})
+        self.hd("ready", "pr-feat-first-server")   # names and data alone: the list is the guess's place
+        self.put(w, {SOURCE: NAMES + "val rate = 5\n"})
         self.assertIn("lists guesses and no line of its own marks one", self.hd("ready", "pr-feat-first-server", ok=1))
         body.write_text("## Summary\nx\n\n**Guesses:** none.\n")
         self.hd("ready", "pr-feat-first-server")

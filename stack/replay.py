@@ -13,6 +13,7 @@ and plays nothing again.
 exit 0 all passed · 1 FAIL lines, twice · 75 no server, no client, or unsteady
 """
 import contextlib
+import functools
 import json
 import os
 import re
@@ -64,8 +65,10 @@ def main(asked: list) -> int:
     for slug, id, _ in map(verify.asked, asked):
         only.setdefault(slug, []).append(id)
     slugs, only = list(only), {s: () if "" in ids else ids for s, ids in only.items()}
-    name, changes = os.path.basename(checkout), facts.changes(facts.config())
+    name, cfg = os.path.basename(checkout), facts.config()
+    changes = facts.changes(cfg)
     folder, passed = os.environ.get("HD_RECORDINGS", ""), os.environ.get("HD_PASSED", "")
+    official = functools.cache(lambda: ab.official(folder))
     files = {s: f"{passed}{s}{facts.scenarios([x for x in changes[s].criteria if x.get('steps')])}" for s in slugs if passed and not only[s]}   # as they are now: one edited while this plays is another
     if before := [s for s in slugs if s in files and os.path.exists(files[s])]:
         print(f"passed on this tree before, not played: {' '.join(before)}", flush=True)
@@ -139,11 +142,13 @@ def main(asked: list) -> int:
         code, up, logins, texts, bad, now = 0, {}, {}, {}, {}, ""
         looted = {s for s in slugs if any("loot" in upstream.shown([x]) for x, _ in plays_in(s, quests))}   # one on a desktop reads the loot tracker's scripts, whose order its recording shows
         compared = {s for s in slugs if folder and quests == MODES[0] and any(x.get("recorded") for x, _ in plays_in(s, quests))}
+        held = {s for s, _, c in plays if folder and c not in PHONE}   # what our server says on a desktop is held to what the official game is recorded saying
+        new = {s for s in held if not facts.landing(cfg, changes[s])}   # and refused of these alone: no landing is the fix of what was live before it
         left = [s for s, *_ in plays]
 
         def record() -> None:
             """What RSProx recorded of the desktop that is up, for the changes that are compared and did not fail."""
-            if now != "phone" and any(s in compared | looted and not fails(said[s]) for s in slugs):
+            if now != "phone" and any(s in compared | looted | held and not fails(said[s]) for s in slugs):
                 for known, new in zip((texts, bad), desktop.transcripts(name, *[v["port"] for v in map(json.loads, up.values()) if "port" in v])):
                     known |= new
         while plays:
@@ -161,10 +166,10 @@ def main(asked: list) -> int:
                 (mobile if now == "phone" else desktop).stop(name)
                 up = {}
             now = machine(on)
-            before = desktop.recordings(name) if s in looted else set()
+            before = desktop.recordings(name) if s in looted | held else set()
             up |= client(name, on, up, promise)   # started when a scenario first needs it
             one = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), f"{s}/{id}@{on}"], env={**os.environ, **up}, stdout=subprocess.PIPE, text=True)
-            if s in looted:   # the logins it was played in
+            if s in looted | held:   # the logins it was played in
                 logins.setdefault(s, set()).update(desktop.recordings(name) - before)
             said[s] += one.stdout
             tell(one.stdout)
@@ -175,12 +180,12 @@ def main(asked: list) -> int:
                 said[s] += f"kept: {desktop.unanswered(name, one.stdout)}\n"
                 return code
             left.remove(s)
-            if s not in {*left, *compared, *looted}:
+            if s not in {*left, *compared, *looted, *new}:
                 over(s, quests)
         record()   # what passed is compared whatever another change failed
-        read = [s for s in slugs if s in compared | looted]
-        passed = [s for s in read if not fails(said[s])]
-        for s, line in [*beside([s for s in passed if s in compared], list(texts.values()), bad), *ordered([s for s in passed if s in looted], logins, texts, bad)]:
+        read = [s for s in slugs if s in compared | looted | new]
+        passed = [s for s in slugs if not fails(said[s])]
+        for s, line in [*beside([s for s in passed if s in compared], list(texts.values()), bad), *ordered([s for s in passed if s in looted], logins, texts, bad), *alike([s for s in passed if s in held], new, logins, texts)]:
             said[s] += line
             tell(line)
             code = 1 if fails(line) else code
@@ -196,6 +201,15 @@ def main(asked: list) -> int:
             if not why and not any(b in texts for b in mine):
                 why = "no login of a desktop was seen in its play"
             yield s, f"FAIL verify/loot-order@recording {s}: {why} -> the inventory first, then the loot tracker, as in every official recording\n" if why else f"ok {s} loot-order@recording\n"
+
+    def alike(slugs: list, new: set, logins: dict, texts: dict):
+        """(change, line) for each change played on a desktop: what our server said or sent in a login of it another way than every recording that has it."""
+        for s in slugs:
+            mine = [texts[b] for b in sorted(logins.get(s, ())) if b in texts]
+            for why in dict.fromkeys(w for text in mine for w in ab.unlike(text, official())):
+                yield s, f"FAIL verify/form@recording {s}: {why} -> as a recording has it\n" if s in new else f"live already, unlike the recordings: {s}: {why}\n"
+            if mine:
+                yield s, f"{s}: what {len(mine)} logins were told held to every recording\n"
 
     def beside(slugs: list, ours: list, bad: dict):
         """(change, line) for each recorded option, its scenarios having passed: what our server sent after each recorded option and the acts that follow it, against the official recordings."""

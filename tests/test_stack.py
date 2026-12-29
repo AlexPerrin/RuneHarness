@@ -17,6 +17,7 @@ from unittest import mock
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stack"))
+import ab  # noqa: E402
 import desktop  # noqa: E402
 import facts  # noqa: E402
 import javcheck  # noqa: E402
@@ -415,10 +416,10 @@ class Stack(unittest.TestCase):
         self.assertEqual("static.runelite.net does not answer", phone(silent="static.runelite.net"))
         self.assertIn("were not tried", mobile.reachable(lambda *a: ""))   # adb that answers nothing proves nothing
 
-    def replayed(self, *passes, premise=False, transcripts=(), kept_at="", edited="", more=None, logins=None):
+    def replayed(self, *passes, premise=False, transcripts=(), kept_at="", edited="", more=None, logins=None, live=""):
         """A replay of a, b and c, of which b and c have an official recording. passes: what verify.py exits with for each change played in each pass.
         kept_at: land.py's HD_PASSED; edited: the change whose scenario is another one now;
-        more: {change: a criterion it has besides}; logins: {change: the recordings its play leaves}."""
+        more: {change: a criterion it has besides}; logins: {change: the recordings its play leaves}; live: the change that landed before."""
         changes = {s: SimpleNamespace(criteria=[*([more[s]] if s in (more or {}) else []), {"id": s, "steps": [{"tool": "x"} if s == edited else {}], **({"recorded": {"Talk-to": [1]}} if s != "a" else {})}]) for s in "abc"}
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
@@ -434,6 +435,7 @@ class Stack(unittest.TestCase):
 
         def up(_, __, quests, **___):
             self.modes.append(quests)
+            there.clear()   # its desktops are new, and so are their recordings
             os.makedirs(os.path.join(t.name, name), exist_ok=True)
             server.cleared(os.path.join(t.name, name))
             played.append([])
@@ -453,6 +455,7 @@ class Stack(unittest.TestCase):
                 mock.patch.object(replay.desktop, "recordings", lambda _: set(there)), \
                 mock.patch.object(replay.ab, "recordings", return_value=[]), mock.patch.object(replay.ab, "compare", return_value=([], "Talk-to")), \
                 PROMISED(), mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
+                mock.patch.object(replay.facts, "landing", lambda _, c: "live" if c is changes.get(live) else ""), \
                 mock.patch.object(replay.subprocess, "run", side_effect=verify_run), \
                 mock.patch.dict(os.environ, HD_LIVE="l", HD_RECORDINGS="/r" if transcripts else "", HD_PREMISE="1" if premise else "", HD_PASSED=kept_at), \
                 contextlib.redirect_stdout(said):
@@ -513,6 +516,40 @@ class Stack(unittest.TestCase):
         code, played, _, refused, _ = play({"0": bad, "1": good, "2": good, "3": bad})
         self.assertEqual((1, ["aabbc", "bb"], ["verify/loot-order@recording"]), (code, played, refused))
         self.assertEqual(1, play({"2": good, "3": good})[0])   # a left none that decodes
+
+    def test_what_our_server_says_is_held_to_what_the_recordings_have_of_the_same_words(self):
+        npc = lambda text, expression=588, id=7: ("    [if_opensub] com=chatbox:chatmodal (162:567), id=chat_left (231), type=modal\n"
+                                                 f"    [if_setnpchead] com=chat_left:head (231:2), id=bob ({id})\n    [if_setanim] com=chat_left:head (231:2), id=x ({expression})\n"
+                                                 f'    [if_settext] com=chat_left:name (231:4), text="Bob"\n    [if_settext] com=chat_left:text (231:6), text="{text}"\n    [server_tick_end] \n')
+        item = lambda zoom, id=4: f'    [if_opensub] com=162:567, id=193, type=modal\n    [if_setobject] com=193:1, id={id}, zoomorcount={zoom}\n    [if_settext] com=193:2, text="You flash a handful of pearls."\n    [server_tick_end] \n'
+        menu = lambda text, id=7: npc("Hello.", id=id) + f'    [if_opensub] com=162:567, id=219, type=modal\n    [runclientscript] id=58, args=["Select an option", "{text}"]\n    [server_tick_end] \n'
+        said = lambda text, type="spam", more="": f'    [message_game] type={type}, message="{text}"\n{more}    [server_tick_end] \n'
+        moves = lambda *more: "    [player_info] \n        [idle] player=(index=5, name=Zed, coord=(1, 1, 0))\n" + "".join(f"            [{k}] id={n}\n" for k, n in more) + "    [server_tick_end] \n"
+        sound, me = "    [synth_sound] id=9, loops=1, delay=0\n", "local player index: 5\n"
+        with tempfile.TemporaryDirectory() as t:
+            for n in range(1, 4):
+                with open(f"{t}/{n}.txt", "w") as f:
+                    f.write(me + npc("I have 1,300 of them<br>here, my friend.") + item(400) + menu("Yes, please.|No, thank you.") + said("You begin setting up the trap.", more=sound) * 2 + moves(("sequence", 30), ("spotanim", 40)) * 2)
+            with open(f"{t}/1.log.txt", "w") as f:
+                f.write(npc("i have 5 of them here my friend"))
+            theirs = ab.official(t)
+            unlike = lambda text: ab.unlike(me + text, theirs)
+            for refused, why in ((npc("I have 2,500 of them here,<br>my friend."), "is written"), (npc("I have 2500 of them<br>here, my friend."), "is written"), (npc("i have 5 of them<br>here, my friend."), "is written"),
+                                 (npc("I have 5 of them<br>here, my friend.", 567), "expression 567, the official game's is said with expression 588 (rsprox 1)"), (said("I have 5 of them<br>here, my friend."), "is a message of the chat, the official game's is a line of an npc"),
+                                 (menu("Yes please.|No thank you."), "is written"), (item(300), "has the zoom 300"), (said("You begin setting up the trap.", "gamemessage", sound), "is of type gamemessage"), (said("You begin setting up the trap."), "comes without sound 9"), (moves(("sequence", 30)), "comes without spotanim 40")):
+                self.assertEqual(1, len(unlike(refused)), unlike(refused))
+                self.assertIn(why, unlike(refused)[0])
+            for allowed in (npc("I have 5 of them<br>here, my friend."), npc("I have 5 of them<br>here, my friend.", 567, 8), npc("Words no recording has<br>of anyone at all."), menu("Yes, please.|No, thank you."), menu("Yes please.|No thank you.", 8), item(400), item(300, 5),
+                            said("You begin setting up the trap.", more=sound), said("Of them here."), moves(("sequence", 31))):
+                self.assertEqual([], unlike(allowed), allowed)
+            text = {"1": me + item(300)}
+            play = lambda **more: self.replayed({}, {}, logins={"a": ["1"]}, transcripts=(text, text), **more)
+            with mock.patch.object(ab, "official", return_value=theirs):
+                code, played, _, refused, _ = play()
+                self.assertEqual((1, ["abc", "a"], ["verify/form@recording"]), (code, played, refused))
+                code, played, _, refused, said_ = play(live="a")   # no landing is the fix of what was live before it
+            self.assertEqual((0, ["abc"], []), (code, played, refused))
+            self.assertIn("live already, unlike the recordings: a: ", said_)
 
     def test_the_order_is_read_in_every_login_of_a_play_however_few_were_written_by_its_end(self):
         """RSProx's files as a play leaves them: a login is <name>.bin.part alone until its logout writes <name>.bin, a while after the login screen."""
@@ -605,11 +642,11 @@ class Stack(unittest.TestCase):
     def test_a_change_with_recordings_is_kept_only_once_it_was_compared(self):
         with tempfile.TemporaryDirectory() as t:
             at = f"{t}/tree--"
-            self.assertEqual((75, ["abc"]), self.replayed({"c": 75}, transcripts=(["ours"],), kept_at=at)[:2])   # b passed its scenario, and was not compared
-            code, played, _, _, said = self.replayed({"c": 1}, {}, transcripts=(["ours"], ["ours"]), kept_at=at)
+            self.assertEqual((75, ["abc"]), self.replayed({"c": 75}, transcripts=(["ours"],), kept_at=at, live="a")[:2])   # b passed its scenario, and was not compared
+            code, played, _, _, said = self.replayed({"c": 1}, {}, transcripts=(["ours"], ["ours"]), kept_at=at, live="a")
             self.assertEqual((75, ["bc", "c"]), (code, played))   # b is compared though c failed
-            self.assertEqual((1, ["c", "c"]), self.replayed({}, {}, transcripts=([], []), kept_at=at)[:2])   # a refused comparison is no pass
-            self.assertEqual((0, ["c"]), self.replayed({}, transcripts=(["ours"],), kept_at=at)[:2])
+            self.assertEqual((1, ["c", "c"]), self.replayed({}, {}, transcripts=([], []), kept_at=at, live="a")[:2])   # a refused comparison is no pass
+            self.assertEqual((0, ["c"]), self.replayed({}, transcripts=(["ours"],), kept_at=at, live="a")[:2])
 
     def test_a_desktop_that_does_not_answer_leaves_what_tells_why(self):
         """Each of its JVMs' stacks, its logs and the host's facts; a program that does not answer either says so in its file."""

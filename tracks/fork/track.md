@@ -37,26 +37,31 @@ breaks left out.
 
 `hd ready` refuses a change whose own lines ask one of these and whose scenarios do not show it, so write them with the criteria; one scenario may show several:
 - it gives an item: `get_inventory` expecting `"itemCount": 28`, the act, then a reading of every item, held or dropped;
+- it sells an item for coins: the same with the price held too, its last reading of what the player is told (`get_dialogue`, `get_chat_history`, `get_widget`);
 - it takes an item, waits and has more to do, or makes for a player a region, an instance, an npc, a controller or a lasting loc: the act, then in the middle the step
   `{"tool": "relog"}` (a desktop logs out and in again), then what the player has and what is left behind; the same with `::tele` away;
 - it asks for a quest: one criterion with `"quests": "respect-progress"` and one with `"quests": "assume-completed"`, played on a server of that mode;
 - it gives loot: `get_script_history` of the loot tracker's script (7197 and 7198, or 7191 to 7194), on a desktop. The replay itself refuses one sent before the inventory.
-A case that does not apply is a criterion `{id, text, source, "without": "full|logout|teleport|quest|loot"}`, its text saying why.
+A case that does not apply is a criterion `{id, text, source, "without": "full|sale|logout|teleport|quest|loot"}`, its text saying why.
 
 ## Rules
 - Game behaviour is the official game's (`accuracy` skill): RSProx recordings, then the cache, then the wiki. What differs is fixed, never
   recorded as a quirk; what the server cannot do is `hd ask`.
 - Upstream's AGENTS.md and CONTRIBUTING.md on `origin/main` hold. No comments, no KDoc; a guess
-  alone has one line where the code makes it, `// UNVERIFIED: <what> (<basis>)`, `#` in TOML; one in `.data/raw-cache` has
+  alone has one line where the code makes it, `// UNVERIFIED: <what> (<basis>)`, `#` in TOML; one in `.data/raw-cache` or an `npcs.toml` has
   it at the code that uses the data, else only its place in the PR's list of guesses. No tests but the dupe tests of an
   item-moving flow (`dupes` skill), a rule with several cases, or one a reviewer asked for. Commit subjects `feat:` or `fix:`.
 - For a change with a `feature`, `land.py` refuses on its own lines, outside tests: a gameval name put together, `getReverseMapping`, a
   Player or Npc a field keeps past a call, a name still `-1` that live has numbered (its line gives the number to write), `by lazy`, a weighted
   roll of its own for items (the drop table system rolls them), a `mapOf` of gamevals to constants outside a pack, a line added to `docs/quirks.md`,
-  an `UNVERIFIED` comment in `.data/raw-cache`; and in tests too, `by lazy`. Before
+  a comment in `.data/raw-cache` or an `npcs.toml`, a number there for a param that takes a gameval, a pack without a `PluginPack`, a document in a content module, an enum by its number, a shop
+  opened at rates in Kotlin (they are its npc's params), a pass over every npc or loc type, a `startup()` that returns where a definition is missing, a diary's own progress, a constant not in
+  `SCREAMING_SNAKE_CASE`; and in tests too, `by lazy`. Before
   `hd ready`, read AGENTS.md for what it does not see: game data in a list, a `when` or an enum class (the cache's, or the pack's); a name built out of variables alone (`base + suffix`, `joinToString`); an
   entity kept by a class of a file the change leaves alone, a `by lazy`, a lambda or a timer; and whether an allowed form
   (`finally`, `worldQueues.add`, `isSlotAssigned`, `WeakHashMap`) drops the entry on every way out, as it only sees that one is there.
+- The replay refuses what our server says on a desktop in another form than every recording that has the same words (line breaks, box, message type, expression, zoom), and a message or an
+  animation without the sound or spotanim that always comes with it: its line names the recordings. Do as one of them does.
 - State in varbits and varps, game data in the cache, symbols and never raw ids. The official id when the cache has one
   (`gameval_search`); else a new name of ours written `-1`, never a number: `land.py` numbers it in the merge, there and at the landing, and two
   changes that add to one `gamevals.toml` do not conflict.

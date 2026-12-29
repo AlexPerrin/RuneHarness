@@ -120,13 +120,22 @@ class A : PluginScript() {
     }
 %s}
 """
+FORM = {   # rule: a refused form of it, and the allowed ones beside it
+    "enum-number": ('import dev.openrune.types.enums.enum as cacheEnum\nval A = cacheEnum<Int, String>(1234)\n', ['import dev.openrune.types.enums.enum\nval A = enum<Int, String>("pets")\n', "val A = enum<Int, Int>(1234)\n"]),
+    "shop-rates": ('fun a() {\n    shops.open(player, "A, b", "inv.a", 60.0, SELL, 2.0)\n    shops.open(player, npc, "A", "inv.a")\n}\n',
+                   ['fun a() {\n    shops.open(player, "A", "inv.a", buyPercentage = 60.0, sellPercentage = if (done) 90.0 else 100.0)\n}\n', "const val JAR_PRICE = 2000\nfun a() {\n    invTakeFee(JAR_PRICE)\n}\n"]),
+    "every-type": ("val A = ServerCacheManager.getNpcs().values.filter { it.big }\n", ["fun a(id: Int) = ServerCacheManager.getObjects().containsKey(id) || ServerCacheManager.getNpcs()[id] != null\n"]),
+    "silent-lookup": ("override fun ScriptContext.startup() {\n    val spell = spells.find(SPELL) ?: return\n}\n", ['override fun ScriptContext.startup() {\n    val spell = checkNotNull(spells.find(SPELL)) { "x" }\n    onOpHeld1(KIT) { find() ?: return@onOpHeld1 }\n}\nfun a() {\n    find() ?: return\n}\n']),
+    "constant-case": ("object A {\n    private val safeTiles = setOf(1)\n}\n", ["class A(val b: Int = 1) {\n    val c = 5\n    fun d() {\n        val e = 1\n    }\n}\nval f = HashMap<Int, Int>()\nval g = make(1)\nval m = \"a $f\"\nval n = \"a\" + g\nval Player.h by intVarBit(H)\nobject I : J() {\n    override val k = 1\n    val l get() = 1\n}\n"]),
+    "diary": ('fun a() {\n    player.set("varbit.ardougne_diary_easy_complete", 1)\n}\n', ['val Player.done by boolVarBit("varbit.ardougne_diary_easy_complete")\nval B = "obj.witches_diary"\n'])}
 READ = {"tool": "get_inventory", "arguments": {"inventoryId": 93}, "expect": {"items": [{"itemId": 1}]}}
 ACT, GONE, OUT = {"tool": "item_action", "arguments": {"itemId": 1, "option": "Open"}}, {"tool": "type_chat", "arguments": {"text": "::tele 3 3 0"}}, {"tool": "relog"}
-FULL = {**READ, "expect": {"itemCount": 28}}
+FULL, TOLD = {**READ, "expect": {"itemCount": 28}}, {"tool": "get_dialogue", "expect": {"text": "You have no room."}}
 TRACKER = {"tool": "get_script_history", "arguments": {"scriptId": 7197}, "expect": {"events": [{"args": "[7197, 1"}]}}
 BATCH = {"tool": "run_batch", "arguments": {"steps": [{k: v for k, v in TRACKER.items() if k != "expect"}]}, "expect": {"steps": [{"tool": "get_script_history"}]}}
 CASES = {   # case: code that asks it; scenarios that do not show it; scenarios that do
-    "full": (["fun a() {\n    invAddOrDrop(objRepo, x)\n}\n"], [[ACT, READ], [FULL, ACT], [ACT, FULL]], [[FULL, ACT, READ]]),
+    "full": (["fun a() {\n    invAddOrDrop(objRepo, x)\n}\n", "fun a() {\n    player.invTransaction(inv) {\n        val target = select(inv)\n        insert {\n            obj = 1\n        }\n    }\n}\n"], [[ACT, READ], [FULL, ACT], [ACT, FULL]], [[FULL, ACT, READ]]),
+    "sale": (["fun a() {\n    invDel(inv, COINS, 5)\n    invAdd(inv, x)\n}\n", 'fun a() {\n    player.invTransaction(inv) {\n        val target = select(inv)\n        delete(target, "obj.coins".asRSCM(RSCMType.OBJ), 5)\n        add(target, x, 1)\n    }\n}\n'], [[FULL, ACT, READ], [ACT, TOLD]], [[FULL, ACT, TOLD]]),
     "logout": (["fun a(player: Player) {\n    npcRepo.add(npc, 5)\n}\n", "fun a() {\n    if (invDel(inv, x).failure) return\n    delay(2)\n    place(trap)\n}\n",
                 "fun ProtectedAccess.a() {\n    locRepo.add(\n        trap,\n        Int.MAX_VALUE,\n    )\n}\n"], [[OUT, ACT, READ], [ACT, OUT]], [[ACT, OUT, READ]]),
     "teleport": (["fun a() {\n    val r = 1\n}\n\noverride fun ScriptContext.startup() {\n        onOpLoc1(DOOR) {\n            regionRepo.add(template)\n        }\n}\n", "fun a(access: ProtectedAccess) {\n    val r = regionRepo.add(template)\n}\n"], [[GONE, ACT, READ]], [[ACT, GONE, READ]]),
@@ -153,7 +162,18 @@ class Text(unittest.TestCase):
         self.assertEqual(shapes(ALLOWED), [])
         self.assertEqual(shapes(FORMS), ["upstream/lazy", "upstream/own-roll", "upstream/own-roll", "upstream/data-in-kotlin"])
         self.assertEqual(shapes(FORMS.replace("invAdd(it)", "attack(it)")), ["upstream/lazy", "upstream/data-in-kotlin"])   # an attack is picked, not an item
-        self.assertEqual(shapes('val p = mapOf("obj.a" to 1, "obj.b" to 2)', "content/a/pack/src/main/kotlin/a/Pack.kt"), [])
+        self.assertEqual(shapes('val P = mapOf("obj.a" to 1, "obj.b" to 2)', "content/a/pack/src/main/kotlin/a/Pack.kt"), [])
+
+
+    def test_a_refused_and_an_allowed_form_of_each_rule_told_from_a_source(self):
+        shapes = lambda text, path=SOURCE: [rule.split("/")[1] for _, rule, _ in upstream.shapes(path, *upstream.split(text))]
+        for rule, (refused, allowed) in FORM.items():
+            self.assertEqual([rule], shapes(refused), refused)
+            for text in allowed:
+                self.assertEqual([], shapes(text), text)
+        self.assertEqual(["constant-case"], shapes("class A {\n    companion object {\n        const val maxHits = 3\n        const val MAX = 3\n    }\n}\n"))
+        self.assertEqual(["diary"], shapes('var Player.done by intVarBit("varbit.ardougne_diary_easy_complete")\nfun a(player: Player) {\n    player.done = 1\n}\n'))
+        self.assertEqual([], shapes(FORM["diary"][0], "content/diaries/src/main/kotlin/a/A.kt"))   # the diaries' own module
 
 
 class Cases(unittest.TestCase):
@@ -163,6 +183,7 @@ class Cases(unittest.TestCase):
             with mock.patch.multiple(upstream, kotlin=lambda *_: {SOURCE: set(range(1, text.count("\n") + 1))}, show=lambda *_: text):
                 return upstream.asked(None, "c", "s")
         self.assertEqual({}, asked("fun near(player: Player) = 1\n\nfun respawn() {\n    npcRepo.add(Npc(SPOT, free), Int.MAX_VALUE)\n}\n"))   # the world's own
+        self.assertEqual({}, asked("fun a() {\n    invDel(inv, COINS, 5)\n    invAdd(player.worn, GLOVE)\n}\n"))   # worn: no inventory is too full for it
         self.assertEqual({}, asked(""))   # an import, a comment, a definition, a take a talk follows, one handler's take beside another's wait, a door for a while
         for case, (codes, _, _) in CASES.items():
             for code in codes:
@@ -242,11 +263,11 @@ class Upstream(Sandbox):
         self.branch("names", {SOURCE: NAMES + '''import dev.openrune.rscm.RSCM.getReverseMapping
 val a = "loc.trap_${kind.key}_full"
 val b = "loc.trap_" + kind
-val c = listOf("npc.a", "npc.b").filter { it.startsWith("npc.a_") }
+val C = listOf("npc.a", "npc.b").filter { it.startsWith("npc.a_") }
 val d = "varbit.rank_%03d".format(n)
 val e = "$table.x".asRSCM(RSCMType.OBJ)
 val f = RSCM.getReverseMapping(RSCMType.LOC, id)
-val g = setOf("obj.whole", "obj.other") + more // "obj.x_$n"
+val G = setOf("obj.whole", "obj.other") + more // "obj.x_$n"
 val h = "A message of $n" + "obj.whole".takeIf { it.startsWith("obj.") }
 '''})
         self.assertEqual(self.refused("names"), [
@@ -276,11 +297,26 @@ val h = "A message of $n" + "obj.whole".takeIf { it.startsWith("obj.") }
         self.git("server", "push", "-q", "origin", "main")
         self.git("server", "push", "-q", "fork", "main:staging")
         self.git("server", "fetch", "-q", "--all")
-        self.branch("added", {TEST: "package a\nval old by lazy { 1 }\nval t by lazy { 1 }\n", DATA: "# UNVERIFIED: old (none)\nx = 1\ny = -1 # UNVERIFIED: the outline (none)\n# a note\n"})
-        self.assertEqual([(rule, at) for rule, at, _ in self.refused("added")], [("upstream/lazy", "ATest.kt:3"), ("upstream/mark-in-data", "a.toml:3")])
+        self.branch("added", {TEST: "package a\nval old by lazy { 1 }\nval t by lazy { 1 }\n", DATA: '# UNVERIFIED: old (none)\nx = 1\ny = -1 # UNVERIFIED: the outline (none)\nz = "#ff981f"\n# a note\n'})
+        self.assertEqual([(rule, at) for rule, at, _ in self.refused("added")], [("upstream/comment-in-data", "a.toml:3"), ("upstream/comment-in-data", "a.toml:5"), ("upstream/lazy", "ATest.kt:3")])
         self.assertFalse((self.d / "checked").exists(), "refused before anything is built")
         self.branch("removed", {TEST: "package a\nval old = 1\n", DATA: "x = 1\n"})
         self.land("removed", "--check")
+
+    def test_a_pack_nothing_reads_a_document_in_a_module_and_a_params_number_are_refused_and_their_allowed_forms_are_not(self):
+        pack, npcs = "content/a/pack/src/main/kotlin/a/APluginPack.kt", "content/a/pack/src/main/resources/pack/configs/a_npcs.toml"
+        params = '[[npc]]\nid = "npc.a"\n[npc.params]\n"param.attackrate" = 4\n"param.death_sound" = %s\n[[item]]\n[item.params]\n"param.death_sound" = 512\n'
+        self.put(self.server, {"api/Params.kt": 'val attackrate: ParamInt = param("attackrate")\nval death_sound: ParamSynth = param("death_sound")\n', "content/a/OLD.md": "old\n"})
+        self.git("server", "push", "-q", "origin", "main")
+        self.git("server", "push", "-q", "fork", "main:staging")
+        self.git("server", "fetch", "-q", "--all")
+        self.branch("added", {"content/a/pack/build.gradle.kts": "plugins {}\n", npcs: params % 512, "content/a/README.md": "x\n"})
+        out = self.land("added", "--check", ok=1)
+        for said in ("upstream/pack-unread content/a/pack has no PluginPack", "upstream/doc-in-module content/a/README.md", f"upstream/param-number {npcs}:5 gives param.death_sound, a Synth, the number 512"):
+            self.assertIn(said, out)
+        self.assertEqual(3, len({x for x in out.splitlines() if x.startswith("FAIL")}))
+        self.branch("allowed", {"content/a/pack/build.gradle.kts": "plugins {}\n", npcs: params % '"synth.a"', pack: "package a\nclass APluginPack : PluginPack()\n", "content/a/OLD.md": "new\n", "docs/a.md": "x\n"})
+        self.assertIn("left no class of", self.land("allowed", "--check", ok=75))   # past what its text shows: the sandbox compiles no such file
 
     def test_a_change_that_gives_an_item_is_marked_once_a_full_inventory_is_shown_or_said_not_to_apply(self):
         for slug, row in {"shown": {"id": "full", "text": "held and dropped", "source": "wiki", "on": ["admin"], "steps": [FULL, ACT, READ]},
@@ -317,7 +353,7 @@ val h = "A message of $n" + "obj.whole".takeIf { it.startsWith("obj.") }
         body, w = self.d / "changes/pr-feat-first-server/pr-body.md", self.server / ".worktrees/pr-feat-first-server"
         body.parent.mkdir(exist_ok=True)
         body.write_text("## Summary\nx\n\n**Guesses, where I found no source:**\n- the rate\n")
-        self.put(w, {DATA: "x = 1 # UNVERIFIED: x (no recording)\n"})
+        self.put(w, {DATA: "x = 1\n", "content/a/pack/src/main/resources/pack/configs/a_npcs.toml": "y = 1\n"})
         self.hd("ready", "pr-feat-first-server")   # names and data alone: the list is the guess's place
         self.put(w, {SOURCE: NAMES + "val rate = 5\n"})
         self.assertIn("lists guesses and no line of its own marks one", self.hd("ready", "pr-feat-first-server", ok=1))

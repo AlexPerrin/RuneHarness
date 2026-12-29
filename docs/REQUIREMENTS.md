@@ -103,7 +103,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   already names a unit's symbol are the change's scenarios replayed on live, once, to learn whether what is there also
   does what is asked.
 - **G9** A replay is validated against the official game wherever a recording shows the same act: what our server sends
-  after it is compared, by program, with what the recordings show the official server send.
+  after it is compared, by program, with what the recordings show the official server send; and what it says, whatever the
+  act, is written and shown as a recording that has the same words shows it.
 - **G10** A unit's scenarios are written by a program wherever its source says what happens; what a program cannot write
   is counted by kind, so the next rule written is the one that completes the most. Every undone unit is in one gap, read
   from the definition and the code with nothing run, so planning picks the cheapest work first and nothing is built that

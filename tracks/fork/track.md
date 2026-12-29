@@ -13,7 +13,7 @@ applies the same commits to upstream. Run commands from the harness's root.
   touched modules' tests, boot, then the scenarios on real clients, about ten minutes on a new tree. `FAIL` lines name what to
   fix, the logs are in `build/check/` of the worktree it names. Never gradle in a clone.
 - `harness/land.py <package> --check` runs the same stages on a package's head alone, and upstream's gameval jobs; no scenarios.
-- Formatting: fix what `lint/formatting` names as ktfmt would.
+- Formatting is not yours to do: `--check` first commits on your branch, in your worktree, what your files lack of upstream's (its ktlint, `stack/ktlint.py`).
 
 ## Play it by hand
 The last line of a `--check` that passed names the tree; one its scenarios refused printed it first.

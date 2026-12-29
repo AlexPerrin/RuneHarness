@@ -50,6 +50,7 @@ class Repo:
     deploy: str = ""     # makes what runs equal live
     running: str = ""    # prints the commit that runs, and after it what else a deploy would change
     define: str = ""     # prints the units the sources show, a JSON object a line: {id, kind, source, symbols, of}
+    format: str = ""     # given a commit, the one whose settings hold, and files: prints the tree of the first with those files formatted
     built: tuple = ()    # the files the check leaves in its worktree that the replay plays and the deploy installs: kept by tree (land.py)
     spawns: str = ""     # the folder of the tree that places NPCs in the world: a unit none of whose symbols it names is not there to act on
     added: str = ""      # exit 0 when the code at $HD_LIVE references the symbol "$1": read from the tree, nothing run

@@ -42,7 +42,8 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   again, however the replay that played them ended.
 - **H3** Every script blocks on facts and says which of three things happened: passed; the change fails, with one line
   per failure naming the rule, the place and the fix; or it could not run (disk, Docker, a source down), which records
-  nothing and says nothing about the change. A publish resumes from its first step not done; a landing is run again.
+  nothing and says nothing about the change. What a program can put right by itself, a file's formatting, is put
+  right on the branch before the check, in no build slot, and refuses nothing. A publish resumes from its first step not done; a landing is run again.
 - **H4** Every live branch moves only by a landing: the ready commit merged with the live branch, that merge checked,
   the change's scenarios replayed on it, then one push that git refuses if the live branch moved. Nothing is live
   before that push, and a landing killed at any point and run again leaves the live branch correct. A refusal is a

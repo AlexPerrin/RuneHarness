@@ -27,6 +27,7 @@ stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario f
 stack/network.py    what the app asked the network for during a client replay
 stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
 stack/library.py    Central's and FileStore's own build: check, publish; the RSProt a server's tree names
+stack/ktlint.py     the Kotlin of a commit as upstream's formatter writes it, without Gradle
 stack/alone.py      a server package's head under live's check and upstream's gameval jobs
 stack/client_replay.py  a client tree's APK on a mobile of its own, on the test server that runs
 check               this repo's own checks
@@ -140,6 +141,10 @@ flowchart LR
 - One landing per repo at a time, one `--check` per change (flock, freed with the process); a check holds one of the machine's
   `builds` slots, and runs in a systemd scope named after its process, killed whole when it ends. A build whose process is gone is killed before the next takes its slot, so two never overlap; one that runs while the whole machine stalls for memory (`/proc/pressure/memory`) is killed and exits 75 (`harness/room.py`). Each build's Kotlin daemons write their ports in a folder of its own, named after its scope and removed with it (`GRADLE_OPTS`, `kotlin.daemon.options`): a killed daemon leaves its file, and under WSL a connect to a port nothing listens on hangs. The push is the commit point: git refuses it when live
   moved, and the landing goes round again.
+- Formatting takes no build slot. Before the merge `--check` runs the repo's `format` on the files of the change alone, and what it changes is a commit on the
+  branch, brought into its dev's worktree by a fast-forward (uncommitted work in its way: `land/uncommitted`). A file of the change that the merge holds
+  otherwise than the branch is formatted in the merge, at the landing too, so both make the same tree. The server's is `stack/ktlint.py`: the ktlint version live's build files name, run on live's
+  `.editorconfig` in one JVM of 512 MB, its jar downloaded once a version from Maven Central to `~/.cache/openrune-check/ktlint/`. A package's head is not touched: its commits are its members', formatted by then.
 - No build starts while the disk that holds them (hd.yaml's `disk`: C:, where the virtual disks of WSL and Docker are files) has
   less than `free` GB or is not mounted: exit 75, from every command that builds, as all take their slot from `room.build`. What is built
   still runs and lands. `hd` then has one `disk` line, with each virtual disk's size (`holds`) and what is free inside it, which a

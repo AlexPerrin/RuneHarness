@@ -2,7 +2,8 @@
 """The only way onto a live branch (docs/ARCHITECTURE.md "Land"): merge with live, check that merge, replay the scenarios,
 push. Nothing is live before the push, which git refuses if live moved. Killed anywhere and run again, it is right.
 
-  land.py <change> [--check]            --check: the same merge and checks, no verdict needed, nothing pushed
+  land.py <change> [--check]            --check: the same merge and checks, no verdict needed, nothing pushed; what the change's files lack
+                                        of upstream's formatting is committed on its branch first
                                         a merge that brings upstream main's commits to live replays every landed change's scenarios too
   land.py <package> --check             a PR's package: its head checked as it is, on upstream main and the PRs it builds on, nothing of live in it
   land.py <change>... --premise         their scenarios on live with no code, on one server: is there anything to build?
@@ -19,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -396,15 +398,61 @@ def since(c, live: str) -> str:
     return facts.told_from(c.repo, facts.tip(c), live)
 
 
+def names(w: str, *revs) -> set:
+    return set(git(w, "diff", "--name-only", "--no-renames", *revs).splitlines())
+
+
+def own(w: str, c, at: str) -> set:
+    """The change's files on the merge just made: those of its branch since what it builds on and those its dev edited on the merge,
+    but to resolve a conflict. What else of upstream main the branch starts at, and live has not merged, is upstream's."""
+    edits = names(w, f"{MERGED}^", MERGED) - set(git(w, "log", "-1", "--format=%b", f"{MERGED}^").splitlines())
+    return names(w, since(c, git(w, "rev-parse", "HEAD")), at) | edits
+
+
+def format_branch(c) -> None:
+    """What the change's files lack of the repo's formatting, as a commit on its branch, in its dev's worktree too: before the merge
+    and in no build slot. What is not committed there stays as it is."""
+    repo, at = c.repo, facts.tip(c)
+    if not (repo.format and at):
+        return
+    facts.fetch(repo)
+    live = facts.live_commit(repo)
+    tree = formatted(repo, repo.path, at, live, names(repo.path, "--diff-filter=d", since(c, live), at))
+    if tree == git(repo.path, "rev-parse", f"{at}^{{tree}}"):
+        return
+    new = git(repo.path, "commit-tree", tree, "-p", at, "-m", "style: format as upstream's check does\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
+    trees = [x.splitlines() for x in git(repo.path, "worktree", "list", "--porcelain").split("\n\n")]
+    there = [x[0].split(" ", 1)[1] for x in trees if f"branch refs/heads/{c.branch}" in x]
+    if there and os.path.isdir(there[0]):
+        try:
+            git(there[0], "merge", "-q", "--ff-only", new)
+        except facts.GitError as e:
+            raise Refused([("land/uncommitted", f"{c.branch} is not formatted, and what is not committed in {there[0]} is in the way ({' '.join(str(e).split())}) -> commit it there")])
+    else:
+        git(repo.path, "update-ref", f"refs/heads/{c.branch}", new, at)
+    print(f"{c.branch}: {new[:9]} formats {' '.join(sorted(names(repo.path, at, new)))}", file=sys.stderr, flush=True)
+
+
+def format_merge(w: str, c, at: str) -> None:
+    """The change's files that are not as its branch has them, made by the merge or by its dev there, formatted in the merge."""
+    if c.repo.format:
+        tree = tree_of(w)
+        new = formatted(c.repo, w, tree, git(w, "rev-parse", "HEAD"), names(w, "--diff-filter=d", at, tree) & own(w, c, at))
+        if new != tree:
+            git(w, "read-tree", "-u", "--reset", new)
+
+
+def formatted(repo, w: str, at: str, settings: str, files: set) -> str:
+    """The tree of a commit, or a tree, with these files as the repo's `format` writes them."""
+    if not files:
+        return git(w, "rev-parse", f"{at}^{{tree}}")
+    return run(f"{repo.format} {at} {settings} {shlex.join(sorted(files))}", w).split()[-1]
+
+
 def scoped(w: str, c, at: str) -> None:
-    """A criterion's paths are all the change may touch: refused on the merge just made, before it is committed. The change's files
-    are those of its branch since what it builds on and those its dev edited on the merge, but to resolve a conflict: what else of
-    upstream main the branch starts at, and live has not merged, is upstream's."""
+    """A criterion's paths are all the change may touch: refused on the merge just made, before it is committed."""
     if allowed := [g for x in c.criteria for g in x.get("paths", ())]:
-        names = lambda *revs: set(git(w, "diff", "--name-only", "--no-renames", *revs).splitlines())
-        edits = names(f"{MERGED}^", MERGED) - set(git(w, "log", "-1", "--format=%b", f"{MERGED}^").splitlines())
-        own = names(since(c, git(w, "rev-parse", "HEAD")), at) | edits
-        out = [f for f in sorted(names("--cached", "HEAD") & own) if not any(fnmatch.fnmatch(f, g) for g in allowed)]
+        out = [f for f in sorted(names(w, "--cached", "HEAD") & own(w, c, at)) if not any(fnmatch.fnmatch(f, g) for g in allowed)]
         if out:
             git(w, "update-ref", LEFT, MERGED)   # what a dev committed on the merge is taken back there
             raise Refused([(f"scope/path", f"{c.slug}: {f} is outside what the criteria let this change touch ({', '.join(allowed)})") for f in out])
@@ -455,6 +503,8 @@ def land_change(cfg, c, check_only=False) -> str:
         raise SystemExit(f"{c.slug} is a release of what is live: its files are replayed, not its head")
     if c.members:   # never to live: main() finds one for --check alone
         return alone(cfg, c)
+    if check_only:
+        format_branch(c)
     at = facts.tip(c)
     if not at:
         raise SystemExit(f"{c.slug}: no branch {c.branch}")
@@ -465,6 +515,7 @@ def land_change(cfg, c, check_only=False) -> str:
         upstreams(w, c, at)
         merge(w, at, c.repo.gamevals, c.slug)
         scoped(w, c, at)
+        format_merge(w, c, at)
         return f"{c.title}\n\nChange: {c.slug}"
     try:
         return land(cfg, c.repo, c.slug, [c.slug], build, lambda live: [c.slug], check_only, of=[c])
@@ -492,6 +543,7 @@ def land_together(cfg, cs: list) -> str:
             upstreams(w, merging, facts.tip(merging))
             merge(w, facts.tip(merging), repo.gamevals, merging.slug)
             scoped(w, merging, facts.tip(merging))
+            format_merge(w, merging, facts.tip(merging))
             if n < len(cs) - 1:
                 commit(repo, w, f"{merging.title}\n\nChange: {merging.slug}")
         merging = None

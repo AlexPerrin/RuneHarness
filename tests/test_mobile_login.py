@@ -73,6 +73,9 @@ class Mobile:
 
 
 class SignIn(unittest.TestCase):
+    def setUp(self):   # no test waits for the machine's one phone, or stands in the queue before a run that does
+        self.enterContext(mock.patch.multiple(mobile, alone=lambda d: contextlib.nullcontext(), memory=mock.Mock(starting=lambda *a: contextlib.nullcontext())))
+
     def run_on(self, *screens, browser=True, lost=False, devtools=None, batch=BATCH, bar=None):
         self.adb = Mobile(*screens)
         self.adb.batch, self.adb.bar = batch, bar or self.adb.bar

@@ -119,7 +119,7 @@ class Memory(unittest.TestCase):
         self.real(.2)
         self.assertNotIn("b", self.began)
         self.has = 2.5   # what is not the harness's took some
-        with mock.patch.dict(os.environ, HD_PROMISE=self.promises["check-a"]):
+        with mock.patch.dict(os.environ, HD_PROMISE=self.promises["check-a"], HD_PLACE="P3 1 1 1"):
             client = threading.Thread(target=lambda: memory.starting("desktop", "check-a").__enter__() or self.began.append("its client"))
             client.start()
             self.until(lambda: self.names() == ["b", "check-a"])

@@ -527,7 +527,7 @@ def ready(a) -> None:
         if unread:
             print(f"not read for the numbers they give: {', '.join(unread)}")
     if c.members and c.repo.gamevals and upstream.unmarked(c.repo, facts.tip(c), facts.told_from(c.repo, facts.tip(c), *(at for _, at in facts.beneath(cfg, all, c))), c.read("pr-body.md")):
-        raise SystemExit(f"hd ready: {c.slug}: pr-body.md lists guesses and no line of its own marks one: `// UNVERIFIED: <what> (<basis>)` in a member where the code makes each guess, `#` in TOML")
+        raise SystemExit(f"hd ready: {c.slug}: pr-body.md lists guesses and no line of its own marks one: `// UNVERIFIED: <what> (<basis>)` in a member where the code makes each guess or uses its data, `#` in TOML, never in .data/raw-cache")
     if a.next:
         edit(c, refused_by=a.next)
         facts.save(c.dir, f"{c.slug}: what refuses its finding next time")

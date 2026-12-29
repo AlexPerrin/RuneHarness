@@ -170,7 +170,8 @@ def changes(cfg: Config) -> dict:
 
 
 def packages(cfg: Config, all: dict) -> dict:
-    """One change per feature and repo with an upstream, its members in dependency order; it takes their best tier."""
+    """One change per feature and repo with an upstream, its members in dependency order; it takes their best tier. It has no
+    change.md: what else it waits for is what the answers on it say."""
     groups = {}
     for c in all.values():
         if c.feature and c.repo.upstream and not c.closed:
@@ -187,9 +188,10 @@ def packages(cfg: Config, all: dict) -> dict:
         for m in members:
             visit(m.slug)
         slug = f"pr-{feature.replace('/', '-')}-{key}"
-        out[slug] = Change(slug, cfg.repos[key], os.path.join(cfg.changes, slug), "; ".join(all[s].title for s in order), min(m.priority for m in members),
-                           feature=feature, members=tuple(order), hold=next((m.hold for m in members if m.hold), ""),
-                           replaced=tuple(dict.fromkeys(f for m in members for f in m.replaced)))
+        p = Change(slug, cfg.repos[key], os.path.join(cfg.changes, slug), "; ".join(all[s].title for s in order), min(m.priority for m in members),
+                   feature=feature, members=tuple(order), hold=next((m.hold for m in members if m.hold), ""),
+                   replaced=tuple(dict.fromkeys(f for m in members for f in m.replaced)))
+        out[slug] = dataclasses.replace(p, deps=tuple(dict.fromkeys(what for _, kind, what in effects(p) if kind == "dep")))
     return out
 
 
@@ -227,11 +229,15 @@ def moved_goal(c) -> str:
     return moved(was, c.criteria) if was else ""
 
 
+def effects(c) -> list:
+    """(question, kind, what) of each answer on the change: `dep x` is the kind `dep` and the change `x`."""
+    return [(q, *next((o.get("effect", "") for o in q["options"] if o["id"] == q.get("answer")), "").partition(" ")[::2]) for q in c.asks]
+
+
 def decided(c) -> list:
     """The criteria an answer on the change waived, added or edited."""
     out = []
-    for q in c.asks:
-        kind, _, what = next((o.get("effect", "") for o in q["options"] if o["id"] == q.get("answer")), "").partition(" ")
+    for q, kind, what in effects(c):
         out += [x["id"] for x in q.get("propose", ())] if kind == "correct" else [what] if kind in ("waive", "add", "accept-difference") else []
     return out
 

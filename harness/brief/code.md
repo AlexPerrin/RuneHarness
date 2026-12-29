@@ -40,7 +40,7 @@
 5. `hd ready <slug>`; for a change `hd triage` filed from a finding, with `--next "<kind>: <what>"`, what refuses the same finding next time: `rule`
    (a check's, or the harness change you filed for it), `scenario` (a criterion of yours), `question` (a judge's) or `none` (why). The same commit is marked again only when what failed was in the environment and is fixed.
 
-- After any `hd ask`, run the `hd answered <slug>` it prints and go on from the answer in this run; hand back `ask` only when
+- After any `hd ask`, run the `hd answered <slug>` it prints and go on from the answer in this run, or hand back the `filed` line it prints; hand back `ask` only when
   it says the question is the user's.
 - A failure you fix leaves a check or a scenario that refuses it, or code in which it cannot be written; say which in the
   commit. A limit in your scope is fixed now, in the code,

@@ -45,7 +45,7 @@ the register when a row shows a redundancy.
 | D8 | Client only: the device log holds no exception; the network holds only allowed hosts | replay | `client_replay.thrown`; `stack/network.py`, when the network inputs changed | replay |
 | D9 | Marked ready | dev | `hd.py ready`: mark `refs/hd/<slug>/ready`; refuses added non-route steps when nothing is judged | code |
 | D9a | A server change's scenarios show each case its own lines ask, or a criterion's `without` says why it does not apply | `hd ready` | `upstream.asked`, `upstream.shown`, `upstream.CASES`; a missing one comes by `hd ask --propose` | check |
-| D10 | A limit met: fixed in scope; filed and the run goes on; a blocker ends it; or asked | dev or qa | `hd new` (`--blocks` alone backs a `filed` hand-back); `hd ask [--propose]`, `hd answered` | code + prose |
+| D10 | A limit met: fixed in scope; filed and the run goes on; a blocker ends it; or asked | dev or qa | `hd new` (`--blocks`, or an answer with the effect `dep`, backs a `filed` hand-back); `hd ask [--propose]`, `hd answered` | code + prose |
 | J1 | Is a judge needed | `hd` | `facts.judged`, `facts.next_step`: none when every criterion has steps, paths or a `without` | code |
 | J2 | Each judged criterion read once, with the checked tree's results in the brief; a dev-written scenario compared with its source | qa run, mode `judge` | `hd.checked`, `harness/brief/judge.md`; skills `qa-server`, `qa-client`, `accuracy`, `dupes`, `pr-text` | prose |
 | J3 | The verdict recorded | qa | `hd.py verdict`: every judged id, a note on a failure; mark `refs/hd/<slug>/verdict/<n>` | code |

@@ -354,6 +354,21 @@ class Loop(Sandbox):
         self.hd("answer", "doom", "a")
         self.assertNotIn("which, doom?", self.hd())
 
+    def test_ask_refuses_an_effect_its_answer_could_not_carry_out(self):
+        self.change("x", feature="feat/x")
+        self.change("other")
+        package = "pr-feat-x-server"
+        for slug, effect, why in (("x", "dep", "names no other change"), ("x", "dep nowhere", "names no other change"), ("x", "dep x", "names no other change"), ("x", f"dep {package}", "names no other change"),
+                                  ("x", "waive talk", "no such criterion"), ("x", "accept-difference talk", "no such criterion"), ("x", "add", "names no id"), ("x", "correct", "--propose gives no criteria"),
+                                  (package, "dep nowhere", "names no other change"), (package, "close", "hd close <feature>")):
+            with self.subTest(slug=slug, effect=effect):
+                self.assertIn(why, self.hd("ask", slug, "?", "--option", "k:keep", "--option", f"o:this:{effect}", ok=1))
+                self.assertFalse((self.d / "changes" / slug / "ask.yaml").exists())
+        for slug, effect in (("x", "dep other"), (package, "dep other"), (package, "waive claims"), ("x", "close")):   # and each it takes is carried out
+            with self.subTest(slug=slug, effect=effect):
+                self.hd("ask", slug, "?", "--option", f"o:this:{effect}")
+                self.hd("answer", slug, "o")
+
     def test_an_options_text_keeps_its_colons_and_only_an_effect_ends_it(self):
         self.change("x")
         for wrong in ("a:b:launch", "a:use ::tele:launch", "a:b:clos it"):

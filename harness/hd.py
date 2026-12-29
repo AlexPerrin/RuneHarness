@@ -558,8 +558,22 @@ EFFECTS = ("dep", "waive", "add", "close", "accept-difference", "correct")
 OPTION = re.compile(r"(?P<id>[^:]+):(?P<text>.+?)(?:(?<=[^\s:]):(?P<effect>[a-z][^:]*))?", re.S)
 
 
+def void(all: dict, c, effect: str, propose: list) -> str:
+    """Why `hd answer` could not carry out an option's effect on this change, or ''."""
+    kind, _, what = effect.partition(" ")
+    if kind == "dep" and (what not in all or what == c.slug):
+        return "it names no other change (hd new files one)"
+    if kind in ("waive", "accept-difference") and what not in {x["id"] for x in c.criteria}:
+        return f"{c.slug} has no such criterion"
+    if kind == "add" and not what:
+        return "it names no id for the criterion"
+    if kind == "correct" and not propose:
+        return "--propose gives no criteria"
+    return "a package ends with its feature: hd close <feature>, the user's" if kind == "close" and c.members else ""
+
+
 def ask(a) -> None:
-    _, _, c = get(a.slug)
+    _, all, c = get(a.slug)
     goal_stands(c)   # the user's answer is committed with the folder as it is
     propose = json.load(open(a.propose)) if a.propose else []
     shaped(c, propose)
@@ -570,6 +584,8 @@ def ask(a) -> None:
     options = [{k: v for k, v in OPTION.fullmatch(o).groupdict().items() if v} for o in a.option]
     if bad := [o["effect"] for o in options if o.get("effect") and o["effect"].split()[0] not in EFFECTS]:
         raise SystemExit(f"hd ask: no such effect: {', '.join(bad)} (one of {', '.join(EFFECTS)}; a colon of the text there takes a space after it)")
+    if bad := [f"{o['effect']}: {why}" for o in options if (why := void(all, c, o.get("effect", ""), propose))]:
+        raise SystemExit(f"hd ask: no answer could carry out {'; '.join(bad)}")
     if a.recommend and a.recommend not in {o["id"] for o in options}:
         raise SystemExit(f"hd ask: --recommend names no option")
     write(os.path.join(c.dir, "ask.yaml"), yaml.safe_dump(c.asks + [{"text": a.text, "options": options, **({"recommend": a.recommend} if a.recommend else {}), **({"propose": propose} if propose else {})}], sort_keys=False))
@@ -583,11 +599,14 @@ USERS = ("accept-difference", "close")
 def answered(a) -> None:
     """Ends when the change's open question is answered, with the answer: the run that asked goes on. A question only the user settles ends it at once."""
     while True:
-        asks = get(a.slug)[2].asks
+        cfg, all, c = get(a.slug)
+        asks = c.asks
         q = next((x for x in asks if not x.get("answer")), None)
         if not q:
             last = asks[-1] if asks else {}
             print(f"{a.slug}: answered {last.get('answer', '')}" + (f": {last['words']}" if last.get("words") else ""))
+            if asks and facts.effects(c)[-1][1] == "dep" and (why := facts.unmet(cfg, all, c)):
+                print(f"{why}: {c.slug} waits for it, hand back `{c.slug}: filed {facts.effects(c)[-1][2]}`")
             return
         if any(o.get("effect", "").split()[:1] in ([u] for u in USERS) for o in q["options"]):
             print(f"{a.slug}: the user's to answer: hand back `{a.slug}: ask`")
@@ -603,7 +622,7 @@ def answer(a) -> None:
     if not o:
         raise SystemExit(f"hd answer: {c.slug} has no open question with option {a.option}")
     kind, _, what = o.get("effect", "").partition(" ")
-    if kind == "dep":
+    if kind == "dep" and not c.members:   # a package has no change.md: the answer itself is what it waits by (facts.packages)
         edit(c, deps=[*c.deps, what])
     elif kind == "waive":
         write(os.path.join(c.dir, "criteria.json"), json.dumps([x for x in c.criteria if x["id"] != what], indent=1) + "\n")

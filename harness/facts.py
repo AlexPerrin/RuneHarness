@@ -136,7 +136,7 @@ class Change:
 TEXT = "a text's claims are read against the commit: no program holds what a sentence means"
 STANDING = {   # a package's criteria (the pr-text skill): none is written, none is replayed
     "pr": [{"id": "claims", "text": "every claim of the title, body and comment is true of the head", "source": "upstream's template and rules", "judged": TEXT},
-           {"id": "one-change", "text": "one feature, nothing unrelated, no commit of another PR, a pin or a fork-only change", "source": "upstream's rules", "judged": TEXT},
+           {"id": "one-change", "text": "one feature, nothing unrelated, no commit of another PR but those it builds on, no pin and no fork-only change", "source": "upstream's rules", "judged": TEXT},
            {"id": "no-deferral", "text": "nothing a reviewer reported or the feature needs is left for later", "source": "upstream's rules", "judged": TEXT},
            {"id": "net-change", "text": "the comment covers the net change since the last published head", "source": "the last card", "judged": TEXT}],
     "release": [{"id": "notes-needs", "text": "the notes say what the release needs to run", "source": "the release's files", "judged": TEXT},
@@ -482,15 +482,32 @@ def amended(cfg: Config, all: dict, c: Change) -> str:
 
 
 def lacks(cfg: Config, all: dict, c: Change) -> str:
-    """What a package's head lacks of its landed members, or ''."""
+    """What a package's head lacks of its landed members and of the PRs it builds on, or ''."""
     head = tip(c)
     left = {m: unpicked(c.repo, sha, head) for m in c.members if head and (sha := landing(cfg, all[m]))}
-    return "; ".join(f"{m} ({', '.join(names)})" for m, names in left.items() if names)
+    return "; ".join([*(f"{m} ({', '.join(names)})" for m, names in left.items() if names),
+                      *(f"{p.feature} at {at[:9]} (git merge)" for p, at in beneath(cfg, all, c) if head and not is_ancestor(c.repo, at, head))])
+
+
+def parts_of(repo: Repo, head: str, *others) -> list:
+    """What a head holds of upstream main and of these commits: the fewest commits that say it, none in another."""
+    at = {x for other in (repo.base, *others) if other for x in git(repo.path, "merge-base", "--all", other, head, ok=(0, 1, 128)).split()}   # 128: a commit this clone does not have
+    return git(repo.path, "merge-base", "--independent", *sorted(at)).split() if at else [repo.base]
+
+
+def told_from(repo: Repo, head: str, *others) -> str:
+    """The commit a head's own lines and files are told from: parts_of, merged by git where they are several. Where those conflict, what
+    the head made of it is its own. The same parts give the same commit."""
+    one, *rest = parts_of(repo, head, *others)
+    for other in rest:
+        tree = git(repo.path, "merge-tree", "--write-tree", one, other, ok=(0, 1)).split("\n")[0]
+        one = git(repo.path, "commit-tree", tree, "-p", one, "-p", other, "-m", "What a head builds on", GIT_AUTHOR_DATE="@0 +0000", GIT_COMMITTER_DATE="@0 +0000")
+    return one
 
 
 def start(c: Change) -> str:
     """Where the change's branch starts: at the commit of upstream main that live holds, so its landing brings no other; a package's,
-    which lands nowhere, at upstream main itself."""
+    which lands nowhere, at upstream main itself, or at the PR it builds on (beneath)."""
     if c.members or c.repo.base == c.repo.live_ref:
         return c.repo.base
     return git(c.repo.path, "merge-base", c.repo.base, c.repo.live_ref, ok=(0, 1, 128)) or c.repo.base   # 128: a ref this clone does not have
@@ -593,13 +610,6 @@ def stands(pr: dict) -> bool:
     return bool(pr) and bool(pr["state"] == "open" or pr["merged_at"])
 
 
-def merged(p: Change) -> bool | None:
-    """Upstream main, as this clone has it, holds the commit the package's PR was merged as: GitHub names it, a merge's or a
-    squash's. None when GitHub did not answer."""
-    pr = pull(p)
-    return pr if pr is None else bool(pr.get("merged_at")) and is_ancestor(p.repo, pr["merge"], p.repo.base)
-
-
 def builds_on(all: dict, c: Change) -> set:
     """The other features a package's members depend on, each with the repo of the change they need: of a replaced feature,
     those that take its place."""
@@ -607,14 +617,52 @@ def builds_on(all: dict, c: Change) -> set:
     return {(f, d.repo.key) for d in deps for f in d.replaced or (d.feature,) if f != c.feature}
 
 
-def unmerged(cfg: Config, all: dict, c: Change) -> str:
-    """Why a PR's package cannot be built on upstream main yet: it builds on a feature whose PR main does not hold. A release
-    is built on live, which holds every member."""
-    on = set() if c.repo.releases else builds_on(all, c)
-    for p in packages(cfg, all).values() if on else ():
-        if (p.feature, p.repo.key) in on and not p.repo.releases and not (held := merged(p)):
-            return f"members build on {p.feature}: " + ("GitHub did not answer" if held is None else f"its PR is not in {p.repo.upstream}'s main yet")
+def bases(cfg: Config, all: dict, c: Change) -> list:
+    """(package, its PR) of each feature a PR's package builds on. None for a release, which is built on live, and none once its own PR is merged."""
+    on = builds_on(all, c) if c.members and not c.repo.releases else set()
+    out = [(p, pull(p)) for p in packages(cfg, all).values() if (p.feature, p.repo.key) in on and not p.repo.releases] if on else []
+    return [] if out and (pull(c) or {}).get("merged_at") else out
+
+
+def beneath(cfg: Config, all: dict, c: Change) -> list:
+    """(package, the commit of it) a package's branch holds under its own: the head of a feature it builds on in its repo, or what upstream
+    main merged that as."""
+    return [(p, at) for p, pr in bases(cfg, all, c) if p.repo == c.repo and (at := pr["merge"] if pr and pr.get("merged_at") else tip(p))]
+
+
+def unopened(cfg: Config, all: dict, c: Change) -> str:
+    """Why a PR's package waits for one it builds on: that PR is neither open at the head its package has now nor merged. So no commit of
+    another PR is in it that GitHub does not show there."""
+    for p, pr in bases(cfg, all, c):
+        if pr is None:
+            why = "GitHub did not answer"
+        elif pr.get("merged_at"):
+            why = "" if is_ancestor(p.repo, pr["merge"], p.repo.base) else f"its PR #{pr['number']} is merged, and {p.repo.base} was not fetched since"
+        elif not stands(pr):
+            why = "it has no open PR"
+        elif pr["head"] != (at := tip(p)):
+            why = f"its PR #{pr['number']} is at {pr['head'][:7]}, its package at {at[:7]}"
+        else:   # what a member of this one needs is in that PR, not only on live
+            need = [d for d in p.members if any(d in all[m].deps for m in c.members) and (sha := landing(cfg, all[d])) and unpicked(p.repo, sha, at)]
+            why = f"its package lacks {', '.join(need)}" if need else ""
+        if why:
+            return f"members build on {p.feature}: {why}"
     return ""
+
+
+def depends(cfg: Config, all: dict, c: Change) -> str:
+    """How the body of a PR that builds on open ones begins: it names the nearest, those no other of them builds on. '' where none is open."""
+    every = {(p.feature, p.repo.key): p for p in packages(cfg, all).values()}
+
+    def under(p, seen):
+        for k in builds_on(all, p) - seen:
+            seen.add(k)
+            if k in every:
+                under(every[k], seen)
+        return seen
+    on = [(p, pr) for p, pr in bases(cfg, all, c) if pr and pr["state"] == "open"]
+    near = [(p, pr) for p, pr in on if not any((p.feature, p.repo.key) in under(q, set()) for q, _ in on if q != p)]
+    return f"Depends on {', '.join(('' if p.repo == c.repo else p.repo.upstream) + '#' + str(pr['number']) for p, pr in near)}." if near else ""
 
 
 def judged(c) -> list:
@@ -659,7 +707,7 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
     if c.replaced:   # nothing to build or judge: its card is the comment, written from the parts, and the close
         why = unreplaced(cfg, all, c)
         return Step("wait", why) if why else Step("card", f"replaced by {', '.join(c.replaced)}")
-    if c.members and (why := unmerged(cfg, all, c)):
+    if c.members and (why := unopened(cfg, all, c)):
         return Step("wait", why)
     if not c.members and not agreed(c):   # written first, from the sources, by the run that then builds to them
         return Step("run", "no criteria: they come first", "dev", "code")
@@ -674,7 +722,7 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
         return Step("wait", f"upstream main already names {theirs}: `land.py --from {c.repo.base}` lands it, then its scenarios are played there")
     if not at or not r or r.commit != at:
         return Step("run", f"{c.branch} is not marked ready" if at else "no code", "dev", "code")
-    if left := lacks(cfg, all, c):   # a member landed since the mark: no build, judge or card of a head without it
+    if left := lacks(cfg, all, c):   # a member landed, or what it builds on moved, since the mark: no build, judge or card of a head without it
         return Step("run", f"{at[:7]} lacks {left}", "dev", "code")
     v = current_verdict(c)
     if c.members and not c.repo.releases and not (v and not v.data["ok"]) and not stood(c):   # before its judge, who reads its texts by it

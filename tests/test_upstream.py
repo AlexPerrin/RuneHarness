@@ -114,6 +114,17 @@ class Upstream(Sandbox):
         out = self.land(slug, "--check", ok=1)
         return sorted(tuple(re.match(r"FAIL (\S+) \S+?([^/]+:\d+) (.*?)(?: -> .*)?$", x).groups()) for x in dict.fromkeys(out.splitlines()) if x.startswith("FAIL"))
 
+    def test_the_lines_of_what_a_change_builds_on_are_not_its_own(self):
+        self.branch("first", {SOURCE: NAMES + 'val a = "loc.trap_${kind.key}_full"\n'}, feature=False)
+        self.hd("ready", "first")
+        self.land("first")
+        self.branch("second", {"content/a/note.txt": "1\n"})
+        w = self.server / ".worktrees/second"
+        sh(w, "git", "merge", "-q", "--no-edit", "dev/first", env=self.env)
+        self.land("second", "--check")
+        self.put(w, {SOURCE: NAMES + 'val a = "loc.trap_${kind.key}_full"\nval b = "loc.trap_" + kind\n'})
+        self.assertEqual(self.refused("second"), [("upstream/gameval-built", "Traps.kt:4", '"loc.trap_" is a base plus a suffix')])
+
     def test_a_name_put_together_and_a_reverse_mapping_are_refused_on_its_own_lines(self):
         self.branch("names", {SOURCE: NAMES + '''import dev.openrune.rscm.RSCM.getReverseMapping
 val a = "loc.trap_${kind.key}_full"

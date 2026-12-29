@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from facts import git
+from facts import git, parts_of
 
 LIMIT = 65534   # the client reads 65535 as none
 LIMITS = {"area": 32766}   # the engine's AreaIndex keeps an area id + 1 in a signed short
@@ -128,9 +128,9 @@ def renumber(repo, w: str, live: str, CouldNotRun) -> dict:
     return {k: (old[k], plan[k][1]) for k in move}
 
 
-def as_live(repo, slug: str, branch: str, live: str) -> dict:
-    """Commit live's numbers on a package's branch, in the branch's worktree, for the names it adds to upstream main or numbers
-    otherwise. Returns {(table, name): (old, new)}, {} when it holds them already."""
+def as_live(repo, slug: str, branch: str, live: str, beneath=()) -> dict:
+    """Commit live's numbers on a package's branch, in the branch's worktree, for the names it adds to upstream main and
+    the commits it builds on (beneath) or numbers otherwise. Returns {(table, name): (old, new)}, {} when it holds them already."""
     trees = subprocess.run(["git", "-C", repo.path, "worktree", "list", "--porcelain"], capture_output=True, text=True, check=True).stdout.split("\n\n")
     w = next((t.split("\n")[0].removeprefix("worktree ") for t in trees if f"branch refs/heads/{branch}" in t.split("\n")), "")
     if not w:
@@ -138,8 +138,8 @@ def as_live(repo, slug: str, branch: str, live: str) -> dict:
         git(repo.path, "worktree", "add", "-q", w, branch)
     tool = upstream_tool(w)
     numbers = lambda ref: {k: tool.preferred_value(e) for k, e in names_at(repo.path, ref, tool).items()}
-    head, started, main, there = map(numbers, (branch, git(repo.path, "merge-base", repo.base, branch), repo.base, live))
-    ours = {k: there[k] for k, v in head.items() if started.get(k) != v and there.get(k, -1) != -1}
+    head, main, there, *started = map(numbers, (branch, repo.base, live, *parts_of(repo, branch, *beneath)))
+    ours = {k: there[k] for k, v in head.items() if all(s.get(k) != v for s in started) and there.get(k, -1) != -1}
     taken = {(table, v): name for (table, name), v in main.items()}
     if clash := [f"{t}.{n} {new}, which upstream main gives {taken[t, new]}" for (t, n), new in sorted(ours.items()) if taken.get((t, new), n) != n]:
         raise SystemExit(f"live has {'; '.join(clash)}: land.py --from {repo.base} --repo {repo.key} moves live's first")

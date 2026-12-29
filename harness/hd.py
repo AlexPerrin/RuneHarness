@@ -174,9 +174,16 @@ def get(slug: str):
 
 def show(a) -> None:
     cfg, all, c = get(a.slug)
-    print(f"# {c.slug}: {c.title}\nrepo {c.repo.key} at {c.repo.path}   branch {c.branch} (from {facts.start(c)})   folder {c.dir}")
+    on = facts.beneath(cfg, all, c)
+    opened = [at for p, at in on if at == facts.tip(p)]   # what is merged comes with upstream main
+    first, *then = facts.git(c.repo.path, "merge-base", "--independent", *opened, *([c.repo.base] if len(opened) < len(on) else [])).split() if opened else [facts.start(c)]
+    print(f"# {c.slug}: {c.title}\nrepo {c.repo.key} at {c.repo.path}   branch {c.branch} (from {first}{''.join(f', then git merge {x}' for x in then)})   folder {c.dir}")
     if c.members:
         print("members, in order: " + ", ".join(c.members))
+    if on:
+        print("builds on: " + ", ".join(f"{p.feature} at {at}" for p, at in on))
+    if line := facts.depends(cfg, all, c):
+        print(f"its body begins: {line}")
     if r := next((r for r in store.live_runs(store.connect()) if a.mode and r["change"] == c.slug), None):
         print(f"scratch files, in place of the session's scratchpad: {store.scratch(r)} (this run's alone, removed when it ends: what a successor needs goes in the change's folder)")
     s = facts.next_step(cfg, all, c)
@@ -185,7 +192,7 @@ def show(a) -> None:
     kind = lambda x: "replayed" if x.get("steps") else "paths: " + " ".join(x["paths"]) if x.get("paths") else f"judged, since {x.get('judged', 'no reason was given')}"
     print("## criteria" + ("" if c.members or facts.agreed(c) else " (none agreed yet: yours to write first)") + "\n" + "\n".join(f"- {x['id']} ({kind(x)}): {x['text']}   [{x['source']}]" for x in c.criteria))
     if c.members and not c.repo.releases and (head := facts.tip(c)):   # what the PR's box on the build and the boot is ticked from
-        print(f"\n## its head alone on upstream main, nothing of live in it\n{head}: " + (f"PASSED ({c.repo.alone or c.repo.check})" if facts.stood(c) else f"not passed; {LAND} {c.slug} --check runs it"))
+        print(f"\n## its head alone on upstream main and what it builds on, nothing of live in it\n{head}: " + (f"PASSED ({c.repo.alone or c.repo.check})" if facts.stood(c) else f"not passed; {LAND} {c.slug} --check runs it"))
     if v := (facts.verdicts(c) or [None])[-1]:
         print(f"\n## last verdict, at {v.commit[:7]}: {'PASS' if v.data['ok'] else 'FAIL'}\n" + "\n".join(f"- {x['id']}: {x['note']}" for x in v.data["rows"] if not x["ok"]))
     if not c.members and (edits := facts.git(c.repo.path, "rev-parse", "-q", "--verify", f"refs/land/{c.slug}", ok=(0, 1))):
@@ -479,7 +486,7 @@ def ready(a) -> None:
     if not facts.tip(c):
         raise SystemExit(f"hd ready: no branch {c.branch}")
     if left := facts.lacks(cfg, all, c):
-        raise SystemExit(f"hd ready: {c.branch} lacks {left}: git cherry-pick each onto it; an adapted pick keeps its author date and subject")
+        raise SystemExit(f"hd ready: {c.branch} lacks {left}: git cherry-pick each onto it, an adapted pick with its author date and subject kept; what it builds on comes by git merge")
     if again := facts.amended(cfg, all, c):
         raise SystemExit(f"hd ready: {c.branch}: its package's head has a pick under the author, author date and subject of {again}, and not this patch: date each anew (git commit --amend --no-edit --date=now), and the package picks it once it landed")
     goal_stands(c)
@@ -487,8 +494,10 @@ def ready(a) -> None:
         was = {y["id"]: y for y in facts.agreed(c)}.get(x["id"], {})
         if not facts.judged(c) and x.get("steps") and [s for s in x["steps"] if s not in was.get("steps", []) and not route(s)]:
             raise SystemExit(f"hd ready: {x['id']}: with nothing judged, a step added after the criteria were frozen only gets there ({', '.join(sorted(ROUTE))}, ::tele); another is hd ask with --propose")
+    if (line := facts.depends(cfg, all, c)) and not c.read("pr-body.md").startswith(line):
+        raise SystemExit(f"hd ready: {c.slug}'s pr-body.md begins `{line}`, then says which commits are its own")
     if c.members and c.repo.gamevals:
-        for (table, name), (old, new) in ids.as_live(c.repo, c.slug, c.branch, facts.live_commit(c.repo)).items():
+        for (table, name), (old, new) in ids.as_live(c.repo, c.slug, c.branch, facts.live_commit(c.repo), [at for _, at in facts.beneath(cfg, all, c)]).items():
             print(f"{table}.{name}: {old} -> {new}, as live has it")
     print(f"{c.slug}: ready {facts.set_ready(c).commit}")
 
@@ -665,7 +674,8 @@ def card(a) -> None:
     db = store.connect()
     last = db.execute("SELECT a.spent_why FROM card JOIN approval a ON a.card=card.id WHERE feature=? ORDER BY id DESC LIMIT 1", (a.feature,)).fetchone()
     refusal = last["spent_why"] if last and (last["spent_why"] or "").startswith("refused") else ""
-    cid = publish.card(db, a.feature, [publish.package(c, prs[c.slug], said.get(c.slug, "")) for c in ps], cfg.repos, refusal)
+    own = lambda c: "" if c.replaced or c.repo.releases else publish.own(c, facts.beneath(cfg, changes, c))
+    cid = publish.card(db, a.feature, [{**publish.package(c, prs[c.slug], said.get(c.slug, "")), "own": own(c)} for c in ps], cfg.repos, refusal)
     print(publish.render(db, db.execute("SELECT * FROM card WHERE id=?", (cid,)).fetchone(), cfg.repos))
 
 

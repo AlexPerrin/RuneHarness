@@ -3,7 +3,7 @@
 `land.py <package> --check`: upstream's gameval jobs (pr-checks.yml), and between them live's own ./check, which upstream's tree does
 not hold: its formatting, cache, compile, the touched modules' tests and the boot (format.yml, ci.yml).
 
-$HD_LIVE: the commit whose check is laid over the tree. $HD_BASE: where the head leaves upstream main. $HD_UPSTREAM: owner/name.
+$HD_LIVE: the commit whose check is laid over the tree. $HD_BASE: what the head builds on, of upstream main and of open PRs. $HD_UPSTREAM: owner/name.
 exit 0 passed · 1 FAIL lines · 75 could not run
 """
 import os

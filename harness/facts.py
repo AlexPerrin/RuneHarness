@@ -689,7 +689,7 @@ def unopened(cfg: Config, all: dict, c: Change) -> str:
 
 
 def depends(cfg: Config, all: dict, c: Change) -> str:
-    """The open PRs a PR builds on, and stays a draft for: the nearest, those no other of them builds on. '' where none is open."""
+    """The open PRs a PR builds on: the nearest, those no other of them builds on. '' where none is open."""
     every = {(p.feature, p.repo.key): p for p in packages(cfg, all).values()}
 
     def under(p, seen):

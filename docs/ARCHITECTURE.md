@@ -450,11 +450,11 @@ write spends the approval, and the next card names it. `hd` lists each comment b
 recorded, whatever the package's step (`bots` in hd.yaml: the logins left out), and `hd triage` turns one into a change. A comment
 that a card at the same head already posted, word for word, is read back and not posted again.
 
-While a PR a package builds on is open (`facts.depends`: the nearest, those no other of them builds on), the publish of a new PR, or of a draft, ends with
-a draft: no `ready` step (`publish.stays_draft`, the one place that decides it). A PR made ready stays ready. `publish.own` writes what opens its body, never `pr-body.md`, where such an opening is left out: the PRs it
-waits for, and, where they are of its own repo, the link `/pull/<its number>/files/<facts.joint>..<head>`. A new PR opens without the link, and the `edit`
-step after it writes it with the number. `hd` then lists the PR, draft or ready, as waiting for the merge. After it the package has a new head, so
-a new card; where its head did not have to change (a PR of another repo), a draft's card is due since the last one had no `ready` step.
+While a PR a package builds on is open (`facts.depends`: the nearest, those no other of them builds on), the publish
+writes what opens its body, never `pr-body.md`, where such an opening is left out: the PRs it depends on, and, where they are of its own
+repo, the link `/pull/<its number>/files/<facts.joint>..<head>` (`publish.own`). A new PR opens without the link, and the `edit`
+step after it writes it with the number. `hd` then lists the PR as waiting for the merge. After it the package has a new head, so
+a new card; where its head did not have to change (a PR of another repo), the card is due since the last one's text names a merged PR.
 
 `hd replaced <feature> <feature>...` marks a feature as replaced (`replaced:`) and voids what was approved of it. Once the PR of
 each feature named that builds on no other named one is open or merged (of all of them, where each builds on another), its card is,

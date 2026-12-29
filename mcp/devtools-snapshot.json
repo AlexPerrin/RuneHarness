@@ -336,6 +336,10 @@
      "button": {
       "type": "integer",
       "description": "Mouse button: 1=left (default), 2=middle, 3=right"
+     },
+     "continues": {
+      "type": "boolean",
+      "description": "This click goes on with the action before it, as a walk's later clicks do: a wait_for after it still counts from that action (default false: from this click)"
      }
     },
     "required": [

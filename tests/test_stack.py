@@ -714,9 +714,9 @@ class Stack(unittest.TestCase):
 
         def wait(**given):
             return {"tool": "wait_for", "arguments": given}
-        steps = [{"tool": "click", "arguments": {"x": 1, "y": 2, "continues": True}}, {"tool": "fly_to", "arguments": {"height": 1}}, wait(condition="var", type="varp", id=1, since="walk"),
+        steps = [{"tool": "click", "arguments": {"x": 1, "y": 2, "twice": True}}, {"tool": "fly_to", "arguments": {"height": 1}}, wait(condition="var", type="varp", id=1, since="walk"),
                  {"tool": "run_batch", "arguments": {"steps": [wait(condition="eclipse", x=1)]}}]
-        want = ["step 1: click does not read continues", "step 2: the client has no tool fly_to", "step 3: wait_for var does not read since", "step 4.1: the client has no wait_for eclipse"]
+        want = ["step 1: click does not read twice", "step 2: the client has no tool fly_to", "step 3: wait_for var does not read since", "step 4.1: the client has no wait_for eclipse"]
         adds = []
         self.assertEqual("", client()[0].unread(steps, {}, adds))
         self.assertEqual(want, [a.partition(": say it")[0] for a in adds])
@@ -726,7 +726,7 @@ class Stack(unittest.TestCase):
             self.assertIn("does not read", client()[0].unread([blind], {}, adds := []))
             self.assertEqual([], adds)
         self.assertIn("needs y", client()[0].unread([{"tool": "click", "arguments": {"x": 1}}], {}, []))
-        built, asked = client(click="continues", fly_to="height", wait_for="since")
+        built, asked = client(click="twice", fly_to="height", wait_for="since")
         self.assertEqual("", built.unread(steps, {"serial": "mine"}))
         self.assertEqual([{"arguments": {"serial": "mine"}}], asked)   # the one that plays it, whatever else is up
 

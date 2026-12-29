@@ -17,7 +17,7 @@ BUSY = {"result": {"content": [{"type": "text", "text": f"Error: {bridge.BUSY}; 
 
 class Bridge(unittest.TestCase):
     def test_a_walk_goes_on_through_a_client_that_stalls(self):
-        at, asked = [0, 0], []
+        at, asked, clicks = [0, 0], [], []
 
         def client(cmd, method, params):
             tool, a = params["name"], params["arguments"]
@@ -25,6 +25,7 @@ class Bridge(unittest.TestCase):
             if len(asked) % 3 == 1:
                 return BUSY
             if tool == "click":
+                clicks.append(a.get("continues", False))
                 at[0] = min(30, at[0] + 12)
             said = {"get_client_state": {"worldX": at[0], "worldY": 0}, "get_combat_state": {"loggedIn": True, "moving": False, "animating": False}}.get(tool, "clicked")
             return {"result": {"content": [{"type": "text", "text": json.dumps(said) if isinstance(said, dict) else said}]}}
@@ -35,6 +36,7 @@ class Bridge(unittest.TestCase):
         self.assertIn("at 30,0", r["content"][0]["text"])
         self.assertEqual({"7-k"}, {p for _, p in asked})
         self.assertNotIn("wait_for", {tool for tool, _ in asked})   # one that ends hides from the caller's next wait what the walk caused
+        self.assertEqual([False, True, True], clicks)   # else that wait counts from the last click alone
 
     def test_a_client_that_never_answers_ends_and_an_act_is_not_repeated(self):
         for tool, times in (("get_dialogue", bridge.LOOKS), ("interact_npc", 1)):

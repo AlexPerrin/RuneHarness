@@ -451,7 +451,7 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   codec is written), every core and Plugin Hub plugin (`runs` in docs/plugin-host.md). The documents are read from the
   client's live commit and the protocol from the version the fork's live commit pins, both through git: no checkout's files.
 - **The probe's report.** The client's replay (`stack/client_replay.py`) runs the product's `tools/api-probe.sh` in the app
-  it brought up, after the scenarios, and keeps `state/probe/<tree>.tsv`: each method's last conclusive result (pass or
+  it brought up, after the scenarios and like each of them from a first login, and keeps `state/probe/<tree>.tsv`: each method's last conclusive result (pass or
   mismatch), over the report of live's tree, or over the prepared session's (`evidence/client-api/api-probe.tsv`, `$API_PROBE`)
   before any landing left one. A method that passed on live and is now a mismatch is a `FAIL verify/api@probe` line. A
   release's replay does not probe: its tree was probed at its landing. The script also reads the client's store

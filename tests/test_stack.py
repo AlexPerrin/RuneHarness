@@ -408,12 +408,14 @@ class Stack(unittest.TestCase):
         self.assertEqual("static.runelite.net does not answer", phone(silent="static.runelite.net"))
         self.assertIn("were not tried", mobile.reachable(lambda *a: ""))   # adb that answers nothing proves nothing
 
-    def replayed(self, *passes, premise=False, transcripts=(), kept_at="", edited=""):
+    def replayed(self, *passes, premise=False, transcripts=(), kept_at="", edited="", more=None, logins=None):
         """A replay of a, b and c, of which b and c have an official recording. passes: what verify.py exits with for each change played in each pass.
-        kept_at: land.py's HD_PASSED; edited: the change whose scenario is another one now."""
-        changes = {s: SimpleNamespace(criteria=[{"id": s, "steps": [{"tool": "x"} if s == edited else {}], **({"recorded": {"Talk-to": [1]}} if s != "a" else {})}]) for s in "abc"}
+        kept_at: land.py's HD_PASSED; edited: the change whose scenario is another one now;
+        more: {change: a criterion it has besides}; logins: {change: the recordings its play leaves}."""
+        changes = {s: SimpleNamespace(criteria=[*([more[s]] if s in (more or {}) else []), {"id": s, "steps": [{"tool": "x"} if s == edited else {}], **({"recorded": {"Talk-to": [1]}} if s != "a" else {})}]) for s in "abc"}
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
+        self.modes, there = [], set()
         name, played, seen, said, kept = os.path.basename(os.getcwd()), [], [], io.StringIO(), os.path.join(t.name, f"{os.path.basename(os.getcwd())}.failed")
         with open(kept, "w") as f:
             f.write("of the replay before\n")
@@ -423,21 +425,25 @@ class Stack(unittest.TestCase):
             self.assertEqual(file, "".join(x for x in said.getvalue().splitlines(True) if x.startswith("first pass: ")))
             return file.count("FAIL")
 
-        def up(*_, **__):
+        def up(_, __, quests, **___):
+            self.modes.append(quests)
             os.makedirs(os.path.join(t.name, name), exist_ok=True)
             server.cleared(os.path.join(t.name, name))
             played.append([])
             seen.append(look())
 
-        def verify_run(argv, **_):
+        def verify_run(argv, env, **_):
             slug, = argv[2:]
+            self.assertEqual(self.modes[-1], env["HD_QUESTS"])
+            there.update((logins or {}).get(slug, ()))
             seen.append(look())
             played[-1].append(slug)
             code = passes[len(played) - 1].get(slug, 0)
             return subprocess.CompletedProcess([], code, f"FAIL verify/{slug}@desktop {slug}: x -> s\n" if code == 1 else f"ok {slug}\n")
         with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=up, down=mock.DEFAULT, STATE=t.name) as on, \
                 mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), mock.patch.object(replay, "clients", return_value={}) as clients, \
-                mock.patch.object(replay.desktop, "unanswered", return_value="/kept") as unanswered, mock.patch.object(replay.desktop, "transcripts", side_effect=list(transcripts)), \
+                mock.patch.object(replay.desktop, "unanswered", return_value="/kept") as unanswered, mock.patch.object(replay.desktop, "transcripts", side_effect=[t if isinstance(t, dict) else dict(enumerate(t)) for t in transcripts]), \
+                mock.patch.object(replay.desktop, "recordings", lambda _: set(there)), \
                 mock.patch.object(replay.ab, "recordings", return_value=[]), mock.patch.object(replay.ab, "compare", return_value=([], "Talk-to")), \
                 mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
                 mock.patch.object(replay.subprocess, "run", side_effect=verify_run), \
@@ -468,6 +474,35 @@ class Stack(unittest.TestCase):
         code, played, _, refused, said = self.replayed({}, {}, transcripts=([], ["ours"]))
         self.assertEqual((75, ["abc", "bc"], []), (code, played, refused))
         self.assertEqual(2, said.count("first pass: FAIL verify/recording@recording"))
+
+    def test_a_scenario_of_the_other_quest_mode_is_played_on_a_server_of_it(self):
+        one = {"id": "assumed", "quests": "assume-completed", "steps": [{}]}
+        with tempfile.TemporaryDirectory() as t:
+            self.assertEqual((0, ["abc", "b"]), self.replayed({}, {}, more={"b": one}, kept_at=f"{t}/tree--")[:2])
+            self.assertEqual(["respect-progress", "assume-completed"], self.modes)
+            self.assertEqual(3, len(os.listdir(t)))
+            self.assertEqual((1, ["abc", "b", "b", "b"], ["verify/b@desktop"]), (lambda r: (r[0], r[1], r[3]))(self.replayed({}, {"b": 1}, {}, {"b": 1}, more={"b": one}, kept_at=f"{t}/other--")))
+            self.assertEqual(5, len(os.listdir(t)))   # b passed in one mode alone
+        self.assertEqual((0, ["abc"]), self.replayed({})[:2])
+        self.assertEqual(["respect-progress"], self.modes)
+        played = []
+        with mock.patch.object(verify.facts, "config", return_value=SimpleNamespace(clients={"desktop": []})), mock.patch.object(verify.facts, "changes", return_value={"x": SimpleNamespace(criteria=[{"id": "a", "source": "s", "steps": [{}]}, {"source": "s", **one}])}), \
+                mock.patch.object(verify, "Client", lambda *_: SimpleNamespace(tools=(), unread=lambda s: "", close=lambda: None)), mock.patch.object(verify, "replay", lambda *_: played.append(1) or ""):
+            for mode, says in {"assume-completed": "ok x assumed@desktop\n", "respect-progress": "ok x a@desktop\n"}.items():
+                with mock.patch.dict(os.environ, HD_QUESTS=mode), contextlib.redirect_stdout(io.StringIO()) as said:
+                    self.assertEqual(0, verify.main(["x"]))
+                self.assertEqual(says, said.getvalue())
+
+    def test_a_loot_tracker_script_sent_before_the_inventory_of_its_tick_refuses_its_change(self):   # the client's own history shows either order alike
+        script, inv = "    [runclientscript] id=7197, types=[int], values=[57]\n", "    [update_inv_partial] com=-1:64209, id=inv (93)\n"
+        other = "    [update_inv_partial] com=-1:1, id=bank (95)\n"
+        good, bad = f"[1]\n{inv}{script}{other}\n[2]\n{inv}", f"[1]\n{script}{inv}"
+        self.assertEqual(("", "script 7197 is sent before the inventory of its tick"), (replay.ab.early(good), replay.ab.early(bad)))
+        loot = {"id": "tracked", "steps": [{"tool": "get_script_history", "arguments": {"scriptId": 7197}, "expect": {"total": 1}}]}
+        play = lambda texts: self.replayed({}, {}, more={"a": loot, "b": loot}, logins={"a": ["1"], "b": ["2", "3"]}, transcripts=(texts, texts))
+        code, played, _, refused, _ = play({"0": bad, "1": good, "2": good, "3": bad})
+        self.assertEqual((1, ["abc", "b"], ["verify/loot-order@recording"]), (code, played, refused))
+        self.assertEqual(1, play({"2": good, "3": good})[0])   # a left none that decodes
 
     def test_a_replay_plays_only_what_has_not_passed_on_its_tree(self):
         def tree():
@@ -724,6 +759,22 @@ class Stack(unittest.TestCase):
             with mock.patch.multiple(login, call=call, state=state, ask=mock.DEFAULT), mock.patch.object(login.time, "sleep"):
                 self.assertEqual("LOGIN_SCREEN", login.logout("7780-k"))
             self.assertEqual((asks, moves), (did.count("invoke_menu_action"), did.count(login.AWAY)))
+
+    def test_a_scenario_logs_out_in_the_middle_and_goes_on_as_the_same_character(self):
+        listed = {"tools": json.load(open(os.path.join(verify.ROOT, "mcp", "devtools-snapshot.json")))["tools"]}
+        client = verify.Client.__new__(verify.Client)
+        client.ask = lambda method, params: listed if method == "tools/list" else {"content": [{"type": "text", "text": "{}"}]}
+        steps, login, did = [{"tool": "get_status"}, {"tool": "relog"}], verify.desktop_login, []
+        client.name = "admin"
+        self.assertEqual("", client.unread(steps))
+        self.assertIn("step 1.1: relog is a desktop's", client.unread([{"tool": "run_batch", "arguments": {"steps": [{"tool": "relog"}]}}]))
+        client.name = "mobile"
+        self.assertIn("step 2: relog is a desktop's", client.unread(steps))
+        with mock.patch.multiple(login, token=lambda port: did.append("in") or "LOGGED_IN", logout=lambda port, away: did.append(("out", away)) or "LOGIN_SCREEN"):
+            self.assertEqual("", verify.replay(client, {"port": "7780-k"}, steps))
+        self.assertEqual([("out", False), "in"], did)   # a fight that keeps it in is waited for, not left by a teleport
+        with mock.patch.object(login, "logout", return_value="FAILED: kept in"):
+            self.assertEqual("step 2 relog: FAILED: kept in", verify.replay(client, {"port": "7780-k"}, steps))
 
     def test_a_desktop_logged_out_holds_no_chatbox_of_its_old_gameframe(self):   # its scripts sent the next character's login a chat filter
         login = desktop.desktop_login

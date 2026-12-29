@@ -392,10 +392,15 @@ def remove(n: str, d: str) -> None:
     shutil.rmtree(d)   # mine() no longer lists it
 
 
-def transcripts(name: str, *ports) -> list:
-    """What RSProx recorded of each desktop of that server, as text: those that run, named by their ports, are logged out, which
+def recordings(name: str) -> set:
+    """RSProx's recording of each login of that server's desktops, begun as the login is."""
+    return {b for _, d in mine(name) for b in glob.glob(f"{d}/home/.rsprox/binary/*/*.bin")}
+
+
+def transcripts(name: str, *ports) -> dict:
+    """What RSProx recorded of each desktop of that server, as text by its recording: those that run, named by their ports, are logged out, which
     ends their recordings, and each recording is decoded by the RSProx it ran through."""
-    out = []
+    out = {}
     for port in ports:
         desktop_login.act(port, "logout")
     for n, d in mine(name):
@@ -405,7 +410,7 @@ def transcripts(name: str, *ports) -> list:
             windows(f"{DESK}/jdk/bin/java.exe", f"-Duser.home={win(d)}\\home", "-cp", win(f"{DESK}/rsprox/lib-{RSPROX[:12]}") + "\\*", "net.rsprox.proxy.cli.TranscribeCommandKt", "-name", f"ours{i}",
                     ok=lambda rc: True)
             if os.path.exists(f"{folder}/ours{i}.txt"):
-                out.append(open(f"{folder}/ours{i}.txt", errors="replace").read())
+                out[b] = open(f"{folder}/ours{i}.txt", errors="replace").read()
     return out
 
 

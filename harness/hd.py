@@ -194,7 +194,7 @@ def show(a) -> None:
     s = facts.next_step(cfg, all, c)
     print(f"next: {s.kind} {s.role} {s.mode} {s.why}\n")
     print(c.read("change.md"))
-    kind = lambda x: "replayed" if x.get("steps") else "paths: " + " ".join(x["paths"]) if x.get("paths") else f"judged, since {x.get('judged', 'no reason was given')}"
+    kind = lambda x: "replayed" if x.get("steps") else "paths: " + " ".join(x["paths"]) if x.get("paths") else f"no scenario of {x['without']}" if x.get("without") else f"judged, since {x.get('judged', 'no reason was given')}"
     print("## criteria" + ("" if c.members or facts.agreed(c) else " (none agreed yet: yours to write first)") + "\n" + "\n".join(f"- {x['id']} ({kind(x)}): {x['text']}   [{x['source']}]" for x in c.criteria))
     if c.members and not c.repo.releases and (head := facts.tip(c)):   # what the PR's box on the build and the boot is ticked from
         print(f"\n## its head alone on upstream main and what it builds on, nothing of live in it\n{head}: " + (f"PASSED ({c.repo.alone or c.repo.check})" if facts.stood(c) else f"not passed; {LAND} {c.slug} --check runs it"))
@@ -431,6 +431,15 @@ def generated(units: list, a, all: dict, also: list, repo) -> list:
     return [{**c, "generated": True} for c in out]   # a program wrote what it expects: a pass on live needs no one's word
 
 
+def shaped(c, rows: list) -> None:
+    """A row's quest mode and the case it says does not apply are ones the server's scenarios have."""
+    for key, known in ("quests", upstream.MODES), ("without", tuple(upstream.CASES)):
+        if bad := [x["id"] for x in rows if key in x and (x[key] not in known or not c.repo.gamevals)]:
+            raise SystemExit(f"hd: {bad[0]}: `{key}` is of a server change, one of {', '.join(known)}")
+    if both := [x["id"] for x in rows if x.get("without") and (x.get("steps") or x.get("paths"))]:
+        raise SystemExit(f"hd: {both[0]}: `without` says in its text why a case does not apply, with no steps and no paths")
+
+
 def criteria(a) -> None:
     """Freeze what done means, before any code: criteria.json as its author wrote it, with what the generators add. Asked again
     while there is still no code of its own, it freezes the list as it then is; from the first such commit a criterion changes only by an answer."""
@@ -458,8 +467,9 @@ def criteria(a) -> None:
         rows.append(scope)
     ids = [x.get("id") for x in rows]
     if not rows or len(set(ids)) != len(ids) or any(not x.get(k) for x in rows for k in ("id", "text", "source")):
-        raise SystemExit("hd criteria: criteria.json is a list of {id, text, source, on?, steps? | paths? | judged?}, each id once, and not empty")
-    if bare := [x["id"] for x in rows if not x.get("steps") and not x.get("paths") and not x.get("judged")]:
+        raise SystemExit("hd criteria: criteria.json is a list of {id, text, source, on?, quests?, steps? | paths? | without? | judged?}, each id once, and not empty")
+    shaped(c, rows)
+    if bare := [x["id"] for x in rows if not any(x.get(k) for k in ("steps", "paths", "without", "judged"))]:
         raise SystemExit(f"hd criteria: {', '.join(bare)}: a criterion carries `steps` a client replays or `paths` the landing holds; one that only a reader can judge "
                          "says why no program can show it, in `judged`, and costs the change a second run")
     if was and (undone := facts.moved(was, rows, decided)):
@@ -505,6 +515,9 @@ def ready(a) -> None:
         was = {y["id"]: y for y in facts.agreed(c)}.get(x["id"], {})
         if not facts.judged(c) and x.get("steps") and [s for s in x["steps"] if s not in was.get("steps", []) and not route(s)]:
             raise SystemExit(f"hd ready: {x['id']}: with nothing judged, a step added after the criteria were frozen only gets there ({', '.join(sorted(ROUTE))}, ::tele); another is hd ask with --propose")
+    if c.repo.gamevals and not c.members and (left := {k: v for k, v in upstream.asked(c.repo, facts.tip(c), facts.told_from(c.repo, facts.tip(c), facts.live_commit(c.repo))).items() if k not in upstream.shown(c.criteria)}):
+        raise SystemExit("\n".join([f"hd ready: {c.slug}: its scenarios do not show what its code asks of them:", *(f"  {case}: {at} {what} -> {upstream.CASES[case]}" for case, (at, what) in left.items()),
+                                    f"One scenario may show several. A case that does not apply is a criterion {{id, text: why, source, without: <case>}}. Each comes by an answer: hd ask {c.slug} <text> --option add:<what>:correct --recommend add --propose <file of whole criteria>"]))
     if c.members and c.repo.gamevals:
         for (table, name), (old, new) in ids.as_live(c.repo, c.slug, c.branch, facts.live_commit(c.repo), [at for _, at in facts.beneath(cfg, all, c)]).items():
             print(f"{table}.{name}: {old} -> {new}, as live has it")
@@ -549,8 +562,9 @@ def ask(a) -> None:
     _, _, c = get(a.slug)
     goal_stands(c)   # the user's answer is committed with the folder as it is
     propose = json.load(open(a.propose)) if a.propose else []
-    if stray := {x["id"] for x in propose} - {x["id"] for x in c.criteria}:
-        raise SystemExit(f"hd ask: --propose corrects criteria that exist, not {', '.join(sorted(stray))}")
+    shaped(c, propose)
+    if stray := [x["id"] for x in propose if x["id"] not in {y["id"] for y in c.criteria} and not (x.get("without") or x.get("steps"))]:
+        raise SystemExit(f"hd ask: --propose corrects a criterion that exists, or adds one with steps or `without`, not {', '.join(stray)}")
     if bad := [o for o in a.option if not OPTION.fullmatch(o)]:
         raise SystemExit(f"hd ask: an option is id:text[:effect], not {', '.join(bad)}")
     options = [{k: v for k, v in OPTION.fullmatch(o).groupdict().items() if v} for o in a.option]
@@ -598,8 +612,8 @@ def answer(a) -> None:
     elif kind == "accept-difference":
         write(os.path.join(c.dir, "criteria.json"), json.dumps([{**x, "text": a.words, "source": "user"} if x["id"] == what else x for x in c.criteria], indent=1) + "\n")
     elif kind == "correct":   # the asker's corrected criteria, agreed by this answer
-        new = {x["id"]: x for x in q.get("propose", ())}
-        write(os.path.join(c.dir, "criteria.json"), json.dumps([new.get(x["id"], x) for x in c.criteria], indent=1) + "\n")
+        rows = {**{x["id"]: x for x in c.criteria}, **{x["id"]: x for x in q.get("propose", ())}}
+        write(os.path.join(c.dir, "criteria.json"), json.dumps(list(rows.values()), indent=1) + "\n")
     elif kind == "close":
         edit(c, closed=a.words or o["text"])
     q.update(answer=a.option, words=a.words)

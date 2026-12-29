@@ -21,6 +21,8 @@
       {"id": "scope", "text": "Lumbridge's npc scripts alone", "source": "the definition", "paths": ["content/areas/city/lumbridge/src/main/kotlin/**"]}]
      ```
      That is the whole form: read no other change's folder and no generator's source for an example.
+   - A server change that gives an item, spans ticks, asks for a quest or gives loot has the scenarios its track names for that, or a
+     criterion that says `without` one and why: `hd ready` refuses it otherwise.
    - A criterion no steps and no paths can hold says why in `judged`. It costs a second run, by a judge: write one only for
      what no program can show, and never for what the check, the replay's own refusals or the track's rules already hold.
    Then `hd criteria <slug>`: it checks the steps' form and freezes them. Until the branch holds a commit you may edit

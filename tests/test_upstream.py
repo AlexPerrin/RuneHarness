@@ -1,8 +1,10 @@
 """What upstream's AGENTS.md refuses is refused by land.py --check of a change with a feature, by file and line: harness/upstream.py."""
+import json
 import re
 import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests.sandbox import Sandbox, sh
 import ids
@@ -93,6 +95,41 @@ fun give(points: Map<Player, Double>) {
     points.entries.first { share += it.value; random.randomDouble() < share }
 }
 '''
+REWARD = """package a
+import a.invAdd
+class A : PluginScript() {
+    override fun ScriptContext.startup() {
+        onPlayerLogin { greet() }
+        onOpHeld1("obj.a") {
+            invDel(inv, "obj.a")
+        }
+        onOpHeld1("obj.c") {
+            invDel(inv, "obj.c")
+            chatNpc(happy, "x")
+            mes("y")
+        }
+        onOpHeld1("obj.b") {
+            mesbox("x")
+            open()
+        }
+    }
+
+    private fun ProtectedAccess.invAddOwn() {
+        locRepo.add(door, 5) // invAdd(inv, "obj.a")
+    }
+%s}
+"""
+READ = {"tool": "get_inventory", "arguments": {"inventoryId": 93}, "expect": {"items": [{"itemId": 1}]}}
+ACT, GONE, OUT = {"tool": "item_action", "arguments": {"itemId": 1, "option": "Open"}}, {"tool": "type_chat", "arguments": {"text": "::tele 3 3 0"}}, {"tool": "relog"}
+FULL = {**READ, "expect": {"itemCount": 28}}
+TRACKER = {"tool": "get_script_history", "arguments": {"scriptId": 7197}, "expect": {"events": [{"args": "[7197, 1"}]}}
+BATCH = {"tool": "run_batch", "arguments": {"steps": [{k: v for k, v in TRACKER.items() if k != "expect"}]}, "expect": {"steps": [{"tool": "get_script_history"}]}}
+CASES = {   # case: code that asks it; scenarios that do not show it; scenarios that do
+    "full": (["fun a() {\n    invAddOrDrop(objRepo, x)\n}\n"], [[ACT, READ], [FULL, ACT], [ACT, FULL]], [[FULL, ACT, READ]]),
+    "logout": (["fun a(player: Player) {\n    npcRepo.add(npc, 5)\n}\n", "fun a() {\n    if (invDel(inv, x).failure) return\n    delay(2)\n    place(trap)\n}\n",
+                "fun ProtectedAccess.a() {\n    locRepo.add(\n        trap,\n        Int.MAX_VALUE,\n    )\n}\n"], [[OUT, ACT, READ], [ACT, OUT]], [[ACT, OUT, READ]]),
+    "teleport": (["fun a() {\n    val r = 1\n}\n\noverride fun ScriptContext.startup() {\n        onOpLoc1(DOOR) {\n            regionRepo.add(template)\n        }\n}\n", "fun a(access: ProtectedAccess) {\n    val r = regionRepo.add(template)\n}\n"], [[GONE, ACT, READ]], [[ACT, GONE, READ]]),
+    "loot": (["fun a() {\n    lootTracker.track(player, x)\n}\n", "fun a() {\n    val x = table.roll(player, ArgMap()).toDropList()\n}\n"], [[ACT, READ]], [[ACT, TRACKER], [ACT, BATCH]])}
 JAVA = {   # what the compiler makes of it: there is no Kotlin compiler here
     "jakarta/inject/Inject": "import java.lang.annotation.*; @Retention(RetentionPolicy.RUNTIME) public @interface Inject {}",
     "org/rsmod/game/entity/Player": "public class Player {}", "org/rsmod/game/entity/Npc": "public class Npc {}", "org/rsmod/game/entity/PlayerUid": "public class PlayerUid {}",
@@ -116,6 +153,36 @@ class Text(unittest.TestCase):
         self.assertEqual(shapes(FORMS), ["upstream/lazy", "upstream/own-roll", "upstream/own-roll", "upstream/data-in-kotlin"])
         self.assertEqual(shapes(FORMS.replace("invAdd(it)", "attack(it)")), ["upstream/lazy", "upstream/data-in-kotlin"])   # an attack is picked, not an item
         self.assertEqual(shapes('val p = mapOf("obj.a" to 1, "obj.b" to 2)', "content/a/pack/src/main/kotlin/a/Pack.kt"), [])
+
+
+class Cases(unittest.TestCase):
+    def test_what_a_changes_code_asks_of_its_scenarios(self):
+        def asked(more):
+            text = REWARD % more
+            with mock.patch.multiple(upstream, kotlin=lambda *_: {SOURCE: set(range(1, text.count("\n") + 1))}, show=lambda *_: text):
+                return upstream.asked(None, "c", "s")
+        self.assertEqual({}, asked("fun near(player: Player) = 1\n\nfun respawn() {\n    npcRepo.add(Npc(SPOT, free), Int.MAX_VALUE)\n}\n"))   # the world's own
+        self.assertEqual({}, asked(""))   # an import, a comment, a definition, a take a talk follows, one handler's take beside another's wait, a door for a while
+        for case, (codes, _, _) in CASES.items():
+            for code in codes:
+                self.assertIn(case, asked(code), code)
+        self.assertEqual({"quest": (f"{SOURCE}:24", "asks for a quest")}, asked('fun a() {\n    if (!QuestRequirements.hasCompleted(player, "x")) return\n}\n'))
+        text = REWARD % CASES["full"][0][0]
+        with mock.patch.multiple(upstream, kotlin=lambda *_: {SOURCE: {1}}, show=lambda *_: text):
+            self.assertEqual({}, upstream.asked(None, "c", "s"))   # another's line
+
+    def test_what_a_scenario_shows(self):
+        shown = lambda *steps, **more: upstream.shown([{"id": "a", "steps": list(steps), **more}])
+        for case, (_, not_yet, does) in CASES.items():
+            for steps in not_yet:
+                self.assertNotIn(case, shown(*steps), steps)
+            for steps in does:
+                self.assertIn(case, shown(*steps), steps)
+        self.assertNotIn("loot", shown(ACT, TRACKER, on=["mobile_admin"]))   # a phone leaves no recording
+        self.assertEqual({"full", "logout", "teleport", "loot"}, shown(FULL, ACT, GONE, OUT, READ, TRACKER))   # one scenario, all of it
+        modes = [{"id": q, "quests": q, "steps": [READ]} for q in upstream.MODES]
+        self.assertEqual({"quest"}, upstream.shown(modes))
+        self.assertEqual(set(), upstream.shown([modes[1], {"id": "b", "steps": [READ]}]))   # not said to be of the other mode
 
 
 @unittest.skipUnless(TOOL.is_file(), "upstream's tool is in the server's clone")
@@ -198,8 +265,27 @@ val h = "A message of $n" + "obj.whole".takeIf { it.startsWith("obj.") }
         self.put(self.server / ".worktrees/forms", {quirks: "# Quirks\n", SOURCE: NAMES, "content/a/src/test/kotlin/a/ATest.kt": "package a\nval t by lazy { 1 }\n"})
         self.land("forms", "--check")
 
+    def test_a_change_that_gives_an_item_is_marked_once_a_full_inventory_is_shown_or_said_not_to_apply(self):
+        for slug, row in {"shown": {"id": "full", "text": "held and dropped", "source": "wiki", "on": ["admin"], "steps": [FULL, ACT, READ]},
+                          "spared": {"id": "no-full", "text": "the act frees the slot it fills", "source": "wiki", "without": "full"}}.items():
+            self.branch(slug, {SOURCE: NAMES + "fun a() {\n    invAdd(inv, x)\n}\n"}, feature=False)
+            said = self.hd("ready", slug, ok=1)
+            self.assertIn(f"full: {SOURCE}:4 gives an item -> get_inventory expecting itemCount 28", said)
+            self.assertNotIn("logout", said)
+            (self.d / "p.json").write_text(json.dumps([row]))
+            self.hd("ask", slug, "a case its code asks", "--option", "add:it:correct", "--recommend", "add", "--propose", self.d / "p.json")
+            self.hd("answer", slug, "add")
+            self.assertIn(f"{slug}: ready", self.hd("ready", slug))
+            self.assertIn("land", self.next(slug))   # and nothing to judge
+        self.assertIn("no scenario of full", self.hd("show", "spared"))
+        self.change("odd", criteria=False)
+        for row in ({"without": "luck"}, {"quests": "none", "steps": [READ]}, {"without": "full", "steps": [READ]}):
+            (self.d / "changes/odd/criteria.json").write_text(json.dumps([{"id": "a", "text": "a", "source": "a", **row}]))
+            self.hd("criteria", "odd", ok=1)
+
     def test_what_landed_before_a_rule_is_refused_of_its_package(self):
         self.branch("first", {SOURCE: FORMS}, feature=False)   # nothing of upstream's is asked of it
+        self.agree("first", [{"id": "scope", "text": "all", "source": "x", "paths": ["*"]}, {"id": "no-full", "text": "none is shown here", "source": "x", "without": "full"}])
         self.hd("ready", "first")
         self.land("first")
         p = self.d / "changes/first/change.md"

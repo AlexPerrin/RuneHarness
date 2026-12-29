@@ -207,14 +207,22 @@ def tick(port):  # the game tick of the newest recorded event (a logged-in clien
     return events[-1]["tick"] if events else None
 
 
-def logout(port):
-    got = out(port)
+def relog(port):
+    """Out by the button and in again to the same character, where it stands: '' or why not."""
+    got = act(port, "leave")
+    got = act(port, "login") if got == "LOGIN_SCREEN" else got
+    return "" if got == "LOGGED_IN" else got
+
+
+def logout(port, away=True):
+    got = out(port, away)
     if got == "LOGIN_SCREEN":
         ask(port, "/chatbox/closed")   # else its scripts send the next character's login a chat filter of their own (DevtoolsOwner.java)
     return got
 
 
-def out(port):
+def out(port, away=True):
+    """away: a player the server keeps in is moved out of the fight; else it is asked again until the fight lets it go."""
     if state(port).get("gameState") == "LOGIN_SCREEN":
         return "LOGIN_SCREEN"
     ask(port, "/window/fixed")   # a new client's window mode, which its next login tells the server (DevtoolsOwner.java)
@@ -224,7 +232,8 @@ def out(port):
             time.sleep(1)
             if state(port).get("gameState") not in ("LOGGED_IN", None):
                 return wait(port, ("LOGIN_SCREEN",))["gameState"]
-        call(port, "type_chat", text=AWAY)
+        if away:
+            call(port, "type_chat", text=AWAY)
     return f"FAILED: the server kept the player in, asked {ASKS} times to log out"
 
 
@@ -247,7 +256,7 @@ def seen(port):
 def act(port, what):
     """The action's last word: LOGGED_IN, LOGIN_SCREEN, or FAILED: why."""
     try:
-        return whole(lambda: (token if what == "login" else logout)(port))
+        return whole(lambda: token(port) if what == "login" else logout(port, what != "leave"))
     except (OSError, Refused, Gone) as e:
         return f"FAILED: devtools endpoint on {port}: {e}"
     except Halted as e:

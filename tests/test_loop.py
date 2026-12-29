@@ -391,7 +391,7 @@ class Loop(Sandbox):
         sh(self.d, "git", "commit", "-qm", "x: criteria", env=self.env)
         (self.d / "q.json").write_text('[{"id": "other"}]')
         (self.d / "p.json").write_text(json.dumps([{**was, "steps": [{**was["steps"][0], "expect": {"text": "Hello"}}]}]))
-        self.assertIn("corrects criteria that exist", self.hd("ask", "x", "?", "--option", "f:fix:correct", "--propose", self.d / "q.json", ok=1))
+        self.assertIn("corrects a criterion that exists", self.hd("ask", "x", "?", "--option", "f:fix:correct", "--propose", self.d / "q.json", ok=1))
         self.assertIn("then: hd answered x", self.hd("ask", "x", "the wiki says Hello", "--option", "f:fix:correct", "--option", "k:keep", "--recommend", "f", "--propose", self.d / "p.json"))
         self.hd("answer", "x", "f")
         self.assertEqual(self.hd("answered", "x").strip(), "x: answered f")

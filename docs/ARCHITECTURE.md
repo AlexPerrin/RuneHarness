@@ -238,10 +238,15 @@ Sweeps run one at a time. A server, with its desktops, or a mobile that a proces
 that process ends; one not held is asked again who owns it, under the lock, before it goes.
 
 A sweep also removes `server:<tree>`, `osrs-mcp:<tree>` and `state/clientscripts/<tree>/` of each tree that nothing names: no container, running or stopped; not live's
-tree; not the last tree `land.py --check` made of a change that is open or has a live run (`state/steps.jsonl`). It removes no other image and no volume, and
+tree; not the last tree `land.py --check` made of a change that is open or has a live run (`state/steps.jsonl`). It removes
 nothing when one of those cannot be read. A process holds the trees it uses until it ends (`room.hold`: a landing from its check to its
 deploy, `stack/server.py` before it looks for an image), and the sweep passes over a tree that is held; one it is removing is waited for, found gone, and
-packed again from its checkout, which is built first where nothing of it is left. Docker's build cache is Docker's own to collect.
+packed again from its checkout, which is built first where nothing of it is left. Docker's build cache is Docker's own to collect: its rule keeps
+about 20 GiB beside what images share (`docker buildx inspect`).
+
+It removes too what earlier versions of the harness left in Docker, by the names they gave it (`LEFT` in `stack/sweep.py`), and an image of a server or of its
+lookups that has no name any more. Docker holds other projects' things too, so no other image or volume is looked at, whatever its age, and what a container has, running or
+stopped, stays.
 
 Last, in the repos this harness drives, a sweep removes the worktrees of each landed or closed change that has no live run. A dev's, `<repo>/.worktrees/<slug>`,
 stays while it has an uncommitted file, evidence, or a commit no remote-tracking ref holds, and each sweep names it in a `kept` line. One `land.py` made is

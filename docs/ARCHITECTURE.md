@@ -66,6 +66,8 @@ A change's folder is committed to this checkout, alone, by each `hd` command tha
 commits stay local.
 
 A mark is an annotated tag object under `refs/hd/`, its message JSON; a plain, `--all` or `--tags` push does not send it.
+What only reads (`hd`'s list, `hd show`, `hd card`, `hd approve`) reads a repo's branch heads and marks once (`facts.one_read`), so a line's step and the head it
+names are of one moment, whatever a run commits meanwhile.
 A ready mark names the one it replaces, so marking the same commit again is a new mark. A verdict names the ready mark and
 the digest of `criteria.json` it judged and counts only while both are current. A change with no judged criterion (each has
 `steps`, `paths` or a `without`) needs none: its ready mark lands on its check and its scenarios, and its dev may add to a scenario only
@@ -536,7 +538,7 @@ once, a changed never-list the next orchestrator.
 
 ## Publish
 
-`hd card <feature>` records the acts and exact texts, one card for the feature's packages; `hd approve` is the user's;
+`hd card <feature>` records the acts and exact texts, one card for the feature's packages, each passed at the head it has now; `hd approve`, the user's, takes the card of that head alone;
 `hd publish` executes the card's steps in order, each logged, and run again goes on from the first not done. A refused
 write spends the approval, and the next card names it. `hd` lists each comment by another on a feature's PR that no triage
 recorded, whatever the package's step (`bots` in hd.yaml: the logins left out), and `hd triage` turns one into a change. That

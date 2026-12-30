@@ -87,6 +87,7 @@ def feature_lines(cfg, every, db, steps: dict) -> list:
     return out
 
 
+@facts.one_read()
 def lines(cfg=None) -> list:
     cfg, all, both = load()
     db = store.connect()
@@ -177,6 +178,7 @@ def get(slug: str):
     return cfg, all, both[slug]
 
 
+@facts.one_read()
 def show(a) -> None:
     cfg, all, c = get(a.slug)
     on = facts.beneath(cfg, all, c)
@@ -698,28 +700,30 @@ def triage(a) -> None:
 
 
 def feature_of(name: str):
-    cfg, all, both = load()
+    """(config, the feature's packages a card has something to do for, their PRs), all of them passed at the head they have now."""
+    cfg, every, both = load()
     ps = [c for c in both.values() if c.members and c.feature == name]
     if not ps:
         raise SystemExit(f"hd: no feature {name} with an upstream")
     if why := next((c.hold for c in ps if c.hold), ""):
         raise SystemExit(f"hd: {name} is held: {why}")
-    if left := [f"{c.slug} ({s.kind}: {s.why})" for c in ps if (s := facts.next_step(cfg, all, c)).kind != "card"]:
+    if left := [f"{c.slug} ({s.kind}: {s.why})" for c in ps if (s := facts.next_step(cfg, every, c)).kind != "card"]:
         raise SystemExit(f"hd: not passed yet: {', '.join(left)}")
-    return cfg, ps
-
-
-def card(a) -> None:
-    cfg, ps = feature_of(a.feature)
-    prs = {c.slug: publish.pr_of(c) for c in ps}
+    prs = {c.slug: facts.pull(c) for c in ps}
     if None in prs.values():
-        raise SystemExit("hd card: GitHub did not answer")
-    if bad := next((why for c in ps if c.repo.releases and not prs[c.slug].get("merged_at") and (why := publish.release_name(c))), ""):
-        raise SystemExit(f"hd card: {bad}")
-    ps, said = [c for c in ps if publish.takes(c, prs[c.slug])], {}
+        raise SystemExit("hd: GitHub did not answer")
+    ps = [c for c in ps if publish.takes(c, prs[c.slug])]
     if not ps or all(c.replaced and prs[c.slug]["state"] != "open" for c in ps):
-        raise SystemExit(f"hd card: {a.feature} has no open PR left to write to")
-    changes = load()[1]
+        raise SystemExit(f"hd: {name} has no open PR left to write to")
+    return cfg, ps, prs
+
+
+@facts.one_read()
+def card(a) -> None:
+    cfg, ps, prs = feature_of(a.feature)
+    if bad := next((why for c in ps if c.repo.releases and (why := publish.release_name(c))), ""):
+        raise SystemExit(f"hd card: {bad}")
+    said, changes = {}, load()[1]
     for c in ps:
         if c.replaced and (said.setdefault(c.slug, publish.replacement(c, [p for f in c.replaced for p in facts.parts(cfg, changes, f)]))) is None:
             raise SystemExit("hd card: GitHub did not answer")
@@ -731,9 +735,13 @@ def card(a) -> None:
     print(publish.render(db, db.execute("SELECT * FROM card WHERE id=?", (cid,)).fetchone(), cfg.repos))
 
 
+@facts.one_read()
 def approve(a) -> None:
-    feature_of(a.feature)
-    publish.approve(store.connect(), a.feature, a.head)
+    _, ps, prs = feature_of(a.feature)
+    at = publish.card_head([publish.package(c, prs[c.slug]) for c in ps])
+    if not at.startswith(a.head):
+        raise SystemExit(f"hd approve: {a.feature} is at {at[:7]}, not {a.head}: hd card {a.feature}")
+    publish.approve(store.connect(), a.feature, at)
 
 
 def carry_out(a) -> None:

@@ -168,7 +168,7 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
 ## T. Tempo
 
 - **T1** The list of next steps is computed from the change folders, git and the store whenever it is asked for, and
-  computing it changes nothing. A finished run wakes the orchestrator at once; what cannot call us (git remotes,
+  computing it changes nothing. A line's step and the head it names are of one read. A finished run wakes the orchestrator at once; what cannot call us (git remotes,
   GitHub) is asked in turn, a GitHub read costing no quota while nothing moved. Only lines that changed are shown.
 - **T2** Any process may die anywhere: the next list is computed from what was recorded, and shows the interrupted
   step again. Nothing is decided from elapsed time.

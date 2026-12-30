@@ -312,7 +312,7 @@ def held(repo, commit: str, since: str, w: str) -> list:
     """[(rule, note)]: a field that outlives a call and keeps a Player or an Npc, itself, in a collection or in a class of the files
     the commit adds lines to, its own (since) or those of what it builds on, one line of its own on the way. What a field holds is the compiler's word, from the classes in the worktree the check ran in; the
     source names the line and shows a form AGENTS.md allows."""
-    lines, own = kotlin(repo, commit), kotlin(repo, commit, since)
+    lines, own = ({p: n for p, n in kotlin(repo, commit, x).items() if os.path.exists(os.path.join(w, p))} for x in ("", since))   # one live removed since is not in the merge: it keeps nothing
     sources = {p: (lambda s: (s, split(s)[0]))(show(repo, commit, p)) for p in lines}
     fields, classes = {}, {}   # class -> [(field, type, static)]; class -> (its file, made once: injected, or a script)
     for path in lines:

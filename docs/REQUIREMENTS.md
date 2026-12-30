@@ -58,7 +58,7 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   local key pair or with a config naming a foreign host.
 - **H7** An image, a tree's clientscripts, a volume, container, clone, worktree or scratch folder exists only while an open change, a live tree or a live run
   names it; a dev's worktree or commit that holds work no remote has is never removed, but named, and what a dev commits on a merge with live, a conflict's resolution or any other edit, is in each later merge of that change until it is landed or closed. The free space of the build disks is read before a build: below a set level none starts and the user is
-  told compaction is due, with its commands. What outlives its owner is removed, builds never overlap past `builds`, and a
+  told compaction is due, with its commands. What outlives its owner is removed, and what no build has used for two days from the cache they share; builds never overlap past `builds`, and a
   machine stalled for memory recovers by itself: the build is ended, to be run again. A desktop or a mobile starts only
   while Windows has the memory for it, and a replay has a server only while that memory is its own. All that waits for a
   build, a lock or that memory goes in one order: the best tier, a landing first, then what something waits for, then the

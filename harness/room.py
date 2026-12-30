@@ -6,6 +6,7 @@ import fcntl
 import glob
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -191,6 +192,19 @@ def sweep() -> list:
     return killed
 
 
+def unused() -> int:
+    """Gradle's build cache without what no build has read for two days; how many entries went. A hit moves an entry's read time alone, and
+    the kernel writes that at most once a day: one it says was read three days ago was not in the last two. For no moment when a build
+    runs: one that finds an entry and cannot open it fails. Gradle's own locks and marks there stay."""
+    d, before, n = os.path.join(os.environ.get("GRADLE_USER_HOME") or os.path.expanduser("~/.gradle"), "caches/build-cache-1"), time.time() - 3 * 86400, 0
+    for e in os.scandir(d) if os.path.isdir(d) else ():
+        with contextlib.suppress(FileNotFoundError):
+            if re.match("[0-9a-f]{32}", e.name) and e.stat().st_atime < before:   # its .part and .failed files too
+                os.remove(e.path)
+                n += 1
+    return n
+
+
 def stalled() -> bool:
     """Every task on the machine waited for memory for most of the last minute, and still does: the kernel's own count."""
     with open(PRESSURE) as f:
@@ -219,10 +233,16 @@ def build(cfg):
     os.makedirs(d, exist_ok=True)
     with contextlib.ExitStack() as files:
         fs = [files.enter_context(open(os.path.join(d, f"build.{i}.lock"), "a")) for i in range(1, cfg.builds + 1)]   # v9's builds lock them too
-        wait("build", lambda: any(taken(f) for f in fs))
+        mine = []
+        wait("build", lambda: any(taken(f) and not mine.append(f) for f in fs))   # any stops at the first
+        sweep()
+        rest = [f for f in fs if f not in mine and taken(f)]
+        if len(rest) == len(fs) - 1:   # no other build runs, and none starts meanwhile
+            unused()
+        for f in rest:
+            fcntl.flock(f, fcntl.LOCK_UN)
         if why := low(cfg):   # as it is now, after the wait
             raise CouldNotRun(why)
-        sweep()
         unit, over = f"{UNIT}-{os.getpid()}-{store.pid_start(os.getpid())}-{time.monotonic_ns()}", threading.Event()
         scope, ports = f"{slices()}/{unit}.scope", f"{d}/{unit}.kotlin"
         os.mkdir(ports)

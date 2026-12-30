@@ -29,7 +29,7 @@ class Room(unittest.TestCase):
         self.addCleanup(d.cleanup)
         self.pressure = os.path.join(d.name, "pressure")
         self.says(CALM)
-        for p in (mock.patch.dict(os.environ, HD_SLOTS=d.name), mock.patch.object(room, "PRESSURE", self.pressure), mock.patch.object(room, "UNIT", f"hd-test{os.getpid()}")):
+        for p in (mock.patch.dict(os.environ, HD_SLOTS=d.name, GRADLE_USER_HOME=os.path.join(d.name, "gradle")), mock.patch.object(room, "PRESSURE", self.pressure), mock.patch.object(room, "UNIT", f"hd-test{os.getpid()}")):
             p.start()
             self.addCleanup(p.stop)
 
@@ -159,6 +159,29 @@ class Room(unittest.TestCase):
         with room.build(CFG) as scope:
             mine = land.run(daemon, "/tmp", scope).split()
             self.assertEqual([os.path.basename(x) for x in mine], left())   # the killed owner's went before this one's began
+
+    def test_what_no_build_read_for_two_days_leaves_gradles_cache_when_none_runs(self):   # 2026-12-30: 116 GB of it, C: 7 GB from where no build starts
+        d, day = os.path.join(os.environ["GRADLE_USER_HOME"], "caches/build-cache-1"), 86400
+        os.makedirs(d)
+        old, late, used, new = (x * 32 for x in "abcd")
+        part, lock, marks = "e" * 32 + "-1.part", "build-cache-1.lock", "gc.properties"
+        for name, read, written in ((old, 4, 4), (part, 4, 4), (late, 2.5, 9), (used, 0, 9), (new, 0, 0), (lock, 9, 9), (marks, 9, 9)):
+            with open(os.path.join(d, name), "w"):
+                pass
+            os.utime(os.path.join(d, name), (time.time() - read * day, time.time() - written * day))
+        two, every = SimpleNamespace(builds=2, free=0), set(os.listdir(d))
+        with open(os.path.join(os.environ["HD_SLOTS"], "build.2.lock"), "a") as other:
+            self.assertTrue(room.taken(other))   # a build in the other slot may be about to open any of them
+            with room.build(two):
+                self.assertEqual(every, set(os.listdir(d)))
+        with room.build(two):
+            self.assertEqual(every - {old, part}, set(os.listdir(d)))
+            with room.build(two):   # the slot it looked at is free again
+                pass
+        os.utime(os.path.join(d, late), (0, 0))
+        with mock.patch.object(room, "low", return_value="full"), self.assertRaises(room.CouldNotRun), room.build(CFG):
+            pass
+        self.assertNotIn(late, os.listdir(d))   # a full disk is when it matters: a compaction gives back what is gone by then
 
     def test_a_build_ends_when_the_machine_stalls_and_says_nothing_of_the_change(self):
         for text, stalled in ((CALM, False), (OVER, False), (STALL, True)):   # OVER: the last minute was, this moment is not

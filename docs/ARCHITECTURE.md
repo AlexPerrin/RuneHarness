@@ -158,6 +158,9 @@ flowchart LR
   less than `free` GB or is not mounted: exit 75, from every command that builds, as all take their slot from `room.build`. What is built
   still runs and lands. `hd` then has one `disk` line, with each virtual disk's size (`holds`) and what is free inside it, which a
   build can fill without the disk losing any; the files themselves shrink only by a compaction, the user's.
+- Before it reads that room, each build removes the entries of Gradle's build cache (`~/.gradle/caches/build-cache-1`) that no build has read for two days
+  (`room.unused`; Gradle's own cleanup waits seven). The fact is the file's read time, which a cache hit moves and the kernel writes at most once a day, so an entry goes
+  at three days by it. It holds every slot meanwhile and passes when another build has one: Gradle fails a build whose entry goes between its lookup and its read.
 - A command is not run again on a tree it passed (`state/ok/<repo>/<tree>`). A server's replay keeps each change's pass too, by the tree and
   its scenarios, and plays the rest alone ("Verify"). The files a repo's `built` names, which its
   check leaves in the worktree (the client's APK), are kept by tree in `state/built/<repo>/<tree>/` for the replay and the deploy; a
@@ -238,7 +241,7 @@ A sweep also removes `server:<tree>`, `osrs-mcp:<tree>` and `state/clientscripts
 tree; not the last tree `land.py --check` made of a change that is open or has a live run (`state/steps.jsonl`). It removes no other image and no volume, and
 nothing when one of those cannot be read. A process holds the trees it uses until it ends (`room.hold`: a landing from its check to its
 deploy, `stack/server.py` before it looks for an image), and the sweep passes over a tree that is held; one it is removing is waited for, found gone, and
-packed again from its checkout, which is built first where nothing of it is left. The build cache is Docker's own to collect.
+packed again from its checkout, which is built first where nothing of it is left. Docker's build cache is Docker's own to collect.
 
 Last, in the repos this harness drives, a sweep removes the worktrees of each landed or closed change that has no live run. A dev's, `<repo>/.worktrees/<slug>`,
 stays while it has an uncommitted file, evidence, or a commit no remote-tracking ref holds, and each sweep names it in a `kept` line. One `land.py` made is

@@ -1,5 +1,6 @@
 """What is known about a change, read from its folder, its repo's git and, for a PR it builds on, GitHub, and the one next step it implies
 (docs/ARCHITECTURE.md "Where each fact lives"). Reads only, but for mark(), the one writer of refs/hd/."""
+import contextlib
 import dataclasses
 import fcntl
 import functools
@@ -242,6 +243,35 @@ def decided(c) -> list:
     return out
 
 
+# ---- branch heads and marks ----
+
+seen = None   # inside one_read: a repo's path -> its refs
+
+
+@contextlib.contextmanager
+def one_read():
+    """Inside it a repo's branch heads and marks are read once, so a step, the head it is said of and that head's marks are of one
+    moment, whatever a run commits meanwhile. For what only reads them: a ref written inside it is not seen."""
+    global seen
+    seen = {}
+    try:
+        yield
+    finally:
+        seen = None
+
+
+def refs(repo: Repo, under: str) -> list:
+    """(name, object, commit) of the branch or mark of that name and of those under it, in version order."""
+    def read(*names):
+        out = git(repo.path, "for-each-ref", "--sort=version:refname", "--format=%(refname)%1f%(objectname)%1f%(*objectname)", *names)
+        return [(name, oid, commit or oid) for name, oid, commit in (line.split("\x1f") for line in out.splitlines())]
+    if seen is None:
+        return read(under)
+    if repo.path not in seen:
+        seen[repo.path] = read("refs/heads", "refs/hd")
+    return [x for x in seen[repo.path] if f"{x[0]}/".startswith(under.rstrip("/") + "/")]
+
+
 # ---- marks: annotated tags under refs/hd/, which no plain push sends ----
 
 @dataclasses.dataclass(frozen=True)
@@ -253,12 +283,7 @@ class Mark:
 
 def read_marks(repo: Repo, prefix: str) -> list:
     """The marks under a ref prefix, oldest first."""
-    out = git(repo.path, "for-each-ref", "--sort=version:refname", "--format=%(objectname) %(*objectname)", prefix)
-    marks = []
-    for line in out.splitlines():
-        oid, commit = line.split()
-        marks.append(Mark(oid, commit, json.loads(git(repo.path, "cat-file", "tag", oid).split("\n\n", 1)[1])))
-    return marks
+    return [Mark(oid, commit, json.loads(git(repo.path, "cat-file", "tag", oid).split("\n\n", 1)[1])) for _, oid, commit in refs(repo, prefix)]
 
 
 def mark(repo: Repo, ref: str, commit: str, data: dict, replaces: str = "") -> str:
@@ -445,7 +470,7 @@ def current_verdict(c: Change):
 # ---- git ----
 
 def tip(c: Change) -> str:
-    return git(c.repo.path, "rev-parse", "-q", "--verify", f"refs/heads/{c.branch}^{{commit}}", ok=(0, 1))
+    return next((commit for _, _, commit in refs(c.repo, f"refs/heads/{c.branch}")), "")
 
 
 def has_code(all: dict, c: Change) -> bool:

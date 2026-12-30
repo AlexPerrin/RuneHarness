@@ -2,9 +2,12 @@ import hashlib
 """A feature's package to its card, the user's approval and the publish, by the real commands over a fake `gh`."""
 import json
 import os
+import shutil
+import subprocess
+import sys
 import unittest
 
-from tests.sandbox import Sandbox, sh
+from tests.sandbox import ROOT, Sandbox, sh
 
 GH = r"""#!/usr/bin/env python3
 import json, os, sys
@@ -139,6 +142,59 @@ class Publish(Sandbox):
         self.commit(slug, c_txt="1\n")
         self.hd("card", "feat/x", ok=1)
         self.land(slug, ok=2)   # and it never lands
+
+    def moves(self, new: str, *args) -> list:
+        """What the command says when feat/x moves to `new` right after its first read of a branch head, after its second, and so on to
+        its last."""
+        real, old, out = shutil.which("git"), self.git("server", "rev-parse", "feat/x"), []
+        fake, left = self.d / "bin/git", self.d / "reads-left"
+        while True:
+            left.write_text(str(len(out) + 1))
+            fake.write_text(f"""#!/bin/sh
+{real} "$@"; code=$?
+case "$*" in *for-each-ref*refs/heads*|*rev-parse*refs/heads/*) if [ -e {left} ]; then
+  n=$(($(cat {left}) - 1)); echo $n > {left}
+  [ $n = 0 ] && rm {left} && {real} -C {self.server} update-ref refs/heads/feat/x {new}
+fi;; esac
+exit $code
+""")
+            fake.chmod(0o755)
+            r = subprocess.run([sys.executable, str(ROOT / "harness/hd.py"), *args], capture_output=True, text=True, env=self.env)
+            fake.unlink()
+            self.git("server", "update-ref", "refs/heads/feat/x", old)
+            if left.exists():   # it has fewer reads than that
+                return out
+            out.append(r.stdout + r.stderr)
+
+    def test_a_branch_that_moves_inside_a_pass_gets_a_line_of_one_head_and_an_unjudged_head_no_card_and_no_approval(self):
+        slug = "pr-feat-x-server"
+        head = self.package()
+        new = self.commit(slug, c_txt="1\n")   # what a run commits meanwhile: no mark, no check, no verdict
+        self.git("server", "update-ref", "refs/heads/feat/x", head)
+        said = self.moves(new)
+        self.assertTrue(said)
+        for x in said:
+            self.assertIn(f"card     feat/x @{head[:7]} is ready to draw", x)
+            self.assertNotIn(new[:7], x)
+        drawn = self.moves(new, "card", "feat/x")
+        self.assertTrue(drawn)
+        for x in drawn:
+            self.assertIn(f"push {head[:7]}", x)
+            self.assertNotIn(new[:7], x)
+        self.git("server", "update-ref", "refs/heads/feat/x", new)
+        self.assertIn(f"Agent(dev, \"hd show {slug} code\")", self.next(slug))
+        for at in (head, new):
+            self.assertIn("is not marked ready", self.hd("card", "feat/x", ok=1))
+            self.assertIn("is not marked ready", self.hd("approve", "feat/x", at[:7], ok=1))
+        self.hd("ready", slug)
+        self.assertIn("has not passed alone", self.hd("approve", "feat/x", new[:7], ok=1))
+        self.land(slug, "--check")
+        self.assertIn("no verdict", self.hd("approve", "feat/x", new[:7], ok=1))
+        self.judge(slug)
+        self.assertIn(f"is at {new[:7]}, not {head[:7]}", self.hd("approve", "feat/x", head[:7], ok=1))   # the card there is of the head before
+        self.assertIn(f"is at {head[:7]}, not {new}", self.hd("approve", "feat/x", new[:7], ok=1))
+        self.hd("card", "feat/x")
+        self.hd("approve", "feat/x", new[:7])
 
     def test_a_head_without_a_landed_members_commit_is_its_devs_run_and_never_a_check_a_judge_or_a_card(self):
         slug, w = "pr-feat-x-server", self.d / "server/.worktrees/pr-feat-x-server"

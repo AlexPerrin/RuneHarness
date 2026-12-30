@@ -1028,6 +1028,15 @@ class Stack(unittest.TestCase):
             os.mkdir(f"{desk}/run/2/owner")   # one that cannot be read is not taken for no desktop
             self.assertRaisesRegex(desktop.Failed, "desktop 2: whose it is cannot be read", desktop.stop, "live")
 
+    def test_a_name_that_is_no_number_beside_the_desktops_stops_none_of_them(self):
+        with tempfile.TemporaryDirectory() as desk, mock.patch.multiple(desktop, DESK=desk, listening=set, marked=lambda n: []):
+            os.makedirs(f"{desk}/run/npc-data-read-542")
+            self.assertEqual([], desktop.every())
+            self.assertEqual("1", desktop.claim("x", "", "", "")[0])
+            self.assertEqual(["1"], [n for n, *_ in desktop.every()])
+            desktop.stop("x")
+            self.assertEqual(["npc-data-read-542"], os.listdir(f"{desk}/run"))
+
     def test_a_desktop_that_takes_the_place_of_the_administrators_is_another_account(self):
         """A replay stops its one and starts the other: under the same number, the member logged in to the character the administrator had moved."""
         with tempfile.TemporaryDirectory() as desk, mock.patch.multiple(desktop, DESK=desk, compiled=lambda: ("", ""), listening=set, launch=mock.DEFAULT, foreign=lambda n: [], sign_in=lambda *a: ("", ""), marked=lambda n: []), \

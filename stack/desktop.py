@@ -167,7 +167,7 @@ def every() -> list:
     """(N, its server, the change it was started as or '', "<pid> <start tick>" of the process it is for or '', the same of the one given by `for`)
     of each desktop. The process it is for is '' for a person's, and for the older record, "<pid>-<ns>": that pid was its start command's, which says nothing once it has ended."""
     out = []
-    for n in sorted(os.listdir(f"{DESK}/run") if os.path.isdir(f"{DESK}/run") else [], key=int):
+    for n in sorted(filter(str.isdecimal, os.listdir(f"{DESK}/run") if os.path.isdir(f"{DESK}/run") else []), key=int):   # another name is no desktop's
         try:
             with open(f"{DESK}/run/{n}/owner") as f:
                 name, pid, start, who, script, since, *_ = [*f.read().split(" "), "", "", "", "", ""]

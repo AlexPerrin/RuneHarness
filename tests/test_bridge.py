@@ -109,7 +109,7 @@ class Bridge(unittest.TestCase):
                 mock.patch.object(bridge, "post", return_value={"result": {"tools": []}}) as post:
             self.assertEqual(bridge.SNAPSHOT["tools"], bridge.tools("desktop", ["http://127.0.0.1:7780/mcp"], {})["tools"])
             post.assert_not_called()
-            for n, at in ("2", 5), ("4", 9), ("5", None):   # 5 is starting
+            for n, at in ("2", 5), ("4", 9), ("5", None), ("npc-read", 12):   # 5 is starting; the last is no desktop
                 os.mkdir(f"{t}/{n}")
                 if at:
                     with open(f"{t}/{n}/first", "w"):

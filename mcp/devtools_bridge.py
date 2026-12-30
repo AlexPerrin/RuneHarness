@@ -132,8 +132,10 @@ def desktop_up():
     """The port of the desktop that logged in last, whoever's (stack/desktop.py), '' with none: what tools there are is no run's, and asks no key."""
     up = []
     for f in glob.glob(os.path.join(DESKTOPS, "*", "first")):
+        if not (n := os.path.basename(os.path.dirname(f))).isdecimal():   # another name is no desktop's
+            continue
         try:
-            up.append((os.path.getmtime(f), 7779 + int(os.path.basename(os.path.dirname(f)))))
+            up.append((os.path.getmtime(f), 7779 + int(n)))
         except FileNotFoundError:   # stopped since it was listed
             continue
     return str(max(up)[1]) if up else ""

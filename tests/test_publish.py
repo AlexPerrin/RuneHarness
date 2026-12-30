@@ -57,7 +57,8 @@ if url.endswith("/issues/7/comments") and method == "POST":
 if "/issues/7/comments?per_page=100&page=" in url: n = 100 * int(url.rsplit("=", 1)[1]); out(200, s["comments"][n - 100:n])
 if "/issues/7/comments?per_page=100&since=" in url: out(200, s["comments"])
 if "/pulls/7/comments?" in url: out(200, [])
-if "/check-runs?" in url: out(200, {"check_runs": [{"id": 5, "name": "build", "status": "completed", "conclusion": s["check"]}]})
+if "/check-runs?" in url: out(200, {"check_runs": [{"id": 5, "name": "build", "status": "completed", "conclusion": s["check"]}] if s["check"] else []})
+if "/actions/workflows?" in url and "workflows" in s: out(200, {"workflows": s["workflows"]})
 if "/check-runs/5/annotations" in url: out(200, s.get("annotations", []))
 if url.endswith("/actions/jobs/5/logs"): out(200, s["log"]) if "log" in s else out(404, {})
 if url.endswith("/status"): out(200, {"statuses": []})
@@ -256,6 +257,49 @@ class Publish(Sandbox):
         self.assertIn("published", self.hd("publish", "feat/x"))
         self.assertEqual([w[0] for w in self.github()["writes"]], ["POST", "POST"])   # the PR was opened once
         self.assertEqual(self.github()["comments"], [])
+
+    def test_an_upstream_with_no_checks_is_not_waited_for_and_a_pr_marked_ready_by_hand_is_done(self):
+        head = self.package()
+        world = {"pr": None, "comments": [], "writes": [], "check": None, "releases": []}
+        put = lambda g: (self.d / "github.json").write_text(json.dumps(g))
+        put(world | {"workflows": [{"state": "active"}]})
+        self.assertIn(f"CI at {head[:7]}", self.hd("card", "feat/x"))
+        put(world | {"workflows": [{"state": "disabled_manually"}]})
+        card = self.hd("card", "feat/x")
+        self.assertIn("no CI to wait for", card)
+        self.assertNotIn("CI at", card)
+        self.hd("approve", "feat/x", head[:7])
+        put(world)   # the workflows are not answered: unknown, never none
+        self.assertIn("stopped: GitHub did not answer the CI read", self.hd("publish", "feat/x"))
+        g = self.github()
+        self.assertTrue(g["pr"]["draft"])
+        g["pr"]["draft"] = False   # by the user's hand
+        put(g | {"workflows": []})
+        said = self.hd("publish", "feat/x")
+        self.assertIn("no checks to wait for: Up/server has no active workflow", said)
+        self.assertIn("published: Up/server#7", said)
+        self.assertEqual([w[:2] for w in self.github()["writes"]], [["POST", "pulls"]])   # opened once, and no write to mark it
+
+    def test_an_upstream_with_no_checks_has_its_draft_marked_ready(self):
+        head = self.package()
+        (self.d / "github.json").write_text(json.dumps({"pr": None, "comments": [], "writes": [], "check": None, "workflows": [], "releases": []}))
+        self.hd("card", "feat/x")
+        self.hd("approve", "feat/x", head[:7])
+        self.assertIn("published: Up/server#7", self.hd("publish", "feat/x"))
+        self.assertFalse(self.github()["pr"]["draft"])
+
+    def test_checks_are_waited_for_where_a_workflow_or_a_check_is(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        import publish
+        run = lambda status, conclusion=None: [{"id": 5, "name": "build", "status": status, "conclusion": conclusion}]
+        for why, active, shown in (("a workflow whose run has not shown yet", True, [[], [], run("completed", "success")]),
+                                   ("no workflow, and a check of another's at the head", False, [run("in_progress"), run("completed", "success")])):
+            with self.subTest(why), mock.patch.object(publish, "wait") as wait, mock.patch.object(publish, "checks", side_effect=shown), \
+                    mock.patch.object(publish, "gh", return_value={"workflows": [{"state": "active"}] * active}):
+                self.assertEqual(publish.ci("0" * 40, SimpleNamespace(upstream="Up/server", format=""))["checks"], ["build"])
+                self.assertEqual(wait.call_count, len(shown) - 1)
 
     def test_a_check_red_by_mains_move_alone_does_not_stop_the_publish_and_any_other_red_does(self):
         # the formatter of this world: a file that holds "loose" is not formatted

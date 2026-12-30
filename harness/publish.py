@@ -104,6 +104,12 @@ def checks(upstream, sha) -> list | None:
     return list(out.values())
 
 
+def no_workflow(upstream: str) -> bool | None:
+    """The upstream has no active workflow, so no check of its own will ever show; None when unknown."""
+    ws = gh(f"repos/{upstream}/actions/workflows?per_page=100")
+    return ws if ws is None else not any(w["state"] == "active" for w in ws["workflows"])
+
+
 def red(check: dict) -> bool:
     return check["status"] == "completed" and check["conclusion"] not in ("success", "skipped", "neutral")
 
@@ -253,7 +259,7 @@ def render(db, c, repos) -> str:
         line = {"push": lambda: f"push {s['head'][:7]} → fork {s['branch']}: {s['own']}",
                 "pr": lambda: f"open draft PR {s['branch']} → main   ── title ──  {x['title']}\n── body ──\n{x['body'].rstrip()}",
                 "edit": lambda: "edit body: the link to its own changes, which it opened without, with its number" if not s["pr"] else f"edit title/body   ── title ──  {x['title']}\n── body ──\n{x['body'].rstrip()}",
-                "ci": lambda: f"CI at {s['head'][:7]}" + (" (a formatting check red only for files that main changed while it ran does not stop it)" if repos[s["repo"]].format else ""),
+                "ci": lambda: "no CI to wait for: the repo has no active workflow (a check that shows at the head all the same is waited for)" if no_workflow(repos[s["repo"]].upstream) else f"CI at {s['head'][:7]}" + (" (a formatting check red only for files that main changed while it ran does not stop it)" if repos[s["repo"]].format else ""),
                 "comment": lambda: f"comment   ── text ──\n{x['comment']}",
                 "ready": lambda: "ready for review",
                 "close": lambda: "close the PR",
@@ -283,7 +289,7 @@ class Refused(Exception):
 
 def publish(db, card_id: int, repos: dict) -> str:
     """Each publish_step with done_at NULL, in order, with the card's texts, on its package's repo. ci: wait until every
-    check at the head concluded; a failure of the package's (moved) → stop, the approval kept. A write
+    check at the head concluded, where the upstream has any; a failure of the package's (moved) → stop, the approval kept. A write
     refused → approval spent, stop. A read unknown (quota) → stop with no step done; run again, it goes on. Returns what happened, one line."""
     c = db.execute("SELECT * FROM card WHERE id=?", (card_id,)).fetchone()
     steps, t = json.loads(c["steps_json"]), json.loads(c["texts_json"])
@@ -352,8 +358,9 @@ def publish(db, card_id: int, repos: dict) -> str:
                 p = read(f"repos/{up}/pulls/{pr}")
                 if p is None:
                     return "stopped: GitHub did not answer the PR read"
-                write("POST", "graphql", {"query": "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft } } }",
-                                          "variables": {"id": p["node_id"]}})
+                if p["draft"]:   # else the user marked it by hand
+                    write("POST", "graphql", {"query": "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft } } }",
+                                              "variables": {"id": p["node_id"]}})
                 result = {"ready": pr}
             db.execute("UPDATE publish_step SET done_at=?, result_json=? WHERE card=? AND n=?", (now(), json.dumps(result), card_id, row["n"]))
     except Refused as e:
@@ -365,11 +372,16 @@ def publish(db, card_id: int, repos: dict) -> str:
 
 
 def ci(head, T) -> dict | None:
-    """Wait until every check at the head has concluded (the PR's checks run upstream); None when GitHub cannot be read."""
+    """Wait until every check at the head has concluded (the PR's checks run upstream); an upstream with no active workflow and no
+    check there has none to wait for. None when GitHub cannot be read."""
     while True:
         runs = checks(T.upstream, head)
-        if runs is None:
+        none = not runs and no_workflow(T.upstream)
+        if runs is None or none is None:
             return None
+        if none:
+            print(f"no checks to wait for: {T.upstream} has no active workflow, and none shows at {head[:7]}", flush=True)
+            return {"ok": True, "failed": [], "checks": [], "passed_over": {}}
         if runs and all(r["status"] == "completed" for r in runs):
             failed, passed_over = [], {}
             for r in runs:

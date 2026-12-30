@@ -191,7 +191,7 @@ flowchart LR
   A package's head is read the same way before its check, on its own lines, so what landed before a rule was written is met there; and `hd ready` refuses one whose
   `pr-body.md` lists guesses while it adds code outside `.data/raw-cache`, `npcs.toml` and the names' files and no line of that says `UNVERIFIED:`. After the check, from the classes it
   compiled: `held-entity`, a field of an object, an injected class, a script or a file that keeps a Player or an Npc, itself, in a
-  collection or in a class of the files the change adds lines to. It is in the harness and not in `local/checks` because a tree does not say
+  collection or in a class of the files the change adds lines to and the merge has. It is in the harness and not in `local/checks` because a tree does not say
   whether its change goes upstream. A landing's worktree is made afresh, so a cached pass has no classes: `state/ok/fork/<tree>-held-<tip>`
   says they were read, and without it the check runs again. What it cannot see is in `tracks/fork/track.md`.
 - **Custom ids** (a repo with `gamevals`): a dev writes a new name with `-1` and the merge numbers it. Of two names with one

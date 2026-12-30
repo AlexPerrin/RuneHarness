@@ -440,6 +440,21 @@ val h = "A message of $n" + "obj.whole".takeIf { it.startsWith("obj.") }
         self.branch("gone", {SOURCE: TRAPS, "content/b/src/main/kotlin/b/Other.kt": "package b\nclass Other\n"})
         self.assertIn("left no class of content/b/", self.land("gone", "--check", ok=75))
 
+    def test_a_file_live_removed_since_is_not_read_and_the_others_are(self):
+        other = "content/b/src/main/kotlin/b/Other.kt"
+        self.branch("first", {other: "package b\nclass Other\n"}, feature=False)
+        self.hd("ready", "first")
+        self.land("first")
+        self.branch("second", {SOURCE: TRAPS})
+        sh(self.server / ".worktrees/second", "git", "merge", "-q", "--no-edit", "dev/first", env=self.env)
+        self.assertIn("left no class of content/b/", self.land("second", "--check", ok=75))   # the merge has it
+        self.git("server", "checkout", "-q", "--detach", "fork/staging")
+        self.git("server", "rm", "-q", other)
+        self.git("server", "commit", "-q", "-m", "gone")
+        self.git("server", "push", "-q", "fork", "HEAD:staging")
+        self.git("server", "checkout", "-q", "main")
+        self.assertEqual([at for _, at, _ in self.refused("second")], ["Traps.kt:4", "Traps.kt:5", "Traps.kt:6", "Traps.kt:8"])
+
     def test_a_pass_the_classes_were_not_read_on_is_checked_again_once(self):
         """The worktree is made afresh: a cached check leaves no classes in it."""
         self.branch("same", {SOURCE: TRAPS}, feature=False)

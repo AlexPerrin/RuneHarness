@@ -171,6 +171,12 @@ class Text(unittest.TestCase):
             self.assertEqual([rule], shapes(refused), refused)
             for text in allowed:
                 self.assertEqual([], shapes(text), text)
+        for refused in ("getItem(SPELL_OBJ)?.let(spells::getObjSpell) ?: return", 'getNpc("npc.a")\n        ?.let { b(it) }\n        ?.size ?: return null', "getItem(\n        A.KIT.asRSCM(RSCMType.OBJ),\n    ) ?: return@b"):
+            self.assertEqual(["silent-lookup"], shapes(f"fun a() {{\n    val c = ServerCacheManager.{refused}\n}}\n"), refused)
+        self.assertEqual(["silent-lookup"], shapes("override fun ScriptContext.startup() {\n    val c = ServerCacheManager.getItem(KIT) ?: return\n}\n"))   # once
+        for allowed in ("ServerCacheManager.getItem(message.id) ?: return", 'ServerCacheManager.getItem("obj.a_$b") ?: return', 'checkNotNull(ServerCacheManager.getItem(SPELL_OBJ)) { "No item for spell: $SPELL_OBJ" }\n    val d = b() ?: return',
+                        'checkNotNull(spells.getObjSpell(spellObj)) { "No spell for item: $SPELL_OBJ" }', "ServerCacheManager.getItem(KIT)?.size ?: 0"):
+            self.assertEqual([], shapes(f"fun a() {{\n    val c = {allowed}\n}}\n"), allowed)
         self.assertEqual(["constant-case"], shapes("class A {\n    companion object {\n        const val maxHits = 3\n        const val MAX = 3\n    }\n}\n"))
         self.assertEqual(["diary"], shapes('var Player.done by intVarBit("varbit.ardougne_diary_easy_complete")\nfun a(player: Player) {\n    player.done = 1\n}\n'))
         self.assertEqual([], shapes(FORM["diary"][0], "content/diaries/src/main/kotlin/a/A.kt"))   # the diaries' own module

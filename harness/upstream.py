@@ -26,6 +26,8 @@ VALUE = r"(?:[§¶]+|-?\d[\w.]*|true|false|(?:\w+\.)*[A-Z][A-Z0-9_]*)"   # § a 
 PAIR = re.compile(rf"\s*{VALUE}\s+to\s+{VALUE}\s*")
 FIXED = r"(?:-?\d|[§¶]+(?=[ \t]*$|\.asRSCM\b)|'|true\b|false\b|(?:set|list|map|\w*[aA]rray)Of\b|CoordGrid\()"   # how an initializer of fixed data begins: a text only where it is all of it
 RATES = ("buyPercentage", "sellPercentage", "changePercentage")   # the last three numbers Shops.open takes, in its order
+NAMED = re.compile(r"\bServerCacheManager\s*\.\s*get\w+\s*\(\s*(?:§+|(?:\w+\.)*[A-Z][A-Z0-9_]*)(?:\.asRSCM\([^()]*\))?,?\s*\)")   # a definition the code itself names: one of a variable may be missing in play
+CHAINED = re.compile(r"(?:\s*\??\.\s*\w+(?:<[^<>]*>)?\s*(?:\(\))?\s*(?:\{\})?)*\s*(\?:)\s*return\b")   # what follows it up to its return, without what its brackets hold
 COMMENT = re.compile(r'''"""[\s\S]*?"""|\'{3}[\s\S]*?\'{3}|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|(#[^\n]*)''')
 
 
@@ -165,9 +167,13 @@ def shapes(path: str, code: str, strings: list):
         yield m.start(), "upstream/every-type", "goes through every npc or loc type to find some -> name them: their symbols in a list, or a content group or category they are registered by"
     inside = nested(code)
     startup = {m.end() - 1 for m in re.finditer(r"\bfun ScriptContext\.startup\(\)\s*\{", code)}
-    for m in re.finditer(r"\?:\s*return\b(?!@)", code):
-        if inside[m.start()] in startup:
-            yield m.start(), "upstream/silent-lookup", "registers nothing, and says nothing, where a definition or an action is missing -> checkNotNull with what is missing"
+    silent = {m.start() for m in re.finditer(r"\?:\s*return\b(?!@)", code) if inside[m.start()] in startup}
+    for m in NAMED.finditer(marked):
+        after = [at for at in range(m.end(), len(code)) if inside[at] == inside[m.start()]]
+        if end := CHAINED.match("".join(marked[at] for at in after)):
+            silent.add(after[end.start(1)])
+    for at in sorted(silent):
+        yield at, "upstream/silent-lookup", "does nothing, and says nothing, where a definition or an action the code names is missing -> checkNotNull with what is missing"
     templates = {start for start, _, s in strings if re.search(r"(?<!\\)\$[{A-Za-z_]", s)}
     objects = {m.end() - 1 for m in re.finditer(r"\bobject\b[^{}=;]*\{", code)}
     for m in re.finditer(rf"^[ \t]*(?:@\w+\s+)*((?:(?:public|private|internal|const)\s+)*)val\s+(\w+)\s*(?::[^=\n]+)?=\s*({FIXED})?", marked, re.M):

@@ -23,6 +23,13 @@ kill = open(d + "/kill").read().split() if os.path.exists(d + "/kill") else []  
 def die(when):
     if kill == [when, method]: os.remove(d + "/kill"); os.kill(os.getppid(), 9); sys.exit(1)
 die("before")
+fail = json.load(open(d + "/unanswered")) if os.path.exists(d + "/unanswered") else {}   # part of a url: [status, body], one for each read
+for part, answers in fail.items():
+    if method == "GET" and part in url and answers:
+        code, body = answers.pop(0)
+        json.dump(fail, open(d + "/unanswered", "w"))
+        if code: print(f"HTTP/2.0 {code} X\r\n\r\n" + json.dumps(body), end="")
+        sys.exit(1)
 def out(code, body, save=True):
     if save: 
         with open(S, "w") as f: json.dump(s, f)
@@ -77,6 +84,13 @@ class Publish(Sandbox):
         (self.d / "bin/gh").write_text(GH)
         (self.d / "bin/gh").chmod(0o755)
         self.env["PATH"] = f"{self.d}/bin:{os.environ['PATH']}"
+
+    def publish(self, ok=0):
+        """hd publish, as the command runs, with no wait between two reads."""
+        r = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(ROOT / 'harness')!r}); import publish, hd; publish.wait = lambda s: print('waited'); hd.main()",
+                            "publish", "feat/x"], capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, ok, r.stdout + r.stderr)
+        return r.stdout + r.stderr
 
     def github(self):
         return json.loads((self.d / "github.json").read_text())
@@ -305,7 +319,7 @@ exit $code
         db.close()
         self.hd("approve", "feat/x", head[:7])
         (self.d / "github.json").write_text(json.dumps({"pr": None, "comments": [], "writes": [], "check": "failure"}))
-        self.assertIn("CI at", self.hd("publish", "feat/x"))
+        self.assertRegex(self.hd("publish", "feat/x", ok=1), "CI at .* failed: build; steps left: ci, comment, ready")
         g = self.github()
         self.assertEqual(len(g["writes"]), 1)
         g["check"] = "success"
@@ -326,7 +340,7 @@ exit $code
         self.assertNotIn("CI at", card)
         self.hd("approve", "feat/x", head[:7])
         put(world)   # the workflows are not answered: unknown, never none
-        self.assertIn("stopped: GitHub did not answer the CI read", self.hd("publish", "feat/x"))
+        self.assertIn("stopped: GitHub did not answer the workflows read (HTTP 404 {})", self.publish(ok=75))
         g = self.github()
         self.assertTrue(g["pr"]["draft"])
         g["pr"]["draft"] = False   # by the user's hand
@@ -343,6 +357,43 @@ exit $code
         self.hd("approve", "feat/x", head[:7])
         self.assertIn("published: Up/server#7", self.hd("publish", "feat/x"))
         self.assertFalse(self.github()["pr"]["draft"])
+
+    def test_a_read_without_an_answer_is_asked_again_and_the_exit_says_whether_a_step_is_left(self):
+        head = self.package()
+        self.hd("card", "feat/x")
+        self.hd("approve", "feat/x", head[:7])
+        self.publish()
+        answers = lambda **parts: (self.d / "unanswered").write_text(json.dumps({k.replace("_", "-"): v for k, v in parts.items()}))
+        unknown = [422, {"message": "No commit found for SHA: x"}]
+        for n, (why, reads) in enumerate({"no response": [[0, ""]], "a server's fault": [[502, "bad gateway"]], "a head upstream holds later": [unknown] * 7}.items(), 1):
+            with self.subTest(why):
+                g = self.github()
+                (self.d / "github.json").write_text(json.dumps(g | {"workflows": [{"state": "active"}]}))
+                self.push_again(n)
+                answers(check_runs=reads)
+                said = self.publish()
+                self.assertIn("published: Up/server#7", said)
+                self.assertEqual(said.count("waited"), len(reads))
+                self.assertEqual([c["body"] for c in self.github()["comments"]], [f"Did {i}." for i in range(1, n + 1)])
+        self.push_again(9)
+        answers(check_runs=[[403, {"message": "rate limit"}]] * 5)
+        self.assertRegex(self.publish(ok=75), r"stopped: GitHub did not answer the CI read \(HTTP 403 .*rate limit.*\); steps left: ci, comment: run it again")
+        self.assertEqual(len(self.github()["comments"]), 3)
+        answers(comments=[[0, ""]] * 5)
+        self.assertIn("comments read (no response); steps left: comment: run it again", self.publish(ok=75))
+        self.assertIn("published", self.publish())   # the approval was kept
+        self.assertEqual(self.github()["comments"][-1]["body"], "Did 9.")
+
+    def push_again(self, n):
+        """A new head of the open PR, its card approved."""
+        slug = "pr-feat-x-server"
+        head = self.commit(slug, b_txt=f"{n}\n")
+        (self.d / "changes" / slug / "pr-comment.md").write_text(f"Did {n}.\n")
+        self.hd("ready", slug)
+        self.land(slug, "--check")
+        self.judge(slug)
+        self.hd("card", "feat/x")
+        self.hd("approve", "feat/x", head[:7])
 
     def test_checks_are_waited_for_where_a_workflow_or_a_check_is(self):
         from types import SimpleNamespace
@@ -398,12 +449,12 @@ git write-tree
         note = lambda path, message="Not formatted. Run it.": {"annotation_level": "failure", "path": path, "message": message}
         exit1 = note(".github", "Process completed with exit code 1.")
 
-        def publishes(at, *notes, log=True):
+        def publishes(at, *notes, log=True, ok=1):
             g = self.github() if (self.d / "github.json").exists() else {"pr": None, "comments": [], "writes": []}
             g.pop("log", None)
             g |= {"check": "failure", "annotations": [exit1, *notes]} | ({"log": f"fetch origin +{at}:refs/remotes/pull/7/merge\n"} if log else {})
             (self.d / "github.json").write_text(json.dumps(g))
-            return self.hd("publish", "feat/x")
+            return self.hd("publish", "feat/x", ok=ok)
         old = note("old.kt")
         for why, said in {
             "names no file": publishes(clean),
@@ -422,7 +473,7 @@ git write-tree
         self.assertIn("stopped", said)
         (self.d / "no-format").unlink()
         self.assertEqual(len(self.github()["writes"]), 1)   # the PR, and nothing since
-        said = publishes(clean, old)
+        said = publishes(clean, old, ok=0)
         self.assertIn(f"red: build: not the package's: it checked {clean[:9]}", said)
         self.assertIn("(old.kt)", said)
         self.assertIn("published", said)
@@ -433,8 +484,8 @@ git write-tree
         self.hd("card", "feat/x")
         self.hd("approve", "feat/x", head[:7])
         (self.d / "refuse").write_text("")
-        self.assertIn("refused", self.hd("publish", "feat/x"))
-        self.hd("publish", "feat/x", ok=1)
+        self.assertIn("refused", self.hd("publish", "feat/x", ok=1))
+        self.assertIn("no approved card", self.hd("publish", "feat/x", ok=1))
         self.assertIn("the last publish was refused", self.hd("card", "feat/x"))
 
     def test_a_release_is_a_card_of_the_live_commit_its_notes_and_the_files_it_names(self):
@@ -475,7 +526,7 @@ git write-tree
         self.assertFalse((self.d / "github.json").exists() and self.github()["writes"])
         self.hd("approve", "release/0.2", head[:7])
         (assets / "osrs-runelite-243.3-v2.apk").write_text("another build")
-        self.assertIn("is not the file the card named", self.hd("publish", "release/0.2"))
+        self.assertIn("is not the file the card named", self.hd("publish", "release/0.2", ok=1))
         self.assertEqual(self.github()["releases"][-1]["draft"], True)   # nothing was released
         (assets / "osrs-runelite-243.3-v2.apk").write_text("apk")
         self.hd("card", "release/0.2")
@@ -595,7 +646,7 @@ git write-tree
         (self.d / "kill").write_text("before PATCH")
         self.hd("publish", "feat/x", ok=-9)
         (self.d / "refuse").write_text("")
-        self.assertIn("refused", self.hd("publish", "feat/x"))
+        self.assertIn("refused", self.hd("publish", "feat/x", ok=1))
         (self.d / "refuse").unlink()
         self.assertIn("the last publish was refused", self.hd("card", "feat/x"))
         self.hd("approve", "feat/x", self.closing())

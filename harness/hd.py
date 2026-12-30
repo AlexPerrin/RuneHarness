@@ -19,7 +19,8 @@ nothing. The other commands write one record each, for the actor named.
   hd replaced <feature> [<feature>...]  its PR is closed by a card, once the first of them has its own open; none named: no longer
   hd triage <comment id> finding|ask|ack [slug]
   hd approve <feature> <head>           hd close <slug|feature> <why>      the user's own
-  hd publish <feature>                  carry out the approved card, from its first step not done
+  hd publish <feature>                  carry out the approved card, from its first step not done: exit 0 published ·
+                                        1 CI failed or a write was refused · 75 GitHub did not answer: run it again
 """
 import argparse
 import collections
@@ -753,7 +754,9 @@ def carry_out(a) -> None:
     steps = json.loads(db.execute("SELECT steps_json FROM card WHERE id=?", (c["id"],)).fetchone()[0])
     if off := {s["repo"] for s in steps if not cfg.repos[s["repo"]].drives}:
         raise SystemExit(f"hd publish: hd.yaml does not let this harness drive {', '.join(sorted(off))}")
-    print(publish.publish(db, c["id"], cfg.repos))
+    code, said = publish.publish(db, c["id"], cfg.repos)
+    print(said, flush=True)
+    sys.exit(code)
 
 
 def restart(a) -> None:

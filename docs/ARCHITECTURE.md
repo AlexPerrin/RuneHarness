@@ -539,15 +539,17 @@ once, a changed never-list the next orchestrator.
 ## Publish
 
 `hd card <feature>` records the acts and exact texts, one card for the feature's packages, each passed at the head it has now; `hd approve`, the user's, takes the card of that head alone;
-`hd publish` executes the card's steps in order, each logged, and run again goes on from the first not done. A refused
+`hd publish` executes the card's steps in order, each logged, and run again goes on from the first not done. It exits 0 only
+with no step left, 1 where CI failed or a write was refused, and 75 where GitHub did not answer a read asked five times
+(`publish.again`), with what came instead and the steps left. A refused
 write spends the approval, and the next card names it. `hd` lists each comment by another on a feature's PR that no triage
 recorded, whatever the package's step (`bots` in hd.yaml: the logins left out), and `hd triage` turns one into a change. That
 change is marked ready only once it names what refuses the same finding next time, `hd ready --next`, kept as `refused_by` in its `change.md`. A comment
 that a card at the same head already posted, word for word, is read back and not posted again.
 
 A PR gets its comment and is marked ready once every check at its head has concluded (`publish.ci`). While none shows there, an upstream with
-an active workflow is waited for, and one without has none to wait for, which the card and the publish say; GitHub not answering
-stops the publish, the approval kept. A PR that is ready already is done.
+an active workflow is waited for, and one without has none to wait for, which the card and the publish say. A head just pushed to the fork that upstream does not
+hold yet (check-runs answers 422) shows none. GitHub not answering stops the publish, the approval kept. A PR that is ready already is done.
 
 A red check stops the publish, the approval kept, unless it is red by main's move (`publish.moved`). Upstream's formatting job checks each
 file of the merge it checked out that differs from main as it is when the job runs, so what main rewrote after that merge was made

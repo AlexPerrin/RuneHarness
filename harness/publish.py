@@ -27,16 +27,41 @@ def transport(method: str, url: str, data=None, headers=()) -> tuple:
     head, _, body = r.stdout.replace("\r\n", "\n").partition("\n\n")
     lines = head.splitlines()
     m = re.match(r"HTTP/\S+ (\d{3})", lines[0] if lines else "")
-    return int(m.group(1)) if m else 0, {k.strip().lower(): v.strip() for k, _, v in (l.partition(":") for l in lines[1:])}, body
+    status = int(m.group(1)) if m else 0
+    if method == "GET" and status == 200 and r.returncode:   # its body was cut off
+        status = 0
+    return status, {k.strip().lower(): v.strip() for k, _, v in (l.partition(":") for l in lines[1:])}, body
 
 
 def wait(seconds):
     time.sleep(seconds)
 
 
-def gh(url: str):
-    """GET, conditional on the ETag of the last answer (a 304 costs no quota); None when GitHub did not answer. The cache
-    is files under state/gh, deletable at any moment."""
+READS = 5         # times a publish asks for what GitHub does not answer
+instead = [""]    # what came in place of the last answer that did not
+
+
+class NoAnswer(Exception):
+    """GitHub did not answer a read of the publish: exit 75, the approval kept."""
+
+
+def again(what: str, read, *args):
+    """A read of the publish, asked again while GitHub does not answer it."""
+    for n in range(READS):
+        if n:
+            wait(30)
+        if (got := read(*args)) is not None:
+            return got
+    raise NoAnswer(f"GitHub did not answer the {what} read ({instead[0]})")
+
+
+def no_answer(status: int, body: str) -> None:
+    instead[0] = f"HTTP {status} {body[:200]}".strip() if status else "no response"
+
+
+def gh(url: str, unknown=None):
+    """GET, conditional on the ETag of the last answer (a 304 costs no quota); None when GitHub did not answer, `unknown` when it
+    said that it does not hold the commit asked about. The cache is files under state/gh, deletable at any moment."""
     path = os.path.join(STATE, "gh", hashlib.sha256(url.encode()).hexdigest()[:24] + ".json")
     try:
         kept = json.load(open(path))
@@ -46,7 +71,9 @@ def gh(url: str):
     if status == 304 and kept:
         return json.loads(kept["body"])
     if status != 200:
-        return None
+        if status == 422 and "No commit found" in body:
+            return unknown
+        return no_answer(status, body)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".new", "w") as f:
         json.dump({"etag": h.get("etag"), "body": body}, f)
@@ -92,8 +119,9 @@ def comments(upstream: str, number: int) -> list:
 
 
 def checks(upstream, sha) -> list | None:
-    """The latest check run per name at sha plus the commit statuses, as {id, name, status, conclusion}, a status with no id; None when unknown."""
-    runs, st = gh(f"repos/{upstream}/commits/{sha}/check-runs?per_page=100"), gh(f"repos/{upstream}/commits/{sha}/status")
+    """The latest check run per name at sha plus the commit statuses, as {id, name, status, conclusion}, a status with no id; None when unknown.
+    None shows at a commit upstream does not hold yet, as in the first seconds after its push to the fork."""
+    runs, st = gh(f"repos/{upstream}/commits/{sha}/check-runs?per_page=100", {"check_runs": []}), gh(f"repos/{upstream}/commits/{sha}/status", {"statuses": []})
     if runs is None or st is None:
         return None
     out = {}
@@ -287,10 +315,11 @@ class Refused(Exception):
     """GitHub refused a write: the approval is spent and a new card names it."""
 
 
-def publish(db, card_id: int, repos: dict) -> str:
+def publish(db, card_id: int, repos: dict) -> tuple:
     """Each publish_step with done_at NULL, in order, with the card's texts, on its package's repo. ci: wait until every
-    check at the head concluded, where the upstream has any; a failure of the package's (moved) → stop, the approval kept. A write
-    refused → approval spent, stop. A read unknown (quota) → stop with no step done; run again, it goes on. Returns what happened, one line."""
+    check at the head concluded, where the upstream has any; a failure of the package's (moved) → stop, the approval kept: 1. A write
+    refused → approval spent, stop: 1. A read not answered (again) → stop: 75; run again, it goes on. Returns (the exit code, 0 only with
+    no step left; what happened, one line)."""
     c = db.execute("SELECT * FROM card WHERE id=?", (card_id,)).fetchone()
     steps, t = json.loads(c["steps_json"]), json.loads(c["texts_json"])
     prs = {s["slug"]: s["pr"] for s in steps if s.get("pr")}
@@ -298,6 +327,7 @@ def publish(db, card_id: int, repos: dict) -> str:
         r = json.loads(row["result_json"] or "{}")
         if "pr" in r or "release" in r:
             prs[steps[row["n"] - 1]["slug"]] = r.get("pr") or r["release"]
+    left = lambda: "steps left: " + ", ".join(r["name"] for r in db.execute("SELECT name FROM publish_step WHERE card=? AND done_at IS NULL ORDER BY n", (card_id,)))
     try:
         for row in db.execute("SELECT * FROM publish_step WHERE card=? AND done_at IS NULL ORDER BY n", (card_id,)).fetchall():
             s = steps[row["n"] - 1]
@@ -318,17 +348,13 @@ def publish(db, card_id: int, repos: dict) -> str:
                 result = {"edited": pr}
             elif s["name"] == "ci":
                 result = ci(s["head"], T)
-                if result is None:
-                    return "stopped: GitHub did not answer the CI read"
                 if not result["ok"]:
-                    return f"stopped: CI at {s['head'][:7]} failed: {', '.join(result['failed'])}"
+                    return 1, f"stopped: CI at {s['head'][:7]} failed: {', '.join(result['failed'])}; {left()}"
             elif s["name"] == "comment" and not s["pr"]:   # approved on a card drawn when a new PR still got one
                 result = {"skipped": "a new PR gets no comment"}
             elif s["name"] == "comment":
                 since = db.execute("SELECT min(at) FROM card WHERE feature=? AND head=?", (c["feature"], c["head"])).fetchone()[0]
-                there = read(f"repos/{up}/issues/{pr}/comments?per_page=100&since={since.replace('+00:00', 'Z')}")
-                if there is None:
-                    return "stopped: GitHub did not answer the comments read"
+                there = again("comments", gh, f"repos/{up}/issues/{pr}/comments?per_page=100&since={since.replace('+00:00', 'Z')}")
                 same = lambda text: text.replace("\r\n", "\n").strip() == x["comment"].strip()   # posted by a publish killed before it logged it, or by a card refused after it
                 r = next((y for y in there if y["user"]["login"] == OWNER and same(y["body"])), None) or write("POST", f"repos/{up}/issues/{pr}/comments", {"body": x["comment"]})
                 result = {"comment": r.get("id")}
@@ -355,31 +381,28 @@ def publish(db, card_id: int, repos: dict) -> str:
                 write("PATCH", f"repos/{up}/releases/{pr}", {"draft": False})
                 result = {"released": x["tag"]}
             elif s["name"] == "ready":
-                p = read(f"repos/{up}/pulls/{pr}")
-                if p is None:
-                    return "stopped: GitHub did not answer the PR read"
+                p = again("PR", gh, f"repos/{up}/pulls/{pr}")
                 if p["draft"]:   # else the user marked it by hand
                     write("POST", "graphql", {"query": "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft } } }",
                                               "variables": {"id": p["node_id"]}})
                 result = {"ready": pr}
             db.execute("UPDATE publish_step SET done_at=?, result_json=? WHERE card=? AND n=?", (now(), json.dumps(result), card_id, row["n"]))
+    except NoAnswer as e:
+        return 75, f"stopped: {e}; {left()}: run it again"
     except Refused as e:
         db.execute("UPDATE approval SET spent_at=?, spent_why=? WHERE card=?", (now(), f"refused: {e}", card_id))
-        return f"refused: {e}"
+        return 1, f"refused: {e}"
     db.execute("UPDATE approval SET spent_at=?, spent_why='published' WHERE card=?", (now(), card_id))
     done = ", ".join(f"{repos[s['repo']].upstream}#{prs.get(s['slug'])}" for s in {s["slug"]: s for s in steps}.values())
-    return f"published: {done}"
+    return 0, f"published: {done}"
 
 
-def ci(head, T) -> dict | None:
+def ci(head, T) -> dict:
     """Wait until every check at the head has concluded (the PR's checks run upstream); an upstream with no active workflow and no
-    check there has none to wait for. None when GitHub cannot be read."""
+    check there has none to wait for."""
     while True:
-        runs = checks(T.upstream, head)
-        none = not runs and no_workflow(T.upstream)
-        if runs is None or none is None:
-            return None
-        if none:
+        runs = again("CI", checks, T.upstream, head)
+        if not runs and again("workflows", no_workflow, T.upstream):
             print(f"no checks to wait for: {T.upstream} has no active workflow, and none shows at {head[:7]}", flush=True)
             return {"ok": True, "failed": [], "checks": [], "passed_over": {}}
         if runs and all(r["status"] == "completed" for r in runs):
@@ -396,14 +419,22 @@ def ci(head, T) -> dict | None:
         wait(30)
 
 
+def job_log(upstream: str, job: int) -> str | None:
+    """A job's log, '' when GitHub has none, None when it did not answer."""
+    status, _, body = transport("GET", f"repos/{upstream}/actions/jobs/{job}/logs")
+    if status not in (200, 404, 410):
+        return no_answer(status, body)
+    return body if status == 200 else ""
+
+
 def moved(T, r) -> tuple:
     """(whether a red check is so only because upstream main moved after the merge it checked was made, what was seen). Upstream's
     formatting job checks each file of that merge that differs from main as it is when the job runs: one that main has rewritten since counts
     as the PR's. GitHub keeps ten of the names, so that none of the package's files is among the rest is asked of the repo's `format`."""
     if not (r["id"] and T.format):
         return False, r["conclusion"]
-    said, (status, _, log) = gh(f"repos/{T.upstream}/check-runs/{r['id']}/annotations?per_page=100"), transport("GET", f"repos/{T.upstream}/actions/jobs/{r['id']}/logs")
-    if said is None or status != 200:
+    said, log = again("annotations", gh, f"repos/{T.upstream}/check-runs/{r['id']}/annotations?per_page=100"), again("job log", job_log, T.upstream, r["id"])
+    if not log:
         return False, f"{r['conclusion']}; GitHub did not give what it said"
     said = [a for a in said if a["annotation_level"] == "failure" and a["path"] != ".github"]   # there: the step's exit code
     files, at = {a["path"] for a in said}, re.search(r"\+([0-9a-f]{40}):refs/remotes/pull/\d+/merge\b", log)
@@ -430,12 +461,6 @@ def moved(T, r) -> tuple:
         return False, f"{r['conclusion']}; {e}"
     return True, (f"not the package's: it checked {merge[:9]}, a merge into main at {base[:9]}, against a later main, which has changed the files "
                   f"it names since ({some(files)}); the package's own are formatted")
-
-
-def read(url):
-    """A read; None when GitHub did not answer it (a refusal is only for writes)."""
-    status, _, body = transport("GET", url)
-    return json.loads(body) if status == 200 else None
 
 
 def write(method, url, data):

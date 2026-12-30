@@ -16,8 +16,23 @@ d = json.load(open(path))
 on = d.get("servers", {})   # name: owner
 if a[0] == "ps" and "label=hd.stack" in a: print("\\n".join(f"{n}|" for n in on))
 elif a[0] == "ps" and "label=osrs-mcp.client" in a: pass
-elif a[0] == "inspect": print(json.dumps({"hd.owner": on[a[-1][10:]]}))
-elif a[0] == "volume": pass
+elif a[0] == "inspect" and a[-1].startswith("server-of-"): print(json.dumps({"hd.owner": on[a[-1][10:]]}))
+elif a[:2] == ["volume", "ls"]: print("\\n".join(x for x in d.get("volumes", []) if x not in d["mounted"]))
+elif a[0] == "volume" and "-f" in a: pass   # a server's own
+elif a[0] == "volume":
+    if a[2] in d["mounted"]: sys.exit("volume is in use")
+    d["volumes"].remove(a[2]); print(a[2])
+    json.dump(d, open(path, "w"))
+elif a[:2] == ["rm", "-v"]:
+    d["exited"].remove(a[2]); d["containers"] = [x for x in d["containers"] if x.split("|")[-1] != a[2]]; print(a[2])
+    json.dump(d, open(path, "w"))
+elif "status=exited" in a: print("\\n".join(d.get("exited", [])))
+elif "dangling=true" in a: print("\\n".join(d.get("nameless", {})))
+elif a[0] == "inspect" and a[-1].startswith("sha256:"): print(d["nameless"][a[-1]])
+elif a[0] == "rmi" and a[1].startswith("sha256:"):
+    del d["nameless"][a[1]]; print("Deleted: " + a[1])
+    json.dump(d, open(path, "w"))
+elif a == ["ps", "-a", "--format", "{{.Image}}"]: print("\\n".join(x.split("|")[0] for x in d["containers"]))
 elif a[0] == "rm":
     del on[a[-1][10:]]   # a fault when it is gone already
     json.dump(d, open(path, "w"))
@@ -238,6 +253,23 @@ class Sweep(Sandbox):
         (self.d / "state/steps.jsonl").write_text("")
         self.git("server", "update-ref", "-d", "refs/remotes/fork/staging")
         self.assertEqual({tree}, self.left())
+
+    def test_what_earlier_versions_left_goes_and_nothing_a_container_or_another_project_has(self):
+        old = "4" * 40
+        theirs = ["gradle-build-cache", "rsprox-gradle", "server-of-live", "server-of-live-before", "osrs-openrune_openrune-pgdata", "empathy_pgdata", "gradle-6", "gradle-other", "f" * 64]
+        ours = ["gradle", "gradle-1", "gradle-filestore-filestore-cs2-group-name-hash", "or-cache-store", "or-cache-store-8ded5fe4f8af", "or-dl", "1e9bcb7cc699" + "0" * 52]
+        kept = ["osrs-openrune:live", "gradle:8.14.3-jdk21", "gradle/build-cache-node:21.2", "postgres:16-alpine", "other/or:1", "<none>:<none>"]
+        nameless = {"sha256:" + x * 64: y for x, y in (("a", '["/app/server/bin/app"]'), ("b", '["sh","-c","exec java $JAVA_OPTS -jar server.jar"]'), ("c", '["/__cacert_entrypoint.sh"]'), ("d", "null"))}
+        (self.d / "docker.json").write_text(json.dumps({
+            "images": [*kept, f"or:{old}_c4ec", f"osrs-openrune:{old}-c048", "osrs-openrune:rollback-4e32f9858d01", "osrs-rsps-test:241"], "late": [],
+            "containers": ["osrs-openrune:live|", f"osrs-openrune:{old}-c048|boot-{old}-c048"], "exited": ["osrs-openrune", f"boot-{old}-c048", "boot-other"],
+            "volumes": theirs + ours + ["gradle-2"], "mounted": ["gradle-2", "gradle-build-cache"], "nameless": nameless}))
+        said = self.sweeps().communicate(timeout=60)[0]
+        left = json.loads((self.d / "docker.json").read_text())
+        self.assertEqual((kept, theirs + ["gradle-2"], ["osrs-openrune", "boot-other"], ["sha256:" + x * 64 for x in "cd"]),
+                         (left["images"], left["volumes"], left["exited"], list(left["nameless"])), said)
+        self.assertEqual(1 + 4 + 2 + len(ours), said.count("swept    "), said)
+        self.assertIn("swept    volume gradle-1: an earlier version's\n", said)
 
     def test_a_tree_a_process_uses_stays_until_it_ends(self):
         tree, other = "1" * 40, "2" * 40

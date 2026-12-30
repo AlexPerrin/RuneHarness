@@ -5,7 +5,7 @@
   stack/sweep.py <pid> <start>   the same once that process has ended; nothing when another waits for it already
   stack/sweep.py stalled         the same, the machine being stalled for memory
 Builds whose process is gone; test servers, their clients and databases, and mobiles and desktops whose process or run is gone; lookups whose session
-is gone; the scratch folders of runs that ended; the images and clientscripts of trees nothing names; the worktrees and branches of landed and closed changes,
+is gone; the scratch folders of runs that ended; the images and clientscripts of trees nothing names; what earlier versions of the harness left in Docker; the worktrees and branches of landed and closed changes,
 a dev's with work no remote has being named and kept. A deployed server is never one. When the machine stalls for memory with no build to end, the newest test server goes.
 """
 import contextlib
@@ -27,6 +27,18 @@ import mobile  # noqa: E402
 import room  # noqa: E402
 import server  # noqa: E402
 import store  # noqa: E402
+
+# What earlier versions of the harness made in Docker, by the names they gave. Docker holds other projects' things too, so nothing else is looked at.
+LEFT = {
+    "container": re.compile("boot-[0-9a-f]{40}.*"),
+    "image": re.compile("(or|osrs-openrune):.+|osrs-rsps-test:241"),
+    "volume": re.compile("gradle(-[1-5]|-integration|-hunter-feat-pr|-server-token-auth|-server-cache-clientscript-name-hash|(-filestore){1,2}-cs2-group-name-hash)?"
+                         "|or-cache-store(-[0-9a-f]{12})?|or-dl|openrune-dl-cache"
+                         # anonymous ones, read: each is empty, or a database server's with no database in it
+                         "|(1e9bcb7cc699|2bd797e94b80|2f87047227f0|3b9a80232d9d|40b8c08dd711|63da7d1b958a|3920a4bbc433|5674b435d535|a0fb4a66364c|c0a44b79b417|c2a5d0d274ce"
+                         "|c30603b232af|e49b160463c0|fdb3ac164970)[0-9a-f]{52}"),
+}
+OURS = re.compile(r"/app/server/bin/app|-jar server\.jar|/app/osrs-mcp-")   # what an image of a server or of its lookups starts
 
 
 def orphan(name: str, owner: str, runs: list) -> str:
@@ -120,6 +132,22 @@ def images(runs: list) -> int:
                 os.rename(server.scripts(tree), gone)
                 shutil.rmtree(gone)
     return n
+
+
+def leftovers() -> list:
+    """What went of LEFT, and the images of ours that have no name. Never forced: docker keeps what a container has. It would take
+    one of an image's two names though, so a name a container was made by is passed over here."""
+    def rows(*a) -> list:
+        return server.sh("docker", *a).splitlines()
+    out = [f"container {x}: an earlier version's" for x in rows("ps", "-a", "--filter", "status=exited", "--format", "{{.Names}}")
+           if LEFT["container"].fullmatch(x) and server.sh("docker", "rm", "-v", x, check=False)]
+    has = set(rows("ps", "-a", "--format", "{{.Image}}"))
+    out += [f"image {x}: an earlier version's" for x in rows("images", "--format", "{{.Repository}}:{{.Tag}}")
+            if LEFT["image"].fullmatch(x) and not x.endswith(":<none>") and x not in has and server.sh("docker", "rmi", x, check=False)]
+    out += [f"image {x[7:19]}: it has no name" for x in rows("images", "-q", "--no-trunc", "--filter", "dangling=true")
+            if OURS.search(server.sh("docker", "inspect", "-f", "{{json .Config.Entrypoint}}", x, check=False)) and server.sh("docker", "rmi", x, check=False)]
+    return out + [f"volume {x}: an earlier version's" for x in rows("volume", "ls", "-q", "--filter", "dangling=true")
+                  if LEFT["volume"].fullmatch(x) and server.sh("docker", "volume", "rm", x, check=False)]
 
 
 def work(w: str) -> str:
@@ -239,6 +267,8 @@ def main(stalled: bool = False) -> int:
             print(f"swept    {name}: its session is gone")
     if n := images(store.live_runs(store.connect())):
         print(f"swept    {n} images of trees nothing names")
+    for x in leftovers():
+        print(f"swept    {x}")
     for line in worktrees(store.live_runs(store.connect())):
         print(line)
     return 0

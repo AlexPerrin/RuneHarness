@@ -1,6 +1,6 @@
 # osrs-runelite {tag}
 
-The official Old School RuneScape Android app, build {build}, with RuneLite's plugins in it. It plays on a private test server that
+The official Old School RuneScape Android app, build {build}, with a host for RuneLite's plugins in it. It plays on a private test server that
 runs [OpenRune](https://github.com/OpenRune/OpenRune-Server), and cannot sign in to the official game.
 
 ## What it needs
@@ -10,6 +10,9 @@ runs [OpenRune](https://github.com/OpenRune/OpenRune-Server), and cannot sign in
   the HTTPS port its `jav_config.ws` names.
 - That server must hold the login key this APK was built with: the project's own test server. For another server, build the app with its key,
   as the README says.
+- The plugins you want, as jars. A new install starts none: the app loads each jar in `/sdcard/Android/data/com.jagex.oldscape.android/files/plugins/`
+  when it starts. The repository's `tools/dex-plugin.sh` makes one of a core plugin (`--core <package>`) or of a Plugin Hub plugin's jar;
+  `adb push` it there, and `chmod 777` the folder if `adb shell` made it.
 
 ## Changes since {last}
 {changes}

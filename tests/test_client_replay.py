@@ -43,7 +43,7 @@ class Revision(unittest.TestCase):
             with tempfile.TemporaryDirectory(prefix="check-") as d, contextlib.chdir(d), contextlib.redirect_stdout(io.StringIO()), \
                     mock.patch.multiple(server, STATE=d, labels=lambda name: {"hd.revision": live} if live else {}, of_revision=of_revision,
                                         up=lambda name, tree, owner: did.append(("up", name, tree, owner)), down=lambda name: did.append(("down", name))), \
-                    mock.patch.object(client_replay, "play", lambda name, slugs: did.append(("play", name, *slugs)) or code):
+                    mock.patch.object(client_replay, "play", lambda name, slugs, own=False: did.append(("play", name, *slugs, *["own"] * own)) or code):
                 if build:
                     Path("store.sha256").write_text(f"{'0' * 64}  {build}/base.apk\n{'1' * 64}  {build}/split_config.arm64_v8a.apk\n")
                 own = os.path.basename(d)
@@ -52,7 +52,7 @@ class Revision(unittest.TestCase):
         self.assertEqual(played("243.1"), (0, live))
         self.assertEqual(played(""), (0, live))   # a tree that names no build
         self.assertEqual(played("242.3", live=""), (0, live))   # no server there: play says so
-        self.assertEqual(played("242.3", code=1), (1, [("up", "OWN", "tree-242", os.getpid()), ("play", "OWN", "--release"), ("down", "OWN")]))
+        self.assertEqual(played("242.3", code=1), (1, [("up", "OWN", "tree-242", os.getpid()), ("play", "OWN", "--release", "own"), ("down", "OWN")]))
         self.assertEqual(played("242.3", branch=False), (75, [("down", "OWN")]))
 
 
@@ -96,6 +96,39 @@ class Account(unittest.TestCase):
             self.assertEqual(1, client_replay.play("live", ["a", "b"]))
         self.assertEqual(["a/one@mobile", "b/one@mobile"], [one for one, _ in given[3:]])   # a premise asks to a change's first refusal
         self.assertEqual([(one, {"serial": "emulator-5560", "account": who}) for one, who in (("a/one@mobile", "h1m"), ("a/two@mobile", "h2m"), ("b/one@mobile", "h3m"))], given[:3])
+
+    def test_only_on_a_server_of_its_own_is_the_probe_and_who_a_scenario_names_so_an_administrator(self):
+        did = []
+
+        def verify_run(argv, env, **_):
+            did.append((argv[-1], sorted(k for k in env if k.startswith("HD_MOBILE"))))
+            return subprocess.CompletedProcess([], 0, "ok\n")
+        phone = types.SimpleNamespace(start=lambda *a, admin=False, **k: did.append(("start", admin)) or ("emulator-5560", "h1m"), stop=lambda *a, **k: None,
+                                      again=lambda name, who="", admin=False: did.append(("again", admin)) or ("emulator-5560", "h2m"))
+        changes = {s: types.SimpleNamespace(criteria=[{"id": "one", "on": on, "steps": [{}]}]) for s, on in (("a", ["mobile", "mobile_admin"]), ("b", ["mobile"]), ("c", ["mobile_admin"]))}
+
+        def played(*slugs, own):
+            did.clear()
+            return client_replay.play("x", list(slugs), own), did[:]
+        env = {k: v for k, v in os.environ.items() if not k.startswith("HD_MOBILE")}
+        with tempfile.TemporaryDirectory() as d, contextlib.chdir(d), mock.patch.dict(sys.modules, mobile=phone, mobile_login=types.SimpleNamespace(device=lambda serial: lambda *a: "")), \
+                mock.patch.dict(os.environ, env, clear=True), mock.patch.object(server, "STATE", d), mock.patch.object(client_replay, "network_inputs", return_value="i"), \
+                mock.patch.object(client_replay.subprocess, "run", verify_run), mock.patch("facts.config"), mock.patch("facts.changes", return_value=changes), \
+                mock.patch.object(client_replay, "probe", lambda *a: did.append("probe") or ["ok"]), contextlib.redirect_stdout(io.StringIO()) as said:
+            os.makedirs("build/check")
+            Path("network-sampled").write_text("i\n")
+            self.assertEqual((0, [("start", False)]), played(own=True))   # a tree without a probe
+            os.makedirs("tools")
+            Path("tools/api-probe.sh").touch()
+            self.assertEqual((0, [("start", True), "probe"]), played(own=True))
+            self.assertEqual((0, [("start", False), "probe"]), played(own=False))
+            self.assertEqual((0, [("start", False), ("a/one@mobile", ["HD_MOBILE"]), ("again", True), ("a/one@mobile_admin", ["HD_MOBILE_ADMIN"]),
+                                  ("again", False), ("b/one@mobile", ["HD_MOBILE"]), ("again", True), "probe"]), played("a", "b", own=True))
+            self.assertEqual((0, [("start", True), ("c/one@mobile_admin", ["HD_MOBILE_ADMIN"]), ("again", True), "probe"]), played("c", own=True))
+            self.assertEqual((0, [("start", False), ("b/one@mobile", ["HD_MOBILE"]), ("again", False), "probe"]), played("b", own=False))
+            self.assertNotIn("administrator", said.getvalue())
+            self.assertEqual((75, []), played("b", "c", own=False))   # the named server's accounts outlive the replay
+        self.assertIn("c/one@mobile_admin: no account of the server x is made an administrator", said.getvalue())
 
     def test_the_probe_starts_at_a_first_login_when_a_scenario_was_played_and_the_log_before_it_is_read(self):
         did, log = [], []

@@ -352,7 +352,8 @@ a server's restart ends it, 14 s more each time, so a scenario that leaves such 
 more mobile of that server, or, where the tree's official build (`store.sha256`) is of another game revision, of a server of its own, up and gone with the replay: the
 branch `revision/<n>` of the server's repo (`server.of_revision`), whose images a sweep keeps while it is there; without that branch the replay could not run (`mobile.py start <server> as <who>`, an account new at each replay), which must install it, sign in and draw the
 game before any scenario plays, each further one after a `mobile.py again`; a crash of the app or an exception the plugin host caught in the device's log is a `FAIL client/exception`
-line (the log is `build/check/replay.logcat`); then the mobile is gone. A tree whose network inputs (`tools/patch_telemetry.py`,
+line (the log is `build/check/replay.logcat`); then the mobile is gone. On a server of its own the API probe's account
+is an administrator, and a scenario's as the client it names; on the named server no account is made one, so a scenario on `mobile_admin` could not run. A tree whose network inputs (`tools/patch_telemetry.py`,
 `tools/repack.sh`, `store.sha256`) no sample has passed is sampled as well (`stack/network.py`): every name the app's uid had
 resolved and every remote of its sockets, from before the install; a name that is not allowed, the app's or one whose asker was
 not read, or a remote that is neither the mobile's loopback nor the relay is a `FAIL client/network` line. Inputs that passed are kept in `state/stack/network-sampled`, so

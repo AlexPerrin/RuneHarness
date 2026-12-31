@@ -31,11 +31,11 @@ class ClientUnits(unittest.TestCase):
         return self.git(repo, "rev-parse", "HEAD")
 
     def test_the_units_are_those_of_the_live_commits_whatever_the_checkouts_hold(self):
-        client = lambda payload, state: {"docs/android-protocol.md": f"## Zone packets\n| 0 | OBJ_ADD | x |{payload}|\n",
-                                         "docs/plugin-host.md": f"## Core plugin status\n| Agility | {state} |\n"}
+        client = lambda state: {"docs/plugin-host.md": f"## Core plugin status\n| Agility | {state} |\n"}
         toml = lambda v: {"gradle/libs.versions.toml": f'rsprot = "{v}"\na = {{ module = "net.rsprot:osrs-243-android" }}\n'}
-        prot = lambda name: {KOTLIN + "AndroidGameServerProt.kt": f"// 1 entries\n    {name}(0, 1),\n", KOTLIN + "AndroidGameClientProt.kt": "// 1 entries\n    OP_0(0, 1),\n"}
-        for repo, old, new in (("client", client(" ", "throws"), client(" int ", "runs")), ("fork", toml("1"), toml("2"))):
+        prot = lambda name: {KOTLIN + "AndroidGameServerProt.kt": f"// 1 entries\n    {name}(0, 1),\n", KOTLIN + "AndroidGameClientProt.kt": "// 1 entries\n    OP_0(0, 1),\n",
+                             KOTLIN + "AndroidZone.kt": f"object AndroidZoneProts {{\n    const val ZONE_{name}: Int = 0\n    const val LOC_MERGE: Int = 1\n    is X -> {{ buf.p1(ZONE_{name}); }}\n}}\n"}
+        for repo, old, new in (("client", client("throws"), client("runs")), ("fork", toml("1"), toml("2"))):
             before = self.commit(repo, old)
             live = self.commit(repo, new)
             self.git(repo, "update-ref", "refs/remotes/fork/staging", live)
@@ -49,7 +49,7 @@ class ClientUnits(unittest.TestCase):
         r = subprocess.run([sys.executable, PROGRESS, ".", "--units"], cwd=self.d / "client", env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual({u["id"]: u["measured"] for u in map(json.loads, r.stdout.splitlines())},
-                         {"api:Client.a()": True, "packet:s2c:NEW": False, "packet:c2s:0": False, "zone:OBJ_ADD": True, "plugin:Agility": True})
+                         {"api:Client.a()": True, "packet:s2c:NEW": False, "packet:c2s:0": False, "zone:ZONE_NEW": True, "zone:LOC_MERGE": False, "plugin:Agility": True})
 
 
 if __name__ == "__main__":

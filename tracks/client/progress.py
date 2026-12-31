@@ -9,7 +9,7 @@ Metrics (all counted from source, nothing hand-maintained):
 - Mobile protocol: opcodes named in the Android prot enums (identified) and opcodes with a real
   codec bound in AndroidRepositories.kt (implemented), against the client's own size tables
   (their entry counts, read from the prot enums' KDoc "N entries").
-- Zone sub-prots: rows of the zone table in docs/android-protocol.md with a payload layout.
+- Zone sub-prots: the indices of the module's zone table (object AndroidZoneProts) whose payload it writes.
 - RuneLite API: abstract methods of each interface the host backs that the Android* class
   implements (tracks/client/progress/ApiCoverage.java; needs host/build.sh output in re/host/classes).
 
@@ -21,7 +21,7 @@ Usage: tracks/client/progress.py [ROOT] [--out DIR] [--dry-run] [--check] [--uni
   docs/plugin-host.md (`measured`: a codec is written; `runs`). The documents are those of the commit $HD_LIVE names, read
   through git: ROOT's own files are not opened.
   ROOT is a client checkout (default $BUILD, else $CLONE) holding re/host/classes (host/build.sh: a build copy), re/runelite,
-  docs/android-protocol.md and docs/plugin-host.md; --out the checkout the files are written to (default ROOT).
+  docs/plugin-host.md; --out the checkout the files are written to (default ROOT).
   --dry-run prints the numbers and per-interface API gaps without writing any file (for agents).
   --check compares the metric rows (| **name** | done | total |) of OUT/docs/progress.md with the computed ones; a stale or
   missing row fails, named.
@@ -43,7 +43,7 @@ OUT = os.path.abspath(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.a
 FORK = os.environ.get("FORK_REPO") or os.path.expanduser("~/src/OpenRune-Server")
 RSPROT = os.environ.get("RSPROT") or os.path.expanduser("~/src/rsprot")
 ANDROID = None   # the extracted net/rsprot/protocol/android of the staging-pinned module commit (android_sources)
-S2C_TOTAL, C2S_TOTAL, ZONE_TOTAL = None, None, 15   # the size tables' entries: protocol() reads them
+S2C_TOTAL, C2S_TOTAL = None, None   # the size tables' entries: protocol() reads them
 SDK = os.environ.get("ANDROID_SDK", "/mnt/c/Users/Alex/AppData/Local/Android/Sdk")
 API_PAIRS = [
     ("Client", "AndroidClient"), ("Player", "AndroidPlayer"), ("NPC", "AndroidNPC"),
@@ -114,10 +114,10 @@ def protocol():
 
 
 def zone():
-    doc = read(os.path.join(ROOT, "docs/android-protocol.md"))
-    doc = doc.split("## Zone packets")[1].split("\n## ")[0]
-    rows = re.findall(r"^\| (\d+) \| (\w+) \|[^|]*\|([^|]*)\|", doc, re.M)
-    return sum(1 for _, _, payload in rows if payload.strip())
+    """[(index, prot, whether the module writes its payload)] of the zone handler's index table."""
+    src = next(s for s in (read(os.path.join(ANDROID, f)) for f in sorted(os.listdir(ANDROID)) if f.endswith(".kt")) if "object AndroidZoneProts" in s)
+    written = set(re.findall(r"\bp1\(([A-Z][A-Z0-9_]*)\)", src))
+    return [(int(n), name, name in written) for name, n in re.findall(r"\bconst val ([A-Z][A-Z0-9_]*): Int = (\d+)", src)]
 
 
 def api():
@@ -170,9 +170,8 @@ def units():
         named = {int(o): n for n, o in enum_entries(src) if not placeholder(n)}
         for o in range(int(re.search(r"(\d+) entries", src).group(1))):
             add(f"packet:{way}:{named.get(o, o)}", "packet", f"the Android client's {way} size table, opcode {o}", o in named and named[o] in has)
-    doc = committed("docs/android-protocol.md").split("## Zone packets")[1].split("\n## ")[0]
-    for n, name, payload in re.findall(r"^\| (\d+) \| (\w+) \|[^|]*\|([^|]*)\|", doc, re.M):
-        add("zone:" + name, "zone", f"the Android client's zone handler, index {n}", payload.strip())
+    for n, name, written in zone():
+        add("zone:" + name, "zone", f"the Android client's zone handler, index {n}", written)
     doc = committed("docs/plugin-host.md")
     for kind, section in (("plugin", "Core plugin status"), ("hub plugin", "Plugin Hub status")):
         sect = doc.split("## " + section, 1)[1].split("\n## ", 1)[0] if "## " + section in doc else ""
@@ -268,7 +267,7 @@ def heading(text, y):
     return f'<text x="4" y="{y}" font-family="sans-serif" font-size="16" fill="{FG}">{esc(text)}</text>'
 
 
-def write_svg(path, p, z_done, rows):
+def write_svg(path, p, z_done, z_total, rows):
     def cells(impl, mapped, total):
         return [GREEN] * impl + [AMBER] * (mapped - impl) + [GREY] * (total - mapped)
 
@@ -279,7 +278,7 @@ def write_svg(path, p, z_done, rows):
          cells(p["s2c_impl"], p["s2c_ident"], S2C_TOTAL)),
         ("Client→server", f"Client→server: {p['c2s_ident']}/{C2S_TOTAL} mapped, {p['c2s_impl']} implemented",
          cells(p["c2s_impl"], p["c2s_ident"], C2S_TOTAL)),
-        ("Zone", f"Zone sub-prots: {z_done}/{ZONE_TOTAL} implemented", cells(z_done, z_done, ZONE_TOTAL)),
+        ("Zone", f"Zone sub-prots: {z_done}/{z_total} implemented", cells(z_done, z_total, z_total)),
     ]
     api_done, api_total = sum(r[1] for r in rows), sum(r[2] for r in rows)
     api_groups = [(iface, f"{iface}: {a}/{b} ({pct(a, b):.0f}%)", cells(a, a, b)) for iface, a, b in rows]
@@ -342,9 +341,7 @@ def write_md(path, head, p, rows):
     md += ["", "## Unmapped opcodes", "",
            f"- Client→server ({len(p['c2s_unknown'])}): " + ", ".join(map(str, p["c2s_unknown"])),
            f"- Server→client ({len(p['s2c_unknown'])}): " + ", ".join(map(str, p["s2c_unknown"])),
-           "",
-           "Some server→client opcodes are recognised in `docs/android-protocol.md` but not yet in the",
-           "enum; they count once added there.", ""]
+           ""]
     with open(path, "w") as f:
         f.write("\n".join(md))
 
@@ -355,7 +352,8 @@ def main():
     if "--units" in sys.argv:
         return units()
     p = protocol()
-    z_done = zone()
+    zones = zone()
+    z_done, z_total = sum(written for *_, written in zones), len(zones)
     rows = api()
     api_done, api_total = sum(r[1] for r in rows), sum(r[2] for r in rows)
     ident = p["s2c_ident"] + p["c2s_ident"]
@@ -371,7 +369,7 @@ def main():
         ("Mobile packets implemented", impl, total, "opcodes with an Android codec bound on the server"),
         ("Server→client mapped", p["s2c_ident"], S2C_TOTAL, "AndroidGameServerProt"),
         ("Client→server mapped", p["c2s_ident"], C2S_TOTAL, "AndroidGameClientProt (not OP_n / UNKNOWN_*)"),
-        ("Zone sub-prots implemented", z_done, ZONE_TOTAL, "rows of docs/android-protocol.md's zone table with a payload layout"),
+        ("Zone sub-prots implemented", z_done, z_total, "AndroidZoneProts: the zone handler's indices whose payload the server writes"),
         ("RuneLite API implemented", api_done, api_total, "abstract methods of the interfaces below"),
     ]
     p_runs, p_total = plugins()
@@ -400,7 +398,7 @@ def main():
         return
     if bad:
         write_md(os.path.join(OUT, "docs/progress.md"), head, p, rows)
-        write_svg(os.path.join(OUT, "docs/progress.svg"), p, z_done, rows)
+        write_svg(os.path.join(OUT, "docs/progress.svg"), p, z_done, z_total, rows)
         history = os.path.join(OUT, "docs/progress-history.csv")   # a checkout from before git kept the history
         if os.path.exists(history):
             os.remove(history)

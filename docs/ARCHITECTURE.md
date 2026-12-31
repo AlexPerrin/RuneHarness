@@ -354,8 +354,8 @@ branch `revision/<n>` of the server's repo (`server.of_revision`), whose images 
 game before any scenario plays, each further one after a `mobile.py again`; a crash of the app or an exception the plugin host caught in the device's log is a `FAIL client/exception`
 line (the log is `build/check/replay.logcat`); then the mobile is gone. A tree whose network inputs (`tools/patch_telemetry.py`,
 `tools/repack.sh`, `store.sha256`) no sample has passed is sampled as well (`stack/network.py`): every name the app's uid had
-resolved and every remote of its sockets, from before the install; a name that is not allowed or a remote that is neither the
-mobile's loopback nor the relay is a `FAIL client/network` line. Inputs that passed are kept in `state/stack/network-sampled`, so
+resolved and every remote of its sockets, from before the install; a name that is not allowed, the app's or one whose asker was
+not read, or a remote that is neither the mobile's loopback nor the relay is a `FAIL client/network` line. Inputs that passed are kept in `state/stack/network-sampled`, so
 a later tree that changes none of them is not sampled again.
 
 `stack/server.py deploy` runs a commit's server on fixed ports, with `<name>`'s own keys and database. It first stops what

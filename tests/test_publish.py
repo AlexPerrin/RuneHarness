@@ -488,54 +488,102 @@ git write-tree
         self.assertIn("no approved card", self.hd("publish", "feat/x", ok=1))
         self.assertIn("the last publish was refused", self.hd("card", "feat/x"))
 
-    def test_a_release_is_a_card_of_the_live_commit_its_notes_and_the_files_it_names(self):
-        self.change("v", track="client", feature="release/0.2")
-        self.commit("v", repo="client", VERSION="0.2\n")
-        self.hd("ready", "v")
-        self.judge("v")
-        self.land("v")
-        slug = "pr-release-0.2-client"
-        d = self.d / "changes" / slug
-        d.mkdir(parents=True)
-        (d / "criteria.json").write_text('[{"id": "judged", "text": "the artifact is the one tested", "source": "the user"}]')
-        (d / "release-tag.txt").write_text("243.3-v2\n")
-        (d / "release-title.txt").write_text("osrs-runelite 243.3-v2\n")
-        (d / "release-notes.md").write_text("Needs a revision-243 server.\n")
-        self.git("client", "fetch", "-q", "origin")
-        head = self.git("client", "rev-parse", "origin/main")
-        self.git("client", "branch", "release/0.2", head)
+    def release(self, tag="243.3-v2") -> str:
+        """A landed client change whose feature is the release; its replay does as the file `plays` says, and records what it played."""
+        play = f'f() {{ . {self.d}/plays; sha256sum code.txt | cut -d" " -f1 >> {self.d}/stack/release-replayed; }}; f'
+        self.cfg["repos"]["client"]["replay"] = play
+        (self.d / "hd.yaml").write_text(json.dumps(self.cfg))
+        (self.d / "stack").mkdir(exist_ok=True)
+        (self.d / "plays").write_text("")
+        self.git("client", "tag", "v0.1")   # the last release
+        self.git("client", "push", "-q", "origin", "v0.1")
+        self.lands("v", feature=f"release/{tag}")
+        return f"pr-release-{tag}-client"
+
+    def lands(self, slug, **kw):
+        self.change(slug, "client", **kw)
+        self.commit(slug, repo="client", **{f"{slug}_txt": "1\n"})
         self.hd("ready", slug)
         self.judge(slug)
-        self.assertIn("hd card: pr-release-0.2-client needs release-tag.txt and the files", self.hd("card", "release/0.2", ok=1))
-        assets = self.d / "evidence" / slug / "assets"
-        assets.mkdir(parents=True)
-        (assets / "osrs-runelite-243.3-v2.apk").write_text("apk")
-        (d / "release-tag.txt").write_text("243.3-v0.1.3\n")
-        self.assertIn("a release is tagged <OSRS build>-v<n>, as 243.3-v1", self.hd("card", "release/0.2", ok=1))
-        (d / "release-tag.txt").write_text("243.3-v3\n")
-        self.assertIn("the next release of build 243.3 is 243.3-v2", self.hd("card", "release/0.2", ok=1))
-        (d / "release-tag.txt").write_text("243.4-v1\n")
-        self.assertIn("has not passed the release replay", self.hd("card", "release/0.2", ok=1))
-        (self.d / "stack").mkdir(exist_ok=True)
-        (self.d / "stack" / "release-replayed").write_text(hashlib.sha256(b"apk").hexdigest() + "\n")
-        self.hd("card", "release/0.2")
-        (d / "release-tag.txt").write_text("243.3-v2\n")
-        card = self.hd("card", "release/0.2")
-        for text in ("Up/client release 243.3-v2", f"tag 243.3-v2 at {head[:7]}", "Needs a revision-243 server.", "attach osrs-runelite-243.3-v2.apk   sha256 "):
+        self.land(slug)
+
+    def test_a_landed_change_that_names_a_release_leads_to_its_card_with_no_dev_run(self):
+        slug = self.release()
+        kept = self.d / "evidence" / slug / "assets"
+        self.assertTrue(self.next(slug).startswith("check"), self.next(slug))
+        self.assertIn("not passed yet", self.hd("card", "release/243.3-v2", ok=1))
+        self.land(slug, "--check")
+        head = self.live("client")
+        self.assertEqual(self.git("client", "rev-parse", "release/243.3-v2"), head)
+        self.assertEqual(sorted(x.name for x in kept.iterdir()), ["app-243.3-v2.apk", "notices.md"])
+        notes = (self.d / "changes" / slug / "release-notes.md").read_text()
+        self.assertTrue(notes.startswith("# osrs-runelite 243.3-v2\n"), notes)
+        self.assertIn("## Changes since v0.1\n- feat: v\n\n", notes)
+        self.assertIn('Agent(qa, "hd show', self.next(slug))   # its notes are read
+        self.judge(slug, rows=[{"id": x, "ok": True, "note": ""} for x in ("notes-needs", "notes-changes")])
+        self.assertIn("is ready to draw: hd card release/243.3-v2", self.hd())
+        card = self.hd("card", "release/243.3-v2")
+        for text in ("Up/client release 243.3-v2", f"tag 243.3-v2 at {head[:7]}", "── title ──  osrs-runelite 243.3-v2\n", "game revision 243", "attach app-243.3-v2.apk   sha256 ", "attach notices.md"):
             self.assertIn(text, card)
-        self.assertFalse((self.d / "github.json").exists() and self.github()["writes"])
-        self.hd("approve", "release/0.2", head[:7])
-        (assets / "osrs-runelite-243.3-v2.apk").write_text("another build")
-        self.assertIn("is not the file the card named", self.hd("publish", "release/0.2", ok=1))
+        self.assertFalse((self.d / "github.json").exists() and self.github()["writes"])   # nothing went out by itself
+        self.assertEqual(self.git("client", "ls-remote", "--tags", "origin", "243.3-v2"), "")
+        self.lands("later")   # what lands meanwhile is of the next one
+        self.assertIn("waits for the user: hd card release/243.3-v2", self.hd())
+        self.hd("approve", "release/243.3-v2", head[:7])
+        apk = kept / "app-243.3-v2.apk"
+        built = apk.read_text()
+        apk.write_text("another build")
+        self.assertIn("is not the file the card named", self.hd("publish", "release/243.3-v2", ok=1))
         self.assertEqual(self.github()["releases"][-1]["draft"], True)   # nothing was released
-        (assets / "osrs-runelite-243.3-v2.apk").write_text("apk")
-        self.hd("card", "release/0.2")
-        self.hd("approve", "release/0.2", head[:7])
-        self.assertIn("published", self.hd("publish", "release/0.2"))
+        self.assertIn("has not passed the release replay", self.hd("card", "release/243.3-v2", ok=1))
+        apk.write_text(built)
+        self.hd("card", "release/243.3-v2")
+        self.hd("approve", "release/243.3-v2", head[:7])
+        self.assertIn("published", self.hd("publish", "release/243.3-v2"))
         self.assertEqual(sh(self.d / "client-up.git", "git", "rev-parse", "243.3-v2", env=self.env), head)
-        self.assertEqual((self.d / "uploads").read_text(), "243.3-v2 osrs-runelite-243.3-v2.apk Up/client\n")
+        self.assertEqual((self.d / "uploads").read_text(), "243.3-v2 app-243.3-v2.apk Up/client\n243.3-v2 notices.md Up/client\n")
         self.assertEqual(self.github()["releases"][-1]["draft"], False)
         self.assertEqual([w[1] for w in self.github()["writes"]], ["releases", "releases/1"])   # one draft, though two publishes
+        shutil.rmtree(kept)   # released: nothing of it is due, whatever goes
+        self.assertEqual(self.next(slug), "")
+
+    def test_a_refused_release_lists_a_dev_and_a_member_that_lands_makes_it_again(self):
+        slug = self.release()
+        (self.d / "plays").write_text('echo "FAIL client/restart FAILED -> the app must start again"; exit 1')
+        self.assertIn("FAIL client/restart", self.land(slug, "--check", ok=1))
+        self.assertIn("client/restart", self.next(slug))
+        self.assertIn('Agent(dev, "hd show', self.next(slug))
+        self.assertFalse((self.d / "evidence" / slug).exists())
+        old = self.live("client")
+        self.hd("new", "fix", "--track", "client", "--title", "fix: it starts again", "--blocks", slug)
+        self.assertIn("members not landed: fix", self.next(slug))
+        self.agree("fix", [{"id": "judged", "text": "x", "source": "y", "judged": "z"}])
+        self.commit("fix", repo="client", fix_txt="1\n")
+        self.hd("ready", "fix")
+        self.judge("fix")
+        (self.d / "plays").write_text("")
+        self.land("fix")
+        self.assertTrue(self.next(slug).startswith("check"), self.next(slug))
+        self.land(slug, "--check")
+        self.assertNotEqual(self.live("client"), old)
+        self.assertEqual(self.git("client", "rev-parse", "release/243.3-v2"), self.live("client"))
+        self.assertIn("- feat: v\n- fix: it starts again\n", (self.d / "changes" / slug / "release-notes.md").read_text())
+
+    def test_a_release_killed_at_its_replay_is_made_by_the_next_run(self):
+        slug = self.release()
+        (self.d / "plays").write_text("kill -9 $PPID; exit 1")
+        self.land(slug, "--check", ok=-9)
+        self.assertTrue(self.next(slug).startswith("check"), self.next(slug))
+        (self.d / "plays").write_text("")
+        self.land(slug, "--check")
+        self.assertIn('Agent(qa, "hd show', self.next(slug))
+
+    def test_a_release_is_the_next_of_its_build_and_of_the_build_live_is(self):
+        self.assertIn("the next release of build 243.3 is 243.3-v2", self.land(self.release("243.3-v3"), "--check", ok=1))
+        self.lands("w", feature="release/0.2")
+        self.assertIn("a release's is release/<OSRS build>-v<n>", self.land("pr-release-0.2-client", "--check", ok=1))
+        self.lands("x", feature="release/243.4-v1")
+        self.assertIn("is of the official build 243.3, and the release is 243.4-v1", self.land("pr-release-243.4-v1-client", "--check", ok=1))
 
     def published(self):
         """feat/x with its PR #7 open and out of draft."""
@@ -1008,7 +1056,7 @@ git write-tree
         from unittest import mock
         import facts
         repo = lambda key, **kw: facts.Repo(key, "/", "origin", "main", "refs/remotes/origin/main", upstream=f"Up/{key}", **kw)
-        server, client, library = repo("server"), repo("client", releases=True), repo("library")
+        server, client, library = repo("server"), repo("client", releases=(("a", "a"),)), repo("library")
         cfg = types.SimpleNamespace(changes="/none", repos={"server": server, "client": client, "library": library})
 
         def of(what, prs, member, *others, lacks=()):

@@ -163,7 +163,11 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
 - **A5** The user's standing holds (a track held from upstream, a priority band held) are records the loop obeys
   until the user lifts them.
 - **A6** The user decides every bundle: a change's `feature:` is set only by the user (their definition or their
-  answer to a proposal an agent asked); a change without one is fork-only and carries no upstream work.
+  answer to a proposal an agent asked); a change without one is fork-only and carries no upstream work. The one the harness sets is
+  the release of an official build's port, which is no bundle and still ends in a card.
+- **A7** A build Google Play serves and live is not made from leads, with nobody asking, to its archived APKs and a filed port, and a landed port to a
+  release's card. Its notes, build and replay are a program's; only what the notes say to a reader is judged. A change that lands between two builds makes
+  no release: one that should names it. Play's public page is read once a day, the user's account used for a download alone, and what fails is a line of `hd`.
 
 ## T. Tempo
 

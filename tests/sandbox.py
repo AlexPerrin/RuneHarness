@@ -105,7 +105,8 @@ class Sandbox(unittest.TestCase):
             "repos": {
                 "server": {"path": "server", "remote": "fork", "live": "staging", "base": "refs/remotes/origin/main", "upstream": "Up/server", "server": True,
                            "deploy": f'echo "$HD_LIVE" > {self.d}/running', "running": f"cat {self.d}/running", "define": f"cat {self.d}/sources", "spawns": "spawns", "added": 'git grep -o -h -E "[a-z]+(:op[0-9])?" "$HD_LIVE" -- code.txt handlers.txt | sort -u', **server},
-                "client": {"path": "client", "remote": "origin", "live": "main", "base": "refs/remotes/origin/main", "prefix": "client", "upstream": "Up/client", "releases": True},
+                "client": {"path": "client", "remote": "origin", "live": "main", "base": "refs/remotes/origin/main", "prefix": "client", "upstream": "Up/client",
+                           "releases": {"code.txt": "app-{tag}.apk", "handlers.txt": "notices.md"}, "build": "echo 243.3"},
                 "library": {"path": "library", "remote": "fork", "live": "main", "base": "refs/remotes/origin/main", "server": True, "locked_in": "server",
                             "publish": f'echo "$HD_LIVE" >> {self.d}/published; test ! -e BADSERVER || echo "library: $HD_LIVE" > {self.d}/refuses'}}}
         (self.d / "hd.yaml").write_text(json.dumps(self.cfg))

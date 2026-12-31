@@ -5,7 +5,7 @@ description: "Write or judge a package's texts against its commit: a PR's title,
 # A package's texts
 
 They are files in the package's folder, `changes/<package>/`: `pr-title.txt`, `pr-body.md` and, on a PR that exists, `pr-comment.md`, or a release's
-`release-tag.txt`, `release-title.txt` and `release-notes.md`. The card shows them and the publish posts them as they stand. Upstream's
+`release-notes.md`, its first line the title. The card shows them and the publish posts them as they stand. Upstream's
 rules are read on its `main` as they stand now: `git show origin/main:<file>` for CONTRIBUTING.md, AGENTS.md and
 `.github/pull_request_template.md`.
 
@@ -46,6 +46,7 @@ in one comment.
 ## reviewed
 The questions of `harness/brief/judge.md`, on the code and the tests of the diff.
 ## notes-needs, notes-changes (a release)
-The notes say what the release needs to run, and name each member's change and nothing that is not in the commit.
+The notes say what the release needs to run, and name what changed since the last release (the log `hd show` prints) and nothing that is not in the commit. A program wrote them, a change's
+title a line: make of those what someone who plays on the app or writes a plugin for it reads, grouped, in plain words; what only our own tools and checks see is one line or none. Rewrite, then judge.
 
 A judge that finds a text alone wrong fixes the text in the package's folder and passes the row. What is wrong in the code fails it.

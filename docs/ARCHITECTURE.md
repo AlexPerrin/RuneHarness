@@ -27,6 +27,7 @@ stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario f
 stack/network.py    what the app asked the network for during a client replay
 stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
 stack/memory.py     when a desktop or a mobile may start, and a replay its server: Windows' free memory, promised to one after another
+tracks/client/official.py  the official build Google Play serves: archived, its port filed
 stack/windows.py    Windows' programs, launched from WSL: none that never returns is waited for alone
 stack/library.py    Central's and FileStore's own build: check, publish; the RSProt a server's tree names
 stack/ktlint.py     the Kotlin of a commit as upstream's formatter writes it, without Gradle
@@ -35,7 +36,7 @@ stack/client_replay.py  a client tree's APK on a mobile of its own, on the test 
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
 hd.yaml             the repos, `drives`, the clients, agents, hold, free, disk, holds, builds, context_limit
-state/              hd.db  ok/<repo>/<tree>  built/<repo>/<tree>/  clientscripts/<tree>/  steps.jsonl  unanswered/  gh/  scratch/<slug>-<run>/  *.lock   (git-ignored; all but hd.db can be deleted)
+state/              hd.db  ok/<repo>/<tree>  built/<repo>/<tree>/  clientscripts/<tree>/  steps.jsonl  play.json  unanswered/  gh/  scratch/<slug>-<run>/  *.lock   (git-ignored; all but hd.db can be deleted)
 ```
 
 In a product repo: `./check` (the client's stages: lint, build, privacy, apk); on the server's staging alone, the pin `local/checks` (`./check`, `api/checks`) and
@@ -81,7 +82,7 @@ flowchart TD
   W -->|no| C{agreed criteria?} -->|no| Q1[dev: criteria, then code]
   C -->|yes| R{ready mark at the tip?} -->|no| V1[dev]
   R -->|yes| M{a package whose head lacks a member's commit, or, unless it is published, the head it builds on, or whose own number upstream main took?} -->|yes| V1
-  M -->|no| P{a PR's package whose head has not passed alone?} -->|yes| K0[land.py --check]
+  M -->|no| P{a PR's package whose head has not passed alone, or a release not made, built and played?} -->|yes| K0[land.py --check]
   K0 -->|refused| V1
   P -->|no| N{a judged criterion?} -->|no| L0[land.py]
   N -->|yes| J{a current verdict?} -->|no| Q2[qa judge]
@@ -585,11 +586,16 @@ each feature named that builds on no other named one is open or merged (of all o
 for each of its PRs, one comment, written by the code from the parts, then the close. A part is its PR's title and number where that
 is open or merged, else as text the title in its `pr-title.txt`, or its members' titles while it has none. A part's PR that opens later makes another text, so another card.
 
-A release's APK is replayed as it is used (`stack/client_replay.py <server> --release`: a new install, a start after a force-stop,
-an install over itself, its network sampled, its log clean) and its sha256 recorded; `hd card` refuses an APK with no record.
+A repo with `releases` takes a feature as a release of its live commit. `hd` lists `land.py <package> --check` until its files are there (`land.release`): the package's branch is put at live,
+where it stays unless a member lands that it lacks; `release-notes.md` in its folder is written from `tracks/<repo>/release-notes.md` and the titles of the changes landed since the last
+release's tag, its first line the title; the repo's check runs with `--release` in a build slot, then its replay with `--release` (`stack/client_replay.py`: a new install, a start after a force-stop,
+an install over itself, its network sampled, its log clean), which records the APK's sha256; and each file `releases` names is kept in `evidence/<package>/assets/`. The ready mark is on that head. A
+refusal is its failed verdict: a dev files what mends it as a member. The judge reads the notes and makes of the titles what a user of the app reads.
+The card names each file's sha256 and refuses an APK with no record; the publish pushes the tag, opens a draft, attaches the
+files, refusing one that is not the file the card named, and only then releases it. The tag is the feature's, `release/<OSRS build>-v<n>`: the build the
+repo's `build` prints of the head, and n the next for that build among the releases upstream holds; another is refused.
 
-A repo with `releases` takes a feature as a release of its live commit: the package's branch is that commit, its folder holds
-`release-tag.txt`, `release-title.txt` and `release-notes.md`, and `evidence/<package>/assets/` every file to attach, built by the
-dev with `./check --release` and judged as built. The card names each file's sha256; the publish pushes the tag, opens a draft,
-attaches the files, refusing one that is not the file the card named, and only then releases it. The tag is `<OSRS build>-v<n>`, n the
-next for that build among the releases upstream holds: `hd card` refuses another.
+A repo's `news` command makes changes of what is new outside: `hd` runs it with `--due` at each pass, and what that prints is the line `news`, the command the orchestrator runs. The client's is
+`tracks/client/official.py`. The build Play's public page names is read once a day into `state/play.json`; while it is newer than live's and no change is named `client-port-<build>`, the line stands,
+with why the last try failed. The command downloads what Play serves with the account, verifies Jagex's signature, moves it whole into the archive, never over a file there, and then files
+the port, whose feature is its release and which waits for an older port still open. Of a new major number the server's steps are `tracks/fork/track.md`'s, "A revision bump".

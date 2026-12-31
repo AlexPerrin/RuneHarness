@@ -6,6 +6,8 @@ push. Nothing is live before the push, which git refuses if live moved. Killed a
                                         of upstream's formatting is committed on its branch first
                                         a merge that brings upstream main's commits to live replays every landed change's scenarios too
   land.py <package> --check             a PR's package: its head checked as it is, on upstream main and the PRs it builds on, nothing of live in it
+  land.py <release> --check             a release's package: made of live where it has no head or lacks a member, its notes with it, then
+                                        built, played as it is used, and its files kept for the card
   land.py <change>... --premise         their scenarios on live with no code, on one server: is there anything to build?
   land.py --from <ref> --repo <repo>    a moved pin, or upstream main: no verdict; every landed change's scenarios replay
   land.py --revert <change> --why <w>   a closed change leaves live
@@ -29,6 +31,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import facts  # noqa: E402
 import ids  # noqa: E402
+import publish  # noqa: E402
 import room  # noqa: E402
 import upstream  # noqa: E402
 from facts import git  # noqa: E402
@@ -208,7 +211,7 @@ def once(repo, w: str, what: str, cmd: str, within=contextlib.nullcontext(), aga
     Each is a line of state/steps.jsonl, for kpi.py."""
     tree = git(w, "rev-parse", "HEAD^{tree}")
     passed = facts.passed(repo, tree, what)
-    step = {"at": time.time(), "repo": repo.key, "name": os.path.basename(w), "tree": tree, "step": "check" if what in ("", facts.ALONE) else "replay", "result": "cached"}
+    step = {"at": time.time(), "repo": repo.key, "name": os.path.basename(w), "tree": tree, "step": "check" if what in ("", facts.ALONE, facts.RELEASE) else "replay", "result": "cached"}
     try:
         if os.path.exists(passed) and not again:
             return
@@ -503,10 +506,57 @@ def alone(cfg, c) -> str:
     return head
 
 
+def notes(c, head: str) -> str:
+    """A release's, whose first line is its title: the track's text, and the title of each change landed since the last release. Its judge
+    makes of them what who uses it reads."""
+    tag, last = facts.tag(c), facts.last_release(c, head)
+    log = git(c.repo.path, "log", "--first-parent", "--reverse", "--format=%s%x1f%(trailers:key=Change,valueonly,separator=%x2c)", head, *([f"^{last}"] if last else []))
+    with open(os.path.join(ROOT, "tracks", c.repo.key, "release-notes.md")) as f:
+        return f.read().format(tag=tag, build=tag.partition("-")[0], revision=tag.partition(".")[0], last=last or "the start",
+                               changes="\n".join(f"- {title}" for title, slug in (x.split("\x1f") for x in log.splitlines()) if slug))
+
+
+def release(cfg, c) -> str:
+    """The files and the notes of a release of live, for its card. Its branch is the live commit it was made of, and stays there until a
+    member lands that it lacks. A refusal is its failed verdict, so the next step is a dev's."""
+    repo = c.repo
+    if why := publish.release_name(c):
+        raise SystemExit(f"{c.slug}: {why}")
+    with only_one(f"check-{c.slug}.{repo.key}"):
+        facts.fetch(repo)
+        git(repo.path, "fetch", "-q", repo.remote, "refs/tags/*:refs/tags/*")
+        was = head = facts.tip(c)
+        if facts.lacks(cfg, facts.changes(cfg), c):
+            head = facts.live_commit(repo)
+            os.makedirs(c.dir, exist_ok=True)
+            with open(os.path.join(c.dir, "release-notes.md"), "w") as f:
+                f.write(notes(c, head))
+            facts.save(c.dir, f"{c.slug}: notes of {head[:9]}")
+            git(repo.path, "update-ref", f"refs/heads/{c.branch}", head, was or "0" * 40)
+        if not (r := facts.ready(c)) or r.commit != head:
+            facts.set_ready(c)
+        w = worktree(repo, f"check-{c.slug}", head, [c.slug])
+        try:
+            if (build := run(repo.build, w, HD_LIVE=head).strip()) != facts.tag(c).partition("-")[0]:
+                raise Refused([("release/build", f"{head[:9]} is of the official build {build}, and the release is {facts.tag(c)} -> a release is made of live, and named by its build")])
+            once(repo, w, facts.RELEASE, f"{checking(repo, head)} --release", room.build(cfg), again=True, HD_LIVE=head)   # again: a worktree is made afresh, and what is played is what is kept
+            once(repo, w, facts.PLAYED, f"{repo.replay} --release", again=True, HD_LIVE=head)
+        except Refused as e:
+            facts.add_verdict(c, False, [{"id": x, "ok": False, "note": n} for x, n in e.rows], "land")
+            raise
+        kept = facts.assets(c)
+        shutil.rmtree(kept, ignore_errors=True)
+        os.makedirs(kept)
+        for name, f in facts.attached(c).items():
+            shutil.copy2(os.path.join(w, f), os.path.join(kept, name))
+        drop(repo, w)
+    return head
+
+
 def land_change(cfg, c, check_only=False) -> str:
     """A change. A refusal is a failed verdict carrying its lines, so the next step is the dev's."""
     if c.members and c.repo.releases:
-        raise SystemExit(f"{c.slug} is a release of what is live: its files are replayed, not its head")
+        return release(cfg, c)
     if c.members:   # never to live: main() finds one for --check alone
         return alone(cfg, c)
     if check_only:

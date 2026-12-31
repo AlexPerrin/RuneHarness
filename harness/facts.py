@@ -43,7 +43,9 @@ class Repo:
     base: str            # its main as upstream has it: a package starts there, a change where live has merged it (start)
     prefix: str = "dev"
     upstream: str = ""   # owner/name on GitHub, where a feature's PR goes
-    releases: bool = False   # its upstream takes a feature as a release of the live commit, not as a PR
+    releases: tuple = ()   # its upstream takes a feature as a release of the live commit, not as a PR: (file of the tree its check left, the name it is attached under)
+    build: str = ""      # prints the official build that $HD_LIVE is made from: a release is named by it
+    news: str = ""       # makes a change of what is new outside; with --due it says what that is, or nothing
     pins: tuple = ()
     check: str = "./check"   # run in the merged tree
     alone: str = ""      # a PR's package: run in its head as it is, before its card, where upstream's tree does not hold the check; else `check`
@@ -86,7 +88,7 @@ def config(path: str = "") -> Config:
     path = path or CONFIG
     raw, here = yaml.safe_load(open(path)), os.path.dirname(os.path.abspath(path))
     place = lambda p: os.path.normpath(os.path.join(here, os.path.expanduser(p)))
-    repos = {k: Repo(key=k, drives=k in raw["drives"], **{**v, "path": place(v["path"]), "pins": tuple(v.get("pins", ())), "built": tuple(v.get("built", ()))}) for k, v in raw["repos"].items()}
+    repos = {k: Repo(key=k, drives=k in raw["drives"], **{**v, "path": place(v["path"]), "pins": tuple(v.get("pins", ())), "built": tuple(v.get("built", ())), "releases": tuple(v.get("releases", {}).items())}) for k, v in raw["repos"].items()}
     if stray := set(raw["drives"]) - set(repos):
         raise SystemExit(f"hd.yaml: drives names no repo: {', '.join(sorted(stray))}")
     return Config(repos, raw["agents"], raw.get("builds", 0), raw["hold"], raw.get("free", 0), place(raw.get("disk", "/")), raw.get("holds", {}), raw["context_limit"], raw.get("clients", {}),
@@ -145,7 +147,7 @@ STANDING = {   # a package's criteria (the pr-text skill): none is written, none
            {"id": "reviewed", "text": "its data and its tests answer the questions of harness/brief/judge.md on what upstream's reviews find", "source": "upstream's AGENTS.md and its reviews",
             "judged": "whether data is already elsewhere, and what a test would miss, takes a reader of both"}],
     "release": [{"id": "notes-needs", "text": "the notes say what the release needs to run", "source": "the release's files", "judged": TEXT},
-                {"id": "notes-changes", "text": "the notes name each member's change, and nothing that is not in the commit", "source": "the members", "judged": TEXT}]}
+                {"id": "notes-changes", "text": "the notes name what changed for who uses it since the last release, and nothing that is not in the commit", "source": "git log --first-parent from the last release's tag to the head", "judged": TEXT}]}
 FIELDS = {"track", "priority", "deps", "feature", "goal", "hold", "closed", "units", "refused_by", "replaced"}
 
 
@@ -320,11 +322,11 @@ def set_result(c: Change, tree: str, commit: str, passed: bool) -> None:
     os.replace(path + ".new", path)
 
 
-ALONE = "-alone"
+ALONE, RELEASE, PLAYED = "-alone", "-release", "-released"
 
 
 def passed(repo: Repo, tree: str, what: str = "") -> str:
-    """The file that says a tree passed its check (''), its check as a package's head (ALONE) or a replay: a cache, without it that runs again."""
+    """The file that says a tree passed its check (''), its check as a package's head (ALONE) or as a release (RELEASE, then PLAYED), or a replay: a cache, without it that runs again."""
     return os.path.join(store.STATE, "ok", repo.key, tree + what)
 
 
@@ -334,8 +336,29 @@ def scenarios(plays) -> str:
 
 
 def stood(c: Change) -> bool:
-    """The head of a PR's package passed on its own, as upstream will have it."""
-    return bool(at := tip(c)) and os.path.exists(passed(c.repo, git(c.repo.path, "rev-parse", f"{at}^{{tree}}"), ALONE))
+    """The head of a PR's package passed on its own, as upstream will have it; a release's was built and played, and its files are kept."""
+    return bool(at := tip(c)) and all(map(os.path.exists, (passed(c.repo, git(c.repo.path, "rev-parse", f"{at}^{{tree}}"), PLAYED if c.repo.releases else ALONE),
+                                                           *(os.path.join(assets(c), name) for name in attached(c)))))
+
+
+def tag(c: Change) -> str:
+    """A release's, which its feature names: release/243.3-v1."""
+    return c.feature.removeprefix("release/")
+
+
+def assets(c: Change) -> str:
+    """The folder of what a release attaches: every file in it."""
+    return os.path.join(os.environ.get("HD_EVIDENCE") or os.path.join(ROOT, "evidence"), c.slug, "assets")
+
+
+def attached(c: Change) -> dict:
+    """The name a release attaches each file under: the file of the tree its check left."""
+    return {name.format(tag=tag(c)): f for f, name in c.repo.releases}
+
+
+def last_release(c: Change, head: str) -> str:
+    """The tag of the last release a commit holds before this one, or ''."""
+    return git(c.repo.path, "describe", "--tags", "--abbrev=0", f"--exclude={tag(c)}", head, ok=(0, 128))
 
 
 def definition(cfg: Config, repo: Repo) -> dict:
@@ -557,6 +580,8 @@ def lacks(cfg: Config, all: dict, c: Change) -> str:
     """What a package's head lacks of its landed members and of the PRs it builds on, or of a diff that is its own (apart), or ''. A new head
     of an open PR beneath is taken with what else it lacks, never alone by a head that is published (keeps)."""
     head = tip(c)
+    if c.repo.releases:
+        return ", ".join(m for m in c.members if not head or m not in landings(c.repo, head))
     picks = {m: unpicked(c.repo, sha, head) for m in c.members if head and (sha := landing(cfg, all[m]))}
     left = [f"{m} ({', '.join(names)})" for m, names in picks.items() if names]
     on = beneath(cfg, all, c) if head else []
@@ -661,6 +686,12 @@ def running(repo: Repo) -> str:
     would make now, and it is due."""
     r = subprocess.run(repo.running, shell=True, cwd=ROOT, capture_output=True, text=True)
     return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def news(repo: Repo) -> str:
+    """What the repo's `news` has to make a change of, '' for nothing."""
+    r = subprocess.run(f"{repo.news} --due", shell=True, cwd=ROOT, capture_output=True, text=True, env={**os.environ, "HD_ROOT": ROOT, "HD_CONFIG": CONFIG})
+    return " ".join(r.stdout.split()) if not r.returncode else f"it failed: {(r.stderr.strip().splitlines() or ['no answer'])[-1]}"
 
 
 # ---- the next step ----
@@ -814,6 +845,11 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
             return Step("wait", f"its scenarios pass on live {res['commit'][:7]} with no code: nothing to build. Close it, or criteria that show what is missing")
     if not at and (theirs := upstream(cfg, c)):   # nothing is built that upstream main already has: it lands first, with no run
         return Step("wait", f"upstream main already names {theirs}: `land.py --from {c.repo.base}` lands it, then its scenarios are played there")
+    if c.members and c.repo.releases:
+        if (pull(c) or {}).get("merged_at"):
+            return Step("done", f"{tag(c)} is released")
+        if not at or not r or r.commit != at or lacks(cfg, all, c):
+            return Step("check", f"{tag(c)} is due: made of live, built and played, its notes written")
     if not at or not r or r.commit != at:
         return Step("run", f"{c.branch} is not marked ready" if at else "no code", "dev", "code")
     if left := lacks(cfg, all, c):   # a member landed, or what it builds on moved, since the mark: no build, judge or card of a head without it
@@ -821,8 +857,8 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
     if c.members and c.repo.gamevals and (gone := lost(cfg, all, c)):   # its PR's own check says it only when it runs again
         return Step("run", f"{at[:7]}: upstream main now gives its numbers to other names: {', '.join(gone)}. `hd ready` moves them", "dev", "code")
     v = current_verdict(c)
-    if c.members and not c.repo.releases and not (v and not v.data["ok"]) and not stood(c):   # before its judge, who reads its texts by it
-        return Step("check", f"ready at {at[:7]}: that head has not passed alone on upstream main")
+    if c.members and not (v and not v.data["ok"]) and not stood(c):   # before its judge, who reads its texts by it
+        return Step("check", f"ready at {at[:7]}: " + ("its files are not built and played" if c.repo.releases else "that head has not passed alone on upstream main"))
     if not v and not c.members and not judged(c):
         return Step("land", f"ready at {at[:7]}, nothing to judge: its check and its scenarios decide")
     if not v:

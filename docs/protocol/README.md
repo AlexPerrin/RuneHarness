@@ -24,7 +24,7 @@ identified, check failures, native offsets, tooling changed). A change of a vers
 its slug (fork-android-rsprot-242, fork-revision-243, client-port-243).
 
 1. **Archive.** The build's bundle (base and split configuration APKs) in `~/osrs-plugins-reverse/<build>/`, never
-   replaced: `python3 tracks/client/official.py <build>`. Play serves only the current build, so a build missed while
+   replaced: `python3 tracks/client/official.py`, which `hd` lists when Play serves a new one. Play serves only the current build, so a build missed while
    current stays missing.
 2. **Reversing workspace.** `tools/protmap/re-build.sh <build> <previous build>` in osrs-plugins-reverse:
    `re/<build>/osclient.so` from the split APK, its Ghidra project `re/<build>/ghidra/osclient` (import with

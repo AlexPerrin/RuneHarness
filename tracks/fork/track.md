@@ -72,10 +72,10 @@ A case that does not apply is a criterion `{id, text, source, "without": "full|s
 Upstream main at a new revision is refused by `land.py --from` and becomes a change, `fork-revision-<rev>`. The check builds the RSProt the
 tree names and the new revision's cache, `land.py` numbers our ids around upstream's, and the key pair (`state/key`) and the prepared phone
 hold for every revision. What is left, in this order:
-1. **The client's port**, which needs no server to be built: file it, `hd new client-port-<rev> --track client`, and wait for its APK: `hd ask
-   <yours> ... --option "built:client-port-<rev> has built its APK" --recommend built`, answered once it has. Its run archives, maps and ports the official build
-   (`docs/protocol/README.md` 1 to 4) and builds it with `land.py client-port-<rev> --check`, whose replay exits 75 while the live server is of the old
-   revision; it then waits for yours: `hd ask client-port-<rev> ... --option "server:lands after the server:dep fork-revision-<rev>" --recommend server`.
+1. **The client's port**, `client-port-<build>`, which needs no server to be built and is filed once Google Play serves the build (`tracks/client/official.py`): wait for its APK: `hd ask
+   <yours> ... --option "built:client-port-<build> has built its APK" --recommend built`, answered once it has. Its run maps and ports the official build
+   (`docs/protocol/README.md` 2 to 4) and builds it with `land.py client-port-<build> --check`, whose replay exits 75 while the live server is of the old
+   revision; it then waits for yours: `hd ask client-port-<build> ... --option "server:lands after the server:dep fork-revision-<rev>" --recommend server`.
 2. **The desktops**, a harness change that `--blocks` yours: in `stack/desktop.py`, `RUNELITE` gains the revision's commit (the `gameRevision` rows of
    archive.rsprox.net/runelite/index.json), and `RSPROX` moves to a blurite/rsprox commit that has `protocol/osrs-<rev>` when its own has none.
 3. **RSProt's Android module**, from the port's tables (`docs/protocol/README.md` 5), in `~/src/rsprot`: the branch `android/<rev>`, from the blurite/rsprot

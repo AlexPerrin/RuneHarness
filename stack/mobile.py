@@ -35,8 +35,9 @@ import hook  # noqa: E402
 import memory  # noqa: E402
 import room  # noqa: E402
 import store  # noqa: E402
-from desktop import SYS, copy, listening, win, windows  # noqa: E402
+from desktop import copy, listening, win  # noqa: E402
 from server import Failed, sh  # noqa: E402
+from windows import SYS, Look, windows  # noqa: E402
 
 SDK = os.environ.get("ANDROID_SDK", "/mnt/c/Users/Alex/AppData/Local/Android/Sdk")
 ADB, PS = f"{SDK}/platform-tools/adb.exe", f"{SYS}/WindowsPowerShell/v1.0/powershell.exe"
@@ -96,12 +97,13 @@ def resolver(d: str) -> str:
     """This mobile's own DNS relay on Windows, at the first loopback address with no udp 53 bind; it asks the one allow.py container."""
     held = udp53()
     dns = next(a for a in (f"127.0.0.{n}" for n in range(2, 255)) if a not in held)
-    code = base64.b64encode(open(f"{HERE}/allow-relay.ps1").read().encode("utf-16-le")).decode()
+    code = base64.b64encode(f"{open(f'{HERE}/allow-relay.ps1').read()}\n# {dns}".encode("utf-16-le")).decode()   # the address: no other relay's command line is this one's
     log = open(f"{d}/relay.log", "w")
     p = subprocess.Popen([PS, "-NoProfile", "-NonInteractive", "-EncodedCommand", code], cwd="/mnt/c", stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                          start_new_session=True, env={**os.environ, "ALLOW_DNS": dns, "WSLENV": ":".join(filter(None, [os.environ.get("WSLENV"), "ALLOW_DNS"]))})
+    look = Look(p.args, p.kill)
     while "listening" not in read(d, "relay.log"):
-        if p.poll() is not None:
+        if p.poll() is not None or look.lost():
             raise Failed(f"the DNS relay did not bind {dns}: {read(d, 'relay.log')[:300]}")
         time.sleep(1)
     open(f"{d}/relay.pid", "w").write(udp53().get(dns, ""))
@@ -258,6 +260,11 @@ def listens(d: str, starts) -> str:
     return pid
 
 
+def launched(d: str, pid: int) -> Look:
+    """Whether Windows has that phone's emulator, whose launcher that is."""
+    return Look([f"{SDK}/emulator/emulator.exe", "-port", read(d, "serial")[9:]], lambda: os.kill(pid, 9))
+
+
 def emulator(d: str, dns: str, avd: str, lock, *flags):
     """An emulator of that phone, booted: its adb. Its launcher inherits the lock and ends with it, so the lock is held as long as it runs."""
     busy = listening()
@@ -276,7 +283,8 @@ def emulator(d: str, dns: str, avd: str, lock, *flags):
         p = subprocess.Popen([f"{SDK}/emulator/emulator.exe", "-avd", avd, *flags, *DRAWN, "-port", str(port), "-dns-server", dns],
                              cwd="/mnt/c", stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, env=env, pass_fds=[lock.fileno()])
     open(f"{d}/launcher", "w").write(f"{p.pid} {store.pid_start(p.pid)}")
-    if not listens(d, lambda: p.poll() is None):
+    look = launched(d, p.pid)
+    if not listens(d, lambda: p.poll() is None and not look.lost()):
         raise Failed(f"the emulator did not start: {read(d, 'emulator.log')[-300:]}")
     adb = mobile_login.device(f"emulator-{port}")
     until(d, adb, "it booted", lambda: adb("shell", "getprop", "sys.boot_completed").strip() == "1")
@@ -381,7 +389,8 @@ def up() -> tuple:
 
 def end(d: str) -> None:
     """Its emulator while it still holds its port, one that a killed start left booting too, and its relay."""
-    serial, pid = read(d, "serial"), listens(d, lambda: read(d, "launcher") and alive(d))
+    serial, look = read(d, "serial"), launched(d, int(read(d, "launcher").split(" ")[0] or 0))
+    pid = listens(d, lambda: read(d, "launcher") and alive(d) and not look.lost())   # what a killed start launched, Windows may never run
     if pid and holder(serial[9:]) == pid:
         kill(pid, "qemu-system-x86_64.exe")
         kill(pid, "qemu-system-x86_64-headless.exe")

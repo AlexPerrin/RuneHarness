@@ -27,6 +27,7 @@ stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario f
 stack/network.py    what the app asked the network for during a client replay
 stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
 stack/memory.py     when a desktop or a mobile may start, and a replay its server: Windows' free memory, promised to one after another
+stack/windows.py    Windows' programs, launched from WSL: none that never returns is waited for alone
 stack/library.py    Central's and FileStore's own build: check, publish; the RSProt a server's tree names
 stack/ktlint.py     the Kotlin of a commit as upstream's formatter writes it, without Gradle
 stack/alone.py      a server package's head under live's check and upstream's gameval jobs
@@ -291,6 +292,13 @@ A start's promise is a file beside the queue of all that waits (`room.queue`, La
 A replay is promised its client's memory before it brings its server up, and until that server goes; where the server itself took it from Windows, it goes, and the replay waits for that too, 2 GB at most.
 It has one client at a time, as a scenario plays on one: the next has the memory of the one before, so no replay holds one client and waits for another. One that waits says what for on its
 check's output. No wait has a time limit, and nothing counts the clients.
+Windows is asked what is free with no lock held (`memory.lock` covers files alone), and the answer decides only while no promise was made, changed or left since it was asked: one from before a client
+took its memory, whose promise is gone, would give that memory twice.
+
+A launch into Windows may never return, whether its program runs there or not. All go through `stack/windows.py`. A question, or what may run twice (`netstat`, `jps`, `tasklist`, `taskkill`, the free memory), is
+launched again beside those that have not answered, after 1 s, 2, 4 and so on, and the first answer is taken. What does a work that may not run twice (`robocopy`, `javac`, `keytool`, RSProx's decoder, `adb`) is lost
+once two looks at Windows' processes, 150 s apart, show none of it, or the same ones that read and wrote nothing and took under a hundredth of a processor: exit 75. A desktop, an emulator or a DNS relay that is
+being started is lost once two looks show none of it. The launcher of what is lost or no longer needed is killed, and Windows ends the program with it.
 Where every client that is up is of a run that itself waits here, a `--check`'s own run among them, and neither a build nor a replay that was promised its client runs, no wait would end: the last of those runs in the
 queue exits 75 and names its clients, whose end gives the others their memory.
 

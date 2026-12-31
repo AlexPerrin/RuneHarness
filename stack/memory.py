@@ -10,6 +10,7 @@ from server import Failed   # first: it says where harness/ is
 import facts
 import room
 import store
+import windows
 
 GB = 2 ** 20   # of the KB Windows counts in
 TAKES = {"desktop": 2.0, "phone": 2.9}   # GB, measured once logged in: a desktop's two JVMs, a phone's emulator
@@ -18,8 +19,7 @@ SERVER = 2.0   # GB, the most a server was seen to hold; WSL may have had them f
 
 
 def free() -> float:
-    import desktop
-    said = desktop.windows(f"{desktop.SYS}/WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-c", "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory")
+    said = windows.windows(f"{windows.SYS}/WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-c", "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory")
     if not said.strip().isdecimal():
         raise Failed(f"Windows does not say what memory is free: {said.strip()[-300:]!r}")
     return int(said) / GB
@@ -68,23 +68,27 @@ def same_run(client: tuple, start: tuple) -> bool:
     return (by or server) in {who or name, *facts.checks(who or name)}
 
 
+def runs(client: tuple) -> bool:
+    """Whether it does: `again` leaves the directory of a desktop it ended."""
+    import desktop
+    return client[0] == "phone" or any(desktop.marked(n) for n, name, who, *_ in desktop.every() if (name, who) == client[1:])
+
+
 def endless(q: list, me: str) -> list:
     """The clients of this one's run, when it is to give up: every client there is waits, through its run, for one in the queue, and of the
     runs that hold one this one's goes last. A build that runs gives memory back too, and so does a replay that waits for nothing."""
-    import desktop
     there = up()
     held = {f: [c for c in there if same_run(c, of(f))] for f in q}
     if any(not any(c in x for x in held.values()) for c in there) or me != next((f for f in reversed(q) if held[f]), "") or room.scopes():
         return []
     if {room.words(p)[0] for p in room.queue("promise")} - {room.words(f)[0] for f in q}:
         return []
-    runs = {(name, who) for n, name, who, *_ in desktop.every() if desktop.marked(n)}   # `again` leaves the directory of one it ended
-    return sorted({c for c in held[me] if c[0] == "phone" or c[1:] in runs})
+    return sorted(set(held[me]))
 
 
 @contextlib.contextmanager
 def locked():
-    """One reads and decides at a time."""
+    """One reads and decides at a time, by files alone: Windows is asked before, as an answer may never come."""
     os.makedirs(room.slots(), exist_ok=True)
     with open(os.path.join(room.slots(), "memory.lock"), "a") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
@@ -111,9 +115,18 @@ def owe(promise: str, kind: str = "") -> None:
         f.write(f"{kind} {TAKES[kind]}" if kind else "")
 
 
-def unpromised(mine: str = "", but=()) -> float:
-    """What Windows has free less what others were promised and have not taken; but: the ids of those that are not counted."""
-    return free() - sum(owed(p)[1] for p in room.queue("promise") if p != mine and room.words(p)[0] not in but)
+def written() -> list:
+    """When each promise, and the queue they are in, was last written: as it was, none was made, changed or left since."""
+    out = []
+    for p in (*room.queue("promise"), ""):
+        with contextlib.suppress(FileNotFoundError):
+            out.append((p, os.stat(path(p)).st_mtime_ns))
+    return out
+
+
+def unpromised(mine: str = "", but=(), has: float | None = None) -> float:
+    """What Windows has free, asked now or said by `has`, less what others were promised and have not taken; but: the ids of those that are not counted."""
+    return (free() if has is None else has) - sum(owed(p)[1] for p in room.queue("promise") if p != mine and room.words(p)[0] not in but)
 
 
 def phone() -> tuple:
@@ -131,9 +144,10 @@ def granted(kind: str, name: str, who: str = "", promise: str = "", more: float 
     if not place:   # by hand
         cfg = facts.config()
         place = facts.turn(cfg, facts.changes(cfg), [name.removeprefix("check-"), who], False)
-    id, told = room.words(promise)[0] if promise else "-", ""
+    id, told, asked, says = room.words(promise)[0] if promise else "-", "", [], 0.0
     with room.queued("memory", id, f"{TAKES[kind] + more:.1f}", kind, name, who, str(plays), place=place) as mine:
         while True:
+            clients, old = [], False
             with locked():
                 me, there = mine(), phone()
                 q = room.queue("memory")
@@ -143,13 +157,13 @@ def granted(kind: str, name: str, who: str = "", promise: str = "", more: float 
                         label = " as ".join(filter(None, there))
                         raise Failed(f"the mobile of {label} is this run's own and one runs at a time: stack/mobile.py stop {label}, then again")
                     why = f"{called('phone', *there)} to end"
+                elif old := asked != written():   # what Windows said may be from before a client took its memory, whose promise is gone
+                    why = ""
                 else:
                     first, why = could[0], ""
-                    needs, has = float(room.words(first)[1]) + SPARE, unpromised(promise, {room.words(f)[0] for f in q})
+                    needs, has = float(room.words(first)[1]) + SPARE, unpromised(promise, {room.words(f)[0] for f in q}, says)
                     if has < needs:
-                        if clients := endless(q, me):
-                            raise Failed(f"Windows has {has:.1f} GB free and {called(*of(first))} needs {needs:.1f}: every client that is up is of a run that waits for memory, "
-                                         f"this one's {', '.join(called(*c) for c in clients)} among them: stop what it does not need, then again")
+                        clients = endless(q, me)
                         why = f"Windows to have {needs:.1f} GB free that nothing was promised" + (f", then {called(*of(first))}" if first != me else "")
                     elif first == me:
                         if not promise:
@@ -157,10 +171,18 @@ def granted(kind: str, name: str, who: str = "", promise: str = "", more: float 
                             with open(path(promise), "w") as f:
                                 f.write(f"{kind} {TAKES[kind] + more}")
                         return promise
+            if old:
+                asked = written()
+                says = free()
+                continue
+            if clients := [c for c in clients if runs(c)]:
+                raise Failed(f"Windows has {has:.1f} GB free and {called(*of(first))} needs {needs:.1f}: every client that is up is of a run that waits for memory, "
+                             f"this one's {', '.join(called(*c) for c in clients)} among them: stop what it does not need, then again")
             if why and why != told:
                 print(f"{called(kind, name, who)} waits for {why}", file=sys.stderr, flush=True)
                 told = why
             time.sleep(1)
+            asked = []
 
 
 @contextlib.contextmanager

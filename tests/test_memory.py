@@ -18,6 +18,9 @@ import mobile  # noqa: E402
 import store  # noqa: E402
 
 
+FREE = memory.free
+
+
 class Memory(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
@@ -165,6 +168,57 @@ class Memory(unittest.TestCase):
         self.ends("check-few-later")
         self.until(lambda: self.began[3:] == ["check-hours"])
 
+    def windows(self, does):
+        """A Windows whose one program is that script, of a folder of its own; n: how many launches there were, this one among them."""
+        f = f"{self.d}/win/WindowsPowerShell/v1.0/powershell.exe"
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f, "w") as to:
+            to.write(f'#!/bin/sh\necho >> {self.d}/launches; n=$(wc -l < {self.d}/launches)\n{does}\n')
+        os.chmod(f, 0o755)
+        for p in (mock.patch.object(memory.windows, "SYS", f"{self.d}/win"), mock.patch.object(memory, "free", FREE)):
+            p.__enter__()
+            self.addCleanup(p.__exit__, None, None, None)
+
+    def test_a_launch_that_never_returns_holds_up_no_start(self):   # one powershell of 2 hours held memory.lock, and every replay behind it
+        self.windows(f"[ $n = 1 ] && exec sleep 600; echo {50 * 2 ** 20}")
+        self.start("a")
+        self.until(lambda: self.began == ["a"])
+
+    def test_a_run_that_windows_never_answers_holds_off_none_before_it(self):
+        self.windows(f"[ -e {self.d}/answers ] || exec sleep 600; echo {50 * 2 ** 20}")
+        self.start("hung", tier="P3")
+        self.until(lambda: os.path.exists(f"{self.d}/launches"))
+        with memory.locked():   # it waits for Windows and holds nothing
+            pass
+        with mock.patch.object(memory, "free", lambda: 50):
+            self.start("b")
+            self.until(lambda: self.began == ["b"])
+        open(f"{self.d}/answers", "w").close()
+        self.until(lambda: self.began == ["b", "hung"])   # it asked again
+
+    def test_an_answer_from_before_a_client_took_its_memory_starts_none(self):
+        asks, answer = threading.Event(), threading.Event()
+        said = iter([4.9])
+
+        def free():
+            if (has := next(said, None)) is None:
+                return self.has
+            asks.set()
+            answer.wait(10)
+            return has
+        with mock.patch.object(memory, "free", free):
+            self.start("late")
+            self.assertTrue(asks.wait(10))
+            promise = memory.path(f"promise P2 1 1 1 {os.getpid()} {store.pid_start(os.getpid())} 1 other")
+            open(promise, "w").close()   # another was promised, took it and logged in meanwhile
+            os.remove(promise)
+            self.has = 2.9
+            answer.set()
+            self.until(lambda: "the desktop of late waits for" in self.said.getvalue())
+            self.assertEqual([], self.began)
+            self.has = 50
+            self.until(lambda: self.began == ["late"])
+
     def test_a_killed_start_holds_off_none(self):
         self.has = 4.9
         script = f"import sys, time; sys.path[:0] = {sys.path[:2]!r}; import memory; memory.free = lambda: 50; memory.room.building = lambda: False\nmemory.facts.turn = lambda *a: 'P2 1 1 1'\nwith memory.starting('desktop', 'killed'): print('in', flush=True); time.sleep(60)"
@@ -214,9 +268,9 @@ class Memory(unittest.TestCase):
 
 class Read(unittest.TestCase):
     def test_what_windows_says_is_read_in_gb(self):
-        with mock.patch.object(desktop, "windows", return_value="7854024\n"):
+        with mock.patch.object(memory.windows, "windows", return_value="7854024\n"):
             self.assertAlmostEqual(7.49, memory.free(), 2)
-        with mock.patch.object(desktop, "windows", return_value=""):
+        with mock.patch.object(memory.windows, "windows", return_value=""):
             self.assertRaisesRegex(memory.Failed, "does not say", memory.free)
 
     def test_a_phone_is_up_while_its_launcher_lives(self):

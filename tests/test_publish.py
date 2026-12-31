@@ -7,6 +7,8 @@ import subprocess
 import sys
 import unittest
 
+import yaml
+
 from tests.sandbox import ROOT, Sandbox, sh
 
 GH = r"""#!/usr/bin/env python3
@@ -517,7 +519,7 @@ git write-tree
         self.assertEqual(self.git("client", "rev-parse", "release/243.3-v2"), head)
         self.assertEqual(sorted(x.name for x in kept.iterdir()), ["app-243.3-v2.apk", "notices.md"])
         notes = (self.d / "changes" / slug / "release-notes.md").read_text()
-        self.assertTrue(notes.startswith("# osrs-runelite 243.3-v2\n"), notes)
+        self.assertTrue(notes.startswith("# RuneLight 243.3-v2\n"), notes)
         self.assertIn("## Changes since v0.1\n- feat: v\n\n", notes)
         needs = notes.partition("## What it needs\n")[2].partition("\n## ")[0]
         self.assertIn("a host for RuneLite's plugins", notes)
@@ -527,7 +529,7 @@ git write-tree
         self.judge(slug, rows=[{"id": x, "ok": True, "note": ""} for x in ("notes-needs", "notes-changes")])
         self.assertIn("is ready to draw: hd card release/243.3-v2", self.hd())
         card = self.hd("card", "release/243.3-v2")
-        for text in ("Up/client release 243.3-v2", f"tag 243.3-v2 at {head[:7]}", "── title ──  osrs-runelite 243.3-v2\n", "game revision 243", "attach app-243.3-v2.apk   sha256 ", "attach notices.md"):
+        for text in ("Up/client release 243.3-v2", f"tag 243.3-v2 at {head[:7]}", "── title ──  RuneLight 243.3-v2\n", "game revision 243", "attach app-243.3-v2.apk   sha256 ", "attach notices.md"):
             self.assertIn(text, card)
         self.assertFalse((self.d / "github.json").exists() and self.github()["writes"])   # nothing went out by itself
         self.assertEqual(self.git("client", "ls-remote", "--tags", "origin", "243.3-v2"), "")
@@ -550,6 +552,14 @@ git write-tree
         self.assertEqual([w[1] for w in self.github()["writes"]], ["releases", "releases/1"])   # one draft, though two publishes
         shutil.rmtree(kept)   # released: nothing of it is due, whatever goes
         self.assertEqual(self.next(slug), "")
+
+    def test_the_client_is_released_as_runelight_and_its_notes_list_the_files_by_the_names_attached(self):
+        text = (ROOT / "tracks/client/release-notes.md").read_text()
+        names = yaml.safe_load((ROOT / "hd.yaml").read_text())["repos"]["client"]["releases"]
+        self.assertTrue(text.startswith("# RuneLight {tag}\n"))
+        self.assertEqual(names["build/check/client.apk"], "RuneLight-{tag}.apk")
+        for name in names.values():
+            self.assertIn(f"`{name}`", text.partition("\n## Files\n")[2])
 
     def test_a_refused_release_lists_a_dev_and_a_member_that_lands_makes_it_again(self):
         slug = self.release()

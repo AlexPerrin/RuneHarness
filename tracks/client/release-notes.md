@@ -1,4 +1,4 @@
-# osrs-runelite {tag}
+# RuneLight {tag}
 
 The official Old School RuneScape Android app, build {build}, with a host for RuneLite's plugins in it. It plays on a private test server that
 runs [OpenRune](https://github.com/OpenRune/OpenRune-Server), and cannot sign in to the official game.
@@ -18,7 +18,7 @@ runs [OpenRune](https://github.com/OpenRune/OpenRune-Server), and cannot sign in
 {changes}
 
 ## Files
-- `osrs-runelite-{tag}.apk`: the app to install. It holds Jagex's app content, which our licence does not cover.
+- `RuneLight-{tag}.apk`: the app to install. It holds Jagex's app content, which our licence does not cover.
 - `THIRD_PARTY_NOTICES.md`: the licences of the third-party code in it.
 - `offsets.md`, `android-protocol.md`: the offsets and the protocol of build {build}.
 

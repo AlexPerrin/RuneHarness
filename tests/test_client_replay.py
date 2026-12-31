@@ -206,7 +206,7 @@ class KeptBuild(unittest.TestCase):
         (self.main / "tools").mkdir(parents=True)
         (self.main / "tools/api-probe.sh").write_text(PROBE)
         (self.main / "tools/api-probe.sh").chmod(0o755)
-        for f in ("runelite/api.jar", "tools/asm.jar", "host/plugins-extra/devtools.jar", "out/osrs-runelite.apk"):
+        for f in ("runelite/api.jar", "tools/asm.jar", "host/plugins-extra/devtools.jar", "out/RuneLight.apk"):
             (self.main / "re" / f).parent.mkdir(parents=True, exist_ok=True)
             (self.main / "re" / f).write_text("")
         for a in (["init", "-q"], ["add", "tools"], ["-c", "user.name=dev", "-c", "user.email=dev@example.invalid", "commit", "-qm", "x"], ["worktree", "add", "-q", "--detach", str(self.w)]):

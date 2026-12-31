@@ -209,6 +209,8 @@ class Stack(unittest.TestCase):
                 self.assertEqual([".data/cache/LIVE/x", "game.yml", "server.jar"], held["server:new"][0])   # no key, and no lookups in the server's
                 self.assertIn("osrs-mcp.tar", held["osrs-mcp:new"][0])
                 self.assertIn("TREE=new", held["osrs-mcp:new"][1])
+                with open(held["osrs-mcp:new"][1][held["osrs-mcp:new"][1].index("-f") + 1]) as f:   # a session's start downloads nothing
+                    self.assertRegex(f.read(), r"(?m)^ENV .*\bOSRS_MCP_OFFLINE=1\b")
                 kept = server.scripts("new")
                 self.assertEqual(["[proc,ours].cs2", "[proc,stock].cs2", "loose.cs2"], sorted(os.listdir(kept)))
                 self.assertEqual(f"{pack}/[proc,ours].cs2", open(f"{kept}/[proc,ours].cs2").read())   # the pack's, not the stock one it replaces

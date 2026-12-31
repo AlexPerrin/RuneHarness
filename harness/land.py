@@ -522,17 +522,13 @@ def alone(cfg, c) -> str:
 
 
 def notes(cfg, c, head: str) -> str:
-    """A release's, whose first line is its title: the track's text, the official build where it is another than the last release's, and the title of
-    each change landed since that one. Its judge makes of them what who uses it reads."""
-    tag, (last, at) = facts.tag(c), facts.last_release(cfg, facts.changes(cfg), c, head)
+    """A release's, whose first line is its title: the track's text, and the title of each change landed since the release before it.
+    Its judge makes of them the few lines that who uses it reads."""
+    tag, (_, at) = facts.tag(c), facts.last_release(cfg, facts.changes(cfg), c, head)
     log = git(c.repo.path, "log", "--first-parent", "--reverse", "--format=%s%x1f%(trailers:key=Change,valueonly,separator=%x2c)", head, *([f"^{at}"] if at else []))
-    was, build = "", tag.partition("-")[0]
-    with contextlib.suppress(facts.GitError):   # the releases before the first of this order do not all name theirs
-        was = facts.official(c.repo, at) if at else ""
-    first = [] if was == build else [f"- The official app is build {build}" + (f" ({last} had {was})" if was else "") + "."]
     with open(os.path.join(ROOT, "tracks", c.repo.key, "release-notes.md")) as f:
-        return f.read().format(tag=tag, build=build, revision=tag.partition(".")[0], last=last or "the start",
-                               changes="\n".join(first + [f"- {title}" for title, slug in (x.split("\x1f") for x in log.splitlines()) if slug]))
+        return f.read().format(tag=tag, build=tag.partition("-")[0], revision=tag.partition(".")[0],
+                               changes="\n".join(f"- {title}" for title, slug in (x.split("\x1f") for x in log.splitlines()) if slug))
 
 
 def release(cfg, c) -> str:

@@ -179,7 +179,7 @@ def package(c, pr, comment="") -> dict:
         return {"slug": c.slug, "repo": c.repo.key, "head": hashlib.sha256(f"close {pr['head']}".encode()).hexdigest(), "pr": pr, "closing": comment}
     names = [n for n in (os.listdir(c.dir) if os.path.isdir(c.dir) else ()) if n.startswith(("pr-", "release-")) and n.endswith((".md", ".txt"))]
     held = facts.assets(c)
-    assets = [{"path": os.path.join(held, n), "sha256": hashlib.sha256(open(os.path.join(held, n), "rb").read()).hexdigest()} for n in sorted(os.listdir(held))] if os.path.isdir(held) else []
+    assets = [{"path": os.path.join(held, n), "sha256": hashlib.sha256(open(os.path.join(held, n), "rb").read()).hexdigest()} for n in facts.attached(c) if os.path.exists(os.path.join(held, n))]   # by name: what else is there is not attached
     return {"slug": c.slug, "repo": c.repo.key, "head": facts.tip(c), "pr": pr or None, "texts": {n: c.read(n) for n in names}, "assets": assets}
 
 
@@ -220,7 +220,7 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
             title, _, notes = texts.get("release-notes.md", "").partition("\n")
             t[p["slug"]] = {"tag": feature.removeprefix("release/"), "title": title.removeprefix("# ").strip(), "notes": notes.lstrip("\n")}
             if not title.startswith("# ") or not p.get("assets"):
-                raise SystemExit(f"hd card: {p['slug']} needs release-notes.md, its first line `# <the title>`, and the files to attach in evidence/{p['slug']}/assets/")
+                raise SystemExit(f"hd card: {p['slug']} needs release-notes.md, its first line `# <the title>`, and the files hd.yaml attaches in evidence/{p['slug']}/assets/")
             played = os.path.join(STATE, "stack", "release-replayed")
             for a in p["assets"]:   # the APK a release attaches is the one that was installed, restarted and installed over itself
                 if a["path"].endswith(".apk") and a["sha256"] not in (open(played).read().split() if os.path.exists(played) else ()):

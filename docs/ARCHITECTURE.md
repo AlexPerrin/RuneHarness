@@ -598,9 +598,9 @@ is open or merged, else as text the title in its `pr-title.txt`, or its members'
 
 A repo with `releases` takes a feature as a release, made of one commit: live's, or its port's head. `hd` lists `land.py <package> --check` until its files are there (`land.release`): the
 package's branch is put at that commit, where it stays unless a member lands that it lacks or the port's head moves; `release-notes.md` in its folder is written from
-`tracks/<repo>/release-notes.md`, the official build where it changed and the titles of the changes landed since the release before it, its first line the title; the repo's check runs with `--release` in a build slot, then its replay with `--release` (`stack/client_replay.py`: a new install, a start after a force-stop,
+`tracks/<repo>/release-notes.md` and the titles of the changes landed since the release before it, its first line the title; the repo's check runs with `--release` in a build slot, then its replay with `--release` (`stack/client_replay.py`: a new install, a start after a force-stop,
 an install over itself, its network sampled, its log clean), which records the APK's sha256; and each file `releases` names is kept in `evidence/<package>/assets/`. The ready mark is on that head. A
-refusal is its failed verdict: a dev files what mends it as a member. The refusal of one made of a port is the port's, whose dev mends it there. The judge reads the notes and makes of the titles what a user of the app reads.
+refusal is its failed verdict: a dev files what mends it as a member. The refusal of one made of a port is the port's, whose dev mends it there. The judge makes of the titles the few lines a user of the app reads, and holds each true of that build.
 The card names each file's sha256 and refuses an APK with no record; the publish pushes the tag, opens a draft, attaches the
 files, refusing one that is not the file the card named, and only then releases it. The tag is the feature's, `release/<OSRS build>-v<n>`: the build the
 repo's `build` prints of the head, and n the next for that build among the releases upstream holds; another is refused. The release before it (`facts.last_release`) is the greatest smaller tag among those published and those

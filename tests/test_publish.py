@@ -7,6 +7,8 @@ import subprocess
 import sys
 import unittest
 
+import yaml
+
 from tests.sandbox import ROOT, Sandbox, sh
 
 GH = r"""#!/usr/bin/env python3
@@ -517,17 +519,16 @@ git write-tree
         self.assertEqual(self.git("client", "rev-parse", "release/243.3-v2"), head)
         self.assertEqual(sorted(x.name for x in kept.iterdir()), ["app-243.3-v2.apk", "notices.md"])
         notes = (self.d / "changes" / slug / "release-notes.md").read_text()
-        self.assertTrue(notes.startswith("# osrs-runelite 243.3-v2\n"), notes)
-        self.assertIn("## Changes since v0.1\n- feat: v\n\n", notes)
-        needs = notes.partition("## What it needs\n")[2].partition("\n## ")[0]
-        self.assertIn("a host for RuneLite's plugins", notes)
-        self.assertIn("A new install starts none", needs)   # the APK holds no plugin jar
-        self.assertIn("/files/plugins/`", needs)
+        self.assertTrue(notes.startswith("# RuneLight 243.3-v2\n"), notes)
+        self.assertIn("build 243.3, repacked with RuneLight. It needs an [OpenRune server of revision 243]", notes)
+        self.assertIn("/blob/243.3-v2/docs/offsets.md)).\n- feat: v\n\n", notes)
         self.assertIn('Agent(qa, "hd show', self.next(slug))   # its notes are read
-        self.judge(slug, rows=[{"id": x, "ok": True, "note": ""} for x in ("notes-needs", "notes-changes")])
+        self.judge(slug, rows=[{"id": "notes", "ok": True, "note": ""}])
         self.assertIn("is ready to draw: hd card release/243.3-v2", self.hd())
+        (kept / "offsets.md").write_text("attached no more")
         card = self.hd("card", "release/243.3-v2")
-        for text in ("Up/client release 243.3-v2", f"tag 243.3-v2 at {head[:7]}", "── title ──  osrs-runelite 243.3-v2\n", "game revision 243", "attach app-243.3-v2.apk   sha256 ", "attach notices.md"):
+        self.assertNotIn("offsets.md   sha256", card)
+        for text in ("Up/client release 243.3-v2", f"tag 243.3-v2 at {head[:7]}", "── title ──  RuneLight 243.3-v2\n", "server of revision 243", "attach app-243.3-v2.apk   sha256 ", "attach notices.md"):
             self.assertIn(text, card)
         self.assertFalse((self.d / "github.json").exists() and self.github()["writes"])   # nothing went out by itself
         self.assertEqual(self.git("client", "ls-remote", "--tags", "origin", "243.3-v2"), "")
@@ -550,6 +551,14 @@ git write-tree
         self.assertEqual([w[1] for w in self.github()["writes"]], ["releases", "releases/1"])   # one draft, though two publishes
         shutil.rmtree(kept)   # released: nothing of it is due, whatever goes
         self.assertEqual(self.next(slug), "")
+
+    def test_the_client_is_released_as_runelight_with_its_documents_linked_at_the_tag(self):
+        text = (ROOT / "tracks/client/release-notes.md").read_text()
+        names = yaml.safe_load((ROOT / "hd.yaml").read_text())["repos"]["client"]["releases"]
+        self.assertTrue(text.startswith("# RuneLight {tag}\n"))
+        self.assertEqual(names, {"build/check/client.apk": "RuneLight-{tag}.apk", "THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"})
+        for name in ("android-protocol.md", "offsets.md"):
+            self.assertIn(f"(https://github.com/AlexPerrin/RuneLight/blob/{{tag}}/docs/{name})", text)
 
     def test_a_refused_release_lists_a_dev_and_a_member_that_lands_makes_it_again(self):
         slug = self.release()
@@ -590,7 +599,7 @@ git write-tree
         self.land(f"port-{build}", "--check")
         slug = f"pr-release-{build}-v1-client"
         self.land(slug, "--check")
-        self.judge(slug, rows=[{"id": x, "ok": True, "note": ""} for x in ("notes-needs", "notes-changes")])
+        self.judge(slug, rows=[{"id": "notes", "ok": True, "note": ""}])
         return (self.d / "changes" / slug / "release-notes.md").read_text()
 
     def test_a_port_to_an_older_build_never_lands_whatever_its_state(self):
@@ -660,8 +669,8 @@ git write-tree
         fixed = self.git("client", "rev-parse", "client/port-242.3")
         self.assertNotEqual(fixed, head)
         live, notes = self.live("client"), self.ported("242.3", commit=False)
-        self.assertIn("## Changes since v0.1\n- The official app is build 242.3 (v0.1 had 243.3).\n- feat: v\n\n", notes)
-        self.assertIn("game revision 242", notes)
+        self.assertIn("build 242.3, repacked with RuneLight. It needs an [OpenRune server of revision 242]", notes)
+        self.assertIn("\n- feat: v\n\n", notes)
         self.assertEqual((self.git("client", "rev-parse", "release/242.3-v1"), self.live("client")), (fixed, live))
         self.assertIn(f"tag 242.3-v1 at {fixed[:7]}", self.hd("card", "release/242.3-v1"))
         self.assertFalse((self.d / "github.json").exists() and self.github()["writes"])
@@ -672,10 +681,12 @@ git write-tree
         self.ported("242.3")
         self.assertIn('Agent(dev, "hd show port-242.4 code")', self.next("port-242.4"))   # its dep is met, and nothing is published
         notes = self.ported("242.4")
-        self.assertIn("## Changes since 242.3-v1\n- The official app is build 242.4 (242.3-v1 had 242.3).\n\n", notes)
+        self.assertIn("build 242.4, ", notes)
+        self.assertNotIn("feat: v", notes)   # that is of the release before it
         self.land("pr-release-243.3-v2-client", "--check")
         notes = (self.d / "changes/pr-release-243.3-v2-client/release-notes.md").read_text()
-        self.assertIn("## Changes since 242.4-v1\n- The official app is build 243.3 (242.4-v1 had 242.4).\n\n", notes)
+        self.assertIn("build 243.3, ", notes)
+        self.assertNotIn("feat: v", notes)
         for b in ("242.3", "242.4"):
             self.hd("card", f"release/{b}-v1")
             self.hd("approve", f"release/{b}-v1", self.git("client", "rev-parse", "--short=7", f"release/{b}-v1"))

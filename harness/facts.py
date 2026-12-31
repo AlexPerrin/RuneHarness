@@ -146,8 +146,8 @@ STANDING = {   # a package's criteria (the pr-text skill): none is written, none
            {"id": "net-change", "text": "the comment covers the net change since the last published head", "source": "the last card", "judged": TEXT},
            {"id": "reviewed", "text": "its data and its tests answer the questions of harness/brief/judge.md on what upstream's reviews find", "source": "upstream's AGENTS.md and its reviews",
             "judged": "whether data is already elsewhere, and what a test would miss, takes a reader of both"}],
-    "release": [{"id": "notes-needs", "text": "the notes say what the release needs to run", "source": "the release's files", "judged": TEXT},
-                {"id": "notes-changes", "text": "the notes name what changed for who uses it since the release before it, and nothing that is not in the commit", "source": "git log --first-parent from the release before it to the head", "judged": TEXT}]}
+    "release": [{"id": "notes", "text": "what the notes' few lines say is true of that build, the server it needs and what changed since the release before it among them, and their links open once the head is tagged",
+                 "source": "the head, git log --first-parent to it from the release before it, and the API probe's report of its tree", "judged": TEXT}]}
 FIELDS = {"track", "priority", "deps", "feature", "goal", "hold", "closed", "units", "refused_by", "replaced"}
 
 
@@ -352,7 +352,7 @@ def tag(c: Change) -> str:
 
 
 def assets(c: Change) -> str:
-    """The folder of what a release attaches: every file in it."""
+    """The folder of what a release attaches."""
     return os.path.join(os.environ.get("HD_EVIDENCE") or os.path.join(ROOT, "evidence"), c.slug, "assets")
 
 

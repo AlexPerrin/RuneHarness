@@ -2,6 +2,7 @@
 """Replay client changes' scenarios on the merged tree's APK (docs/ARCHITECTURE.md "Stack"): a mobile of its own on the test
 server that runs, logged in, then gone. Run by land.py in the worktree whose ./check left build/check/client.apk. A tree of another game
 revision than that server's is played on one of its own, of the branch revision/<n> of the server's repo (server.of_revision), gone after it.
+There alone an account may be an administrator, as it goes with the server: the API probe's is, and a mobile_admin scenario's.
 
   stack/client_replay.py <server> [<change>...]
   stack/client_replay.py <server> --release      the tree's ./check --release APK, as a release is used: a new install, a
@@ -28,6 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
 
 
+ADMIN = "mobile_admin"   # hd.yaml `clients`: the phone with administrator rights
 NETWORK = ("tools/patch_telemetry.py", "tools/repack.sh", "store.sha256")   # what decides the hosts an APK asks for
 
 
@@ -159,7 +161,7 @@ def main(name: str, slugs: list) -> int:
     own = os.path.basename(os.getcwd())   # a client speaks one revision: a server of its own, its database with it, gone after
     try:
         server.up(own, server.of_revision(rev, f"server-{own}"), owner=os.getpid())
-        return play(own, slugs)
+        return play(own, slugs, own=True)
     except server.Failed as e:
         print(e)
         return 75
@@ -167,7 +169,8 @@ def main(name: str, slugs: list) -> int:
         server.down(own)
 
 
-def play(name: str, slugs: list) -> int:
+def play(name: str, slugs: list, own: bool = False) -> int:
+    """own: the server is this replay's alone, so an administrator's account does not outlive it."""
     release = slugs == ["--release"]
     slugs = [] if release else slugs
     checkout = os.getcwd()
@@ -182,22 +185,26 @@ def play(name: str, slugs: list) -> int:
     try:
         account = f"{name}{who}{time.time_ns()}"   # one no replay has played
         all, refused = facts.changes(facts.config()) if slugs else {}, set()
-        plays = [(s, f"{s}/{x['id']}@{c}") for s in slugs for x, c in verify.plays(all[s])]
-        serial, played = mobile.start(name, who=who, sample=sample, account=account, plays=max(len(plays), 1))
+        plays = [(s, f"{s}/{x['id']}@{c}", c) for s in slugs for x, c in verify.plays(all[s])]
+        if not own and (admins := [one for _, one, c in plays if c == ADMIN]):
+            raise server.Failed(f"{', '.join(admins)}: no account of the server {name} is made an administrator, it would stay one there")
+        probes = not release and os.path.exists(os.path.join(checkout, "tools", "api-probe.sh"))   # a release's tree was probed at its landing
+        serial, played = mobile.start(name, who=who, sample=sample, account=account, plays=max(len(plays), 1),
+                                      admin=plays[0][2] == ADMIN if plays else own and probes)
         code, first = 0, ""
         import mobile_login
 
-        def again() -> str:
+        def again(admin: bool) -> str:
             """The app at a first login of an account no one has played, so nothing an earlier scenario left decides what comes next."""
             nonlocal first
             first += mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")   # each start clears the device's log
-            return mobile.again(name, who)[1]
-        for n, (s, one) in enumerate(plays):
+            return mobile.again(name, who, admin)[1]
+        for n, (s, one, client) in enumerate(plays):
             if s in refused and os.environ.get("HD_PREMISE"):   # a premise asks only whether anything of the change is refused
                 continue
             if n:
-                played = again()
-            r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), one], env={**os.environ, "HD_MOBILE": json.dumps({"serial": serial, "account": played})}, stdout=subprocess.PIPE, text=True)
+                played = again(client == ADMIN)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "verify.py"), one], env={**os.environ, f"HD_{client.upper()}": json.dumps({"serial": serial, "account": played})}, stdout=subprocess.PIPE, text=True)
             print(r.stdout, end="")
             if r.returncode == 1 and "FAIL " not in r.stdout:   # it ended on an error of its own: nothing was played
                 raise server.Failed(f"verify.py could not play {one}")
@@ -206,9 +213,9 @@ def play(name: str, slugs: list) -> int:
             code = r.returncode or code
             if r.returncode not in (0, 1):
                 break
-        if code == 0 and not release and os.path.exists(os.path.join(checkout, "tools", "api-probe.sh")):   # a release's tree was probed at its landing
+        if code == 0 and probes:
             if plays:
-                again()
+                again(own)
             said = probe(checkout, serial, slugs[0] if slugs else who)
             print("\n".join(said))
             code = 1 if said[0].startswith("FAIL") else 0

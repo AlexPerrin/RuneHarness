@@ -87,7 +87,7 @@ hold for every revision. What is left, in this order:
    change that `--blocks` yours. Your scenarios are `on: ["desktop"]`: until the port lands, the phones' own APK is of the old revision.
 5. **Both together**, before `hd ready`: `stack/server.py up <yours> <tree>`, then `CLIENT_BUILD=<the port's --check worktree>/build/check python3
    stack/mobile.py start <yours>`: the app logs in, walks, talks, fights and trades. What it reads wrong is the module's next version. Once yours runs live, the port's
-   check plays there and it lands.
+   check plays there and it lands. A client of the old revision still to be released needs its server: the last of staging on it, on a local branch `revision/<old>`.
 
 ## Criteria
 Written first, by you, from the sources (`accuracy` skill), and frozen by `hd criteria` before any code.

@@ -33,7 +33,8 @@
 3. `harness/land.py <slug> --check` merges your branch with live, runs the repo's check and replays the scenarios. Run it until
    it exits 0. A conflict: resolve it in the worktree it names, git add and commit there, run it again; never merge live into
    your branch. What only the merge with live needs, in any file, is committed there too, your own files alone (a build changes tracked
-   ones): each later merge has it, and a later commit there corrects it. Exit 75 is the host's, not yours to work around in the code.
+   ones): each later merge has it, and a later commit there corrects it. A client change
+   whose `feature:` is the release of an older official build than live's never lands: its head is checked and played as it is, and once marked its release is made of it. Exit 75 is the host's, not yours to work around in the code.
 4. A frozen scenario's route is yours to correct (a tile, a door, a wait, a `::tele`); what it expects is not, and `hd ready`
    refuses that. A wrong expectation: the corrected criteria (whole entries, by id) in a file, each with the source that
    shows it, then `hd ask ... --option fix:<what>:correct --option keep:<what> --recommend fix --propose <file>`.

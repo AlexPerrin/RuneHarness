@@ -65,8 +65,9 @@ the register when a row shows a redundancy.
 | U6 | A comment on our PR, a maintainer's or a review bot's, becomes a change; its ready mark names what refuses the finding next time | `hd triage`; dev | `hd.py triage`; `hd ready --next`, `refused_by` in `change.md` | code |
 | U7 | A PR that others replace: one comment that lists them, then the close | `hd replaced`, then U3 to U5 | `facts.next_step`, `publish.replacement` | code |
 | R0 | A new official build on Google Play archived, its port filed with its release | the `news` line, run by the orchestrator | `facts.news`; `tracks/client/official.py` | code |
-| R1 | A release's branch at live, its notes, its files built | the `check` line | `land.py <package> --check`: `land.release`, `land.notes`; `./check --release` | code, check |
-| R2 | The release APK used as released, then kept with its files for the card | the same command | `stack/client_replay.py <server> --release`; `state/stack/release-replayed` | replay |
+| R0b | A port to an older official build than live's, which never lands: checked and its scenarios replayed on its own head | dev before `hd ready`, or the `check` line | `facts.never_lands`; `land.py <port> --check`: `land.alone` | code, check, replay |
+| R1 | A release's branch at live, or at its port's head, its notes, its files built | the `check` line | `land.py <package> --check`: `land.release`, `land.notes`; `./check --release` | code, check |
+| R2 | The release APK used as released, then kept with its files for the card | the same command | `stack/client_replay.py <server> --release`, on a server of its revision (`server.of_revision`); `state/stack/release-replayed` | replay |
 | S1 | Is each live run moving toward its goal | orchestrator | `.claude/agents/orchestrator.md` | prose |
 | S2 | Internal questions answered | orchestrator | `hd answer`; `correct` after reading the cited source | prose |
 | S3 | What an agent may not do | hook | `hook.py`: approve, close, GitHub writes, a live push, another run's mobile or scratch folder, git in the harness checkout, a stack before its criteria; a hook that fails refuses the call | code (text patterns) |

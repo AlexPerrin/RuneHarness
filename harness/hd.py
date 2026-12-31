@@ -204,8 +204,9 @@ def show(a) -> None:
     if c.members and not c.repo.releases and (head := facts.tip(c)):   # what the PR's box on the build and the boot is ticked from
         print(f"\n## its head alone on upstream main and what it builds on, nothing of live in it\n{head}: " + (f"PASSED ({c.repo.alone or c.repo.check})" if facts.stood(c) else f"not passed; {LAND} {c.slug} --check runs it"))
     if c.members and c.repo.releases and (head := facts.tip(c)):
+        last, since = facts.last_release(cfg, all, c, head)
         print(f"\n## its files\nmade of {head}: " + ("built and played, in " + facts.assets(c) if facts.stood(c) else f"not built and played; {LAND} {c.slug} --check does both")
-              + f"\nchanged since the last release: git -C {c.repo.path} log --first-parent {head}" + (f" ^{last}" if (last := facts.last_release(c, head)) else ""))
+              + f"\nchanged since the release before it, {last or 'none'}: git -C {c.repo.path} log --first-parent {head}" + (f" ^{since}" if since else ""))
     if v := (facts.verdicts(c) or [None])[-1]:
         print(f"\n## last verdict, at {v.commit[:7]}: {'PASS' if v.data['ok'] else 'FAIL'}\n" + "\n".join(f"- {x['id']}: {x['note']}" for x in v.data["rows"] if not x["ok"]))
     if not c.members and (edits := facts.git(c.repo.path, "rev-parse", "-q", "--verify", f"refs/land/{c.slug}", ok=(0, 1))):
@@ -750,6 +751,12 @@ def approve(a) -> None:
     publish.approve(store.connect(), a.feature, at)
 
 
+def earlier(cfg, db, tag: str) -> list:
+    """The releases before this one that have a card and are not published; of no release, none."""
+    return [t for p in facts.packages(cfg, facts.changes(cfg)).values() if p.repo.releases and () < facts.numbered(t := facts.tag(p)) < facts.numbered(tag)
+            and db.execute("SELECT 1 FROM card WHERE feature=?", (p.feature,)).fetchone() and not (facts.pull(p) or {}).get("merged_at")]
+
+
 def carry_out(a) -> None:
     db = store.connect()
     c = db.execute("SELECT card.id FROM card JOIN approval a ON a.card=card.id WHERE feature=? AND a.spent_at IS NULL ORDER BY card.id DESC LIMIT 1", (a.feature,)).fetchone()
@@ -759,6 +766,8 @@ def carry_out(a) -> None:
     steps = json.loads(db.execute("SELECT steps_json FROM card WHERE id=?", (c["id"],)).fetchone()[0])
     if off := {s["repo"] for s in steps if not cfg.repos[s["repo"]].drives}:
         raise SystemExit(f"hd publish: hd.yaml does not let this harness drive {', '.join(sorted(off))}")
+    if before := earlier(cfg, db, a.feature.removeprefix("release/")):
+        raise SystemExit(f"hd publish: {', '.join(before)} comes first: an older release that has a card is published before a newer one")
     code, said = publish.publish(db, c["id"], cfg.repos)
     print(said, flush=True)
     sys.exit(code)

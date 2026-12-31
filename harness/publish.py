@@ -366,6 +366,7 @@ def publish(db, card_id: int, repos: dict) -> tuple:
                 r = subprocess.run(["git", "-C", T.path, "push", "-q", T.remote, f"{s['head']}:refs/tags/{s['tag']}"], capture_output=True, text=True)
                 if r.returncode:
                     raise Refused(f"tag {s['tag']} at {s['head'][:7]}: {r.stderr.strip()[-200:]}")
+                facts.git(T.path, "update-ref", f"refs/tags/{s['tag']}", s["head"])   # the next release's notes start here
                 result = {"tagged": s["head"]}
             elif s["name"] == "draft":
                 r = write("POST", f"repos/{up}/releases", {"tag_name": x["tag"], "name": x["title"], "body": x["notes"], "draft": True})
@@ -379,7 +380,8 @@ def publish(db, card_id: int, repos: dict) -> tuple:
                     raise Refused(f"upload {os.path.basename(s['path'])}: {r.stderr.strip()[-200:]}")
                 result = {"attached": os.path.basename(s["path"])}
             elif s["name"] == "release":
-                write("PATCH", f"repos/{up}/releases/{pr}", {"draft": False})
+                out = [facts.numbered(y["tag_name"]) for y in again("releases", gh, f"repos/{up}/releases?per_page=100") if not y["draft"]]
+                write("PATCH", f"repos/{up}/releases/{pr}", {"draft": False, "make_latest": "false" if max(out, default=()) > facts.numbered(x["tag"]) else "true"})
                 result = {"released": x["tag"]}
             elif s["name"] == "ready":
                 p = again("PR", gh, f"repos/{up}/pulls/{pr}")

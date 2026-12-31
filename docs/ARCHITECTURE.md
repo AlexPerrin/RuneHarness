@@ -387,7 +387,8 @@ without a pass on that tree, and no other. Each FAIL line of the first pass is s
 `expect` names (an object: those keys; a string: contained, or a list of its parts, in order; a list: each item is among those there). A step with an argument its
 tool does not read, inside a `run_batch` too, is refused unplayed, for the tool would ignore it (the tools are those of the client that plays it, asked by its port or serial), and a `walk_to` ends on arrival. A `wait_for` counts
 from the start of the last action before it, not from its own call (the devtools' mark, `McpWaitMark`): the events from there on, and a change against the values held there, so an answer that
-came before the call meets it and an earlier action's does not. A desktop's `walk_to` is one action, however many clicks the bridge
+came before the call meets it and an earlier action's does not. It lasts as long as its `timeoutMs` asks: the devtools end one call at 60 s, and `verify.py` asks an unmet one again for the
+rest, which loses nothing, as an unmet wait leaves the first event that counts. Where it would (inside a `run_batch`; `ticks` and `xp`, which count from the call), more than 60 s is refused unplayed. A desktop's `walk_to` is one action, however many clicks the bridge
 walks it in: each but the first says `continues`, which leaves the mark. A reading leaves the mark, and a wait that ended moves it on; so `verify.py` and the bridge see a `walk_to` arrive by
 readings, never by a wait of their own. The bridge asks a
 busy client again (a read, a walk's click), as while it loads a map region. A client that never answers is exit 75, with the scenario, the step and the call it was asked.

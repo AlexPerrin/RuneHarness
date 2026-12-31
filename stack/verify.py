@@ -35,6 +35,7 @@ READS = {**dict.fromkeys(("idle", "dialogue", "in_combat", "out_of_combat", "wor
          "container": {"containerId", "itemId", "value"}, "action": {"filter"}}
 
 
+WAIT = 60_000   # the longest one call of wait_for waits, whatever its timeoutMs asks (McpTools.waitFor)
 WHERE = {"port", "serial"}   # what names the change's own client: given at the replay, never by a step
 
 
@@ -105,6 +106,8 @@ class Client:
                     ignored |= set().union(*READS.values()) - READS[on]   # an argument no condition here reads is one the client added since
                 elif on not in self.waits and (why := lacks(f"step {n}: the client has no {what}")):
                     return why
+                if given.get("timeoutMs", 0) > WAIT and (batch or on in ("ticks", "xp")):   # what lasts() cannot ask again
+                    return f"step {n}: {what} waits {WAIT} ms at most {'in a run_batch: make it a step of its own' if batch else 'and counts from its own call: make it several'}"
             says = "step {}: {} does not read {}: say it with a step whose answer `expect` checks".format
             if lost := sorted(set(given) & ignored):
                 return says(n, what, ", ".join(lost))
@@ -207,6 +210,17 @@ def arrives(client: Client, where: dict, x: int, y: int, within: float) -> bool:
         time.sleep(.1)
 
 
+def lasts(client: Client, given: dict) -> tuple:
+    """client.call of a wait_for, asked again while it is unmet for what is left of its timeoutMs. One that ended unmet leaves the mark's first
+    event where it was, and the values it compares with were unchanged (McpTools' Wait.end), so nothing is lost between two."""
+    left = given.get("timeoutMs", 0)
+    while True:
+        ok, got = client.call("wait_for", {**given, "timeoutMs": left} if left else given)
+        left -= got.get("waitedMs", left) if ok and isinstance(got, dict) and got.get("met") is False else left
+        if left <= 0:
+            return ok, got
+
+
 def replay(client: Client, where: dict, steps: list) -> str:
     """'' when every step holds, else the first that does not. where: the arguments naming this change's own client."""
     for n, s in enumerate(steps, 1):
@@ -215,7 +229,8 @@ def replay(client: Client, where: dict, steps: list) -> str:
                 return f"step {n} relog: {why}"
             continue
         try:
-            ok, got = client.call(s["tool"], {**where, **s.get("arguments", {})})
+            given = {**where, **s.get("arguments", {})}
+            ok, got = lasts(client, given) if s["tool"] == "wait_for" else client.call(s["tool"], given)
         except NoClient as e:
             raise NoClient(f"{e}, step {n}")
         if s["tool"] == "walk_to":   # judged by where the player comes to stand: a mobile's answers as it sets off, a desktop's fails a tile short

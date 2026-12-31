@@ -1222,6 +1222,39 @@ public class BinaryBlob {
             with mock.patch.object(verify, "WALK", 0):
                 self.assertEqual("step 1 walk_to: Walking", verify.replay(Client(), {}, [walk, changed]))   # it never got there
 
+    def test_a_wait_lasts_as_long_as_it_asks(self):   # the client cuts each at 60 s and says nothing: a message 101 ticks away was met by chance
+        class Client:
+            now = 0
+
+            def call(self, tool, given):
+                asked.append(given)
+                waits = min(given.get("timeoutMs", 10000), verify.WAIT, max(comes - self.now, 0))
+                self.now += waits
+                return True, {"met": self.now >= comes, "waitedMs": waits}
+        for ms, comes, want, calls in ((180000, 170000, "", [180000, 120000, 60000]), (120000, 60600, "", [120000, 60000]), (90000, 95000, "never happened", [90000, 30000]),
+                                       (60000, 60600, "never happened", [60000]), (None, 10600, "never happened", [None]), (120000, 500, "", [120000])):
+            with self.subTest(ms=ms, comes=comes):
+                asked, step = [], {"tool": "wait_for", "arguments": {"condition": "chat_message", "textContains": "x", **({"timeoutMs": ms} if ms else {})}}
+                why = verify.replay(Client(), {"port": "7-k"}, [step])
+                self.assertTrue(want in why if want else why == "", why)
+                self.assertEqual(calls, [a.get("timeoutMs") for a in asked])
+                self.assertEqual({("7-k", "x")}, {(a["port"], a["textContains"]) for a in asked})
+        with mock.patch.object(Client, "call", return_value=(False, "Error: gone")) as call:   # an error is no wait
+            self.assertIn("gone", verify.replay(Client(), {}, [step]))
+            call.assert_called_once()
+
+    def test_a_wait_that_cannot_be_asked_again_asks_for_no_more_than_the_client_waits(self):
+        client = verify.Client.__new__(verify.Client)
+        client.ask = lambda method, params: json.load(open(os.path.join(verify.ROOT, "mcp", "devtools-snapshot.json")))
+
+        def wait(ms, **given):
+            return {"tool": "wait_for", "arguments": {"timeoutMs": ms, **given}}
+        chat, ticks, xp = {"condition": "chat_message", "textContains": "x"}, {"condition": "ticks", "value": 150}, {"condition": "xp", "skill": "ATTACK", "amount": 9}
+        self.assertEqual("", client.unread([wait(180000, **chat), wait(60000, **ticks), wait(60000, **xp), {"tool": "run_batch", "arguments": {"steps": [wait(60000, **chat)]}}]))
+        self.assertIn("step 1.1: wait_for chat_message waits 60000 ms at most in a run_batch", client.unread([{"tool": "run_batch", "arguments": {"steps": [wait(60001, **chat)]}}]))
+        for given in ticks, xp:
+            self.assertIn(f"step 1: wait_for {given['condition']} waits 60000 ms at most and counts from its own call", client.unread([wait(60001, **given)]))
+
     def test_a_wait_that_never_came_inside_a_batch_is_named_not_read_past(self):
         wait = {"tool": "wait_for", "arguments": {"condition": "at_tile", "x": 3226, "y": 3218}}
         steps = [{"tool": "run_batch", "arguments": {"steps": [{"tool": "walk_to"}, wait, {"tool": "get_status"}]}, "expect": {"failed": 0, "steps": [{"result": {"content": [{"text": "3228"}]}}]}}]

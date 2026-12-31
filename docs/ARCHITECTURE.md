@@ -260,6 +260,8 @@ tip, unless the change is a feature's member, whose package is made from it. A w
 The lookups (`gameval_search`, `cache_search`) answer from what the live server runs: `mcp/osrs-mcp.sh` starts `osrs-mcp:<tree>`
 of the tree on that server's container, so jars, gamevals and cache are of its revision. `mcp/serve.py` asks for that tree
 (servers.json's `osrs-mcp source`) before each request and starts the session's server again when a deploy has moved it.
+The image is offline (`OSRS_MCP_OFFLINE=1`): a start downloads neither the dumps nor rsprox.com's index, so its `dump_*` tools have no
+data. The wiki is asked live; recordings are read from hd.yaml's `recordings`.
 
 What differs from upstream's example `game.yml`, and why: `central.http-port` 9090 (the example leaves Central's http on
 another port than upstream's own test server), no idle logout (a run's client idles while its agent reads), quests

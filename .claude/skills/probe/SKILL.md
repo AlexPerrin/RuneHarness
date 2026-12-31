@@ -7,7 +7,7 @@ description: "Find out what the test server does or sends, read-only: logs, pack
 - Logs: `python3 stack/server.py log <name> [regex]`. `<name>` is a server you brought up (`tracks/fork/track.md`, "Play it by hand") or
   the deployed one, `live`, which is only ever read.
 - Packets of ours: the RSProx recording of a desktop on your own server. `python3 -c 'import sys; sys.path.insert(0, "stack"); import
-  desktop; print("\n".join(desktop.transcripts("<name>", "<port>")))'` logs out the desktop of that `port` (as its start printed it; each one that runs) and prints
+  desktop; print("\n".join(desktop.transcripts("<name>", "<port>")[0].values()))'` logs out the desktop of that `port` (as its start printed it; each one that runs) and prints
   every recording of the server as text.
 - Packets of the official game: `grep -liE <packet|text> ~/osrs-plugins-reverse/re/ref/rsprox/txt/*.txt`. They hold other players' names
   and chat: cite ids and packets, never quote them. The Android protocol's notes are in the client repo's docs.

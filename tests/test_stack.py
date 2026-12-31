@@ -55,6 +55,22 @@ def PROMISED(**kw):
     return mock.patch.multiple(replay.memory, **{"promised": lambda *_, **__: contextlib.nullcontext("its promise"), "unpromised": lambda *_: 99, "owe": lambda *_: None, "shorter": lambda *_: "", **kw})
 
 
+def transcriber(list_: str, refused="", ends="", none=False) -> str:
+    """What stack/Transcriber.java says of the recordings that file names, each decoded to what it holds; refused, ends: the login it does not decode, or whose decoding ends its JVM; none: no JVM started."""
+    said = []
+    for i, line in enumerate([] if none else open(list_).read().splitlines()):
+        at = os.path.join(os.path.dirname(list_), "home/.rsprox/binary", line.removesuffix(".bin"))
+        said.append(f"recording {i} at")
+        if os.path.basename(at) == ends:
+            break
+        if os.path.basename(at) == refused:
+            said.append(f"recording {i} refused too short")
+            continue
+        shutil.copy(f"{at}.bin", f"{at}.txt")
+        said.append(f"recording {i} decoded")
+    return "\n".join(said)
+
+
 class Stack(unittest.TestCase):
     def test_the_clients_config_names_this_machine_alone_and_leaves_no_placeholder(self):
         got = server.jav_config("243", 41000, 42000)
@@ -424,6 +440,7 @@ class Stack(unittest.TestCase):
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
         self.modes, there = [], set()
+        logins = {"b": ["b"], "c": ["c"]} if logins is None else logins
         name, played, seen, said, kept = os.path.basename(os.getcwd()), [], [], io.StringIO(), os.path.join(t.name, f"{os.path.basename(os.getcwd())}.failed")
         with open(kept, "w") as f:
             f.write("of the replay before\n")
@@ -460,6 +477,7 @@ class Stack(unittest.TestCase):
                 mock.patch.dict(os.environ, HD_LIVE="l", HD_RECORDINGS="/r" if transcripts else "", HD_PREMISE="1" if premise else "", HD_PASSED=kept_at), \
                 contextlib.redirect_stdout(said):
             code = replay.main(["a", "b", "c"])
+            self.decoded = [x.kwargs["only"] for x in replay.desktop.transcripts.call_args_list]
         self.assertEqual(len(played), on["down"].call_count)
         self.assertEqual([mock.call(name, mock.ANY, {}, "its promise")] * sum(map(len, played)), clients.call_args_list)
         self.assertEqual(75 in passes[0].values(), unanswered.called)   # before the clients are gone
@@ -591,11 +609,7 @@ class Stack(unittest.TestCase):
                         write(*late.pop())
 
                 def windows(*a, **_):
-                    if broken:
-                        raise desktop.Failed(f"java.exe: {broken}")
-                    at = f"{t}/desk/run/1/home/.rsprox/binary/{a[-1]}"
-                    shutil.copy(f"{at}.bin", f"{at}.txt")
-                    return ""
+                    return f"recording 0 at\n{broken}" if broken else transcriber(a[-1])
 
                 def logout(*_):
                     if open_ and not ended:
@@ -603,7 +617,7 @@ class Stack(unittest.TestCase):
                 with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, down=mock.DEFAULT, STATE=f"{t}/state"), mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), \
                         mock.patch.object(replay, "client", return_value={"HD_ADMIN": '{"port": "7780-k"}'}), PROMISED(), mock.patch.object(replay.facts, "config"), \
                         mock.patch.object(replay.facts, "changes", return_value={"a": change}), mock.patch.object(replay.subprocess, "run", side_effect=verify_run), \
-                        mock.patch.multiple(replay.desktop, DESK=f"{t}/desk", win=lambda p: p, windows=windows, marked=lambda n: [] if ended else ["1"]), \
+                        mock.patch.multiple(replay.desktop, DESK=f"{t}/desk", win=lambda p: p, windows=windows, compiled=lambda: ("", ""), marked=lambda n: [] if ended else ["1"]), \
                         mock.patch.object(replay.desktop.desktop_login, "act", side_effect=logout), mock.patch.object(replay.desktop.time, "sleep", slept), \
                         mock.patch.dict(os.environ, HD_LIVE="l", HD_RECORDINGS="", HD_PREMISE="1", HD_PASSED=""), contextlib.redirect_stdout(io.StringIO()) as said:
                     code = replay.main(["a"])
@@ -616,11 +630,53 @@ class Stack(unittest.TestCase):
             self.assertEqual(1, code)
             self.assertIn(refused, said)
         for why, how in {"no login of a desktop was seen in its play": {"unseen": True}, "RSProx never wrote login0.bin": {"unwritten": True},
-                         "RSProx does not decode login0.bin: java.exe: out of memory": {"broken": "out of\nmemory"}}.items():
+                         "RSProx does not decode login0.bin: java.exe ended: recording 0 at out of memory": {"broken": "out of\nmemory"}}.items():
             code, said = play(good, **how)
             self.assertEqual(1, code)
             self.assertIn(f"FAIL verify/loot-order@recording a: {why} -> ", said)
         self.assertEqual((75, "desktop 1 ended before RSProx wrote its recording\n"), play(good, good, ended=True))   # the host's, though the login before it was written
+
+    def test_a_desktop_s_recordings_are_decoded_in_one_jvm_and_one_that_is_not_leaves_the_others_theirs(self):
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(folder := f"{t}/run/1/home/.rsprox/binary/openrune-qa")
+            with open(f"{t}/run/1/owner", "w") as f:
+                f.write("v10:s 0 0 ")
+            all_ = {f"{folder}/{x}.bin": x for x in "abcd"}
+            for b, x in all_.items():
+                with open(b, "w") as f:
+                    f.write(x)
+            jvms, bad_ = [], {}
+
+            def windows(*a, ok, **_):
+                jvms.append(said := transcriber(a[-1], **bad_))
+                if not ok(1 if not said else 0):
+                    raise desktop.Failed("java.exe: no memory")
+                return said
+
+            def got(**bad):
+                jvms.clear()
+                bad_.clear()
+                bad_.update(bad)
+                texts, why = desktop.transcripts("s", only=only)
+                return "".join(texts.values()), {os.path.basename(b): x for b, x in why.items()}, len(jvms)
+            with mock.patch.multiple(desktop, DESK=t, win=lambda p: p, windows=windows, compiled=lambda: ("", "")):
+                only = None
+                self.assertEqual(("abcd", {}, 1), got())
+                self.assertEqual(("acd", {"b.bin": "RSProx does not decode b.bin: too short"}, 1), got(refused="b"))
+                self.assertEqual(("acd", {"b.bin": "RSProx does not decode b.bin: java.exe ended: recording 0 at recording 0 decoded recording 1 at"}, 2), got(ends="b"))
+                self.assertEqual("abc", got(ends="d")[0])
+                with self.assertRaisesRegex(desktop.Failed, "no memory"):   # the host's: no recording is to blame
+                    got(none=True)
+                only = {f"{folder}/{x}.bin" for x in "bd"}
+                self.assertEqual(("bd", {}, 1), got())
+                only = {"another desktop's"}
+                self.assertEqual(("", {}, 0), got())
+
+    def test_a_replay_has_only_the_logins_of_what_passed_decoded(self):
+        self.replayed({"b": 1}, {}, logins={"a": ["1"], "b": ["2"], "c": ["3", "4"]}, transcripts=(["ours"], ["ours"]))
+        self.assertEqual([{"1", "3", "4"}, {"2"}], self.decoded)
+        self.replayed({"a": 1, "b": 1, "c": 1}, {}, logins={"a": ["1"], "b": ["2"], "c": ["3"]}, transcripts=([],))
+        self.assertEqual([{"1", "2", "3"}], self.decoded)   # the first pass has none to compare
 
     def test_a_replay_plays_only_what_has_not_passed_on_its_tree(self):
         def tree():

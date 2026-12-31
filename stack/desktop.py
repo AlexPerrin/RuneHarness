@@ -103,22 +103,22 @@ def proxy_base() -> int:
 
 
 def compiled() -> tuple:
-    """The launcher's class directory and the endpoint's owner check, each built once per source into the template."""
+    """The class path of the launcher and the transcriber, and the endpoint's owner check, each built once per source into the template."""
     if not (os.path.exists(f"{DESK}/jdk/bin/java.exe") and os.path.isdir(f"{DESK}/rsprox/lib-{RSPROX[:12]}")):
         sh("bash", f"{HERE}/desktop_template.sh", DESK, RSPROX)
     lib, javac = win(f"{DESK}/rsprox/lib-{RSPROX[:12]}"), f"{DESK}/jdk/bin/javac.exe"
     made = []
-    for source, kind in ("OsrsTestLauncher.java", "launcher"), ("DevtoolsOwner.java", "owner"):
-        text = open(f"{HERE}/{source}").read()
+    for kind, *sources in ("launcher", "OsrsTestLauncher.java", "Transcriber.java"), ("owner", "DevtoolsOwner.java"):
+        text = "".join(open(f"{HERE}/{x}").read() for x in sources)
         out = f"{DESK}/rsprox/{kind}-{hashlib.sha1((text + RSPROX).encode()).hexdigest()[:12]}"
         if not os.path.isdir(out):
             tmp = f"{out}.{os.getpid()}"
             os.makedirs(f"{tmp}/c")
             if kind == "launcher":
-                windows(javac, "-nowarn", "-cp", f"{lib}\\*", "-d", win(f"{tmp}/c"), win(f"{HERE}/{source}"))
+                windows(javac, "-nowarn", "-cp", f"{lib}\\*", "-d", win(f"{tmp}/c"), *(win(f"{HERE}/{x}") for x in sources))
             else:
                 windows(javac, "-nowarn", "--add-exports", "jdk.httpserver/sun.net.httpserver=ALL-UNNAMED", "--add-exports",
-                        "java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED", "-d", win(f"{tmp}/c"), win(f"{HERE}/{source}"))
+                        "java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED", "-d", win(f"{tmp}/c"), *(win(f"{HERE}/{x}") for x in sources))
                 open(f"{tmp}/m", "w").write("Premain-Class: DevtoolsOwner\nCan-Retransform-Classes: true\n")
                 windows(f"{DESK}/jdk/bin/jar.exe", "cfm", win(tmp) + "\\owner.jar", win(f"{tmp}/m"), "-C", win(f"{tmp}/c"), ".")
             try:
@@ -415,9 +415,31 @@ def written(b: str) -> int:
         return 0
 
 
-def transcripts(name: str, *ports) -> tuple:
+def decoded(d: str, bins: list) -> tuple:
+    """({recording: its text}, {recording: why there is none}) of those recordings of the desktop in d: one JVM decodes them all, by the RSProx they
+    came through. One that ends it is refused, and those after it go to another; a JVM that never began, or was killed (both exit 1), is the host's."""
+    texts, bad = {}, {}
+    while bins:
+        with open(f"{d}/decode", "w") as f:
+            f.writelines(os.path.relpath(b, f"{d}/home/.rsprox/binary") + "\n" for b in bins)
+        said = windows(f"{DESK}/jdk/bin/java.exe", f"-Duser.home={win(d)}\\home", "-cp", compiled()[0], "Transcriber", win(f"{d}/decode"), ok=lambda rc: rc != 1)
+        last = " ".join(said.split())[-300:]
+        got = {int(i): (how, why) for i, how, why in re.findall(r"(?m)^recording (\d+) (at|decoded|refused) ?(.*)$", said)}
+        if not got:
+            raise Failed(f"the recordings of {d} are not decoded: {last or 'java.exe ended without a word'}")
+        for i, (how, why) in got.items():
+            if how == "decoded":
+                with open(bins[i].removesuffix(".bin") + ".txt", errors="replace") as f:
+                    texts[bins[i]] = f.read()
+            else:
+                bad[bins[i]] = f"RSProx does not decode {os.path.basename(bins[i])}: {why or 'java.exe ended: ' + last}"
+        bins = bins[max(got) + 1:]
+    return texts, bad
+
+
+def transcripts(name: str, *ports, only=None) -> tuple:
     """What RSProx recorded of each desktop of that server, as ({recording: its text}, {recording: why there is none}): those that run, named by their
-    ports, are logged out, which writes the rest of their recordings, and each is decoded by the RSProx it ran through. A login in neither is of
+    ports, are logged out, which writes the rest of their recordings, and each is decoded, or those in `only` alone. A login in neither is of
     a desktop `again` ended before anything was played on it."""
     texts, bad = {}, {}
     for port in ports:
@@ -430,17 +452,10 @@ def transcripts(name: str, *ports) -> tuple:
             if not marked(n):
                 raise Failed(f"desktop {n} ended before RSProx wrote its recording")
             time.sleep(1)
-        bad |= {b: f"RSProx never wrote {os.path.basename(b)}" for b in (p.removesuffix(".part") for p in was) if not written(b)}
-    for n, d in mine(name):
-        folder = f"{d}/home/.rsprox/binary"
-        for i, b in enumerate(sorted(glob.glob(f"{folder}/*/*.bin"))):
-            shutil.copy(b, f"{folder}/ours{i}.bin")
-            try:
-                windows(f"{DESK}/jdk/bin/java.exe", f"-Duser.home={win(d)}\\home", "-cp", win(f"{DESK}/rsprox/lib-{RSPROX[:12]}") + "\\*", "net.rsprox.proxy.cli.TranscribeCommandKt", "-name", f"ours{i}")
-                with open(f"{folder}/ours{i}.txt", errors="replace") as f:
-                    texts[b] = f.read()
-            except (Failed, FileNotFoundError) as e:
-                bad[b] = f"RSProx does not decode {os.path.basename(b)}: {' '.join(str(e).split())}"
+        bad |= {b: f"RSProx never wrote {os.path.basename(b)}" for b in (p.removesuffix(".part") for p in was) if not written(b) and (only is None or b in only)}
+    for _, d in mine(name):
+        for known, more in zip((texts, bad), decoded(d, [b for b in sorted(glob.glob(f"{d}/home/.rsprox/binary/*/*.bin")) if only is None or b in only])):
+            known |= more
     return texts, bad
 
 

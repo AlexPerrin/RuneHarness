@@ -37,11 +37,11 @@ import hook  # noqa: E402
 import room  # noqa: E402
 import store  # noqa: E402
 from server import Failed, sh  # noqa: E402
+from windows import SYS, Look, Lost, windows  # noqa: E402
 
 DESK = os.environ.get("DESKTOP_DIR", "/mnt/c/osrs-test")
 PATCHED = "*-patched.jar"   # RSProx patches RuneLite's jars anew at each start, under a new name: kept, the template would grow by them and every start copy them all
-LOOK = 150   # seconds a program has to say what it knows of a desktop that does not answer: reading a JVM's stacks takes 45
-SYS = os.environ.get("WINDOWS_SYSTEM32", "/mnt/c/Windows/System32")
+ANSWER = 150   # seconds a program has to say what it knows of a desktop that does not answer: reading a JVM's stacks takes 45
 RSPROX = "95bc1dd55ec2b14d59bc913b72c7b5e1edd03fe2"   # blurite/rsprox: it has an osrs-<rev> module for every revision below
 RUNELITE = {   # client revision -> static.runelite.net commit (archive.rsprox.net/runelite/index.json): RSProx maps none for ours
     "241": "e617bef1a7f5c39fbe8768994d27d638941efd5d", "242": "b4dab8e7cfdef726c45d2772d60d8a633d397361", "243": "3607010f98483ce274c7314324b2243233726bf2"}
@@ -52,18 +52,6 @@ JAGEX = ("oldschool.runescape.com", "oldschool.config.runescape.com", "secure.ru
 
 def win(path: str) -> str:
     return sh("wslpath", "-w", path)
-
-
-def windows(*a, ok=lambda rc: rc == 0) -> str:
-    """A Windows program's output. A loaded host's interop can end a launch before Windows runs it (UtilAcceptVsock): asked again."""
-    while True:
-        r = subprocess.run(a, capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
-        if "UtilAcceptVsock" not in r.stderr:
-            break
-        time.sleep(1)
-    if not ok(r.returncode):
-        raise Failed(f"{os.path.basename(a[0])}: {(r.stderr.strip() or r.stdout.strip())[-300:]}")
-    return r.stdout.replace("\r", "")
 
 
 def listening() -> set:
@@ -89,7 +77,7 @@ def foreign(n: str) -> list:
 
 
 def copy(src: str, dst: str, *flags) -> None:   # robocopy: below 8 is success
-    windows(f"{SYS}/robocopy.exe", win(src), win(dst), *flags, "/MT:16", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", ok=lambda rc: rc < 8)
+    windows(f"{SYS}/robocopy.exe", win(src), win(dst), *flags, "/MT:16", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", ok=lambda rc: rc < 8, works=True)
 
 
 def proxy_base() -> int:
@@ -115,12 +103,12 @@ def compiled() -> tuple:
             tmp = f"{out}.{os.getpid()}"
             os.makedirs(f"{tmp}/c")
             if kind == "launcher":
-                windows(javac, "-nowarn", "-cp", f"{lib}\\*", "-d", win(f"{tmp}/c"), win(f"{HERE}/{source}"))
+                windows(javac, "-nowarn", "-cp", f"{lib}\\*", "-d", win(f"{tmp}/c"), win(f"{HERE}/{source}"), works=True)
             else:
                 windows(javac, "-nowarn", "--add-exports", "jdk.httpserver/sun.net.httpserver=ALL-UNNAMED", "--add-exports",
-                        "java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED", "-d", win(f"{tmp}/c"), win(f"{HERE}/{source}"))
+                        "java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED", "-d", win(f"{tmp}/c"), win(f"{HERE}/{source}"), works=True)
                 open(f"{tmp}/m", "w").write("Premain-Class: DevtoolsOwner\nCan-Retransform-Classes: true\n")
-                windows(f"{DESK}/jdk/bin/jar.exe", "cfm", win(tmp) + "\\owner.jar", win(f"{tmp}/m"), "-C", win(f"{tmp}/c"), ".")
+                windows(f"{DESK}/jdk/bin/jar.exe", "cfm", win(tmp) + "\\owner.jar", win(f"{tmp}/m"), "-C", win(f"{tmp}/c"), ".", works=True)
             try:
                 os.rename(tmp, out)
             except OSError:   # another start placed it first
@@ -309,7 +297,7 @@ def launch(name, n, d, named, state, on, classpath, agent, account, session, cha
     open(f"{d}/guard", "w").write(desktop_login.digest(desktop_login.split(named)[1]))   # whoever reads it here, by the port, cannot call with it
     shutil.copyfile(f"{DESK}/jdk/lib/security/cacerts", f"{home}/trust.p12")   # the JDK's CAs and this server's certificate
     shutil.copyfile(f"{state}/token/tls.pem", f"{home}/tls.pem")
-    windows(f"{DESK}/jdk/bin/keytool.exe", "-importcert", "-noprompt", "-alias", "harness", "-storepass", "changeit", "-keystore", f"{w}\\home\\trust.p12", "-file", f"{w}\\home\\tls.pem")
+    windows(f"{DESK}/jdk/bin/keytool.exe", "-importcert", "-noprompt", "-alias", "harness", "-storepass", "changeit", "-keystore", f"{w}\\home\\trust.p12", "-file", f"{w}\\home\\tls.pem", works=True)
     marker = f"-Dosrstest.marker=osrs-test-run{n}"
     env = {**os.environ, "JX_SESSION_ID": session, "JX_CHARACTER_ID": character, "JX_DISPLAY_NAME": account,
            "WSLENV": ":".join(filter(None, [os.environ.get("WSLENV"), "JAVA_TOOL_OPTIONS:JX_SESSION_ID:JX_CHARACTER_ID:JX_DISPLAY_NAME"])),
@@ -327,6 +315,8 @@ def launch(name, n, d, named, state, on, classpath, agent, account, session, cha
             if "UtilAcceptVsock" not in text or len(text.strip().splitlines()) > 1:
                 raise Failed(f"desktop {n} exited: {next((x for x in text.splitlines() if 'REFUSING' in x or 'Exception' in x), text[-300:])}")
             p = None   # the interop ended the launch before Windows ran it
+        elif p and look.lost():
+            raise Lost(f"desktop {n}: Windows never ran its launch")
         if "ERROR" in text and (m := re.search(r"ERROR.*Launcher\.main:.*\n?.*", text)):   # its error dialog keeps the JVM alive
             raise Failed(f"desktop {n}: the RuneLite launcher failed: {m[0][:300]}")
         client = f"{home}/.runelite/logs/client.log"
@@ -335,6 +325,7 @@ def launch(name, n, d, named, state, on, classpath, agent, account, session, cha
         if p is None:
             with open(log, "w") as out:
                 p = subprocess.Popen(argv, cwd=d, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+            look = Look(argv, p.kill)
         time.sleep(2)
     keep(home)
 
@@ -350,13 +341,13 @@ def keep(home: str) -> None:
 def unanswered(name: str, why: str) -> str:
     """The folder that keeps what tells why a desktop of that server did not answer, read while they still run: `why`, this side's
     sockets, processes and kernel log, Windows' free memory and sockets, and of each desktop its JVMs' stacks and its logs. Each
-    program is given LOOK s: what does not answer says that in its file, and is itself a fact about the host or the JVM."""
+    program is given ANSWER s: what does not answer says that in its file, and is itself a fact about the host or the JVM."""
     top = os.path.join(store.STATE, "unanswered", f"{name}-{time.strftime('%m%d-%H%M%S')}")
     os.makedirs(top)
 
     def look(to, *a):
         try:
-            r = subprocess.run(a, capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=LOOK)
+            r = subprocess.run(a, capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=ANSWER)
             text = r.stdout + r.stderr
         except (OSError, subprocess.TimeoutExpired) as e:
             text = f"{os.path.basename(a[0])}: {e}\n"
@@ -385,7 +376,7 @@ def unanswered(name: str, why: str) -> str:
 
 def end(n: str) -> None:
     for pid in marked(n):
-        windows(f"{SYS}/taskkill.exe", "/F", "/T", "/PID", pid, ok=lambda rc: True)
+        windows(f"{SYS}/taskkill.exe", "/F", "/T", "/PID", pid, "/FI", "IMAGENAME eq java.exe", ok=lambda rc: True)
 
 
 def remove(n: str, d: str) -> None:
@@ -436,9 +427,11 @@ def transcripts(name: str, *ports) -> tuple:
         for i, b in enumerate(sorted(glob.glob(f"{folder}/*/*.bin"))):
             shutil.copy(b, f"{folder}/ours{i}.bin")
             try:
-                windows(f"{DESK}/jdk/bin/java.exe", f"-Duser.home={win(d)}\\home", "-cp", win(f"{DESK}/rsprox/lib-{RSPROX[:12]}") + "\\*", "net.rsprox.proxy.cli.TranscribeCommandKt", "-name", f"ours{i}")
+                windows(f"{DESK}/jdk/bin/java.exe", f"-Duser.home={win(d)}\\home", "-cp", win(f"{DESK}/rsprox/lib-{RSPROX[:12]}") + "\\*", "net.rsprox.proxy.cli.TranscribeCommandKt", "-name", f"ours{i}", works=True)
                 with open(f"{folder}/ours{i}.txt", errors="replace") as f:
                     texts[b] = f.read()
+            except Lost:
+                raise
             except (Failed, FileNotFoundError) as e:
                 bad[b] = f"RSProx does not decode {os.path.basename(b)}: {' '.join(str(e).split())}"
     return texts, bad

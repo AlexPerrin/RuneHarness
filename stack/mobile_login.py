@@ -10,6 +10,7 @@ import base64, collections, datetime, hashlib, http.client, json, os, re, subpro
 from xml.sax.saxutils import escape
 
 from server import Failed
+from windows import ran
 
 ADB = os.environ.get("ANDROID_SDK", "/mnt/c/Users/Alex/AppData/Local/Android/Sdk") + "/platform-tools/adb.exe"
 PKG = "com.jagex.oldscape.android"
@@ -93,13 +94,10 @@ Screen = collections.namedtuple("Screen", "state raw index window front shown fi
 
 
 def device(serial):
-    """adb on that mobile: a call's output, asked again while WSL interop drops the launch: Windows had not run it, and WSL runs no longer than its Windows."""
+    """adb on that mobile: a call's output."""
     def adb(*a):
-        while True:
-            r = subprocess.run([ADB, "-s", serial, *a], capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
-            if "accept4 failed" not in r.stderr and "UtilAcceptVsock" not in r.stderr:
-                return (r.stdout + (r.stderr if r.returncode else "")).replace("\r", "")
-            time.sleep(1)
+        r = ran(ADB, "-s", serial, *a, works=True)
+        return (r.stdout + (r.stderr if r.returncode else "")).replace("\r", "")
     return adb
 
 

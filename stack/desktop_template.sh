@@ -40,4 +40,4 @@ runelite.openrunedevtoolsplugin=true
 openrunedevtools.autoUpdate=false
 openrunedevtools.port=7780
 PROPS
-echo "template $desk: $(ls "$lib" | wc -l) RSProx jars, $("$desk/jdk/bin/java.exe" -version 2>&1 | head -1 | tr -d '\r')"
+echo "template $desk: $(ls "$lib" | wc -l) RSProx jars"

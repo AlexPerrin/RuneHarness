@@ -63,7 +63,7 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   while Windows has the memory for it, and a replay has a server only while that memory is its own. All that waits for a
   build, a lock or that memory goes in one order: the best tier, a landing first, then what something waits for, then the
   longest wait. The one phone goes first to what has the fewest scenarios to play on it, and a server's replay gives it back between two scenarios to
-  one that has fewer than it has left. Nothing in a build waits for a client. Nothing is limited in the memory it takes.
+  one that has fewer than it has left. A Windows program that never returns holds up no other run: it is asked again, or ends its own as the host's (75). Nothing in a build waits for a client. Nothing is limited in the memory it takes.
 - **H8** The local stack is a reference OpenRune deployment: the server built and run as upstream's release is (the
   release workflow's Gradle steps and bundle, `java -jar server.jar` beside `game.yml` and `.data/`), Central embedded
   (`central.same-instance`) on upstream's ports serving the clients' config and sign-in, the cache built by

@@ -134,12 +134,18 @@ def is_ids(path: str) -> bool:
     return path.endswith(("/gamevals.toml", ".rscm"))
 
 
+def held_of_main(repo, w: str) -> str:
+    """The newest commit of upstream main that a worktree holds, what is merged there and not yet committed with it."""
+    merging = git(w, "rev-parse", "-q", "--verify", "MERGE_HEAD", ok=(0, 1))
+    return git(w, "merge-base", repo.base, "HEAD", *merging.split())   # of several: with a merge of them all
+
+
 def renumber(repo, w: str, live: str, CouldNotRun) -> dict:
-    """Number the merged worktree's custom ids: a clashing one moves, one written -1 gets its first. Returns
-    {(table, name): (old, new)}."""
+    """Number the merged worktree's custom ids: a clashing one moves, one written -1 gets its first. Upstream main is read as the
+    worktree holds it, never at its tip, which moves: the same merge is the same tree. Returns {(table, name): (old, new)}."""
     root, tool = Path(w), upstream_tool(w)
     entries = tool.collect_entries(root)
-    value, main = tool.preferred_value, {k: tool.preferred_value(e) for k, e in names_at(repo.path, repo.base, tool).items()}
+    value, main = tool.preferred_value, {k: tool.preferred_value(e) for k, e in names_at(repo.path, held_of_main(repo, w), tool).items()}
     upstream = {k for k in entries if k in main and value(entries[k]) == main[k]}   # its claim is to the number it gave
     move = losers(entries, value, upstream, names_at(repo.path, live, tool))
     move += [k for k in sorted(entries) if value(entries[k]) == -1 and k not in upstream]
@@ -149,11 +155,11 @@ def renumber(repo, w: str, live: str, CouldNotRun) -> dict:
         if not (root / MANIFEST).is_file():
             raise CouldNotRun(f"{MANIFEST} is missing in {w}: :or-cache:freshCache writes it")
         reserved, taken = tool.load_max_ids(root), {}
-        for (table, _), v in [*main.items(), *held.items()]:   # main's too, where live has not merged it yet
+        for (table, _), v in [*main.items(), *held.items()]:   # main's too, where a name has live's
             taken.setdefault(table, set()).add(v)
         kept = {(table, v) for (table, _), v in held.items()}
         for k in move:
-            merged = main.get(k, -1)   # a name of ours that main has by now takes the number it has there
+            merged = main.get(k, -1)   # a name of ours that main has too takes the number it has there
             new = merged if 0 <= merged <= limit(k[0]) and (k[0], merged) not in kept else place(*k, reserved, taken.get(k[0], ()))
             taken.setdefault(k[0], set()).add(new)
             plan[k] = (value(entries[k]), new, "clash")

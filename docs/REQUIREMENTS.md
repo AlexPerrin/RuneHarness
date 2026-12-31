@@ -73,7 +73,7 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   remaining deviation is named with its reason in docs/ARCHITECTURE.md; Privacy outranks the reference.
 - **H9** No one writes a custom id: a new name is numbered by the merge, and a landing gives one that clashes, or exceeds
   the client's limit, a free one, with no dev run: the name
-  upstream `main` holds keeps its id, else the name already live. Saves key ids by name, so
+  upstream `main` holds, as far as the merge has it, keeps its id, else the name already live. Saves key ids by name, so
   none is lost. A number is one that
   neither upstream's contributors nor the cache's growth reach. A package numbers what it adds itself, waits for no landing for it, and
   when upstream `main` takes one of its numbers its next step is a run.

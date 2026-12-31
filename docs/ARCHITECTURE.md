@@ -202,7 +202,8 @@ flowchart LR
   whether its change goes upstream. A landing's worktree is made afresh, so a cached pass has no classes: `state/ok/fork/<tree>-held-<tip>`
   says they were read, and without it the check runs again. What it cannot see is in `tracks/fork/track.md`.
 - **Custom ids** (a repo with `gamevals`): a dev writes a new name with `-1` and the merge numbers it. Of two names with one
-  id, upstream main's keeps it, else the live one. Each id given is from the middle half of what the cache leaves free in its
+  id, upstream main's keeps it, else the live one. What upstream main numbers is read at its newest commit that the merge holds
+  (`ids.held_of_main`), never at its tip, so the same merge is the same tree; what its later commits number is settled when they are merged. Each id given is from the middle half of what the cache leaves free in its
   table (`ids.place`): above `max-ids.toml`'s, at most 65534, an area's at most 32766 (the engine's limit). Upstream's own tool, and so everyone there, counts down from the
   top, a quarter of the table away, and the cache grows from below into another quarter. The name alone gives the row its number is the first free one of, so a name has
   one number on live and in every package wherever that is free. A `gamevals.toml` or `.rscm` both sides changed is merged by name

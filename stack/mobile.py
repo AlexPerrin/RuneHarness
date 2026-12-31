@@ -41,14 +41,13 @@ from windows import SYS, Look, windows  # noqa: E402
 
 SDK = os.environ.get("ANDROID_SDK", "/mnt/c/Users/Alex/AppData/Local/Android/Sdk")
 ADB, PS = f"{SDK}/platform-tools/adb.exe", f"{SYS}/WindowsPowerShell/v1.0/powershell.exe"
-ROOT = os.path.dirname(HERE)
-BUILD = os.environ.get("CLIENT_BUILD", os.path.join(ROOT, "state", "client"))   # the live client's: client.apk, devtools.jar
+BUILD = os.environ.get("CLIENT_BUILD", os.path.join(store.STATE, "client"))   # the live client's: client.apk, devtools.jar
 PLUGINS = [os.path.expanduser(f"~/osrs-plugins-reverse/re/host/plugins/{p}.jar") for p in ("grounditems", "opponentinfo", "quest-helper")]
 AVDS = os.environ.get("ANDROID_AVD_HOME", "/mnt/c/Users/Alex/.android/avd")
 TEMPS = os.path.join(os.path.dirname(AVDS), "hd-temp")   # <port>/: what the emulator there writes, gigabytes; one that is killed deletes none of it
 # GuestAngle: the game draws a black scene on the emulator's own GLES above API 35; without VulkanSnapshots no snapshot of it is saved
 DRAWN = ["-lowram", "-no-boot-anim", "-gpu", "host", "-feature", "GuestAngle,VulkanSnapshots"]
-ONE_PHONE = os.path.expanduser("~/RuneHarness/state/emulator-port.lock")   # one phone at a time on this machine, whichever harness starts it
+ONE_PHONE = os.path.join(os.environ.get("HD_STATE") or os.path.expanduser("~/RuneHarness/state"), "emulator-port.lock")   # one phone at a time on this machine, whichever harness starts it: HD_STATE is a test's
 PKG = "com.jagex.oldscape.android"
 FILES = f"/sdcard/Android/data/{PKG}/files/plugins"
 ALLOWED = ("api.runelite.net", "static.runelite.net")   # stack/allow.py's

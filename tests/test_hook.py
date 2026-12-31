@@ -127,13 +127,13 @@ class Hook(Sandbox):
         self.change("y")
         self.bash("python3 harness/hd.py show x code")
         for who, serial in (("x", "emulator-5554"), ("check-x", "emulator-5556"), ("y", "emulator-5558")):
-            d = self.d / "stack/try" / f"mobile-{who}"
+            d = self.d / "state/stack/try" / f"mobile-{who}"
             d.mkdir(parents=True)
             (d / "serial").write_text(serial + "\n")
         for name in ("a.lock", "try.lock", "z.turn", "try/mobile.log"):   # what else lies there
-            (self.d / "stack" / name).write_text("emulator-5554\n")
-        (self.d / "stack/try/mobile-gone").mkdir()
-        (self.d / "stack/try/mobile-gone/serial").symlink_to("removed")   # listed, and not there when it is read
+            (self.d / "state/stack" / name).write_text("emulator-5554\n")
+        (self.d / "state/stack/try/mobile-gone").mkdir()
+        (self.d / "state/stack/try/mobile-gone/serial").symlink_to("removed")   # listed, and not there when it is read
         self.assertEqual(self.bash("adb -s emulator-5554 shell ls; adb -s emulator-5556 logcat -d"), "")
         self.assertIn("emulator-5558 is the mobile of y", self.bash("adb -s emulator-5558 shell ls"))
         for server in json.loads((ROOT / ".mcp.json").read_text())["mcpServers"]:
@@ -141,8 +141,8 @@ class Hook(Sandbox):
         self.change("x-two")
         for at, serial in (("y/mobile", 5562), ("x-two/mobile", 5564), ("x-two-b/mobile", 5566), ("x/mobile", 5568), ("x-second/mobile", 5570),
                            ("land-x/mobile", 5572), ("try/mobile-x-control", 5574)):   # started on the server of a change, and as one
-            (self.d / "stack" / at).mkdir(parents=True)
-            (self.d / "stack" / at / "serial").write_text(f"emulator-{serial}\n")
+            (self.d / "state/stack" / at).mkdir(parents=True)
+            (self.d / "state/stack" / at / "serial").write_text(f"emulator-{serial}\n")
         for serial, whose in ((5554, ""), (5556, ""), (5558, "y"), (5562, "y"), (5564, "x-two"), (5566, "x-two"), (5568, ""), (5570, ""), (5572, ""), (5574, "")):
             with self.subTest(serial):
                 out = self.hook("PreToolUse", tool_name="mcp__osrs-devtools-mobile__observe", tool_input={"serial": f"emulator-{serial}"})

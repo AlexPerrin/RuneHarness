@@ -221,7 +221,7 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
             t[p["slug"]] = {"tag": feature.removeprefix("release/"), "title": title.removeprefix("# ").strip(), "notes": notes.lstrip("\n")}
             if not title.startswith("# ") or not p.get("assets"):
                 raise SystemExit(f"hd card: {p['slug']} needs release-notes.md, its first line `# <the title>`, and the files to attach in evidence/{p['slug']}/assets/")
-            played = os.path.join(os.environ.get("HD_STACK") or os.path.join(ROOT, "state", "stack"), "release-replayed")
+            played = os.path.join(STATE, "stack", "release-replayed")
             for a in p["assets"]:   # the APK a release attaches is the one that was installed, restarted and installed over itself
                 if a["path"].endswith(".apk") and a["sha256"] not in (open(played).read().split() if os.path.exists(played) else ()):
                     raise SystemExit(f"hd card: {os.path.basename(a['path'])} of {p['slug']} has not passed the release replay: land.py {p['slug']} --check")

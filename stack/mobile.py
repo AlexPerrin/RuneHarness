@@ -101,7 +101,7 @@ def resolver(d: str) -> str:
     log = open(f"{d}/relay.log", "w")
     p = subprocess.Popen([PS, "-NoProfile", "-NonInteractive", "-EncodedCommand", code], cwd="/mnt/c", stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                          start_new_session=True, env={**os.environ, "ALLOW_DNS": dns, "WSLENV": ":".join(filter(None, [os.environ.get("WSLENV"), "ALLOW_DNS"]))})
-    look = Look(p)
+    look = Look(p.args, p.kill)
     while "listening" not in read(d, "relay.log"):
         if p.poll() is not None or look.lost():
             raise Failed(f"the DNS relay did not bind {dns}: {read(d, 'relay.log')[:300]}")
@@ -260,6 +260,11 @@ def listens(d: str, starts) -> str:
     return pid
 
 
+def launched(d: str, pid: int) -> Look:
+    """Whether Windows has that phone's emulator, whose launcher that is."""
+    return Look([f"{SDK}/emulator/emulator.exe", "-port", read(d, "serial")[9:]], lambda: os.kill(pid, 9))
+
+
 def emulator(d: str, dns: str, avd: str, lock, *flags):
     """An emulator of that phone, booted: its adb. Its launcher inherits the lock and ends with it, so the lock is held as long as it runs."""
     busy = listening()
@@ -278,7 +283,7 @@ def emulator(d: str, dns: str, avd: str, lock, *flags):
         p = subprocess.Popen([f"{SDK}/emulator/emulator.exe", "-avd", avd, *flags, *DRAWN, "-port", str(port), "-dns-server", dns],
                              cwd="/mnt/c", stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, env=env, pass_fds=[lock.fileno()])
     open(f"{d}/launcher", "w").write(f"{p.pid} {store.pid_start(p.pid)}")
-    look = Look(p)
+    look = launched(d, p.pid)
     if not listens(d, lambda: p.poll() is None and not look.lost()):
         raise Failed(f"the emulator did not start: {read(d, 'emulator.log')[-300:]}")
     adb = mobile_login.device(f"emulator-{port}")
@@ -384,7 +389,8 @@ def up() -> tuple:
 
 def end(d: str) -> None:
     """Its emulator while it still holds its port, one that a killed start left booting too, and its relay."""
-    serial, pid = read(d, "serial"), listens(d, lambda: read(d, "launcher") and alive(d))
+    serial, look = read(d, "serial"), launched(d, int(read(d, "launcher").split(" ")[0] or 0))
+    pid = listens(d, lambda: read(d, "launcher") and alive(d) and not look.lost())   # what a killed start launched, Windows may never run
     if pid and holder(serial[9:]) == pid:
         kill(pid, "qemu-system-x86_64.exe")
         kill(pid, "qemu-system-x86_64-headless.exe")

@@ -41,7 +41,7 @@ def ran(*a, works: bool = False) -> subprocess.CompletedProcess:
         p = subprocess.Popen(a, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
         launched.append(p)
         threading.Thread(target=ends, args=(p,), daemon=True).start()
-        return Look(p, works)
+        return Look(a, p.kill, works)
     look = launch()
     try:
         while True:
@@ -78,17 +78,17 @@ class Look:
     """Whether Windows has lost a launch, asked as often as one likes: two looks LOOK s apart found no process of it or, of one that works, the same ones
     and no work done. Its launcher is then killed. works: False of one that runs on, as a client does."""
 
-    def __init__(self, p: subprocess.Popen, works: bool = False):
-        self.p, self.works, self.last, self.at = p, works, None, time.monotonic()
+    def __init__(self, a: list, kill, works: bool = False):
+        self.a, self.kill, self.works, self.last, self.at = a, kill, works, None, time.monotonic()
 
     def lost(self) -> bool:
         if time.monotonic() - self.at < LOOK:
             return False
-        last, now, since = self.last, seen(self.p.args), self.at
+        last, now, since = self.last, seen(self.a), self.at
         self.last, self.at = now, time.monotonic()
         idle = last is not None and now.keys() == last.keys() and all(
             now[p][1] == last[p][1] and now[p][0] - last[p][0] < IDLE * (self.at - since) for p in now)
         if not idle or now and not self.works:
             return False
-        self.p.kill()
+        self.kill()
         return True

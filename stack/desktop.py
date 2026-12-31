@@ -325,7 +325,7 @@ def launch(name, n, d, named, state, on, classpath, agent, account, session, cha
         if p is None:
             with open(log, "w") as out:
                 p = subprocess.Popen(argv, cwd=d, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
-            look = Look(p)
+            look = Look(argv, p.kill)
         time.sleep(2)
     keep(home)
 

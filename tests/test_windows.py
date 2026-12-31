@@ -10,7 +10,9 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "harness"), os.path.join(ROOT, "stack")]
 import desktop  # noqa: E402
+import mobile  # noqa: E402
 import mobile_login  # noqa: E402
+import store  # noqa: E402
 import windows  # noqa: E402
 
 
@@ -87,13 +89,22 @@ class Windows(unittest.TestCase):
         for rows, lost in ((), True), (("7 5 2 java.exe -Dm=1",), False):   # one that runs may do nothing for a while
             self.shows(*rows)
             p = subprocess.Popen([self.program("java.exe", "exec sleep 600"), "-Dm=1", "a name with spaces"])
-            look, end, got = windows.Look(p), time.monotonic() + 1.5, False
+            look, end, got = windows.Look(p.args, p.kill), time.monotonic() + 1.5, False
             while not got and time.monotonic() < end:
                 got = look.lost()
                 time.sleep(.05)
             self.assertEqual((lost, lost), (got, got and p.wait(10) != 0))
             p.kill()
             p.wait()
+
+    def test_a_phone_whose_start_was_killed_before_windows_ran_it_is_stopped(self):
+        p = subprocess.Popen([self.program("emulator.exe", "exec sleep 600")])
+        for f, text in {"serial": "emulator-5560", "launcher": f"{p.pid} {store.pid_start(p.pid)}", "emulator.pid": ""}.items():
+            with open(f"{self.d}/{f}", "w") as to:
+                to.write(text)
+        with mock.patch.object(mobile, "holder", return_value=""):
+            mobile.end(self.d)
+        self.assertEqual(-9, p.wait(10))
 
     def test_an_adb_that_hangs_ends_as_the_hosts(self):
         with mock.patch.object(mobile_login, "ADB", self.program("adb.exe", "exec sleep 600")):

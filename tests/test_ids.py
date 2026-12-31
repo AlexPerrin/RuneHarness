@@ -159,6 +159,34 @@ class Merged(unittest.TestCase):
         self.assertEqual([re.findall(r"mine = (\d+)", t) for t in text], [["65533"], ["65533"]])
         self.assertEqual(moved, {})
 
+    def moving_main(self, main):
+        """One merge numbered with main where the merge has it, then with tips past it: one that drops a name over the limit, one
+        that gives numbers of ours to other names, one that has names of ours at other numbers."""
+        varps = lambda **names: "[gamevals.varp]\n" + "".join(f"{n} = {v}\n" for n, v in names.items())
+        self.write(varps(old=65534, over=65574), "over the limit")
+        new, theirs = ids.place("varp", "later", {"varp": 100}), dict(old=65534, over=65574, theirs=65532)
+        moved = self.renumbered(varps(old=65534, over=65574, mine=65533, later=-1), varps(**theirs), main=main)
+        self.assertEqual(moved, {("varp", "later"): (-1, new)})
+        merged = (Path(self.d) / self.FILE).read_text()
+        for tip in (dict(old=65534), {**theirs, "clash": 65533, "taken": new}, {**theirs, "mine": 40000, "later": 40001}):
+            with self.subTest(tip=tip):
+                self.git("reset", "-q", "--hard", "main")
+                self.git("checkout", "-q", "-B", "tip", main)
+                self.write(varps(**tip), "main moves on")
+                self.git("checkout", "-q", "main")
+                land.merge(self.d, "theirs", gamevals=True)
+
+                class Repo:
+                    path, base = self.d, "tip"
+                self.assertEqual(ids.renumber(Repo, self.d, "main", RuntimeError), moved)
+                self.assertEqual((Path(self.d) / self.FILE).read_text(), merged)
+
+    def test_a_merge_of_main_is_numbered_the_same_wherever_its_tip_is(self):
+        self.moving_main("theirs")
+
+    def test_a_branch_that_brings_nothing_of_main_is_numbered_by_what_live_has_of_it(self):
+        self.moving_main("base")
+
     def test_an_area_is_numbered_within_the_engines_limit(self):
         moved = self.renumbered("[gamevals.varp]\nold = 65534\n\n[gamevals.area]\nlive = 32766\n",
                                 "[gamevals.varp]\nold = 65534\nv = -1\n\n[gamevals.area]\nclash = 32766\nfar = 65534\nnew = -1\n")

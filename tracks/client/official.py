@@ -102,6 +102,18 @@ def archive(repo: Path) -> tuple:
     return build, f"{', '.join(sorted(names))} archived in {target}, Jagex-signed"
 
 
+def link(repo: Path) -> None:
+    """re/<build>/, where store.sha256 names the pair, links the APKs of every build archived."""
+    for base in repo.glob("*/base.apk"):
+        if not (build := version(base)):
+            continue
+        links = repo / "re" / build
+        links.mkdir(parents=True, exist_ok=True)
+        for apk in base.parent.glob("*.apk"):
+            if not os.path.lexists(links / apk.name):
+                os.symlink(os.path.relpath(apk, links), links / apk.name)
+
+
 def page() -> str:
     """Play's public page of the app. Tests replace it."""
     with urllib.request.urlopen(urllib.request.Request(PAGE, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
@@ -141,10 +153,7 @@ def key(build: str) -> tuple:
 
 def live(repo) -> str:
     """The official build live is made from."""
-    r = subprocess.run(repo.build, shell=True, cwd=repo.path, capture_output=True, text=True, env={**os.environ, "HD_LIVE": facts.live_commit(repo)})
-    if r.returncode or not re.fullmatch(r"\d+\.\d+", r.stdout.strip()):
-        raise SystemExit(f"hd.yaml's `build` of {repo.key} prints no build: {(r.stdout + r.stderr).strip()[-200:]}")
-    return r.stdout.strip()
+    return facts.official(repo, facts.live_commit(repo))
 
 
 def port(build: str) -> str:
@@ -198,15 +207,9 @@ def main() -> int:
     repo = Path(cfg.repos["client"].path)
     build, said = archive(repo)
     print(f"{build}: {said}" if build else said)
-    if build:
-        links = repo / "re" / build   # where store.sha256 names the pair
-        links.mkdir(parents=True, exist_ok=True)
-        there = next(p.parent for p in repo.glob("*/base.apk") if version(p) == build)
-        for apk in there.glob("*.apk"):
-            if not os.path.lexists(links / apk.name):
-                os.symlink(os.path.relpath(apk, links), links / apk.name)
-        if new(cfg, build):
-            file(cfg, build)
+    link(repo)
+    if build and new(cfg, build):
+        file(cfg, build)
     row = today()
     if row["build"] and new(cfg, row["build"]):   # what the page names is still not filed
         keep({**row, "why": said if not build else f"Play gave {build}"})

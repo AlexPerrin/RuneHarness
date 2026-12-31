@@ -160,8 +160,8 @@ what the app asks the network for. A client change that cannot be shown without 
 ### A client release
 
 A release is the client's package: the landed changes that name it, `feature: release/<OSRS build>-v<n>`. A new official build on Google Play is a
-line of `hd`, whose command archives it and files its port with that feature; a later release of the same build is named by a change that asks for it. Once they are live
-`land.py <package> --check` takes the live commit, writes the notes from every change landed since the last release, builds the files with `./check --release`, and runs
+line of `hd`, whose command archives it and files its port with that feature; a later release of the same build is named by a change that asks for it, and a release of an older build by its port, which is never live. Once they are live, or that port's own check has passed,
+`land.py <package> --check` takes the live commit, or the port's head, writes the notes from every change landed since the release before it, builds the files with `./check --release`, and runs
 `stack/client_replay.py <server> --release` (a new install, a start after a force-stop, an install over itself, the network,
 the log). A package's criteria are standing and of its texts alone: a qa run judges the notes against the commit. `hd card` then shows the tag, the notes and each file by its sha256; after
 the user's approval `hd publish` pushes the tag, opens a draft, attaches the files and releases it.

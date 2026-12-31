@@ -43,8 +43,8 @@ class Repo:
     base: str            # its main as upstream has it: a package starts there, a change where live has merged it (start)
     prefix: str = "dev"
     upstream: str = ""   # owner/name on GitHub, where a feature's PR goes
-    releases: tuple = ()   # its upstream takes a feature as a release of the live commit, not as a PR: (file of the tree its check left, the name it is attached under)
-    build: str = ""      # prints the official build that $HD_LIVE is made from: a release is named by it
+    releases: tuple = ()   # its upstream takes a feature as a release, not as a PR: (file of the tree its check left, the name it is attached under)
+    build: str = ""      # prints the official build that the commit $HD_LIVE is made from: a release is named by it
     news: str = ""       # makes a change of what is new outside; with --due it says what that is, or nothing
     pins: tuple = ()
     check: str = "./check"   # run in the merged tree
@@ -147,7 +147,7 @@ STANDING = {   # a package's criteria (the pr-text skill): none is written, none
            {"id": "reviewed", "text": "its data and its tests answer the questions of harness/brief/judge.md on what upstream's reviews find", "source": "upstream's AGENTS.md and its reviews",
             "judged": "whether data is already elsewhere, and what a test would miss, takes a reader of both"}],
     "release": [{"id": "notes-needs", "text": "the notes say what the release needs to run", "source": "the release's files", "judged": TEXT},
-                {"id": "notes-changes", "text": "the notes name what changed for who uses it since the last release, and nothing that is not in the commit", "source": "git log --first-parent from the last release's tag to the head", "judged": TEXT}]}
+                {"id": "notes-changes", "text": "the notes name what changed for who uses it since the release before it, and nothing that is not in the commit", "source": "git log --first-parent from the release before it to the head", "judged": TEXT}]}
 FIELDS = {"track", "priority", "deps", "feature", "goal", "hold", "closed", "units", "refused_by", "replaced"}
 
 
@@ -335,10 +335,15 @@ def scenarios(plays) -> str:
     return "-" + hashlib.sha1(json.dumps(plays, sort_keys=True).encode()).hexdigest()[:12]
 
 
+def stands_by(c: Change) -> str:
+    """What `passed` calls the check of a head as it is: a release's package, a port's with its scenarios, a PR's package."""
+    return PLAYED if c.members and c.repo.releases else ALONE if c.members else f"{ALONE}-{c.criteria_digest}"
+
+
 def stood(c: Change) -> bool:
-    """The head of a PR's package passed on its own, as upstream will have it; a release's was built and played, and its files are kept."""
-    return bool(at := tip(c)) and all(map(os.path.exists, (passed(c.repo, git(c.repo.path, "rev-parse", f"{at}^{{tree}}"), PLAYED if c.repo.releases else ALONE),
-                                                           *(os.path.join(assets(c), name) for name in attached(c)))))
+    """The head of a PR's package, or a port's (never_lands), passed on its own; a release's was built and played, and its files are kept."""
+    return bool(at := tip(c)) and all(map(os.path.exists, (passed(c.repo, git(c.repo.path, "rev-parse", f"{at}^{{tree}}"), stands_by(c)),
+                                                           *(os.path.join(assets(c), name) for name in attached(c) if c.members))))
 
 
 def tag(c: Change) -> str:
@@ -356,9 +361,54 @@ def attached(c: Change) -> dict:
     return {name.format(tag=tag(c)): f for f, name in c.repo.releases}
 
 
-def last_release(c: Change, head: str) -> str:
-    """The tag of the last release a commit holds before this one, or ''."""
-    return git(c.repo.path, "describe", "--tags", "--abbrev=0", f"--exclude={tag(c)}", head, ok=(0, 128))
+def numbered(tag: str) -> tuple:
+    """A release's place in their order, by its tag <OSRS build>-v<n>: (243, 3, 1). () for any other."""
+    m = re.fullmatch(r"(\d+)\.(\d+)-v(\d+)", tag)
+    return tuple(map(int, m.groups())) if m else ()
+
+
+def last_release(cfg: Config, all: dict, c: Change, head: str) -> tuple:
+    """(tag, commit) of the release before this one, published or only made; where there is none, the last one its head holds that was named otherwise, or ('', '')."""
+    made = {t: t for t in git(c.repo.path, "tag").split()}
+    made = {**{tag(p): at for p in packages(cfg, all).values() if p.repo == c.repo and (at := tip(p))}, **made}
+    if before := max((t for t in made if () < numbered(t) < numbered(tag(c))), key=numbered, default=""):
+        return before, made[before]
+    return (git(c.repo.path, "describe", "--tags", "--abbrev=0", "--exclude=[0-9]*", head, ok=(0, 128)),) * 2
+
+
+@functools.lru_cache(maxsize=None)
+def official(repo: Repo, commit: str) -> str:
+    """The official build a commit is made from, as the repo's `build` prints it."""
+    r = subprocess.run(["sh", "-c", repo.build], cwd=repo.path, capture_output=True, text=True, env={**os.environ, "HD_LIVE": commit})
+    if r.returncode or not re.fullmatch(r"\d+\.\d+", r.stdout.strip()):
+        raise GitError(f"hd.yaml's `build` of {repo.key} prints no build of {commit[:9]}: {(r.stdout + r.stderr).strip()[-200:]}")
+    return r.stdout.strip()
+
+
+def older(repo: Repo, build: str, live: str) -> bool:
+    """That official build is older than the one live is made from."""
+    return tuple(map(int, build.split("."))) < tuple(map(int, official(repo, live).split(".")))
+
+
+def never_lands(c: Change) -> bool:
+    """A port to an older official build than live's: its feature names that build's release, which is made of its branch's head. One that landed while that build was live's is none."""
+    return (bool(c.repo.build and c.repo.releases and not c.members and numbered(tag(c))) and older(c.repo, tag(c).partition("-")[0], live := live_commit(c.repo))
+            and c.slug not in landings(c.repo, live))
+
+
+def released(c: Change) -> bool:
+    """A port that never lands is over once its release is published: `hd publish` leaves the tag here too."""
+    return never_lands(c) and bool(git(c.repo.path, "tag", "-l", tag(c)))
+
+
+def port(all: dict, c: Change):
+    """The member whose head a release is made of, or None: it is made of live."""
+    return next((all[m] for m in reversed(c.members) if never_lands(all[m])), None)
+
+
+def waits(cfg: Config, all: dict, c: Change) -> list:
+    """The members a package waits for: each to land, or, of one that never does, for its own check to have passed."""
+    return [m for m in c.members if not landing(cfg, all[m]) and not (never_lands(all[m]) and next_step(cfg, all, all[m]).kind == "done")]
 
 
 def definition(cfg: Config, repo: Repo) -> dict:
@@ -533,7 +583,7 @@ def unpicked(repo: Repo, landed: str, head: str) -> tuple:
 def amended(cfg: Config, all: dict, c: Change) -> str:
     """The change's commits whose name its package's head has on another patch, or ''. Amending keeps the name, so landed as they are
     they would pass for picked; dated anew they are commits the package lacks."""
-    heads = [h for p in packages(cfg, all).values() if c.slug in p.members and (h := tip(p))]
+    heads = [h for p in packages(cfg, all).values() if c.slug in p.members and not p.repo.releases and (h := tip(p))]   # a release holds no pick
     return ", ".join(dict.fromkeys(name for h in heads for picks in [{who for _, who, _ in named(c.repo, h)}]
                                    for sha, who, name in named(c.repo, tip(c), f"^{c.repo.base}", f"^{c.repo.live_ref}", f"^{h}")
                                    if who in picks and not there(c.repo, sha, h)))
@@ -581,7 +631,8 @@ def lacks(cfg: Config, all: dict, c: Change) -> str:
     of an open PR beneath is taken with what else it lacks, never alone by a head that is published (keeps)."""
     head = tip(c)
     if c.repo.releases:
-        return ", ".join(m for m in c.members if not head or m not in landings(c.repo, head))
+        made_of = port(all, c)
+        return ", ".join(m for m in c.members if not head or not (head == tip(made_of) if all[m] == made_of else is_ancestor(c.repo, tip(all[m]), head) if never_lands(all[m]) else m in landings(c.repo, head)))
     picks = {m: unpicked(c.repo, sha, head) for m in c.members if head and (sha := landing(cfg, all[m]))}
     left = [f"{m} ({', '.join(names)})" for m, names in picks.items() if names]
     on = beneath(cfg, all, c) if head else []
@@ -711,6 +762,11 @@ def unmet(cfg: Config, all: dict, c: Change) -> str:
             return f"dep {d} has no folder"
         if dep.closed:
             continue
+        if never_lands(dep):
+            made = next(p for p in packages(cfg, all).values() if d in p.members)
+            if not (v := current_verdict(made)) or not v.data["ok"] or v.commit != tip(dep):
+                return f"the release of dep {d} has not passed its judge"
+            continue
         sha = landing(cfg, dep)
         if not sha:
             return f"dep {d} has not landed"
@@ -825,8 +881,8 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
         return Step("done", f"replaced by {', '.join(c.replaced)}")
     if asked:   # before all else it waits for: someone can act on it now, and its run may be waiting
         return Step("wait", asked)
-    if c.members and not c.replaced and (left := [m for m in c.members if not landing(cfg, all[m])]):
-        return Step("wait", f"members not landed: {', '.join(left)}")
+    if c.members and not c.replaced and (left := waits(cfg, all, c)):
+        return Step("wait", "members not landed: " + ", ".join(m + ", which its release is made of: not checked yet" * never_lands(all[m]) for m in left))
     if why := c.hold and f"held: {c.hold}" or unmet(cfg, all, c):
         return Step("wait", why)
     if c.replaced:   # nothing to build or judge: its card is the comment, written from the parts, and the close
@@ -849,16 +905,18 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
         if (pull(c) or {}).get("merged_at"):
             return Step("done", f"{tag(c)} is released")
         if not at or not r or r.commit != at or lacks(cfg, all, c):
-            return Step("check", f"{tag(c)} is due: made of live, built and played, its notes written")
+            return Step("check", f"{tag(c)} is due: made of {made_of.slug if (made_of := port(all, c)) else 'live'}, built and played, its notes written")
     if not at or not r or r.commit != at:
         return Step("run", f"{c.branch} is not marked ready" if at else "no code", "dev", "code")
     if left := lacks(cfg, all, c):   # a member landed, or what it builds on moved, since the mark: no build, judge or card of a head without it
         return Step("run", f"{at[:7]} lacks {left}", "dev", "code")
     if c.members and c.repo.gamevals and (gone := lost(cfg, all, c)):   # its PR's own check says it only when it runs again
         return Step("run", f"{at[:7]}: upstream main now gives its numbers to other names: {', '.join(gone)}. `hd ready` moves them", "dev", "code")
-    v = current_verdict(c)
-    if c.members and not (v and not v.data["ok"]) and not stood(c):   # before its judge, who reads its texts by it
-        return Step("check", f"ready at {at[:7]}: " + ("its files are not built and played" if c.repo.releases else "that head has not passed alone on upstream main"))
+    v, alone = current_verdict(c), never_lands(c)
+    if (c.members or alone) and not (v and not v.data["ok"]) and not stood(c):   # before its judge, who reads its texts by it
+        return Step("check", f"ready at {at[:7]}: " + ("that head never lands, and is not built and played as it is" if alone else "its files are not built and played" if c.repo.releases else "that head has not passed alone on upstream main"))
+    if alone and (v and v.data["ok"] or not v and not judged(c)):
+        return Step("done", f"{tag(c)} is made of it: live has a newer official build")
     if not v and not c.members and not judged(c):
         return Step("land", f"ready at {at[:7]}, nothing to judge: its check and its scenarios decide")
     if not v:

@@ -91,11 +91,12 @@ def desktops(runs: list) -> dict:
 
 def named(runs: list) -> set:
     """The trees whose images and clientscripts something may still ask for: a container's, running or not; live's; the last one checked of each
-    change that is open or has a live run, a library's being the server's that was built with it. A process that uses one holds it (room.hold)."""
+    change that is open or has a live run; a kept revision's (server.REVISION); a library's being the server's that was built with it. A process that uses one holds it (room.hold)."""
     cfg = facts.config()
     servers = [r for r in cfg.repos.values() if r.server and not r.locked_in]
     out = {x for row in server.sh("docker", "ps", "-a", "--format", '{{.Image}}|{{.Label "hd.tree"}}').splitlines() for x in (row.split("|")[0].split(":")[-1], row.split("|")[1])}
     out |= {facts.git(r.path, "rev-parse", "--verify", f"{r.live_ref}^{{tree}}") for r in servers}
+    out |= {facts.git(r.path, "rev-parse", f"{at}^{{tree}}") for r in servers for _, _, at in facts.refs(r, server.REVISION)}
     last = {}
     with open(os.path.join(store.STATE, "steps.jsonl")) as f:   # not there: nothing says what was checked, and nothing goes
         for s in map(json.loads, f):
@@ -158,18 +159,18 @@ def work(w: str) -> str:
 
 
 def unpushed(path: str, at: str) -> str:
-    new = facts.git(path, "rev-list", "--abbrev-commit", at, "--not", "--remotes").split()
+    new = facts.git(path, "rev-list", "--abbrev-commit", at, "--not", "--remotes", "--tags").split()
     return f"unpushed: {new[0]}" + (f" and {len(new) - 1} more" if new[1:] else "") if new else ""
 
 
 def worktrees(runs: list) -> list:
-    """A line for each worktree and branch of a landed or closed change with no live run: gone, or why it stays. land.py's say what
+    """A line for each worktree and branch of a landed, released or closed change with no live run: gone, or why it stays. land.py's say what
     they are made of and hold no work (land.drop); a dev's is <slug>, and git itself refuses to remove one that changed meanwhile.
     Any other is a person's."""
     cfg, out, alive = facts.config(), [], {r["change"] for r in runs}
     every = facts.changes(cfg)
     known = {*every, *facts.packages(cfg, every)}   # a package is gone with its last open member
-    done = {s: c for s, c in every.items() if s not in alive and (c.closed or facts.landing(cfg, c))}
+    done = {s: c for s, c in every.items() if s not in alive and (c.closed or facts.landing(cfg, c) or facts.released(c))}
 
     def over(what: str) -> bool:
         key, _, at = what.partition(":")

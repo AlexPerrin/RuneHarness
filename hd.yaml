@@ -17,7 +17,7 @@ repos:
     news: python3 tracks/client/official.py   # a new official build on Google Play
     check: KEY_PAIR="$HD_ROOT/state/key" ./check   # the live server's key pair, which the APK carries
     built: [build/check/client.apk, build/check/devtools.jar, build/check/devtools-desktop.jar]
-    replay: python3 "$HD_ROOT/stack/client_replay.py" live   # on the test server that runs, with a mobile of its own
+    replay: python3 "$HD_ROOT/stack/client_replay.py" live   # on the test server that runs, or one of the revision of its build, with a mobile of its own
     deploy: for f in "$HD_BUILT"/*; do cp "$f" state/client/new && mv state/client/new "state/client/${f##*/}" || exit 1; done; echo "$HD_LIVE" > state/client/commit   # what the mobiles and desktops of every server start
     running: cat state/client/commit
     define: python3 "$HD_ROOT/tracks/client/progress.py" . --units

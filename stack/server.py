@@ -357,18 +357,35 @@ def put_back(name: str) -> None:
     ready(name)
 
 
+def made(repo: str, commit: str, name: str) -> str:
+    """The tree of a commit of the server, its images made where they are not, in a worktree of that name which then goes."""
+    repo = os.path.expanduser(repo)
+    w = os.path.join(repo, ".worktrees", name)
+    sh("git", "-C", repo, "worktree", "remove", "--force", w, check=False)
+    sh("git", "-C", repo, "worktree", "add", "-q", "--detach", w, commit)
+    tree = built(w, commit)
+    sh("git", "-C", repo, "worktree", "remove", "--force", w)
+    return tree
+
+
+REVISION = "refs/heads/revision/"   # + a game revision the live server is no longer of: the commit of the server a client of that one is played on
+
+
+def of_revision(rev: str, name: str) -> str:
+    """The tree of the server of that revision, its images made."""
+    repo = next(r for r in facts.config().repos.values() if r.server and not r.locked_in)
+    if not (at := facts.git(repo.path, "rev-parse", "-q", "--verify", REVISION + rev, ok=(0, 1))):
+        raise Failed(f"no server of revision {rev}: live is of another, and {repo.path} has no branch {REVISION.removeprefix('refs/heads/')}{rev}")
+    return made(repo.path, at, name)
+
+
 def deploy(name: str, repo: str, commit: str, ports: list) -> None:
     if cut_short(name):
         with used(name, alone=True):
             put_back(name)
     if running(name) == commit and not behind(name):
         return
-    repo = os.path.expanduser(repo)
-    w = os.path.join(repo, ".worktrees", f"deploy-{name}")
-    sh("git", "-C", repo, "worktree", "remove", "--force", w, check=False)
-    sh("git", "-C", repo, "worktree", "add", "-q", "--detach", w, commit)
-    tree = built(w, commit)
-    sh("git", "-C", repo, "worktree", "remove", "--force", w)
+    tree = made(repo, commit, f"deploy-{name}")
     if running(name) != commit or outdated(name):
         with used(name, alone=True):   # only the restart waits for the replays on it: what it starts is built
             replace(name, tree, commit, ports)

@@ -31,6 +31,31 @@ class Thrown(unittest.TestCase):
         self.assertEqual(client_replay.thrown(LOG.splitlines()[0]), [])
 
 
+class Revision(unittest.TestCase):
+    def test_a_tree_of_another_revision_is_played_on_a_server_of_its_own_and_never_on_the_named_one(self):
+        def played(build, live="243", branch=True, code=0):
+            """(the exit code, the servers brought up, played on and gone)."""
+            did = []
+            def of_revision(rev, name):
+                if not branch:
+                    raise server.Failed(f"no server of revision {rev}")
+                return f"tree-{rev}"
+            with tempfile.TemporaryDirectory(prefix="check-") as d, contextlib.chdir(d), contextlib.redirect_stdout(io.StringIO()), \
+                    mock.patch.multiple(server, STATE=d, labels=lambda name: {"hd.revision": live} if live else {}, of_revision=of_revision,
+                                        up=lambda name, tree, owner: did.append(("up", name, tree, owner)), down=lambda name: did.append(("down", name))), \
+                    mock.patch.object(client_replay, "play", lambda name, slugs: did.append(("play", name, *slugs)) or code):
+                if build:
+                    Path("store.sha256").write_text(f"{'0' * 64}  {build}/base.apk\n{'1' * 64}  {build}/split_config.arm64_v8a.apk\n")
+                own = os.path.basename(d)
+                return client_replay.main("live", ["--release"]), [tuple("OWN" if x == own else x for x in step) for step in did]
+        live = [("play", "live", "--release")]
+        self.assertEqual(played("243.1"), (0, live))
+        self.assertEqual(played(""), (0, live))   # a tree that names no build
+        self.assertEqual(played("242.3", live=""), (0, live))   # no server there: play says so
+        self.assertEqual(played("242.3", code=1), (1, [("up", "OWN", "tree-242", os.getpid()), ("play", "OWN", "--release"), ("down", "OWN")]))
+        self.assertEqual(played("242.3", branch=False), (75, [("down", "OWN")]))
+
+
 class Released(unittest.TestCase):
     def test_a_release_must_start_again_and_install_over_itself_with_a_clean_log(self):
         sys.modules.setdefault("mobile", type(sys)("mobile")).PKG = "pkg"

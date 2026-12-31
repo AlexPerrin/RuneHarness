@@ -138,7 +138,7 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
 
 - **A1** Only a write to an OpenRune repo and a client release need the user. Each is one card in the driver's
   chat: every act in order, each exact text, the verdict, the evidence, and the three commands. A release's card names
-  the live commit, the tag (`<OSRS build>-v<n>`, counted per build; no version of our own), the notes and each attached file by
+  the commit it is made of, the tag (`<OSRS build>-v<n>`, counted per build; no version of our own), the notes and each attached file by
   its digest, and the publish attaches those files alone. A feature's card
   covers every sister PR (one per repo), and its one approval publishes them all; a member added or changed after a
   publish makes a new card whose one comment covers the net change: every push to an open PR has one, and a new PR none, its body says it all. An id on an open PR changes only by a card.
@@ -168,6 +168,9 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
 - **A7** A build Google Play serves and live is not made from leads, with nobody asking, to its archived APKs and a filed port, and a landed port to a
   release's card. Its notes, build and replay are a program's; only what the notes say to a reader is judged. A change that lands between two builds makes
   no release: one that should names it. Play's public page is read once a day, the user's account used for a download alone, and what fails is a line of `hd`.
+- **A8** A release is made of one commit, on a server of its build's revision, and says what changed since the release before it: the greatest smaller tag among those
+  published and made. The commit is live's; for an official build older than live's it is the head of the change that ports the client back to it, which never
+  lands, whatever its state and whoever asks. Releases are published in their order: none while an older one that has a card is not out.
 
 ## T. Tempo
 

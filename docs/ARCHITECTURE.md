@@ -82,16 +82,16 @@ flowchart TD
   W -->|no| C{agreed criteria?} -->|no| Q1[dev: criteria, then code]
   C -->|yes| R{ready mark at the tip?} -->|no| V1[dev]
   R -->|yes| M{a package whose head lacks a member's commit, or, unless it is published, the head it builds on, or whose own number upstream main took?} -->|yes| V1
-  M -->|no| P{a PR's package whose head has not passed alone, or a release not made, built and played?} -->|yes| K0[land.py --check]
+  M -->|no| P{a PR's package or a port to an older build whose head has not passed alone, or a release not made, built and played?} -->|yes| K0[land.py --check]
   K0 -->|refused| V1
   P -->|no| N{a judged criterion?} -->|no| L0[land.py]
   N -->|yes| J{a current verdict?} -->|no| Q2[qa judge]
   J -->|FAIL| V1
-  J -->|PASS| L{a package?} -->|no| LAND[land.py]
+  J -->|PASS| L{a package?} -->|no| LAND[land.py, or done for a port to an older build]
   L -->|yes| CARD[card]
 ```
 
-A dependency is met once it landed; for a change off the server, once the test server runs it. A library's change is live
+A dependency is met once it landed; for a change off the server, once the test server runs it; one that never lands, once its release has passed its judge. A library's change is live
 once staging's `stack.lock` holds it. A package is derived: the changes of one `feature:` on one repo, in dependency
 order; it waits for its members to land, and code it lacks is a new member (`hd new --blocks <package>` gives it the feature).
 A head that lacks a commit a landed member brought to live is its dev's, and `hd ready` refuses it (`facts.unpicked`): the head holds a commit when
@@ -241,7 +241,7 @@ Sweeps run one at a time. A server, with its desktops, or a mobile that a proces
 that process ends; one not held is asked again who owns it, under the lock, before it goes.
 
 A sweep also removes `server:<tree>`, `osrs-mcp:<tree>` and `state/clientscripts/<tree>/` of each tree that nothing names: no container, running or stopped; not live's
-tree; not the last tree `land.py --check` made of a change that is open or has a live run (`state/steps.jsonl`). It removes
+tree; not that of a branch `revision/<n>`; not the last tree `land.py --check` made of a change that is open or has a live run (`state/steps.jsonl`). It removes
 nothing when one of those cannot be read. A process holds the trees it uses until it ends (`room.hold`: a landing from its check to its
 deploy, `stack/server.py` before it looks for an image), and the sweep passes over a tree that is held; one it is removing is waited for, found gone, and
 packed again from its checkout, which is built first where nothing of it is left. Docker's build cache is Docker's own to collect: its rule keeps
@@ -347,7 +347,8 @@ What is of the world and of no player (a trap laid, a shop's stock, an item on t
 a server's restart ends it, 14 s more each time, so a scenario that leaves such a thing leaves it at a place of its own.
 
 `stack/client_replay.py <server> <slug>...` is the client's `replay` command: the APK its `./check` left in `build/check/`, on one
-more mobile of that server (`mobile.py start <server> as <who>`, an account new at each replay), which must install it, sign in and draw the
+more mobile of that server, or, where the tree's official build (`store.sha256`) is of another game revision, of a server of its own, up and gone with the replay: the
+branch `revision/<n>` of the server's repo (`server.of_revision`), whose images a sweep keeps while it is there; without that branch the replay could not run (`mobile.py start <server> as <who>`, an account new at each replay), which must install it, sign in and draw the
 game before any scenario plays, each further one after a `mobile.py again`; a crash of the app or an exception the plugin host caught in the device's log is a `FAIL client/exception`
 line (the log is `build/check/replay.logcat`); then the mobile is gone. A tree whose network inputs (`tools/patch_telemetry.py`,
 `tools/repack.sh`, `store.sha256`) no sample has passed is sampled as well (`stack/network.py`): every name the app's uid had
@@ -588,16 +589,22 @@ each feature named that builds on no other named one is open or merged (of all o
 for each of its PRs, one comment, written by the code from the parts, then the close. A part is its PR's title and number where that
 is open or merged, else as text the title in its `pr-title.txt`, or its members' titles while it has none. A part's PR that opens later makes another text, so another card.
 
-A repo with `releases` takes a feature as a release of its live commit. `hd` lists `land.py <package> --check` until its files are there (`land.release`): the package's branch is put at live,
-where it stays unless a member lands that it lacks; `release-notes.md` in its folder is written from `tracks/<repo>/release-notes.md` and the titles of the changes landed since the last
-release's tag, its first line the title; the repo's check runs with `--release` in a build slot, then its replay with `--release` (`stack/client_replay.py`: a new install, a start after a force-stop,
+A repo with `releases` takes a feature as a release, made of one commit: live's, or its port's head. `hd` lists `land.py <package> --check` until its files are there (`land.release`): the
+package's branch is put at that commit, where it stays unless a member lands that it lacks or the port's head moves; `release-notes.md` in its folder is written from
+`tracks/<repo>/release-notes.md`, the official build where it changed and the titles of the changes landed since the release before it, its first line the title; the repo's check runs with `--release` in a build slot, then its replay with `--release` (`stack/client_replay.py`: a new install, a start after a force-stop,
 an install over itself, its network sampled, its log clean), which records the APK's sha256; and each file `releases` names is kept in `evidence/<package>/assets/`. The ready mark is on that head. A
-refusal is its failed verdict: a dev files what mends it as a member. The judge reads the notes and makes of the titles what a user of the app reads.
+refusal is its failed verdict: a dev files what mends it as a member. The refusal of one made of a port is the port's, whose dev mends it there. The judge reads the notes and makes of the titles what a user of the app reads.
 The card names each file's sha256 and refuses an APK with no record; the publish pushes the tag, opens a draft, attaches the
 files, refusing one that is not the file the card named, and only then releases it. The tag is the feature's, `release/<OSRS build>-v<n>`: the build the
-repo's `build` prints of the head, and n the next for that build among the releases upstream holds; another is refused.
+repo's `build` prints of the head, and n the next for that build among the releases upstream holds; another is refused. The release before it (`facts.last_release`) is the greatest smaller tag among those published and those
+whose package has a head; where there is none, the last tag its head holds. `hd publish` refuses one while an older one that has a card is not published, and one published after a newer is
+not GitHub's Latest.
+
+A change whose feature is the release of an official build older than live's (`facts.never_lands`) never lands, whatever its state: `hd` lists no landing of it and `land.py` refuses it (`land.due`). As a
+name can be wrong, `land.land` also refuses any merge whose official build is older than live's, but a revert. `land.py <change> --check` checks its head as it is, nothing of live merged in: its
+`paths`, the repo's check, its scenarios (`land.alone`). Marked ready and passed, it is done, and its release is made of it. Once that is published its worktree goes. One that landed while its build was live's stays landed.
 
 A repo's `news` command makes changes of what is new outside: `hd` runs it with `--due` at each pass, and what that prints is the line `news`, the command the orchestrator runs. The client's is
 `tracks/client/official.py`. The build Play's public page names is read once a day into `state/play.json`; while it is newer than live's and no change is named `client-port-<build>`, the line stands,
-with why the last try failed. The command downloads what Play serves with the account, verifies Jagex's signature, moves it whole into the archive, never over a file there, and then files
+with why the last try failed. The command downloads what Play serves with the account, verifies Jagex's signature, moves it whole into the archive, never over a file there, links the APKs of every archived build into the client's store, and then files
 the port, whose feature is its release and which waits for an older port still open. Of a new major number the server's steps are `tracks/fork/track.md`'s, "A revision bump".

@@ -72,10 +72,12 @@ class Official(Sandbox):
     def test_killed_before_the_port_was_filed_it_is_filed_by_the_next(self):
         self.apk(self.client / "243.4", "243.4")
         before = (self.client / "243.4/base.apk").stat().st_ino
+        self.apk(self.client / "242", "242.3")   # archived under another name, and never linked
         self.assertIn("243.4", self.due())
         self.assertIn("already in", self.run_()[1])
         self.assertEqual((self.client / "243.4/base.apk").stat().st_ino, before)   # never replaced
         self.assertTrue((self.d / "changes/client-port-243.4").exists())
+        self.assertEqual({x.name: x.resolve() for x in (self.client / "re/242.3").iterdir()}, {x.name: x.resolve() for x in (self.client / "242").iterdir()})
 
     def test_a_new_revision_names_the_servers_steps_and_a_build_after_an_open_port_waits_for_it(self):
         self.run_()

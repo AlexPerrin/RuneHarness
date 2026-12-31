@@ -46,7 +46,7 @@ in one comment.
 ## reviewed
 The questions of `harness/brief/judge.md`, on the code and the tests of the diff.
 ## notes-needs, notes-changes (a release)
-The notes say what the release needs to run, and name what changed since the last release (the log `hd show` prints) and nothing that is not in the commit. A program wrote them, a change's
+The notes say what the release needs to run, and name what changed since the release before it (the log `hd show` prints) and nothing that is not in the commit. A program wrote them, a change's
 title a line: make of those what someone who plays on the app or writes a plugin for it reads, grouped, in plain words; what only our own tools and checks see is one line or none. Rewrite, then judge.
 
 A judge that finds a text alone wrong fixes the text in the package's folder and passes the row. What is wrong in the code fails it.

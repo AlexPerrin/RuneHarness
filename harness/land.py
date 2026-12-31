@@ -6,8 +6,9 @@ push. Nothing is live before the push, which git refuses if live moved. Killed a
                                         of upstream's formatting is committed on its branch first
                                         a merge that brings upstream main's commits to live replays every landed change's scenarios too
   land.py <package> --check             a PR's package: its head checked as it is, on upstream main and the PRs it builds on, nothing of live in it
-  land.py <release> --check             a release's package: made of live where it has no head or lacks a member, its notes with it, then
-                                        built, played as it is used, and its files kept for the card
+  land.py <port> --check                a client change whose release is of an older official build than live's, which never lands: its head as it is, its scenarios replayed
+  land.py <release> --check             a release's package: made of live, or of its port, where it has no head or lacks a member, its notes with it,
+                                        then built, played as it is used, and its files kept for the card
   land.py <change>... --premise         their scenarios on live with no code, on one server: is there anything to build?
   land.py --from <ref> --repo <repo>    a moved pin, or upstream main: no verdict; every landed change's scenarios replay
   land.py --revert <change> --why <w>   a closed change leaves live
@@ -287,6 +288,8 @@ def due(cfg, cs: list) -> str:
     """'' when landing is the step of every one of these changes, as hd derives it now; else whose is not. Asked before the
     wait for the repo's lock and again inside it: what another landing did meanwhile is a fact like any other."""
     fresh = facts.changes(cfg)
+    if never := [c.slug for c in cs if facts.never_lands(fresh[c.slug])]:
+        return f"{', '.join(never)}: of an older official build than live's, it never lands"
     steps = {c.slug: facts.next_step(cfg, fresh, fresh[c.slug]) for c in cs}
     if all(x.kind == "done" for x in steps.values()):
         return "live already"
@@ -332,10 +335,10 @@ def brought(cfg, repo, w: str, live: str) -> list:
     return [x for x in git(w, "merge-base", "--all", "HEAD", repo.base, ok=(0, 1)).split() if not facts.is_ancestor(repo, x, live)]
 
 
-def land(cfg, repo, name: str, made_of: list, build, slugs, check_only=False, of=(), first=lambda: None) -> str:
+def land(cfg, repo, name: str, made_of: list, build, slugs, check_only=False, of=(), first=lambda: None, back=False) -> str:
     """made_of: worktree()'s; build(worktree) makes the merge and returns its message; slugs(live): the changes whose scenarios replay, and with them
     every landed one's where the merge brings commits of upstream main, whatever branch they came by; first: what is
-    done once all passed, before the push."""
+    done once all passed, before the push; back: a revert, all that may put live on an older official build."""
     given = name
     if not check_only and not repo.drives:
         raise CouldNotRun(f"hd.yaml does not let this harness drive {repo.key}: another one does")
@@ -351,6 +354,8 @@ def land(cfg, repo, name: str, made_of: list, build, slugs, check_only=False, of
             if repo.gamevals:
                 ids.renumber(repo, w, live, CouldNotRun)
             commit(repo, w, message)
+            if repo.build and not back and facts.older(repo, build_of := facts.official(repo, git(w, "rev-parse", "HEAD")), live):
+                raise Refused([("release/older", f"the merge is of the official build {build_of}, older than live's -> a port to an older build is released from its branch: `feature: release/{build_of}-v<n>`")])
             replayed = slugs(live)
             if new := brought(cfg, repo, w, live):
                 replayed = sorted({*replayed, *landed(cfg, repo, live)})
@@ -460,11 +465,14 @@ def formatted(repo, w: str, at: str, settings: str, files: set) -> str:
 
 def scoped(w: str, c, at: str) -> None:
     """A criterion's paths are all the change may touch: refused on the merge just made, before it is committed."""
-    if allowed := [g for x in c.criteria for g in x.get("paths", ())]:
-        out = [f for f in sorted(names(w, "--cached", "HEAD") & own(w, c, at)) if not any(fnmatch.fnmatch(f, g) for g in allowed)]
-        if out:
-            git(w, "update-ref", LEFT, MERGED)   # what a dev committed on the merge is taken back there
-            raise Refused([(f"scope/path", f"{c.slug}: {f} is outside what the criteria let this change touch ({', '.join(allowed)})") for f in out])
+    if out := outside(c, names(w, "--cached", "HEAD") & own(w, c, at)):
+        git(w, "update-ref", LEFT, MERGED)   # what a dev committed on the merge is taken back there
+        raise Refused(out)
+
+
+def outside(c, files: set) -> list:
+    allowed = [g for x in c.criteria for g in x.get("paths", ())]
+    return [("scope/path", f"{c.slug}: {f} is outside what the criteria let this change touch ({', '.join(allowed)})") for f in sorted(files) if allowed and not any(fnmatch.fnmatch(f, g) for g in allowed)]
 
 
 def upstreams(w: str, c, at: str, live: str = "", base: str = "") -> None:
@@ -484,20 +492,27 @@ def unheld(repo, w: str, cs, live: str) -> list:
 
 
 def alone(cfg, c) -> str:
-    """The head of a PR's package, checked as upstream will have it: what live holds besides is not in it. A refusal of the marked
-    head is its failed verdict, so the next step is the dev's; its worktree, with the logs, stays until the next check."""
+    """The head of a PR's package, checked as upstream will have it: what live holds besides is not in it. Or that of a port that never lands,
+    with its scenarios. A refusal of the marked head is its failed verdict, so the next step is the dev's; its worktree, with the logs, stays until the next check."""
     repo, head = c.repo, facts.tip(c)
     if not head:
         raise SystemExit(f"{c.slug}: no branch {c.branch}")
     with only_one(f"check-{c.slug}.{repo.key}"):
-        every = facts.changes(cfg)
+        every, live = facts.changes(cfg), facts.live_commit(repo)
         if None in [pr for _, pr in facts.bases(cfg, every, c)]:
             raise CouldNotRun("GitHub did not answer: what the head builds on is not known")
         base = facts.told_from(repo, head, *(at for _, at in facts.beneath(cfg, every, c)))
         w = worktree(repo, f"check-{c.slug}", head, [c.slug])
         try:
-            upstreams(w, c, head, facts.live_commit(repo), base)
-            once(repo, w, facts.ALONE, repo.alone or checking(repo, base), room.build(cfg), HD_LIVE=facts.live_commit(repo), HD_BASE=base, HD_UPSTREAM=repo.upstream)
+            upstreams(w, c, head, live, base)
+            if c.members:
+                once(repo, w, facts.ALONE, repo.alone or checking(repo, base), room.build(cfg), HD_LIVE=live, HD_BASE=base, HD_UPSTREAM=repo.upstream)
+            else:
+                if out := outside(c, names(w, base, head)):
+                    raise Refused(out)
+                check(cfg, repo, w, base)
+                verify(cfg, w, repo, live, [c.slug])
+                open(facts.passed(repo, git(w, "rev-parse", "HEAD^{tree}"), facts.stands_by(c)), "w").close()
         except Refused as e:
             if (r := facts.ready(c)) and r.commit == head == facts.tip(c):
                 facts.add_verdict(c, False, [{"id": x, "ok": False, "note": n} for x, n in e.rows], "land")
@@ -506,43 +521,53 @@ def alone(cfg, c) -> str:
     return head
 
 
-def notes(c, head: str) -> str:
-    """A release's, whose first line is its title: the track's text, and the title of each change landed since the last release. Its judge
-    makes of them what who uses it reads."""
-    tag, last = facts.tag(c), facts.last_release(c, head)
-    log = git(c.repo.path, "log", "--first-parent", "--reverse", "--format=%s%x1f%(trailers:key=Change,valueonly,separator=%x2c)", head, *([f"^{last}"] if last else []))
+def notes(cfg, c, head: str) -> str:
+    """A release's, whose first line is its title: the track's text, the official build where it is another than the last release's, and the title of
+    each change landed since that one. Its judge makes of them what who uses it reads."""
+    tag, (last, at) = facts.tag(c), facts.last_release(cfg, facts.changes(cfg), c, head)
+    log = git(c.repo.path, "log", "--first-parent", "--reverse", "--format=%s%x1f%(trailers:key=Change,valueonly,separator=%x2c)", head, *([f"^{at}"] if at else []))
+    was, build = "", tag.partition("-")[0]
+    with contextlib.suppress(facts.GitError):   # the releases before the first of this order do not all name theirs
+        was = facts.official(c.repo, at) if at else ""
+    first = [] if was == build else [f"- The official app is build {build}" + (f" ({last} had {was})" if was else "") + "."]
     with open(os.path.join(ROOT, "tracks", c.repo.key, "release-notes.md")) as f:
-        return f.read().format(tag=tag, build=tag.partition("-")[0], revision=tag.partition(".")[0], last=last or "the start",
-                               changes="\n".join(f"- {title}" for title, slug in (x.split("\x1f") for x in log.splitlines()) if slug))
+        return f.read().format(tag=tag, build=build, revision=tag.partition(".")[0], last=last or "the start",
+                               changes="\n".join(first + [f"- {title}" for title, slug in (x.split("\x1f") for x in log.splitlines()) if slug]))
 
 
 def release(cfg, c) -> str:
-    """The files and the notes of a release of live, for its card. Its branch is the live commit it was made of, and stays there until a
-    member lands that it lacks. A refusal is its failed verdict, so the next step is a dev's."""
+    """The files and the notes of a release, for its card. Its branch is the commit it is made of: live's, where it stays until a member lands
+    that it lacks, or the head of its port to an older official build. A refusal is its failed verdict, or its port's, so the next step is a dev's."""
     repo = c.repo
     if why := publish.release_name(c):
         raise SystemExit(f"{c.slug}: {why}")
     with only_one(f"check-{c.slug}.{repo.key}"):
         facts.fetch(repo)
         git(repo.path, "fetch", "-q", repo.remote, "refs/tags/*:refs/tags/*")
-        was = head = facts.tip(c)
-        if facts.lacks(cfg, facts.changes(cfg), c):
-            head = facts.live_commit(repo)
+        every = facts.changes(cfg)
+        if left := facts.waits(cfg, every, c):
+            raise SystemExit(f"{c.slug} waits for {', '.join(left)}")
+        port, was = facts.port(every, c), facts.tip(c)
+        head = was
+        if facts.lacks(cfg, every, c):
+            head = facts.tip(port) if port else facts.live_commit(repo)
             os.makedirs(c.dir, exist_ok=True)
             with open(os.path.join(c.dir, "release-notes.md"), "w") as f:
-                f.write(notes(c, head))
+                f.write(notes(cfg, c, head))
             facts.save(c.dir, f"{c.slug}: notes of {head[:9]}")
             git(repo.path, "update-ref", f"refs/heads/{c.branch}", head, was or "0" * 40)
         if not (r := facts.ready(c)) or r.commit != head:
             facts.set_ready(c)
         w = worktree(repo, f"check-{c.slug}", head, [c.slug])
         try:
-            if (build := run(repo.build, w, HD_LIVE=head).strip()) != facts.tag(c).partition("-")[0]:
-                raise Refused([("release/build", f"{head[:9]} is of the official build {build}, and the release is {facts.tag(c)} -> a release is made of live, and named by its build")])
+            if (build := facts.official(repo, head)) != facts.tag(c).partition("-")[0]:
+                raise Refused([("release/build", f"{head[:9]} is of the official build {build}, and the release is {facts.tag(c)} -> a release is named by the build of what it is made of: live, or its port")])
+            if left := facts.lacks(cfg, every, c):
+                raise Refused([("release/members", f"{head[:9]} lacks {left} -> git merge it into {port.branch if port else repo.live}")])
             once(repo, w, facts.RELEASE, f"{checking(repo, head)} --release", room.build(cfg), again=True, HD_LIVE=head)   # again: a worktree is made afresh, and what is played is what is kept
             once(repo, w, facts.PLAYED, f"{repo.replay} --release", again=True, HD_LIVE=head)
         except Refused as e:
-            facts.add_verdict(c, False, [{"id": x, "ok": False, "note": n} for x, n in e.rows], "land")
+            facts.add_verdict(port or c, False, [{"id": x, "ok": False, "note": n} for x, n in e.rows], "land")
             raise
         kept = facts.assets(c)
         shutil.rmtree(kept, ignore_errors=True)
@@ -557,7 +582,7 @@ def land_change(cfg, c, check_only=False) -> str:
     """A change. A refusal is a failed verdict carrying its lines, so the next step is the dev's."""
     if c.members and c.repo.releases:
         return release(cfg, c)
-    if c.members:   # never to live: main() finds one for --check alone
+    if c.members or check_only and facts.never_lands(c):   # a package never to live: main() finds one for --check alone
         return alone(cfg, c)
     if check_only:
         format_branch(c)
@@ -670,7 +695,7 @@ def revert(cfg, c, why: str) -> str:
         if files := git(w, "diff", "--name-only", "--diff-filter=U"):
             raise Refused([("land/conflict", f"{f}: the revert conflicts with what landed since") for f in files.splitlines()])
         return f"Revert {c.title}\n\n{why}\n\nReverts-Change: {c.slug}"
-    return land(cfg, c.repo, f"revert-{c.slug}", [c.slug], build, lambda live: [])
+    return land(cfg, c.repo, f"revert-{c.slug}", [c.slug], build, lambda live: [], back=True)
 
 
 def main() -> int:

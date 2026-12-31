@@ -78,6 +78,10 @@ class Sweep(Sandbox):
     def test_only_a_tree_something_names_keeps_its_images(self):
         live = self.git("server", "rev-parse", "refs/remotes/fork/staging^{tree}")
         t = {k: f"{n:040x}" for n, k in enumerate(("nothing", "runs", "stopped", "relabelled", "first", "last", "closed", "landing", "library"), 1)}
+        (self.server / "code.txt").write_text("of revision 242\n")
+        self.git("server", "commit", "-qam", "older")
+        self.git("server", "branch", "revision/242")   # a kept revision's server
+        t["revision"] = self.git("server", "rev-parse", "revision/242^{tree}")
         self.change("open")
         self.change("shut")
         self.change("lib", "library")
@@ -89,7 +93,7 @@ class Sweep(Sandbox):
         self.step("check-open", t["nothing"], repo="client")
         self.hd("close", "shut", "not wanted")
         self.docker([live, *t.values()], [f"server:{t['runs']}|{t['runs']}", f"osrs-mcp:{t['stopped']}|", f"0123abcd|{t['relabelled']}", "postgres:16|"])
-        self.assertEqual({live, *(t[k] for k in ("runs", "stopped", "relabelled", "last", "library"))}, self.left())
+        self.assertEqual({live, *(t[k] for k in ("runs", "stopped", "relabelled", "last", "library", "revision"))}, self.left())
         self.assertEqual("8", self.said.strip())
         self.left()
         self.assertEqual("0", self.said.strip())

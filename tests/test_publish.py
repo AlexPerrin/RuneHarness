@@ -573,6 +573,123 @@ git write-tree
         self.assertEqual(self.git("client", "rev-parse", "release/243.3-v2"), self.live("client"))
         self.assertIn("- feat: v\n- fix: it starts again\n", (self.d / "changes" / slug / "release-notes.md").read_text())
 
+    def ports(self, *builds):
+        """Client changes that take the client back to older official builds than live's 243.3, each on the release of the one before it."""
+        self.cfg["repos"]["client"]["build"] = 'git show "$HD_LIVE:build.txt" 2>/dev/null || echo 243.3'
+        self.release("243.3-v2")
+        before = []
+        for b in builds:
+            self.change(f"port-{b}", "client", criteria=[{"id": "scope", "text": "x", "source": "y", "paths": ["build.txt"]}], feature=f"release/{b}-v1", **({"deps": before} if before else {}))
+            before = [f"port-{b}"]
+
+    def ported(self, build, commit=True) -> str:
+        """The port's release, made and judged."""
+        if commit:
+            self.commit(f"port-{build}", repo="client", build_txt=f"{build}\n")
+        self.hd("ready", f"port-{build}")
+        self.land(f"port-{build}", "--check")
+        slug = f"pr-release-{build}-v1-client"
+        self.land(slug, "--check")
+        self.judge(slug, rows=[{"id": x, "ok": True, "note": ""} for x in ("notes-needs", "notes-changes")])
+        return (self.d / "changes" / slug / "release-notes.md").read_text()
+
+    def test_a_port_to_an_older_build_never_lands_whatever_its_state(self):
+        self.ports("242.3")
+        self.change("other", "client")
+        live = self.live("client")
+
+        def refused():
+            self.assertNotIn("port-242.3", "\n".join(x for x in self.hd().splitlines() if x.startswith("land ")))
+            self.assertIn("never lands", self.land("port-242.3", ok=1))
+            self.assertIn("never lands", self.land("port-242.3", "other", ok=1))
+            self.assertEqual(self.live("client"), live)
+        head = self.commit("port-242.3", repo="client", build_txt="242.3\n")
+        refused()
+        self.hd("ready", "port-242.3")
+        self.assertTrue(self.next("port-242.3").startswith("check"), self.next("port-242.3"))
+        refused()
+        self.land("port-242.3", "--check")
+        self.assertEqual(self.next("port-242.3"), "")
+        refused()
+        self.land("pr-release-242.3-v1-client", "--check")
+        refused()
+        # nor by another way: a ref, or a change that holds its commit
+        self.assertIn("release/older", self.land("--from", "client/port-242.3", "--repo", "client", ok=1))
+        self.git("client", "worktree", "add", "-q", "-b", "client/other", ".worktrees/other", head)
+        self.commit("other", repo="client", other_txt="1\n")
+        self.hd("ready", "other")
+        self.judge("other")
+        self.assertIn("release/older", self.land("other", ok=1))
+        self.assertEqual(self.live("client"), live)
+
+    def test_a_landed_port_stays_landed_when_live_moves_to_a_newer_build(self):
+        self.ports()
+        self.lands("newer", feature="release/243.4-v1")
+        self.commit("newest", repo="client", build_txt="243.4\n")
+        self.change("newest", "client")
+        self.hd("ready", "newest")
+        self.judge("newest")
+        self.land("newest")
+        self.assertEqual(self.at_live("build.txt", "client"), "243.4")
+        self.assertEqual(self.next("v"), "")
+        slug = "pr-release-243.3-v2-client"
+        self.assertIn("made of live", self.next(slug))   # never a port's: what it is made of landed
+        self.land("--revert", "newest")   # what puts live back on the build before is no port
+        self.land(slug, "--check")
+
+    def test_a_ports_release_is_made_of_its_head_and_a_refusal_is_the_ports(self):
+        self.ports("242.3", "242.4")
+        self.assertIn("members not landed: port-242.3", self.next("pr-release-242.3-v1-client"))
+        self.assertIn("waits for port-242.3", self.land("pr-release-242.3-v1-client", "--check", ok=1))
+        self.assertIn("dep port-242.3 has not passed its judge", self.next("port-242.4"))
+        self.commit("port-242.3", repo="client", build_txt="242.3\n", stray_txt="1\n")
+        self.assertIn("scope/path", self.land("port-242.3", "--check", ok=1))
+        w = self.client / ".worktrees/port-242.3"
+        sh(w, "git", "reset", "-q", "--hard", "HEAD^", env=self.env)
+        head = self.commit("port-242.3", repo="client", build_txt="242.3\n")
+        self.hd("ready", "port-242.3")
+        self.land("port-242.3", "--check")
+        slug = "pr-release-242.3-v1-client"
+        self.assertIn("made of port-242.3", self.next(slug))
+        (self.d / "plays").write_text('echo "FAIL client/restart FAILED -> the app must start again"; exit 1')
+        self.assertIn("FAIL client/restart", self.land(slug, "--check", ok=1))
+        self.assertIn('Agent(dev, "hd show port-242.3 code")', self.next("port-242.3"))
+        self.assertTrue(self.next(slug).startswith("wait"), self.next(slug))
+        (self.d / "plays").write_text("")
+        sh(w, "git", "commit", "-q", "--amend", "--date=now", "-m", "again", env=self.env)
+        fixed = self.git("client", "rev-parse", "client/port-242.3")
+        self.assertNotEqual(fixed, head)
+        live, notes = self.live("client"), self.ported("242.3", commit=False)
+        self.assertIn("## Changes since v0.1\n- The official app is build 242.3 (v0.1 had 243.3).\n- feat: v\n\n", notes)
+        self.assertIn("game revision 242", notes)
+        self.assertEqual((self.git("client", "rev-parse", "release/242.3-v1"), self.live("client")), (fixed, live))
+        self.assertIn(f"tag 242.3-v1 at {fixed[:7]}", self.hd("card", "release/242.3-v1"))
+        self.assertFalse((self.d / "github.json").exists() and self.github()["writes"])
+
+    def test_older_releases_are_made_one_on_the_other_and_published_in_order(self):
+        self.ports("242.3", "242.4")
+        (self.d / "github.json").write_text(json.dumps({"pr": None, "comments": [], "writes": [], "check": None, "releases": [{"id": 9, "tag_name": "243.3-v1", "draft": False, "published_at": "then"}]}))
+        self.ported("242.3")
+        self.assertIn('Agent(dev, "hd show port-242.4 code")', self.next("port-242.4"))   # its dep is met, and nothing is published
+        notes = self.ported("242.4")
+        self.assertIn("## Changes since 242.3-v1\n- The official app is build 242.4 (242.3-v1 had 242.3).\n\n", notes)
+        self.land("pr-release-243.3-v2-client", "--check")
+        notes = (self.d / "changes/pr-release-243.3-v2-client/release-notes.md").read_text()
+        self.assertIn("## Changes since 242.4-v1\n- The official app is build 243.3 (242.4-v1 had 242.4).\n\n", notes)
+        for b in ("242.3", "242.4"):
+            self.hd("card", f"release/{b}-v1")
+            self.hd("approve", f"release/{b}-v1", self.git("client", "rev-parse", "--short=7", f"release/{b}-v1"))
+        self.assertIn("242.3-v1 comes first", self.hd("publish", "release/242.4-v1", ok=1))
+        self.assertEqual(self.github()["writes"], [])
+        self.hd("publish", "release/242.3-v1")
+        self.hd("publish", "release/242.4-v1")
+        self.assertEqual([w[-1]["make_latest"] for w in self.github()["writes"] if w[0] == "PATCH"], ["false", "false"])   # 243.3-v1 is out
+        self.assertEqual(self.git("client", "rev-parse", "242.4-v1"), self.git("client", "rev-parse", "client/port-242.4"))
+        self.assertEqual(self.next("port-242.3"), "")
+        said = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(ROOT / 'stack')!r}); import sweep; print(*sweep.worktrees([]), sep='\\n')"], env=self.env, capture_output=True, text=True).stdout
+        self.assertIn("port-242.3: its change is landed or closed", said)   # released, it is over
+        self.assertFalse((self.client / ".worktrees/port-242.4").exists())
+
     def test_a_release_killed_at_its_replay_is_made_by_the_next_run(self):
         slug = self.release()
         (self.d / "plays").write_text("kill -9 $PPID; exit 1")

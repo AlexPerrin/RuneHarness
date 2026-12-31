@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replay client changes' scenarios on the merged tree's APK (docs/ARCHITECTURE.md "Stack"): a mobile of its own on the test
-server that runs, logged in, then gone. Run by land.py in the merged worktree, whose ./check left build/check/client.apk.
+server that runs, logged in, then gone. Run by land.py in the worktree whose ./check left build/check/client.apk. A tree of another game
+revision than that server's is played on one of its own, of the branch revision/<n> of the server's repo (server.of_revision), gone after it.
 
   stack/client_replay.py <server> [<change>...]
   stack/client_replay.py <server> --release      the tree's ./check --release APK, as a release is used: a new install, a
@@ -140,10 +141,30 @@ def probe(checkout: str, serial: str, who: str) -> list:
     return said or [f"ok {who} api@probe {n} of {len(kept)} methods pass ({sum(1 for x in now.values() if x.split(chr(9))[2] == 'pass')} shown by this run)"]
 
 
+def revision(checkout: str) -> str:
+    """The game revision of the tree's official build, by the APK pair it is made of; '' where it names none."""
+    try:
+        with open(os.path.join(checkout, "store.sha256")) as f:
+            return m[1] if (m := re.search(r" (\d+)\.\d+/base\.apk", f.read())) else ""
+    except FileNotFoundError:
+        return ""
+
+
 def main(name: str, slugs: list) -> int:
     import server
+    rev = revision(os.getcwd())
     with server.used(name):   # no deploy replaces it under the replay; what is read of the server is read after the wait
-        return play(name, slugs)
+        if server.labels(name).get("hd.revision", rev) == rev or not rev:
+            return play(name, slugs)
+    own = os.path.basename(os.getcwd())   # a client speaks one revision: a server of its own, its database with it, gone after
+    try:
+        server.up(own, server.of_revision(rev, f"server-{own}"), owner=os.getpid())
+        return play(own, slugs)
+    except server.Failed as e:
+        print(e)
+        return 75
+    finally:
+        server.down(own)
 
 
 def play(name: str, slugs: list) -> int:

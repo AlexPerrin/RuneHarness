@@ -102,7 +102,8 @@ TABLES = {"quest": ("quest", "quest_"), "skill": ("hiscores_skill_info", "hiscor
 
 
 def tables() -> list:
-    """A unit for each row of the official cache's TABLES, as osrs-mcp answers now."""
+    """A unit for each row of the official cache's TABLES, as osrs-mcp answers now. Its answers are text upstream words as it
+    likes: only the gamevals, their numbers and the rows are read of them, never a header, a count or a limit."""
     log = tempfile.TemporaryFile("w+")   # the server's own log: a line for each request, wanted only when it ends
     p = subprocess.Popen([os.path.join(os.environ["HD_ROOT"], "mcp/osrs-mcp.sh")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True)
 
@@ -135,23 +136,27 @@ def tables() -> list:
             raise SystemExit(f"define: the lookups name no {what}")
         return m[1]
 
+    def listed(query: str) -> set:
+        """The rows an answer lists, (id, table): not all that match, where it is as long as an answer gets."""
+        return set(re.findall(r"DBRowType\(id=(\d+), tableId=(\d+),", look("cache_search", cache="LIVE", type="dbrow", query=query, limit=100)))
+
+    def rows(end: str, table: str) -> set:
+        """Every row of a table whose `id=<n>` ends so: a full answer is asked for again by the character before."""
+        some = listed(f"{end}, tableId={table},")
+        return some if len(some) < full else some.union(*(rows(c + end, table) for c in "=0123456789"))
+
     out = []
     try:
         ask("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "define", "version": "1"}})
         send(method="notifications/initialized")
+        if not (full := len(listed(", tableId="))):   # every row of the cache matches: what is listed is the most an answer holds
+            raise SystemExit("define: the lookups show no row of any table")
         for kind, (table, prefix) in TABLES.items():
-            t = found(rf"dbtable\.{table}(?: = |\s+ID: )(\d+)", look("gameval_search", table="dbtable", query="dbtable." + table), "table " + table)
-            rows = []
-            for digit in range(10):   # an answer holds 100 rows at most: a table is asked for by its rows' last digit
-                text = look("cache_search", cache="LIVE", type="dbrow", query=f"{digit}, tableId={t},", limit=100)
-                some = re.findall(rf"DBRowType\(id=(\d+), tableId={t},", text)
-                if len(some) != int((re.search(r"Found (\d+) cache match", text) or [0, 0])[1]):
-                    raise SystemExit(f"define: the lookups did not list every row of {table}: {text[:100]}")
-                rows += some
-            if not rows:
+            t = found(rf"dbtable\.{table}\b\D*(\d+)", look("gameval_search", table="dbtable", query="dbtable." + table), "table " + table)
+            if not (ids := {int(row) for row, of in rows("", t) if of == t}):
                 raise SystemExit(f"define: the lookups show no row of {table}")
-            for row in sorted(rows, key=int):
-                name = found(r"dbrow\.(\w+)", look("gameval_search", table="dbrow", id=int(row)), f"row {row} of {table}")
+            for row in sorted(ids):
+                name = found(r"dbrow\.(\w+)", look("gameval_search", table="dbrow", id=row), f"row {row} of {table}")
                 out.append({"id": f"{kind}:{name.removeprefix(prefix)}", "kind": kind, "source": f"cache dbrow.{name}={row} dbtable.{table}={t}", "symbols": []})
     finally:
         try:

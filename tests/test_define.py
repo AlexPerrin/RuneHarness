@@ -17,11 +17,13 @@ else:
     text = "{{Infobox Shop\\n|owner = [[Hans]]\\n}}" if "titles=Hans's" in a else "==Standard dialogue==\\n* '''Hans:''' Hello.\\n* {{tact|opens=Hans's Shop}}\\n"
     print(json.dumps({"query": {"pages": {"1": {"title": a.split("titles=")[1], "revisions": [{"slots": {"main": {"*": text}}}]}}}}))
 """
-# osrs-mcp's answers: matches of a query counted whole and listed to 100 at most, its log on stdout and stderr both
+# osrs-mcp's answers: a query's matches listed to 25 at most, its log on stdout and stderr both; with `older`, in the words
+# it had before upstream's #788, and to 7 at most
 LOOKUPS = """#!/usr/bin/env python3
 import json, os, sys
 D = os.path.dirname(os.path.abspath(__file__))
 if os.path.exists(D + "/none"): sys.exit('osrs-mcp: no server "live"')
+OLDER = os.path.exists(D + "/older")
 TABLES = {"quest": 0, "hiscores_skill_info": 79, "hiscores_bosses_info": 81, "minigame_teleport": 214}
 ROWS = {i: ("quest_q%d" % i, 0) for i in range(150)} | {200: ("miniquest_m", 0), 300: ("hiscores_skill_attack", 79), 301: ("hiscores_bosses_zulrah", 81), 302: ("minigame_soul_wars", 214), 303: ("other", 5)}
 for line in sys.stdin:
@@ -32,13 +34,12 @@ for line in sys.stdin:
     if m["params"].get("name") == "cache_search":
         assert a["cache"] == "LIVE" and a["type"] == "dbrow", a
         hits = [x for x in ("DBRowType(id=%d, tableId=%d, rscmName=null)" % (i, t) for i, (_, t) in ROWS.items()) if a["query"] in x]
-        shown = hits[:min(a["limit"], 100)]
-        text = "Cache: LIVE\\nFound %d cache matches; showing %d.\\n" % (len(hits), len(shown)) + "\\n".join(shown) if hits else "No cache entries matched"
-    elif a.get("table") == "dbtable":
-        name = a["query"].split(".")[1]
-        text = "Found 1 gameval entry:\\nKey: dbtable.%s\\nID: %d\\nSource: merged" % (name, TABLES[name])
+        shown = hits[:min(a["limit"], 7 if OLDER else 25)]
+        text = "Cache: LIVE\\nFound %d cache matches; showing %d.\\n" % (len(hits), len(shown)) if OLDER else "LIVE %d/%d\\n" % (len(shown), len(hits))
+        text = text + "\\n".join(shown) if hits and not os.path.exists(D + "/rowless") else "No cache entries matched cache='LIVE' type='dbrow' query='%s'." % a["query"]
     elif a:
-        text = "Found 1 gameval entry:\\nKey: dbrow.%s\\nID: %d\\nSource: merged" % (ROWS[a["id"]][0], a["id"])
+        key, n = ("dbrow." + ROWS[a["id"]][0], a["id"]) if a["table"] == "dbrow" else (a["query"], TABLES.get(a["query"].split(".")[1]))
+        text = "No gameval entries matched query='%s' table='dbtable'." % key if n is None or os.path.exists(D + "/unnamed") else "Found 1 gameval entry:\\nKey: %s\\nID: %d\\nSource: merged" % (key, n) if OLDER else "%s=%d" % (key, n)
     print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": {"content": [{"type": "text", "text": text}]}}), flush=True)
 """
 
@@ -69,6 +70,19 @@ class Define(unittest.TestCase):
         self.assertEqual((units["shop:Hans's Shop"]["npc"], units["dialogue:Hans"]["ways"], units["dialogue:Hans"].get("open")), ("Hans", 1, None))   # his own shop: the way is whole
         self.assertEqual(sum(k.startswith("quest:q") for k in units), 150)   # more rows than one answer of the lookups holds
         self.assertEqual(units["boss:zulrah"], {"id": "boss:zulrah", "kind": "boss", "source": "cache dbrow.hiscores_bosses_zulrah=301 dbtable.hiscores_bosses_info=81", "symbols": []})
+
+    def test_the_units_are_the_same_whatever_the_words_and_the_limit_of_the_lookups_answers(self):
+        now = self.define()
+        (self.d / "root/mcp/older").touch()
+        self.assertEqual((now.returncode, now.stdout), (0, self.define().stdout))
+
+    def test_an_answer_that_shows_no_table_or_no_row_fails_it_and_is_said(self):
+        for lacks, what in (("rowless", "show no row of any table"), ("unnamed", "name no table quest")):
+            with self.subTest(lacks):
+                (self.d / "root/mcp" / lacks).touch()
+                r = self.define()
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (1, "", f"define: the lookups {what}\n"))
+                (self.d / "root/mcp" / lacks).unlink()
 
     def test_with_no_lookups_it_fails_and_says_why(self):
         (self.d / "root/mcp/none").touch()

@@ -502,7 +502,8 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   whose heading is another option of the NPC (the unit's `starts`) is opened by that option. A unit's symbols are those of
   its name that have Talk-to. `hd define` prints the sum: its largest kind is the next rule of the generator.
 - **Compared with the official game** (`stack/replay.py` `beside`). When such scenarios pass, each desktop is logged out,
-  the RSProx recording of its own session decoded once the logout is written (`desktop.transcripts`), and `stack/ab.py` compares what our server sent
+  the RSProx recordings of the logins its changes passed in decoded once the logout is written (`desktop.transcripts`: one JVM for all of them, stack/Transcriber.java, some
+  10 s for 654), and `stack/ab.py` compares what our server sent
   after the option, and after each act that follows it up to the next option, walk elsewhere or command, with what the
   official recordings show after the same act: the interfaces opened, inventories sent, scripts run, sounds
   played and events given, which no client revision renumbers. The recordings are those the unit names and every other that

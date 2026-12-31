@@ -119,8 +119,10 @@ class Windows(unittest.TestCase):
             with open(f, "w") as to:
                 to.write(text)
         self.program("jdk/bin/java.exe", "exec sleep 600")
-        with mock.patch.multiple(desktop, DESK=self.d, win=lambda p: p):
+        with mock.patch.multiple(desktop, DESK=self.d, win=lambda p: p, compiled=lambda: ("", "")):
             self.assertRaises(windows.Lost, desktop.transcripts, "x")
+        with open(f"{self.d}/jdk/bin/java.exe.n") as f:
+            self.assertEqual(1, len(f.readlines()))   # not decoded again beside itself
 
 
 if __name__ == "__main__":

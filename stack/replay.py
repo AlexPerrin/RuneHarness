@@ -147,9 +147,9 @@ def main(asked: list) -> int:
         left = [s for s, *_ in plays]
 
         def record() -> None:
-            """What RSProx recorded of the desktop that is up, for the changes that are compared and did not fail."""
-            if now != "phone" and any(s in compared | looted | held and not fails(said[s]) for s in slugs):
-                for known, new in zip((texts, bad), desktop.transcripts(name, *[v["port"] for v in map(json.loads, up.values()) if "port" in v])):
+            """What RSProx recorded of the desktop that is up, in the logins of the changes that are compared and did not fail: no other is read."""
+            if now != "phone" and (only := {b for s, its in logins.items() if not fails(said[s]) for b in its}):
+                for known, new in zip((texts, bad), desktop.transcripts(name, *[v["port"] for v in map(json.loads, up.values()) if "port" in v], only=only)):
                     known |= new
         while plays:
             s, id, on = plays[0]

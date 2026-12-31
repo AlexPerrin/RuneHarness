@@ -128,6 +128,8 @@ def lines(cfg=None) -> list:
                 rest.append(f"land     {LAND} --from {ref} --repo {repo.key}   not on {repo.live} yet")
         if repo.running and (now := facts.running(repo)) != here:
             rest.append(f"deploy   {LAND} --deploy {repo.key}   runs {now[:9] + now[40:] or 'nothing'}, live is {here[:9]}")
+        if repo.news and (why := facts.news(repo)):
+            rest.append(f"news     {repo.news}   {why}")
     if why := room.low(cfg):
         rest.append(f"disk     {why}" + (f". On it: {there}; compaction is due" if (there := room.held(cfg)) else ""))
     for slug, r in live.items():
@@ -201,6 +203,9 @@ def show(a) -> None:
     print("## criteria" + ("" if c.members or facts.agreed(c) else " (none agreed yet: yours to write first)") + "\n" + "\n".join(f"- {x['id']} ({kind(x)}): {x['text']}   [{x['source']}]" for x in c.criteria))
     if c.members and not c.repo.releases and (head := facts.tip(c)):   # what the PR's box on the build and the boot is ticked from
         print(f"\n## its head alone on upstream main and what it builds on, nothing of live in it\n{head}: " + (f"PASSED ({c.repo.alone or c.repo.check})" if facts.stood(c) else f"not passed; {LAND} {c.slug} --check runs it"))
+    if c.members and c.repo.releases and (head := facts.tip(c)):
+        print(f"\n## its files\nmade of {head}: " + ("built and played, in " + facts.assets(c) if facts.stood(c) else f"not built and played; {LAND} {c.slug} --check does both")
+              + f"\nchanged since the last release: git -C {c.repo.path} log --first-parent {head}" + (f" ^{last}" if (last := facts.last_release(c, head)) else ""))
     if v := (facts.verdicts(c) or [None])[-1]:
         print(f"\n## last verdict, at {v.commit[:7]}: {'PASS' if v.data['ok'] else 'FAIL'}\n" + "\n".join(f"- {x['id']}: {x['note']}" for x in v.data["rows"] if not x["ok"]))
     if not c.members and (edits := facts.git(c.repo.path, "rev-parse", "-q", "--verify", f"refs/land/{c.slug}", ok=(0, 1))):

@@ -1,24 +1,30 @@
-"""tracks/client/official.py BUILD: archive the official OSRS Android build BUILD from Google Play into
-~/osrs-plugins-reverse/<BUILD>/ (base.apk and its configuration splits split_config.<name>.apk), never replacing or
-pruning a file there.
+#!/usr/bin/env python3
+"""The official OSRS Android build that Google Play serves: archived, and its port filed (hd.yaml `news` of the client).
 
-The download is apkeep's google-play source (https://github.com/EFForg/apkeep) logged in with the user's account from
+  tracks/client/official.py          archive it into ~/osrs-plugins-reverse/<build>/ (base.apk and its configuration splits
+                                     split_config.<name>.apk), never replacing a file there, and file client-port-<build>
+  tracks/client/official.py --due    one line while Play's page names a build newer than live's whose port is not filed, or
+                                     cannot be read: `hd` prints it. Nothing else is done
+
+Which build Play serves is read from its public page, once a day, into state/play.json; the account is used for the download
+alone. That is apkeep's google-play source (https://github.com/EFForg/apkeep) logged in with the user's account from
 CREDENTIALS, apkeep's ini format, outside every repo and readable by its owner only:
     [google]
     email = <the account>
     aas_token = <its AAS token>
-Neither value is printed: apkeep's output is passed through with both replaced. Play serves the current build only,
-so a build Play no longer serves is not archived. Each APK is verified Jagex-signed (apksigner, the certificate's
-SHA-256 against JAGEX) and the base's versionName equal to BUILD before anything is moved into the archive.
-
-The archive's index.tsv (one row per build, written by the archive repo's tools/protmap/index.py) answers whether a
-build is archived and which directory holds it (242/ holds 242.3), never a hash of an APK; with no index.tsv yet it
-is written first. After a build is moved in, index.py rewrites index.tsv so the build has its row; a missing or
-failing index.py is named in the detail and never undoes the archive."""
-import configparser, os, re, shutil, subprocess, sys, tempfile, zipfile
+Neither value is printed: apkeep's output is passed through with both replaced. Play serves the current build only, so one
+missed is lost. Each APK is verified Jagex-signed (apksigner, the certificate's SHA-256 against JAGEX) before anything is moved
+into the archive, under the base's versionName. A build is filed after it is archived, so a change named for it says both."""
+import configparser, datetime, json, os, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.request, zipfile
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "harness"))
+import facts  # noqa: E402
+import store  # noqa: E402
+
 APP = "com.jagex.oldscape.android"
+PAGE = f"https://play.google.com/store/apps/details?id={APP}&hl=en&gl=US"
 JAGEX = "074caa8213170d3f08c56614e029e589dd30b1bbc5e02b4ff2acde20622605a6"   # O=Jagex Ltd, L=Cambridge: the signer of every official build archived
 CREDENTIALS = Path(os.environ.get("OFFICIAL_PLAY_INI", Path.home() / ".config/RuneHarness/google-play.ini"))
 FORMAT = "apkeep's ini, mode 600: '[google]' then 'email = <account>' and 'aas_token = <AAS token>'"
@@ -69,82 +75,144 @@ def download(out: Path) -> str:
     return "" if r.returncode == 0 else f"apkeep exited {r.returncode}: {text.strip().splitlines()[-1] if text.strip() else 'no output'}"
 
 
-def reindex(repo: Path) -> str:
-    """Rewrite repo/index.tsv with the archive repo's tools/protmap/index.py; '' when written, else why not."""
-    script = repo / "tools/protmap/index.py"
-    if not script.is_file():
-        return f"no {script}"
-    r = subprocess.run([sys.executable, str(script), str(repo)], capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    if r.returncode:
-        return f"{script} exited {r.returncode}: {(r.stderr or r.stdout).strip().splitlines()[-1:] or 'no output'}"
-    return ""
-
-
-def index(repo: Path) -> tuple:
-    """({build: row}, why): repo/index.tsv's rows by build, written first when absent; why is '' when read."""
-    tsv = repo / "index.tsv"
-    why = "" if tsv.is_file() else reindex(repo)
-    if not tsv.is_file():
-        return {}, why or f"index.py wrote no {tsv}"
-    head, *body = [l.split("\t") for l in tsv.read_text().splitlines() if l]
-    return {r["build"]: r for r in (dict(zip(head, l)) for l in body) if r.get("build")}, ""
-
-
-def held(rows: dict, build: str, repo: Path):
-    """The archive directory holding BUILD's base.apk per the index, else None."""
-    d = rows.get(build, {}).get("archive", "-")
-    return d if d != "-" and (repo / d / "base.apk").is_file() else None
-
-
-def archive(build: str, repo: Path) -> tuple:
-    """(ok, detail): BUILD downloaded, verified and moved into repo/<BUILD>/ unless the index holds it already."""
-    dest = repo / build
-    rows, why = index(repo)
-    if why:
-        return False, f"index.tsv unreadable ({why}): whether {build} is archived is unknown; nothing downloaded"
-    if held(rows, build, repo):
-        return True, f"{build} already archived in {repo / held(rows, build, repo)}"
+def archive(repo: Path) -> tuple:
+    """(the build Play serves, what came of it): in repo/<build>/, or already there; '' when it could not be got."""
     with tempfile.TemporaryDirectory(prefix="official-", dir=repo) as t:   # on the archive's filesystem: the move is a rename
-        why = download(Path(t))
-        if why:
-            return False, why
+        if why := download(Path(t)):
+            return "", why
         got = sorted(Path(t).rglob("*.apk"))
-        if not got:
-            return False, "apkeep wrote no APK (Play refused the app for this account or device)"
         names = [name(a) for a in got]
         if names.count("base.apk") != 1 or len(set(names)) != len(names):
-            return False, f"not one base and its splits: {[a.name for a in got]}"
-        bad = [a.name for a in got if signer(a) != JAGEX]
-        if bad:
-            return False, f"not Jagex-signed: {bad}; nothing archived"
-        served = version(got[names.index("base.apk")])
-        target = repo / served
-        if not re.fullmatch(r"\d+\.\d+", served) or held(rows, served, repo):
-            return False, f"Play serves {served or 'no version'}, {'already archived in ' + str(repo / held(rows, served, repo)) if served else 'unreadable'}; {build} not archived"
-        target.mkdir(exist_ok=True)
-        clash = [n for n in names if (target / n).exists()]
-        if clash:
-            return False, f"{target} already holds {clash}: never replaced"
+            return "", f"not one base and its splits: {[a.name for a in got]}"
+        if bad := [a.name for a in got if signer(a) != JAGEX]:
+            return "", f"not Jagex-signed: {bad}; nothing archived"
+        if not (build := version(got[names.index("base.apk")])):
+            return "", "the base's versionName is not read; nothing archived"
+        if there := next((p.parent for p in repo.glob("*/base.apk") if version(p) == build), None):   # 242/ holds 242.3
+            if short := [n for n in names if not (there / n).exists()]:
+                return "", f"{there} holds {build} without {short}"
+            return build, f"already in {there}"
+        if (target := repo / build).exists():
+            return "", f"{target} is there and holds no {build}: never replaced"
+        whole = Path(t) / build
+        whole.mkdir()
         for a, n in zip(got, names):
-            os.rename(a, target / n)
-    why = reindex(repo)
-    row = index(repo)[0].get(served, {}) if not why else {}
-    if not why and row.get("archive") != served:
-        why = f"index.tsv has no row for {served} in {served}/"
-    noted = f"index.tsv not rewritten: {why}" if why else "index.tsv row " + " ".join(f"{k}={row.get(k, '-')}" for k in ("build", "revision", "so_sha256", "archive"))
-    if served != build:
-        return False, f"Play serves {served} (archived in {target}; {noted}), no longer {build}: {build} not archived"
-    if why:
-        return False, f"{build}: {', '.join(sorted(names))} archived in {dest}, Jagex-signed; {noted}"
-    return True, f"{build}: {', '.join(sorted(names))} archived in {dest}, Jagex-signed; {noted}"
+            os.rename(a, whole / n)
+        os.rename(whole, target)   # in one step: a build is there whole or not at all
+    return build, f"{', '.join(sorted(names))} archived in {target}, Jagex-signed"
 
 
-def main():
-    build = sys.argv[1]
-    ok, detail = archive(build, Path(os.environ.get("HD_REPO", Path.home() / "osrs-plugins-reverse")))
-    print(detail)
-    sys.exit(0 if ok else 1)
+def page() -> str:
+    """Play's public page of the app. Tests replace it."""
+    with urllib.request.urlopen(urllib.request.Request(PAGE, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+READ = Path(store.STATE) / "play.json"
+
+
+def keep(row: dict) -> dict:
+    READ.parent.mkdir(parents=True, exist_ok=True)
+    new = READ.with_suffix(f".{os.getpid()}")
+    new.write_text(json.dumps(row))
+    os.replace(new, READ)
+    return row
+
+
+def today() -> dict:
+    """What the page says today: {day, build, why}, why being what stands in the way. It is asked again only while it did not answer."""
+    day = datetime.date.today().isoformat()
+    try:
+        row = json.loads(READ.read_text())
+        if row["day"] == day:
+            return row
+    except (OSError, ValueError, KeyError):
+        pass
+    try:
+        named = re.search(r'\[\[\["(\d{3}\.\d+)"\]\]', page())
+    except (OSError, urllib.error.URLError) as e:
+        return {"day": day, "build": "", "why": f"its page did not answer ({getattr(e, 'code', '') or type(e).__name__})"}
+    return keep({"day": day, "build": named[1] if named else "", "why": "" if named else "its page names no version: `today` in tracks/client/official.py reads it"})
+
+
+def key(build: str) -> tuple:
+    return tuple(int(x) for x in build.split("."))
+
+
+def live(repo) -> str:
+    """The official build live is made from."""
+    r = subprocess.run(repo.build, shell=True, cwd=repo.path, capture_output=True, text=True, env={**os.environ, "HD_LIVE": facts.live_commit(repo)})
+    if r.returncode or not re.fullmatch(r"\d+\.\d+", r.stdout.strip()):
+        raise SystemExit(f"hd.yaml's `build` of {repo.key} prints no build: {(r.stdout + r.stderr).strip()[-200:]}")
+    return r.stdout.strip()
+
+
+def port(build: str) -> str:
+    return f"client-port-{build}"
+
+
+def new(cfg, build: str) -> bool:
+    """Newer than live's, and no change ports it yet."""
+    return key(build) > key(live(cfg.repos["client"])) and port(build) not in facts.changes(cfg)
+
+
+def due(cfg) -> str:
+    row = today()
+    if not row["build"]:
+        return f"Google Play: {row['why']}"
+    return f"Google Play serves {row['build']}: to be archived and its port filed" + (f". Last try: {row['why']}" if row["why"] else "") if new(cfg, row["build"]) else ""
+
+
+BODY = """Google Play serves build {build}; {last} is live. The official pair is archived in `~/osrs-plugins-reverse/{build}/`, and `re/{build}/` of the
+client's store links it. The steps are docs/protocol/README.md 2 to 4 and 6 (the harness). The tools go first, in your worktree of the client:
+
+1. `tools/protmap/re-build.sh {build} {before}` (the Ghidra project, then the rematch), `tools/protmap/protmap.py all {build}`,
+   `python3 tools/protmap/apply_native.py {build}`.
+2. What they leave open is yours: the rows `protmap/{build}/rematch.txt` and `check.md` name, each decided in Ghidra (`native-hand.tsv`, `hand.tsv`).
+3. `store.sha256` names the pair of {build}, and what else of the sources and docs names {last} names {build}.
+{revision}
+Done when `python3 harness/land.py client-port-{build} --check` passes on build {build}. Its landing makes the release {build}-v1 due.
+"""
+REVISION = """
+The game's revision moves with it, from {was} to {now}: `tracks/fork/track.md`, "A revision bump", whose step 1 is this change. Its replay needs a
+server of revision {now}, so once it is built it waits for `fork-revision-{now}` as that step says.
+"""
+
+
+def file(cfg, build: str) -> None:
+    """The port as a change, by `hd new`. Its feature is its release: once it is live, that is due."""
+    last = live(cfg.repos["client"])
+    was, now = last.partition(".")[0], build.partition(".")[0]
+    waiting = sorted((c.slug.removeprefix(port("")) for c in facts.changes(cfg).values() if re.fullmatch(re.escape(port("")) + r"\d+\.\d+", c.slug) and not c.closed), key=key)
+    before = next((b for b in reversed(waiting) if key(last) < key(b) < key(build)), "")   # a port still open: its tables are what this one's are made from
+    body = BODY.format(build=build, last=last, before=before or last, revision=REVISION.format(was=was, now=now) if was != now else "")
+    subprocess.run([sys.executable, str(ROOT / "harness/hd.py"), "new", port(build), "--track", "client", "--title", f"feat: the client on the official build {build}", "--priority", "P1",
+                    "--feature", f"release/{build}-v1", "--body", body, *(["--deps", port(before)] if before else [])], check=True)
+
+
+def main() -> int:
+    cfg = facts.config()
+    if sys.argv[1:] == ["--due"]:
+        print(due(cfg))
+        return 0
+    repo = Path(cfg.repos["client"].path)
+    build, said = archive(repo)
+    print(f"{build}: {said}" if build else said)
+    if build:
+        links = repo / "re" / build   # where store.sha256 names the pair
+        links.mkdir(parents=True, exist_ok=True)
+        there = next(p.parent for p in repo.glob("*/base.apk") if version(p) == build)
+        for apk in there.glob("*.apk"):
+            if not os.path.lexists(links / apk.name):
+                os.symlink(os.path.relpath(apk, links), links / apk.name)
+        if new(cfg, build):
+            file(cfg, build)
+    row = today()
+    if row["build"] and new(cfg, row["build"]):   # what the page names is still not filed
+        keep({**row, "why": said if not build else f"Play gave {build}"})
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

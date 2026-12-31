@@ -83,9 +83,9 @@ def gh(url: str, unknown=None):
 
 def pr_of(c):
     """The package's PR by its feature's branch, the open one else the latest: a dict, {} when there is none, None unknown.
-    Of a repo that takes releases, its release by the tag in release-tag.txt."""
+    Of a repo that takes releases, its release by its tag."""
     if c.repo.releases:
-        rs, tag = gh(f"repos/{c.repo.upstream}/releases?per_page=100"), c.read("release-tag.txt").strip()
+        rs, tag = gh(f"repos/{c.repo.upstream}/releases?per_page=100"), facts.tag(c)
         r = next((r for r in rs or () if r["tag_name"] == tag), None)
         return rs if rs is None else {"release": r["id"], "merged_at": None if r["draft"] else r["published_at"]} if r else {}
     ps = gh(f"repos/{c.repo.upstream}/pulls?head={OWNER}:{c.feature}&state=all")
@@ -98,12 +98,12 @@ def pr_of(c):
 def release_name(c) -> str:
     """'' when the package's tag is the next of its OSRS build (<build>-v<n>: 243.3-v1, then 243.3-v2; a new build starts at
     v1), else what it must be. We keep no version of our own."""
-    tag = c.read("release-tag.txt").strip()
+    tag = facts.tag(c)
     m = re.fullmatch(r"(\d+\.\d+)-v(\d+)", tag)
     if not m:
-        return f"release-tag.txt is '{tag}': a release is tagged <OSRS build>-v<n>, as 243.3-v1"
+        return f"its feature is '{c.feature}': a release's is release/<OSRS build>-v<n>, as release/243.3-v1"
     out = [int(x[1]) for r in gh(f"repos/{c.repo.upstream}/releases?per_page=100") or () if not r["draft"] and (x := re.fullmatch(re.escape(m[1]) + r"-v(\d+)", r["tag_name"]))]
-    return "" if int(m[2]) == max(out, default=0) + 1 else f"release-tag.txt is {tag}: the next release of build {m[1]} is {m[1]}-v{max(out, default=0) + 1}"
+    return "" if int(m[2]) == max(out, default=0) + 1 else f"its feature is {c.feature}: the next release of build {m[1]} is {m[1]}-v{max(out, default=0) + 1}"
 
 
 def comments(upstream: str, number: int) -> list:
@@ -178,7 +178,7 @@ def package(c, pr, comment="") -> dict:
     if c.replaced:   # its own head for the approval: one given to the PR's commit is not one to close it
         return {"slug": c.slug, "repo": c.repo.key, "head": hashlib.sha256(f"close {pr['head']}".encode()).hexdigest(), "pr": pr, "closing": comment}
     names = [n for n in (os.listdir(c.dir) if os.path.isdir(c.dir) else ()) if n.startswith(("pr-", "release-")) and n.endswith((".md", ".txt"))]
-    held = os.path.join(os.environ.get("HD_EVIDENCE") or os.path.join(ROOT, "evidence"), c.slug, "assets")   # what a release attaches: every file the dev built there
+    held = facts.assets(c)
     assets = [{"path": os.path.join(held, n), "sha256": hashlib.sha256(open(os.path.join(held, n), "rb").read()).hexdigest()} for n in sorted(os.listdir(held))] if os.path.isdir(held) else []
     return {"slug": c.slug, "repo": c.repo.key, "head": facts.tip(c), "pr": pr or None, "texts": {n: c.read(n) for n in names}, "assets": assets}
 
@@ -217,13 +217,14 @@ def card(db, feature: str, pkgs: list, repos: dict, refusal: str = "") -> int:
             steps += [{"name": "comment", "pr": pr["number"], **k}, {"name": "close", "pr": pr["number"], **k}]
             continue
         if T.releases:   # the tag, a draft, each file, then the release: no one sees it before its files are there
-            t[p["slug"]] = {"tag": texts.get("release-tag.txt", "").strip(), "title": texts.get("release-title.txt", "").strip(), "notes": texts.get("release-notes.md", "")}
-            if not t[p["slug"]]["tag"] or not p.get("assets"):
-                raise SystemExit(f"hd card: {p['slug']} needs release-tag.txt and the files to attach in evidence/{p['slug']}/assets/")
+            title, _, notes = texts.get("release-notes.md", "").partition("\n")
+            t[p["slug"]] = {"tag": feature.removeprefix("release/"), "title": title.removeprefix("# ").strip(), "notes": notes.lstrip("\n")}
+            if not title.startswith("# ") or not p.get("assets"):
+                raise SystemExit(f"hd card: {p['slug']} needs release-notes.md, its first line `# <the title>`, and the files to attach in evidence/{p['slug']}/assets/")
             played = os.path.join(os.environ.get("HD_STACK") or os.path.join(ROOT, "state", "stack"), "release-replayed")
             for a in p["assets"]:   # the APK a release attaches is the one that was installed, restarted and installed over itself
                 if a["path"].endswith(".apk") and a["sha256"] not in (open(played).read().split() if os.path.exists(played) else ()):
-                    raise SystemExit(f"hd card: {os.path.basename(a['path'])} of {p['slug']} has not passed the release replay: in its tree, ./check --release then stack/client_replay.py <server> --release")
+                    raise SystemExit(f"hd card: {os.path.basename(a['path'])} of {p['slug']} has not passed the release replay: land.py {p['slug']} --check")
             if draft := pr and pr["release"]:   # a publish that stopped left its draft: the files go to that one
                 k["pr"] = draft
             else:

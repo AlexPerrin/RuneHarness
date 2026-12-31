@@ -11,7 +11,10 @@ repos:
     base: refs/remotes/origin/main
     prefix: client
     upstream: AlexPerrin/RuneLight
-    releases: true
+    releases:   # what a release attaches (docs/releasing.md of the client): the file its check leaves, and the name it gets
+      {build/check/client.apk: "osrs-runelite-{tag}.apk", THIRD_PARTY_NOTICES.md: THIRD_PARTY_NOTICES.md, docs/offsets.md: offsets.md, docs/android-protocol.md: android-protocol.md}
+    build: git show "$HD_LIVE:store.sha256" | sed -n 's|.* \([0-9.]*\)/base\.apk$|\1|p'
+    news: python3 tracks/client/official.py   # a new official build on Google Play
     check: KEY_PAIR="$HD_ROOT/state/key" ./check   # the live server's key pair, which the APK carries
     built: [build/check/client.apk, build/check/devtools.jar, build/check/devtools-desktop.jar]
     replay: python3 "$HD_ROOT/stack/client_replay.py" live   # on the test server that runs, with a mobile of its own

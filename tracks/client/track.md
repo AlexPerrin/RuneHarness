@@ -50,12 +50,9 @@ Written first, by you, and frozen by `hd criteria` before any code.
 ## Releases
 A release is named by the OSRS build it repacks and a count: `243.3-v1`, then `243.3-v2` when we patch it, and `243.4-v1` for the
 next build we reverse. We keep no version number of our own; `hd card` refuses any other tag, and one that is not the next.
-A release is the client's package (`members:` in what `hd show` prints): no PR. Its branch is the live commit, unchanged. In its
-folder write `release-tag.txt`, `release-title.txt` and
-`release-notes.md` (what it needs to run, what changed since the last release: each member, in a line). Build the files to attach
-with `./check --release` in a worktree at that commit, through `harness/land.py`'s build slot, run `stack/client_replay.py <server> --release` there (a new
-install, a start after a force-stop, an install over itself, its network, its log), and copy the APK, named as the
-release, and its notices into `evidence/<package>/assets/`: `hd card` refuses an APK that replay has not passed. Write no
+A release is the client's package, due once a landed change names it: `feature: release/<tag>`, which a port filed by `tracks/client/official.py` has. `land.py <package> --check` makes all of it:
+its branch at live, `release-notes.md` from `tracks/client/release-notes.md`, the files, built and played, in `evidence/<package>/assets/`. A run of yours comes only when that was refused: find the
+cause, and `hd new <slug> --track client --blocks <the package>` files what mends it. Write no
 criterion for what the check or that replay holds. The card names each file by its sha256; the user approves it and
 `hd publish` tags and uploads. Never a tag, a draft or an upload by hand. A release's criteria are standing and of its notes
 alone (`pr-text` skill): none asks anything of the repo's documents, which a release cannot edit; what a run finds wrong in one

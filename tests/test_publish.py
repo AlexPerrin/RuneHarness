@@ -490,10 +490,10 @@ git write-tree
 
     def release(self, tag="243.3-v2") -> str:
         """A landed client change whose feature is the release; its replay does as the file `plays` says, and records what it played."""
-        play = f'f() {{ . {self.d}/plays; sha256sum code.txt | cut -d" " -f1 >> {self.d}/stack/release-replayed; }}; f'
+        play = f'f() {{ . {self.d}/plays; sha256sum code.txt | cut -d" " -f1 >> {self.d}/state/stack/release-replayed; }}; f'
         self.cfg["repos"]["client"]["replay"] = play
         (self.d / "hd.yaml").write_text(json.dumps(self.cfg))
-        (self.d / "stack").mkdir(exist_ok=True)
+        (self.d / "state/stack").mkdir(parents=True, exist_ok=True)
         (self.d / "plays").write_text("")
         self.git("client", "tag", "v0.1")   # the last release
         self.git("client", "push", "-q", "origin", "v0.1")

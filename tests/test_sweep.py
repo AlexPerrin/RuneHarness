@@ -132,8 +132,8 @@ class Sweep(Sandbox):
         d = json.loads((self.d / "docker.json").read_text())
         (self.d / "docker.json").write_text(json.dumps({**d, "servers": dict.fromkeys(names, mark)}))
         for n in names:
-            (self.d / "stack" / n / "mobile").mkdir(parents=True)
-            (self.d / "stack" / n / "mobile/owner").write_text(mark)
+            (self.d / "state/stack" / n / "mobile").mkdir(parents=True)
+            (self.d / "state/stack" / n / "mobile/owner").write_text(mark)
         return owner, mark.split()
 
     def desk(self, **owners):
@@ -226,7 +226,7 @@ class Sweep(Sandbox):
         self.assertEqual(["x"], self.servers())
         owner.kill()   # not reaped: it has ended all the same
         self.assertIn("server-of-x: its process is gone", waits.communicate(timeout=30)[0])
-        self.assertEqual(([], []), (self.servers(), os.listdir(self.d / "stack/x/mobile")))
+        self.assertEqual(([], []), (self.servers(), os.listdir(self.d / "state/stack/x/mobile")))
         [p.communicate() for p in two if p is not waits]
 
     def test_two_sweeps_at_once_remove_each_thing_once(self):

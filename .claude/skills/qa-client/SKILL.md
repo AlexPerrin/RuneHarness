@@ -17,6 +17,6 @@ the probe's report `state/probe/<tree>.tsv` that the client replay keeps; the `r
 The device run is not judged: `stack/client_replay.py <server> --release` installs the `./check --release` APK on a device
 without the official app, signs in, starts it again after a force-stop, installs it over itself, samples its network and
 reads its log, and `hd card` refuses an APK that has not passed. `./check` holds the signature, the alignment, the one ABI, the
-notices and the native offsets. Judged: the release notes, by `pr-text`'s claims rule.
+notices and the native offsets. Judged: the release notes, by `pr-text`'s `notes`.
 Emulator quirks that stay judgment: Chrome's local-network grant, the OneTrust dialog, injected events refused
 (use `adb shell input`), idle logout at 5 min, the server holding a session after a force-stop.

@@ -1,6 +1,6 @@
 ---
 name: pr-text
-description: "Write or judge a package's texts against its commit: a PR's title, body and comment, or a release's notes. A judge reads the package's standing criteria by it: claims, one-change, no-deferral, net-change, reviewed; notes-needs and notes-changes for a release."
+description: "Write or judge a package's texts against its commit: a PR's title, body and comment, or a release's notes. A judge reads the package's standing criteria by it: claims, one-change, no-deferral, net-change, reviewed; notes for a release."
 ---
 # A package's texts
 
@@ -45,8 +45,10 @@ A new PR has no comment: its body says it all. Every push to a PR that exists ha
 in one comment.
 ## reviewed
 The questions of `harness/brief/judge.md`, on the code and the tests of the diff.
-## notes-needs, notes-changes (a release)
-The notes say what the release needs to run, and name what changed since the release before it (the log `hd show` prints) and nothing that is not in the commit. A program wrote them, a change's
-title a line: make of those what someone who plays on the app or writes a plugin for it reads, grouped, in plain words; what only our own tools and checks see is one line or none. Rewrite, then judge.
+## notes (a release)
+A few lines, as `tracks/client/release-notes.md` has them, and no more: the official build and the server it needs (the commit of our fork it was played on), in one
+line; **Protocol**, unchanged from the build before or what changed, linked with the offsets at the tag; **RuneLite API**, the methods that pass and what is new, such as a plugin shown to work; a line for a fix a player
+notices. How to install, what was tried and the privacy patches are the README's. A program wrote the titles of the changes since the release before it: make those lines of them, and leave out what only our own tools and checks see. Rewrite, then judge:
+each is true of that build, a number only where it was measured on it (`state/probe/<the head's tree>.tsv`, its rows that `pass`), and each link at the tag names a file the head holds, of that build.
 
 A judge that finds a text alone wrong fixes the text in the package's folder and passes the row. What is wrong in the code fails it.

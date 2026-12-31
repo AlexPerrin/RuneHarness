@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -15,6 +16,7 @@ sys.path[:0] = [os.path.join(ROOT, "harness"), os.path.join(ROOT, "stack")]
 import desktop  # noqa: E402
 import memory  # noqa: E402
 import mobile  # noqa: E402
+import replay  # noqa: E402
 import store  # noqa: E402
 
 
@@ -152,9 +154,10 @@ class Memory(unittest.TestCase):
         self.start("check-hours", "phone", tier="P1", promise=True, plays=200)
         self.start("check-few", "phone", tier="P3", plays=3)
         self.start("check-few-later", "phone", tier="P3", plays=3)
-        self.assertEqual("check-few", memory.shorter("check-a", 4))
-        self.assertEqual("", memory.shorter("check-a", 3))   # as few: it would only pass to and fro
-        self.assertEqual("check-few-later", memory.shorter("check-check-few", 4))   # its own run's stays until this is over
+        self.has = 1.0
+        self.assertEqual("check-few", self.shorter("check-a", 4, "phone"))
+        self.assertEqual("", self.shorter("check-a", 3, "phone"))   # as few: it would only pass to and fro
+        self.assertEqual("", self.shorter("check-check-few", 4, "phone"))   # its own run's stays until this is over, and would be the one to start
         self.has, self.phone = 0, ()
         self.start("d", tier="P2")
         self.has = 4.0   # for one of them
@@ -167,6 +170,95 @@ class Memory(unittest.TestCase):
         self.until(lambda: self.began[2:] == ["check-few-later"])
         self.ends("check-few-later")
         self.until(lambda: self.began[3:] == ["check-hours"])
+
+    def shorter(self, name, left, kind="desktop", took=0.0):
+        return (f := memory.shorter(name, left, kind, took)) and memory.of(f)[1]
+
+    def test_a_replay_gives_its_memory_only_where_it_is_what_a_shorter_one_waits_for(self):
+        self.has = 1.0
+        self.assertEqual("", self.shorter("check-a", 9))
+        self.start("check-b", plays=3)
+        self.assertEqual("check-b", self.shorter("check-a", 4))
+        self.assertEqual("", self.shorter("check-a", 3))
+        self.assertEqual("", self.shorter("check-b", 9))   # one on its own server
+        self.assertEqual("", self.shorter("check-check-b", 9))   # its own run's
+        self.has = 0.5
+        self.assertEqual("", self.shorter("check-a", 9))   # not enough with its client
+        self.assertEqual("check-b", self.shorter("check-a", 9, took=0.5))   # and with what its server took
+        other = memory.path(f"promise P2 1 1 1 {os.getpid()} {store.pid_start(os.getpid())} 1 other")
+        self.has = 2.5
+        with open(other, "w") as f:
+            f.write("desktop 2.0")
+        self.assertEqual("", self.shorter("check-a", 9))   # what another was promised is not there
+        os.remove(other)
+        with mock.patch.object(memory, "free", lambda: 3.0):
+            self.assertEqual("", self.shorter("check-a", 9))   # it is about to start
+        self.start("check-hours", tier="P1", plays=600)
+        self.assertEqual("", self.shorter("check-a", 9))   # it would be the one to start
+        self.assertEqual("check-hours", self.shorter("check-a", 601))
+        self.phone = ("live", "x")
+        self.start("check-c", "phone", tier="P0")
+        self.assertEqual("check-hours", self.shorter("check-a", 601))   # what waits for a phone that is there waits for no memory
+        self.assertEqual([], self.began)
+
+    def test_one_that_gave_way_stands_behind_whom_it_gave_way_to_until_that_one_has_its_memory(self):
+        self.start("check-few", tier="P3")
+        few, = memory.room.queue("memory")
+        self.start("check-mid", tier="P2")
+        with memory.room.queued("memory", "-", "2.0", "desktop", "check-a", "", "9", place="P1 0 1 1", behind=few) as mine:
+            mine()
+            self.assertEqual(["check-mid", "check-few", "check-a"], self.names())
+            os.rename(memory.path(few), memory.path(few.replace("memory P3", "memory P0")))   # something better waits for it now
+            mine()
+            self.assertEqual(["check-few", "check-a", "check-mid"], self.names())
+            os.remove(memory.path(few.replace("memory P3", "memory P0")))
+            mine()
+            self.assertEqual(["check-a", "check-mid"], self.names())   # where it stood
+
+    def test_a_merges_replay_lets_a_runs_second_client_start_and_plays_the_rest_after(self):
+        """600 scenarios on desktops kept the memory from an API probe, whose run had the phone and a server up."""
+        did, kept = [], []
+        change = SimpleNamespace(criteria=[{"id": str(n), "on": ["desktop"], "steps": [{}]} for n in range(1, 5)])
+        first = SimpleNamespace(criteria=[{"id": "0", "on": ["desktop"], "steps": [{}]}])
+        self.has, self.phone, probe = 3.5, ("check-release", ""), "apiprobe:1-2"
+
+        def client(name, c, up, promise, left):
+            if not up:
+                memory.owe(promise)
+                self.has -= 2
+                did.append("desktop")
+            return {"HD_DESKTOP": '{"port": "1", "account": "h1"}'}
+
+        def clear(name):
+            if did and did[-1] != "gone":
+                self.has += 2
+                did.append("gone")
+
+        def run(argv, **_):
+            did.append(argv[2].split("@")[0])
+            if argv[2] == "b/1@desktop":
+                self.start("check-release", who=probe, tier="P3", promise=True)
+            return subprocess.CompletedProcess(argv, 0, f"ok {argv[2]}\n")
+
+        def probes():
+            self.until(lambda: "check-release" in self.began)
+            did.append("the probe")
+            self.has -= 2
+            memory.owe(self.promises["check-release"])
+            self.real(.2)   # the replay's place is the better one, and it waits
+            self.has += 2
+            self.ends("check-release")
+        t = threading.Thread(target=probes)
+        t.start()
+        with mock.patch.multiple(replay, client=client, clear=clear), mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, STATE=self.d), \
+                mock.patch.multiple(replay.facts, config=mock.DEFAULT, changes=lambda _: {"a": first, "b": change}), mock.patch.object(replay.subprocess, "run", run), \
+                mock.patch.dict(os.environ, HD_LIVE="l", HD_PLACE="P1 0 0 1", HD_PASSED=f"{self.d}/ok/tree--"), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, replay.main(["a", "b"]))
+            kept = sorted(f[6] for f in os.listdir(f"{self.d}/ok"))
+        t.join(10)
+        self.assertEqual(["desktop", "a/0", "b/1", "gone", "the probe", "desktop", "b/2", "b/3", "b/4", "gone"], did)
+        self.assertEqual(["a", "b"], kept)
+        self.assertIn("the desktop and the server go, as the desktop of check-release as apiprobe:1-2 waits for what they hold with fewer scenarios: the 3 left are played after", self.said.getvalue())
 
     def windows(self, does):
         """A Windows whose one program is that script, of a folder of its own; n: how many launches there were, this one among them."""

@@ -153,6 +153,7 @@ def revision(checkout: str) -> str:
 
 
 def main(name: str, slugs: list) -> int:
+    import desktop
     import server
     rev = revision(os.getcwd())
     with server.used(name):   # no deploy replaces it under the replay; what is read of the server is read after the wait
@@ -160,6 +161,7 @@ def main(name: str, slugs: list) -> int:
             return play(name, slugs)
     own = os.path.basename(os.getcwd())   # a client speaks one revision: a server of its own, its database with it, gone after
     try:
+        desktop.stop(own)   # a dead replay's of this name, whose memory this one's API probe would wait for; its phone and its server are replaced
         server.up(own, server.of_revision(rev, f"server-{own}"), owner=os.getpid())
         return play(own, slugs, own=True)
     except server.Failed as e:

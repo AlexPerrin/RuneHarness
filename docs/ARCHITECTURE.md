@@ -317,8 +317,10 @@ What may be held by one that waits for a client:
 
 One phone runs at a time on this machine: a start waits, by the same queue, until none is up or promised, naming the one it waits for, and meanwhile holds off no desktop. Of those that wait for it
 the one with the fewest scenarios to play on it goes first (`memory.turns`; a start by hand counts as one), equal ones in the queue's order, and it stands where the best of them stands, as they all wait for it.
-Between two scenarios on the phone a server's replay asks whether one waits with fewer than it has left (`memory.shorter`). If so its phone and its server go, and it waits in the queue
-to play the rest on a new server: each scenario starts at a first login, so none is played twice for it. The one it gave way to has fewer until it ends, so two never pass the phone to and fro. A client's replay plays one
+Between two scenarios a server's replay asks whether the first of the queue waits for what it holds, the phone or Windows' memory, with fewer scenarios to play than it has left (`memory.shorter`). If so its client and its
+server go, and it waits in the queue to play the rest on a new server: each scenario starts at a first login, so none is played twice for it, and what RSProx recorded is decoded first, to be compared once all is played. It stays where its client's
+memory and what its server was seen to take of Windows' would not be enough for that one, and for one of its own run or on its own server. While the one it gave way to waits, it stands no better than right behind it (`room.queued`, `behind`), so two never pass
+the memory to and fro. What a dead replay left under its name, in memory it would wait for, goes before it waits. A client's replay plays one
 change's scenarios and keeps it until they are over.
 A start then takes a flock
 (`state/emulator-port.lock` of the main checkout) that the emulator's launcher inherits, so it is held until the emulator ends, whatever became of the start, and first ends an emulator whose launcher was killed.

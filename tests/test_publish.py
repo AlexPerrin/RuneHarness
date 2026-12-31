@@ -519,6 +519,10 @@ git write-tree
         notes = (self.d / "changes" / slug / "release-notes.md").read_text()
         self.assertTrue(notes.startswith("# osrs-runelite 243.3-v2\n"), notes)
         self.assertIn("## Changes since v0.1\n- feat: v\n\n", notes)
+        needs = notes.partition("## What it needs\n")[2].partition("\n## ")[0]
+        self.assertIn("a host for RuneLite's plugins", notes)
+        self.assertIn("A new install starts none", needs)   # the APK holds no plugin jar
+        self.assertIn("/files/plugins/`", needs)
         self.assertIn('Agent(qa, "hd show', self.next(slug))   # its notes are read
         self.judge(slug, rows=[{"id": x, "ok": True, "note": ""} for x in ("notes-needs", "notes-changes")])
         self.assertIn("is ready to draw: hd card release/243.3-v2", self.hd())

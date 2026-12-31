@@ -14,6 +14,7 @@ from unittest import mock
 
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent / d) for d in ("stack", "harness")]
 import client_replay  # noqa: E402
+import desktop  # noqa: E402
 import server  # noqa: E402
 
 LOG = """12-26 01:12:54.1  100  200 I osrsrl-host: plugin started: Quest Helper
@@ -43,6 +44,7 @@ class Revision(unittest.TestCase):
             with tempfile.TemporaryDirectory(prefix="check-") as d, contextlib.chdir(d), contextlib.redirect_stdout(io.StringIO()), \
                     mock.patch.multiple(server, STATE=d, labels=lambda name: {"hd.revision": live} if live else {}, of_revision=of_revision,
                                         up=lambda name, tree, owner: did.append(("up", name, tree, owner)), down=lambda name: did.append(("down", name))), \
+                    mock.patch.object(desktop, "stop", lambda name: did.append(("no desktop", name))), \
                     mock.patch.object(client_replay, "play", lambda name, slugs, own=False: did.append(("play", name, *slugs, *["own"] * own)) or code):
                 if build:
                     Path("store.sha256").write_text(f"{'0' * 64}  {build}/base.apk\n{'1' * 64}  {build}/split_config.arm64_v8a.apk\n")
@@ -52,8 +54,8 @@ class Revision(unittest.TestCase):
         self.assertEqual(played("243.1"), (0, live))
         self.assertEqual(played(""), (0, live))   # a tree that names no build
         self.assertEqual(played("242.3", live=""), (0, live))   # no server there: play says so
-        self.assertEqual(played("242.3", code=1), (1, [("up", "OWN", "tree-242", os.getpid()), ("play", "OWN", "--release", "own"), ("down", "OWN")]))
-        self.assertEqual(played("242.3", branch=False), (75, [("down", "OWN")]))
+        self.assertEqual(played("242.3", code=1), (1, [("no desktop", "OWN"), ("up", "OWN", "tree-242", os.getpid()), ("play", "OWN", "--release", "own"), ("down", "OWN")]))
+        self.assertEqual(played("242.3", branch=False), (75, [("no desktop", "OWN"), ("down", "OWN")]))
 
 
 class Released(unittest.TestCase):

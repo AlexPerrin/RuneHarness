@@ -2,6 +2,7 @@
 import contextlib
 import glob
 import io
+import itertools
 import json
 import re
 import shutil
@@ -434,10 +435,10 @@ class Stack(unittest.TestCase):
         self.assertEqual("static.runelite.net does not answer", phone(silent="static.runelite.net"))
         self.assertIn("were not tried", mobile.reachable(lambda *a: ""))   # adb that answers nothing proves nothing
 
-    def replayed(self, *passes, premise=False, transcripts=(), kept_at="", edited="", more=None, logins=None, live=""):
+    def replayed(self, *passes, premise=False, transcripts=(), kept_at="", edited="", more=None, logins=None, live="", gives=False):
         """A replay of a, b and c, of which b and c have an official recording. passes: what verify.py exits with for each change played in each pass.
         kept_at: land.py's HD_PASSED; edited: the change whose scenario is another one now;
-        more: {change: a criterion it has besides}; logins: {change: the recordings its play leaves}; live: the change that landed before."""
+        more: {change: a criterion it has besides}; logins: {change: the recordings its play leaves}; live: the change that landed before; gives: after its first scenario it gives way to another."""
         changes = {s: SimpleNamespace(criteria=[*([more[s]] if s in (more or {}) else []), {"id": s, "steps": [{"tool": "x"} if s == edited else {}], **({"recorded": {"Talk-to": [1]}} if s != "a" else {})}]) for s in "abc"}
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
@@ -473,15 +474,16 @@ class Stack(unittest.TestCase):
                 mock.patch.object(replay.desktop, "unanswered", return_value="/kept") as unanswered, mock.patch.object(replay.desktop, "transcripts", side_effect=[(t if isinstance(t, dict) else dict(enumerate(t)), {}) for t in transcripts]), \
                 mock.patch.object(replay.desktop, "recordings", lambda _: set(there)), \
                 mock.patch.object(replay.ab, "recordings", return_value=[]), mock.patch.object(replay.ab, "compare", return_value=([], "Talk-to")), \
-                PROMISED(), mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
+                PROMISED(shorter=mock.Mock(side_effect=itertools.chain(["another"] * gives, itertools.repeat(""))), called=lambda *_: "another", of=lambda f: ()), \
+                mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
                 mock.patch.object(replay.facts, "landing", lambda _, c: "live" if c is changes.get(live) else ""), \
                 mock.patch.object(replay.subprocess, "run", side_effect=verify_run), \
                 mock.patch.dict(os.environ, HD_LIVE="l", HD_RECORDINGS="/r" if transcripts else "", HD_PREMISE="1" if premise else "", HD_PASSED=kept_at), \
                 contextlib.redirect_stdout(said):
             code = replay.main(["a", "b", "c"])
             self.decoded = [x.kwargs["only"] for x in replay.desktop.transcripts.call_args_list]
-        self.assertEqual(len(played), on["down"].call_count)
-        self.assertEqual([mock.call(name, mock.ANY, {}, "its promise")] * sum(map(len, played)), clients.call_args_list)
+        self.assertEqual(len(played) + bool(played), on["down"].call_count)   # first what a dead replay of its name left
+        self.assertEqual([mock.call(name, mock.ANY, {}, "its promise", mock.ANY)] * sum(map(len, played)), clients.call_args_list)
         self.assertEqual(75 in passes[0].values(), unanswered.called)   # before the clients are gone
         refused = [x.split()[1] for x in said.getvalue().splitlines() if x.startswith("FAIL ")]   # what land.py reads as the change's
         return code, ["".join(p) for p in played], seen, refused, said.getvalue()
@@ -567,6 +569,8 @@ class Stack(unittest.TestCase):
             with mock.patch.object(ab, "official", return_value=theirs):
                 code, played, _, refused, _ = play()
                 self.assertEqual((1, ["abc", "a"], ["verify/form@recording"]), (code, played, refused))
+                code, played, _, refused, _ = self.replayed({}, {}, {}, logins={"a": ["1"]}, transcripts=(text, {}, text), gives=True)   # its desktop is gone before the rest is played
+                self.assertEqual((1, ["a", "bc", "a"], ["verify/form@recording"]), (code, played, refused))
                 code, played, _, refused, said_ = play(live="a")   # no landing is the fix of what was live before it
             self.assertEqual((0, ["abc"], []), (code, played, refused))
             self.assertIn("live already, unlike the recordings: a: ", said_)
@@ -766,12 +770,12 @@ class Stack(unittest.TestCase):
                 mock.patch.dict(os.environ, HD_LIVE="l"), contextlib.redirect_stdout(io.StringIO()) as said:
             self.assertEqual(0, replay.main(list("abcd")), said.getvalue())
             # the phone's one after another, and it is another run's before the rest is played
-            self.assertEqual([("start", "mobile"), "a/a1@mobile", ("again", "mobile"), "d/d1@mobile", ("again", "mobile_admin"), "d/d1@mobile_admin", "no phone",
+            self.assertEqual(["no desktop", "no phone", ("start", "mobile"), "a/a1@mobile", ("again", "mobile"), "d/d1@mobile", ("again", "mobile_admin"), "d/d1@mobile_admin", "no phone",
                               ("start", "admin"), "a/a1@admin", ("again", "admin"), "b/b1@admin", ("again", "admin"), "b/b2@admin", "no desktop", ("start", "desktop"), "c/c1@desktop", "no desktop", "no phone"], played)
             self.assertEqual("ok a1\nok a1\nok b1\nok b2\nok c1\nok d1\nok d1\n", said.getvalue())   # in the order the changes were given
             played.clear(), held.clear()
             self.assertEqual(0, replay.main(["b/b2"]))   # by hand, one of them
-            self.assertEqual([("start", "admin"), "b/b2@admin", "no desktop", "no phone"], played)
+            self.assertEqual(["no desktop", "no phone", ("start", "admin"), "b/b2@admin", "no desktop", "no phone"], played)
             self.assertEqual(75, replay.main(["b/b3"]))
 
     def test_a_replay_holds_a_server_only_while_its_client_has_its_memory(self):
@@ -780,7 +784,7 @@ class Stack(unittest.TestCase):
         has = iter([4.0, 2.5, 9.0, 2.5, 9.0, 5.0])   # before and after each server
 
         @contextlib.contextmanager
-        def promised(kind, name, who="", more=0, plays=1):
+        def promised(kind, name, who="", more=0, plays=1, behind=""):
             did.append(("promised", kind, more))
             yield "its promise"
             did.append("over")
@@ -799,7 +803,7 @@ class Stack(unittest.TestCase):
                 mock.patch.dict(os.environ, HD_LIVE="l"), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(0, replay.main(["a"]))
         gone = ["no desktop", "no phone", "no server", "over"]
-        self.assertEqual([("promised", "phone", 0), "server", *gone, ("promised", "phone", 1.5), "server", *gone, ("promised", "phone", 2.0), "server", "mobile", ("owed", "desktop"), "no phone", "desktop admin", ("owed", "desktop"), "no desktop", "desktop", *gone], did)
+        self.assertEqual([*gone[:3], ("promised", "phone", 0), "server", *gone, ("promised", "phone", 1.5), "server", *gone, ("promised", "phone", 2.0), "server", "mobile", ("owed", "desktop"), "no phone", "desktop admin", ("owed", "desktop"), "no desktop", "desktop", *gone], did)
         self.assertIn("the server left Windows 2.5 GB, too little for the phone", err.getvalue())
 
     def test_a_replay_gives_the_phone_back_between_two_scenarios_and_plays_the_rest_after(self):
@@ -808,7 +812,7 @@ class Stack(unittest.TestCase):
         waits = {3: "check-x", 1: "check-y"}   # who waits for less, by what this has left
 
         @contextlib.contextmanager
-        def promised(kind, name, who="", more=0, plays=1):
+        def promised(kind, name, who="", more=0, plays=1, behind=""):
             did.append((kind, plays))
             yield "its promise"
             did.append("over")
@@ -820,7 +824,7 @@ class Stack(unittest.TestCase):
                 return subprocess.CompletedProcess(argv, int(bad), "FAIL verify/a1@mobile a: x -> s\n" if bad else f"ok {argv[2]}\n")
             return subprocess.CompletedProcess(argv, 0, "serial mobile-1 account h1m" if "mobile" in argv[1] else "port 7780-a account h1")
         with tempfile.TemporaryDirectory() as t, mock.patch.multiple(replay.server, built=mock.DEFAULT, up=lambda *_, **__: did.append("server"), down=mock.DEFAULT, STATE=t), \
-                mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), PROMISED(promised=promised, shorter=lambda name, left: waits.pop(left, "")), \
+                mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), PROMISED(promised=promised, shorter=lambda name, left, *_: waits.pop(left, ""), called=lambda *_: "the phone of check-x", of=lambda f: ()), \
                 mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), mock.patch.object(replay.subprocess, "run", side_effect=run), \
                 mock.patch.dict(os.environ, HD_LIVE="l", HD_PASSED=f"{t}/ok/tree--"), contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(io.StringIO()) as err:
             code = replay.main(["a", "b", "c"])
@@ -828,7 +832,7 @@ class Stack(unittest.TestCase):
         self.assertEqual([("phone", 4), "server", "a/a1@mobile", "over", ("phone", 3), "server", "a/a2@mobile", "b/b1@mobile", "over", ("phone", 1), "server", "c/c1@mobile", "b/b1@desktop", "over",
                           ("phone", 2), "server", "a/a1@mobile", "a/a2@mobile", "over"], did)   # a's refusal outlives the first server, and is played again
         self.assertEqual((75, ["b", "c"]), (code, kept), said.getvalue())
-        self.assertIn("the phone goes to check-x, which needs it for less: the 4 scenarios left", err.getvalue())
+        self.assertIn("the phone and the server go, as the phone of check-x waits for what they hold with fewer scenarios: the 4 left are played after", err.getvalue())
 
     def test_a_wait_says_only_what_its_condition_reads(self):   # an item that came before the wait is no change: its count is what is waited for
         listed = {"tools": json.load(open(os.path.join(verify.ROOT, "mcp", "devtools-snapshot.json")))["tools"]}
@@ -946,7 +950,7 @@ class Stack(unittest.TestCase):
                 return verify.main(["x"]), out.getvalue()
         calls, names = [], {"desktop": "h00", "admin": "h01", "mobile": "h10", "mobile_admin": "h11"}
         with mock.patch.object(replay.subprocess, "run", started):
-            on = {k: v for c in replay.START for k, v in replay.client("x", c, {}, "its promise").items()}
+            on = {k: v for c in replay.START for k, v in replay.client("x", c, {}, "its promise", 1).items()}
         self.assertEqual((0, 12), (played()[0], len(calls)))
         for client, name in names.items():
             where = {"serial": "emulator-5560"} if "mobile" in client else {"port": "7780-k"}   # and the account is no argument

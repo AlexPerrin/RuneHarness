@@ -117,15 +117,18 @@ def words(f: str) -> list:
 
 
 @contextlib.contextmanager
-def queued(what: str, *said, place: str = ""):
+def queued(what: str, *said, place: str = "", behind: str = ""):
     """In the queue until it is left, however the process ends. Yields what gives its file name there as of now: it stands where the best stands that
-    waits for a lock it holds (HD_HOLDS), or a better one would wait for all that goes before this."""
+    waits for a lock it holds (HD_HOLDS), or a better one would wait for all that goes before this. behind: the file name of one it gave way to: while that
+    one waits, this stands no better than right behind it."""
     d, own, at = os.path.join(slots(), "queue"), place or os.environ.get("HD_PLACE") or f"{LAST} {time.time_ns()}", ""
     os.makedirs(d, exist_ok=True)
 
     def mine() -> str:
         nonlocal at
         best = min([own, *(" ".join(f.split(" ")[1:5]) for x in os.environ.get("HD_HOLDS", "").split() for f in queue(x))])
+        ahead = [f for f in queue(what) if behind and f.split(" ")[5:] == behind.split(" ")[5:]]   # by its process and words, as its place may change
+        best = max([best, *(" ".join(f.split(" ")[1:5]) + "~" for f in ahead)])
         now = " ".join([what, best, str(os.getpid()), str(store.pid_start(os.getpid())), *said])
         if not at:
             open(f"{d}/{now}", "w").close()

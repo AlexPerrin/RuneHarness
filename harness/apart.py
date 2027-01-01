@@ -5,6 +5,7 @@ import os
 import sys
 
 BINDS = "/mnt/wsl/docker-desktop-bind-mounts"   # Docker Desktop's own mounts of C:, made and dropped as containers come and go
+OWN = "/mnt/c/Users/Alex/.runelite"
 # Root of a namespace of its own, to mount; then the user again, in one below it, where those mounts cannot be undone. Mounts
 # made outside later still arrive (docker's own command is on one), those of BINDS under its cover.
 COVER = """n=$1; shift
@@ -19,7 +20,7 @@ def visible() -> list:
     else:
         with open("/proc/mounts") as f:
             drives = {m[1] for m in map(str.split, f) if m[0] == "C:\\134"}
-        folders = [BINDS, *(f"{d}/Users/Alex/.runelite" for d in sorted({"/mnt/c", *drives}) if not d.startswith(BINDS + "/"))]
+        folders = [BINDS, *(d + OWN.removeprefix("/mnt/c") for d in sorted({"/mnt/c", *drives}) if not d.startswith(BINDS + "/"))]
     return [f for f in folders if os.path.isdir(f) and not os.path.ismount(f)]
 
 

@@ -173,6 +173,22 @@ class Hook(Sandbox):
         self.assertEqual(apart("exit 3").returncode, 3)
         self.assertEqual((own / "logs/A.java").read_text(), "No menu entry matching\n")
 
+    def test_a_search_of_the_whole_disk_is_refused(self):
+        for c in ("sed -n 1,9p stack/replay.py; find / -path /proc -prune -o -false 2>/dev/null; ls", "A=$(find / -name aapt2 | head -1)", "find /mnt/c/Users/Alex -xdev -size +100M",
+                  "grep -rn --include=*.java 'a b' /mnt/c/", "rg x /mnt/c/Users", "ls -lR /mnt", "cd x && du -sh /* 2>/dev/null | sort", "find ~/src / -name x"):
+            for agent in ("a1", ""):   # a run's, and a session's own: the user's driver too
+                with self.subTest(c, agent=agent):
+                    self.assertIn("Search where the thing can be", self.bash(c, agent=agent))
+        for c in ("find /home/alex/src ~/.cache -name x", "ls /mnt/c/Users/Alex/AppData/Local/Android/Sdk", "du -sh /mnt/c/osrs-test/run/*", "ls / /mnt/c", "grep -rn ' / ' src", "grep -rn 'find / -name' docs",
+                  "grep -v / f", "git commit -m 'no find / here'", "cat > f <<'E'\nfind / -name x\nE", "find src -name x; ls /", "adb shell find / -name x"):
+            with self.subTest(c):
+                self.assertEqual(self.bash(c), "")
+        for tool in ("Grep", "Glob"):
+            for path, refused in (("/", True), ("/mnt/c", True), ("/home/alex", False), (None, False)):
+                with self.subTest(tool, path=path):
+                    given = {"pattern": "/", **({"path": path} if path else {})}
+                    self.assertEqual(refused, "deny" in json.dumps(self.hook("PreToolUse", tool_name=tool, tool_input=given)))
+
     def test_no_agent_works_in_a_session_that_sees_the_users_runelite(self):
         self.change("x")
         self.change("y")

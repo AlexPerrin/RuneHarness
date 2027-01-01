@@ -13,7 +13,6 @@ from server import Failed
 from windows import ran
 
 ADB = os.environ.get("ANDROID_SDK", "/mnt/c/Users/Alex/AppData/Local/Android/Sdk") + "/platform-tools/adb.exe"
-PKG = "com.jagex.oldscape.android"
 CANVAS = {0: ("Existing User", 1370, 625), 12: ("Accept", 1027, 668), 10: ("Play Now", 1197, 540)}   # LoginIndex: the button that leaves it, on the AVD's 2400x1080 landscape canvas
 HOME = "com.android.settings"   # FallbackHome: the prepared AVD has no launcher (track.sh avd)
 # What a wait waits for: who owes the next screen, and the fact that ends the wait when it never comes.
@@ -33,7 +32,8 @@ BAR = "f=/data/local/tmp/bar; screencap $f && for y in $(seq 500 4 540); do dd i
 # The app's native lines, all of its library's load logged before its window has the focus: without the hook and the host no state is ever logged
 HOST, READY = "osrsrl *: jni: starting plugin host", "osrsrl *: jni: plugin host ready"
 UNHOOKED = r"osrsrl *: (debug\.osrsrl\.off=1.*|game: (?:library or build id not found|unknown build id).*|client_thread: .*(?:not hooking|failed).*|jni: .*threw.*|jni: could not .*)"
-ACTIVITIES = (PKG + "/com.jagex.android.MainActivity", PKG + "/net.openid.appauth.")   # the game; AppAuth's, which open the browser and take its redirect
+MAIN = "/com.jagex.android.MainActivity"
+ACTIVITIES = lambda package: (package + MAIN, package + "/net.openid.appauth.")   # the game; AppAuth's, which open the browser and take its redirect
 TAB = "com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabActivity"   # where AppAuth's browser sign-in is drawn
 MARK = "hd-login"   # the log's first line of a start: while the log holds it, it holds every line of the app since
 REFUSED = 9           # "Unexpected server response", Try again: a login response without a page of its own, or a failed reconnect after a lost connection
@@ -48,7 +48,7 @@ FORM = ("Username", "Password", "Sign in")   # Central's sign-in form (no dev ac
 ASK, ASKED_OUT = "Continue", "cr_MessageQueueManager: Removed message with ID \\d+ and key \\S+ from queue because of reason 3"
 
 
-CLIENT, REDIRECT = "com_jagex_auth_mobile_android_osrs", "com.jagex.mobilesdk.android.osrs:/oauth2redirect"   # the app's AppAuth client (logcat's Authorization Request)
+CLIENT, REDIRECT = "com_jagex_auth_mobile_android_osrs", "com.jagex.mobilesdk.android.osrs:/oauth2redirect"   # the app's AppAuth client (logcat's Authorization Request); what the form's post here names, Central takes any
 
 
 def central(port, path, body, **headers):
@@ -90,7 +90,8 @@ class Unknown(Failed):
 # shown: the labels of a window not the app's {text: centre}, without Chrome's toolbar; fields: its text fields; loading: Chrome's progress
 # bar is drawn; unread: why they could not be read. asked_out: Chrome's message removed by its timer. whole: the log still holds the start's
 # first line. moves: how many states and pages were logged. host: the plugin host's start as the app logged it: "", HOST, READY, or the line that says it never will.
-Screen = collections.namedtuple("Screen", "state raw index window front shown fields loading unread asked_out whole host moves", defaults=("", None, -1, "", "", {}, {}, False, "", False, True, "", 0))
+# package: the app's.
+Screen = collections.namedtuple("Screen", "state raw index window front shown fields loading unread asked_out whole host moves package", defaults=("", None, -1, "", "", {}, {}, False, "", False, True, "", 0, ""))
 
 
 def device(serial):
@@ -144,7 +145,7 @@ def labels(adb):
     return *views(xml), 'resource-id="com.android.chrome:id/toolbar_progress_bar"' in xml, ""
 
 
-def screen(adb, pids):
+def screen(adb, pids, package):
     """What the mobile shows, the app's lines those of its running process."""
     log = adb("logcat", "-d", "-v", "threadtime", "-s", "osrsrl-host:I", "osrsrl:I", "cr_MessageQueueManager:W", MARK + ":I")
     said = "\n".join(l for l in log.splitlines() if l.split()[2:3] and l.split()[2] in pids)
@@ -158,7 +159,7 @@ def screen(adb, pids):
     window, front = window[1] if window else "", front[1] if front else ""
     pkg, _, name = front.partition("/")
     return Screen(st[-1][0] if st else "", int(st[-1][1]) if st and st[-1][1] else None, int(ix[-1]) if ix else -1, window, f"{pkg}/{pkg}{name}" if name.startswith(".") else front,
-                  *(({}, {}, False, "") if window.startswith(PKG + "/") or not window else labels(adb)), bool(re.search(ASKED_OUT, log)), MARK in log, host, len(st) + len(ix))
+                  *(({}, {}, False, "") if window.startswith(package + "/") or not window else labels(adb)), bool(re.search(ASKED_OUT, log)), MARK in log, host, len(st) + len(ix), package)
 
 
 def form(lab, fields, name, posted, asked_out=False, loading=False):
@@ -211,12 +212,12 @@ def step(s, name="", posted=False, lost=False, browser=True):
         return ("fail", f"the app asks to sign in ({s.window} LoginIndex {s.index}): it did not take its seeded sign-in")
     if s.window == TAB:
         return chrome(s, name, posted)
-    ours = s.front == TAB or s.front.startswith(ACTIVITIES)
+    ours = s.front == TAB or s.front.startswith(ACTIVITIES(s.package))
     if s.window.partition("/")[0] in ("", HOME):   # between two windows
         return ("wait", "focus") if ours else ("unknown", "neither the app nor its sign-in is in front")
     if ours and not s.shown and (s.window.startswith("com.android.systemui/") or s.window == "NotificationShade"):
         return ("again", s.unread or "a window of the system without a label")
-    if not s.window.startswith(ACTIVITIES):
+    if not s.window.startswith(ACTIVITIES(s.package)):
         return ("unknown", s.unread or "a window that is no part of the sign-in")
     if not s.state:
         if s.host == HOST:
@@ -250,8 +251,8 @@ def chrome(s, name, posted):
 
 
 class Login:
-    def __init__(self, adb, server_name, port, container, registered=None):   # registered: called with the account's name between its sign-in and the app's start
-        self.adb, self.port, self.container, self.registered = adb, port, container, registered
+    def __init__(self, adb, package, server_name, port, container, registered=None):   # registered: called with the account's name between its sign-in and the app's start
+        self.adb, self.package, self.port, self.container, self.registered = adb, package, port, container, registered
         self.name = f"h{int(hashlib.sha1(server_name.encode()).hexdigest(), 16) % 10**9:09d}m"   # a login name takes 12; digits only, as stack/desktop.py's
 
     def said(self, since):
@@ -274,11 +275,11 @@ class Login:
         xml = auth_state(self.port, self.name)
         if self.registered:
             self.registered(self.name)
-        self.adb("shell", f"run-as {PKG} sh -c 'mkdir -p shared_prefs && echo {base64.b64encode(xml.encode()).decode()} | base64 -d > shared_prefs/AuthState.xml'")
-        if self.adb("shell", f"run-as {PKG} cat shared_prefs/AuthState.xml") == xml:
+        self.adb("shell", f"run-as {self.package} sh -c 'mkdir -p shared_prefs && echo {base64.b64encode(xml.encode()).decode()} | base64 -d > shared_prefs/AuthState.xml'")
+        if self.adb("shell", f"run-as {self.package} cat shared_prefs/AuthState.xml") == xml:
             return
         # a release is not debuggable, so run-as is refused: where adbd runs as root (a sampled start), written as the app's own file
-        d, b64 = f"/data/data/{PKG}", base64.b64encode(xml.encode()).decode()
+        d, b64 = f"/data/data/{self.package}", base64.b64encode(xml.encode()).decode()
         self.adb("shell", f"mkdir -p {d}/shared_prefs && echo {b64} | base64 -d > {d}/shared_prefs/AuthState.xml && chown -R $(stat -c %u:%g {d}) {d}/shared_prefs && restorecon -R {d}/shared_prefs")
         if self.adb("shell", f"cat {d}/shared_prefs/AuthState.xml") != xml:
             raise Refused("neither run-as nor root wrote the app's saved sign-in")
@@ -296,7 +297,7 @@ class Login:
         adb("logcat", "-G", "16M")
         adb("logcat", "-c")
         adb("shell", "log", "-t", MARK, "start")
-        adb("shell", "am", "force-stop", PKG)
+        adb("shell", "am", "force-stop", self.package)
         try:
             if browser:   # Chrome reads its command line from here as the debug app alone: a new profile opens on Central's form, not its first run
                 adb("shell", "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome")
@@ -304,19 +305,19 @@ class Login:
                 self.seed()
         except (Refused, OSError) as e:
             return f"FAILED: {e}"
-        r = adb("shell", "am", "start", "-W", "-n", PKG + "/com.jagex.android.MainActivity")   # by component: the launcher filter has no DEFAULT category
+        r = adb("shell", "am", "start", "-W", "-n", self.package + MAIN)   # by component: the launcher filter has no DEFAULT category
         if "Status: ok" not in r and "Status: timeout" not in r:   # timeout: started, its first frame slower than -W waits
             return "FAILED: the app did not start: " + r.strip()
         # done: the acts of this start. asked: the screens read once more since the last act or wait, with what cycled said
         # still: what the game waits in, and for how many of its cycles nothing of it moved
         done, asked, posted, since, ran, waits, still = set(), {}, False, None, False, "", (None, 0)
         while True:
-            pids = adb("shell", f"pidof {PKG} || echo none").split()
+            pids = adb("shell", f"pidof {self.package} || echo none").split()
             if not pids or pids != ["none"] and not all(p.isdigit() for p in pids):
                 return "FAILED: the mobile does not answer: " + " ".join(pids)
-            s = screen(adb, pids)
+            s = screen(adb, pids, self.package)
             if pids == ["none"]:   # none yet: right after an update the system holds the app's activity in front and starts its process later
-                if ran or not s.front.startswith(ACTIVITIES):
+                if ran or not s.front.startswith(ACTIVITIES(self.package)):
                     return "FAILED: the app died"
                 act = ("wait", "process")
             else:
@@ -326,7 +327,7 @@ class Login:
                 # input returns once the window has the event, before its page or the game has answered it: the screen is read once more, the
                 # game's after it ran a whole cycle; a game busy in one is asked again once
                 if act[:2] not in asked:
-                    cycle = cycled(adb) if s.window.startswith(ACTIVITIES) else True
+                    cycle = cycled(adb) if s.window.startswith(ACTIVITIES(self.package)) else True
                     asked["busy" if cycle is None and "busy" not in asked else act[:2]] = cycle
                     time.sleep(1)
                     continue

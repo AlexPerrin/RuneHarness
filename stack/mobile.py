@@ -9,7 +9,7 @@
   stack/mobile.py stop <name> [as <who>]   gone
 One phone runs at a time on this machine: a start waits for the one before it to end, and says for whose. A serial is not given
 to another while a run that had it lives: adb asks no caller who it is, and a script of that run may still name it.
-What runs is state/stack/<name>/mobile[-<who>]/: serial, emulator.pid and relay.pid (Windows'), launcher and owner (processes here), their logs. The emulator resumes the
+What runs is state/stack/<name>/mobile[-<who>]/: serial, emulator.pid and relay.pid (Windows'), launcher and owner (processes here), package (the app's, read from its APK), their logs. The emulator resumes the
 prepared phone read-only, so nothing of a run stays on it. Its only resolver and way out are stack/allow.py; the app is not
 installed before every other host was seen to be out of reach.
 """
@@ -48,8 +48,6 @@ TEMPS = os.path.join(os.path.dirname(AVDS), "hd-temp")   # <port>/: what the emu
 # GuestAngle: the game draws a black scene on the emulator's own GLES above API 35; without VulkanSnapshots no snapshot of it is saved
 DRAWN = ["-lowram", "-no-boot-anim", "-gpu", "host", "-feature", "GuestAngle,VulkanSnapshots"]
 ONE_PHONE = os.path.join(os.environ.get("HD_STATE") or os.path.expanduser("~/RuneHarness/state"), "emulator-port.lock")   # one phone at a time on this machine, whichever harness starts it: HD_STATE is a test's
-PKG = "com.jagex.oldscape.android"
-FILES = f"/sdcard/Android/data/{PKG}/files/plugins"
 ALLOWED = ("api.runelite.net", "static.runelite.net")   # stack/allow.py's
 BLOCKED = ("legal.jagex.com auth.jagex.com oldschool.runescape.com www.runescape.com sdk.iad-01.braze.com cdn.cookielaw.org app-measurement.com "
            "firebaseinstallations.googleapis.com sdk-api-v1.singular.net google.com connectivitycheck.gstatic.com").split()
@@ -65,6 +63,23 @@ def read(d: str, name: str) -> str:
         return open(f"{d}/{name}").read().strip()
     except OSError:
         return ""
+
+
+def package(d: str) -> str:
+    """The app's package on that phone, as its start read it from the APK."""
+    if not (said := read(d, "package")):
+        raise Failed(f"{d} does not say which app its phone runs: start it again")
+    return said
+
+
+def packaged(apk: str) -> str:
+    """The package an APK names itself."""
+    if not (tools := glob.glob(f"{SDK}/build-tools/*/aapt2.exe")):
+        raise Failed(f"no aapt2.exe in {SDK}/build-tools")
+    said = windows(tools[0], "dump", "packagename", win(apk)).strip()
+    if not re.fullmatch(r"\w+(\.\w+)+", said):
+        raise Failed(f"aapt2 names no package of {apk}: {said[-300:]}")
+    return said
 
 
 def temps(serial: str) -> str:
@@ -176,7 +191,7 @@ def start(name: str, browser: bool = False, who: str = "", sample: bool = False,
                 adb("root")
                 until(d, adb, "adbd ran as root", lambda: adb("shell", "id", "-u").strip() == "0")
                 network.capture(adb, lambda script: subprocess.Popen([ADB, "-s", read(d, "serial"), "shell", f"nohup sh -c '{script}' >/dev/null 2>&1 &"], start_new_session=True))
-            install(adb, apk, on)
+            install(d, adb, apk, on)
             played = sign_in(d, adb, on, name, account or name + who + " admin" * admin, browser, admin)   # an ordinary start never meets the administrator's account
     except BaseException:
         stop(name, keep=True, who=who)
@@ -186,7 +201,7 @@ def start(name: str, browser: bool = False, who: str = "", sample: bool = False,
 
 def sign_in(d: str, adb, on: dict, name: str, account: str, browser: bool = False, admin: bool = False) -> str:
     """The name of the account it is signed in to, which `account` seeds."""
-    login, got = mobile_login.Login(adb, account, on["hd.http"], server.container(name), (lambda who: administrator(name, who)) if admin else None), ""
+    login, got = mobile_login.Login(adb, package(d), account, on["hd.http"], server.container(name), (lambda who: administrator(name, who)) if admin else None), ""
     try:
         got = login.run(browser)
     finally:
@@ -210,9 +225,9 @@ def again(name: str, who: str = "", admin: bool = False) -> tuple:
     if not on or not serial:
         raise Failed(f"no mobile of {name}")
     adb = mobile_login.device(serial)
-    if "Success" not in (said := adb("shell", "pm", "clear", PKG)):
+    if "Success" not in (said := adb("shell", "pm", "clear", package(d))):
         raise Failed(f"the app's data was not cleared: {said.strip()[-300:]}")
-    plugins(adb)
+    plugins(d, adb)
     return serial, sign_in(d, adb, on, name, f"{name}{who}{time.time_ns()}", admin=admin)
 
 
@@ -343,14 +358,11 @@ def settled(d: str, adb) -> None:
     adb("shell", "svc", "wifi", "disable")
     until(d, adb, "its cellular network was up", cellular)
 
-    def idle():   # an install while another of the app is pending fails
-        said = re.sub(r"\s", "", adb("shell", "dumpsys package | sed -n '/^Active install sessions:/,/^Finalized install sessions:/p;/^Legacy install sessions:/,+1p'"))
-        return said.startswith("Activeinstallsessions:") and PKG not in said
-    until(d, adb, "its package manager was up", idle)
+    until(d, adb, "its package manager was up", lambda: "Active install sessions:" in adb("shell", "dumpsys", "package", "installs"))
 
 
-def install(adb, apk: str, on: dict) -> None:
-    adb("uninstall", PKG)
+def install(d: str, adb, apk: str, on: dict) -> None:
+    open(f"{d}/package", "w").write(packaged(apk))   # of the file as it is now: a landing may have replaced it while this start waited
     if "Success" not in (said := adb("install", "-r", win(apk))):
         raise Failed(f"install: {said.strip()[-300:]}")
     # the APK's fixed servers, and the ports this server's jav_config names, on the mobile's own loopback
@@ -358,15 +370,16 @@ def install(adb, apk: str, on: dict) -> None:
         adb("reverse", f"tcp:{there}", f"tcp:{here}")
         if f"tcp:{there} tcp:{here}" not in adb("reverse", "--list"):
             raise Failed(f"adb reverse did not map {there} to {here}")
-    plugins(adb)
+    plugins(d, adb)
 
 
-def plugins(adb) -> None:
-    adb("shell", f"mkdir -p {FILES} && chmod 777 {FILES}")
+def plugins(d: str, adb) -> None:
+    there = f"/sdcard/Android/data/{package(d)}/files/plugins"
+    adb("shell", f"mkdir -p {there} && chmod 777 {there}")
     for jar in (*PLUGINS, f"{BUILD}/devtools.jar"):
-        adb("push", win(jar), f"{FILES}/{os.path.basename(jar)}")
+        adb("push", win(jar), f"{there}/{os.path.basename(jar)}")
     want = sorted(os.path.basename(j) for j in (*PLUGINS, f"{BUILD}/devtools.jar"))
-    if sorted(adb("shell", "ls", "-1", FILES).split()) != want:
+    if sorted(adb("shell", "ls", "-1", there).split()) != want:
         raise Failed(f"the plugins are not in place: {', '.join(want)}")
     adb("shell", "setprop", "debug.osrsrl.devtools", "1")
 
@@ -403,7 +416,7 @@ def stop(name: str, keep: bool = False, who: str = "") -> None:
     d = directory(name, who)
     end(d)
     for f in os.listdir(d) if os.path.isdir(d) else ():
-        if not keep or f in ("serial", "emulator.pid", "relay.pid", "launcher", "owner"):
+        if not keep or f in ("serial", "emulator.pid", "relay.pid", "launcher", "owner", "package"):
             with contextlib.suppress(FileNotFoundError):   # another stop's
                 os.remove(f"{d}/{f}")
 

@@ -284,7 +284,7 @@ launcher takes a local target only, and one found connected to an address of a J
 `stack/mobile.py start <name>` resumes the server's one mobile from a prepared phone, read-only, so nothing of a run stays on
 it: Agent_Lite booted once by the installed emulator and saved, named after that emulator's version, and made again when it changes. Its only resolver and way out are stack/allow.py (two RuneLite hosts); before the APK is installed, every other host is seen
 not to resolve and no public address to connect. The APK (`state/client/`) must carry the server's key pair, `state/key`, and be
-of its revision. The sign-in (`stack/mobile_login.py`) waits only while the system, the app, Chrome or the
+of its revision. The app's package is read from the APK as it is installed and kept in the phone's directory, where `again`, the sign-in and the replay ask for it: nothing here names it. The sign-in (`stack/mobile_login.py`) waits only while the system, the app, Chrome or the
 server is seen to owe the next screen (its `OWED`, each with the fact that ends the wait). A wait on the game counts the game's own
 cycles through its devtools: 3,000 of them, twice the silence after which the client itself drops an update connection, with no
 new state, page or loading text is a game that hangs, exit 75. Any other screen it has no act for, one that could not be
@@ -363,7 +363,7 @@ line (the log is `build/check/replay.logcat`); then the mobile is gone. On a ser
 is an administrator, and a scenario's as the client it names; on the named server no account is made one, so a scenario on `mobile_admin` could not run. A tree whose network inputs (`tools/patch_telemetry.py`,
 `tools/repack.sh`, `store.sha256`) no sample has passed is sampled as well (`stack/network.py`): every name the app's uid had
 resolved and every remote of its sockets, from before the install; a name that is not allowed, the app's or one whose asker was
-not read, or a remote that is neither the mobile's loopback nor the relay is a `FAIL client/network` line. Inputs that passed are kept in `state/stack/network-sampled`, so
+not read, or a remote that is neither the mobile's loopback nor the relay is a `FAIL client/network` line, as is a sample that holds no socket of the app. Inputs that passed are kept in `state/stack/network-sampled`, so
 a later tree that changes none of them is not sampled again.
 
 `stack/server.py deploy` runs a commit's server on fixed ports, with `<name>`'s own keys and database. It first stops what

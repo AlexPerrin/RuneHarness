@@ -12,7 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "stack"))
 import mobile  # noqa: E402
 import mobile_login as ml  # noqa: E402
 
-GAME = ml.PKG + "/com.jagex.android.MainActivity"
+PKG = "org.example.app"   # any: the sign-in is told whose it is
+GAME = PKG + "/com.jagex.android.MainActivity"
 FIRST_RUN = "com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity"
 MARK = "12-26 10:00:00.000  50  50 I hd-login: start\n"
 HOST = "12-26 10:00:00.500  100  101 I osrsrl  : jni: starting plugin host (8037536 byte jar)\n"   # logged before the app's window has the focus
@@ -80,7 +81,7 @@ class SignIn(unittest.TestCase):
         self.adb = Mobile(*screens)
         self.adb.batch, self.adb.bar = batch, bar or self.adb.bar
         self.adb.devtools = devtools or self.adb.devtools
-        login = ml.Login(self.adb, "x", "1", "server-of-x")
+        login = ml.Login(self.adb, PKG, "x", "1", "server-of-x")
         self.name = login.name
         with mock.patch.object(login, "seed"), mock.patch.object(login, "said", return_value=f"Game session lost: user='{login.name}'" if lost else ""), mock.patch.object(ml.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
             return login.run(browser)
@@ -131,7 +132,7 @@ class SignIn(unittest.TestCase):
         self.assertEqual(sum("input tap" in c for c in self.adb.sent), 1)
 
     def test_a_post_that_ended_on_the_form_ends_the_start(self):
-        n = ml.Login(None, "x", "1", "").name
+        n = ml.Login(None, PKG, "x", "1", "").name
         tab = lambda *a, more="": (MARK + state(10, -30), ml.TAB, form(*a) + more)
         sent = [tab(), tab("", "", "Username"), tab(n), tab(n, "", "Password"), tab(n, n, "Password")]
         self.assertIn("its post has ended", self.unknown(*sent, *[tab(n, n, more=LOADING)] * 4, tab(n, n), tab(n, n)))
@@ -158,7 +159,7 @@ class SignIn(unittest.TestCase):
             self.assertIn("device offline", self.unknown((MARK + state(5), GAME, "")))
 
     def test_a_server_that_runs_no_more_ends_every_wait_on_it(self):
-        login, answers = ml.Login(None, "x", "1", "server-of-x"), {"inspect": ("true\n", 0), "logs": ("", 0)}
+        login, answers = ml.Login(None, PKG, "x", "1", "server-of-x"), {"inspect": ("true\n", 0), "logs": ("", 0)}
         run = lambda a, **k: mock.Mock(stdout=answers[a[1]][0], stderr="", returncode=answers[a[1]][1])
         with mock.patch.object(ml.subprocess, "run", side_effect=run):
             self.assertFalse(login.lost("2026-12-26T10:00:00") or login.left("2026-12-26T10:00:00"))
@@ -205,7 +206,7 @@ class SignIn(unittest.TestCase):
         self.assertEqual(self.run_on(page, page, "none\n", browser=False, devtools=[""]), "FAILED: the app died")
 
     def test_an_act_chromes_page_did_not_take_ends_the_start(self):
-        n, tab = ml.Login(None, "x", "1", "").name, lambda *a: (MARK + state(10, -30), ml.TAB, form(*a))
+        n, tab = ml.Login(None, PKG, "x", "1", "").name, lambda *a: (MARK + state(10, -30), ml.TAB, form(*a))
         typed = [tab(), tab("", "", "Username"), tab(n), tab(n, "", "Password")]
         for screens, said in (
                 ([tab(), tab()], "asks again for the tap on Username field"),
@@ -222,7 +223,7 @@ class SignIn(unittest.TestCase):
         self.assertIn("asks again for the tap on Play Now", self.unknown(first, left, *[(MARK + state(10, -10, -37, -30, -10), GAME, "")] * 2, browser=False))
 
     def test_the_browsers_sign_in_goes_through_every_wait_to_logged_in(self):
-        n, tab = ml.Login(None, "x", "1", "").name, lambda xml: (MARK + state(10, -30), ml.TAB, xml)
+        n, tab = ml.Login(None, PKG, "x", "1", "").name, lambda xml: (MARK + state(10, -30), ml.TAB, xml)
         self.assertEqual(self.run_on(
             (MARK, "com.android.settings/com.android.settings.FallbackHome", "", GAME), (MARK + HOST, GAME, ""), (MARK + READY + state(1, 5), GAME, ""), (MARK + state(10, -12), GAME, ""),
             tab(BAR), tab(BAR + LOADING), tab(form() + LOADING), tab(form()), tab(form()), tab(form(focused="Username")), tab(form(n)), tab(form(n, focused="Password")), tab(form(n, n, "Password")), tab(form(n, n) + LOADING),
@@ -258,6 +259,7 @@ class SignIn(unittest.TestCase):
                 mock.patch.object(mobile.server, "labels", return_value={"hd.revision": "243", "hd.http": "1"}), \
                 mock.patch.object(ml, "device", return_value=lambda *a: "the log"), \
                 mock.patch.object(ml.Login, "run", side_effect=ml.Unknown(f"{FIRST_RUN} in front")):
+            Path(d, "package").write_text(PKG)   # its install's
             self.assertEqual(mobile.main(["start", "x"]), 75)
             self.assertEqual(Path(d, "failed.logcat").read_text(), "the log")
         self.assertIn(FIRST_RUN, out.getvalue())
@@ -283,6 +285,7 @@ class SignIn(unittest.TestCase):
                 mock.patch.object(ml, "device", return_value=lambda *a: "Success"), mock.patch.object(ml.Login, "run", run), \
                 mock.patch.object(ml, "auth_state", lambda port, name: rights.setdefault(name, "PLAYER")):
             Path(d, "serial").write_text("emulator-5560")
+            Path(d, "package").write_text(PKG)
             for words in (["start", "x", "admin"], ["start", "x"], ["again", "x", "admin"], ["again", "x"], ["start", "x", "admin", "as", "y"]):
                 self.assertEqual(0, mobile.main(words), out.getvalue())
             self.assertEqual(["ADMINISTRATOR", "PLAYER", "ADMINISTRATOR", "PLAYER", "ADMINISTRATOR"], logins)

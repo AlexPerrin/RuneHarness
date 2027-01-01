@@ -60,10 +60,11 @@ class Revision(unittest.TestCase):
 
 class Released(unittest.TestCase):
     def test_a_release_must_start_again_and_install_over_itself_with_a_clean_log(self):
-        sys.modules.setdefault("mobile", type(sys)("mobile")).PKG = "pkg"
-        sys.modules["mobile"].win = lambda p: p
+        sys.modules.setdefault("mobile", type(sys)("mobile")).win = lambda p: p
 
         class Login:
+            package = "pkg"
+
             def __init__(self, got): self.got, self.at = iter(got), "LOGGED_IN"
 
             def run(self, browser=False):
@@ -77,6 +78,24 @@ class Released(unittest.TestCase):
         self.assertEqual(client_replay.as_released(adb(""), Login(["LOGGED_IN", "LOGGED_IN"]), "a.apk"), [])
         said = client_replay.as_released(adb(LOG, "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]"), Login(["FAILED: the app died"]), "a.apk")
         self.assertEqual([l.split(" ", 2)[1] for l in said], ["client/restart", "client/upgrade", "client/exception"])
+
+
+class Sampled(unittest.TestCase):
+    def test_a_replay_whose_phone_has_no_uid_for_its_app_is_refused_and_not_recorded(self):
+        sockets = "T\n   1: 0100007F:ADCE 0100007F:AA4A 01 00000000:00000000 03:00001412 00000000 10234        0 0 3 0000000000000000\n"
+
+        def played(listed):
+            adb = lambda *a: listed if "packages" in a else "nothing of a name" if "grep" in a[-1] else sockets if a[1] == "cat" else ""
+            phone = types.SimpleNamespace(start=lambda *a, **k: ("emulator-5560", "h1m"), stop=lambda *a, **k: None, directory=lambda name, who: f"{name}/{who}",
+                                          package=lambda d: "org.example.app", ALLOWED=("api.runelite.net",))
+            with tempfile.TemporaryDirectory() as d, contextlib.chdir(d), mock.patch.dict(sys.modules, mobile=phone, mobile_login=types.SimpleNamespace(device=lambda serial: adb)), \
+                    mock.patch.dict(os.environ), mock.patch.object(server, "STATE", d), contextlib.redirect_stdout(io.StringIO()) as said:
+                os.makedirs("build/check")
+                return client_replay.play("live", []), os.path.exists("network-sampled"), "FAIL client/network no socket of the app" in said.getvalue()
+        self.assertEqual((0, True, False), played("package:org.example.app uid:10234\n"))
+        for listed in "", "package:org.example.app.beta uid:10234\n", "package:org.example.app uid:10230\n":
+            with self.subTest(listed=listed):
+                self.assertEqual((1, False, True), played(listed))
 
 
 class Account(unittest.TestCase):

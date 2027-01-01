@@ -70,7 +70,7 @@ def as_released(adb, login, apk: str) -> list:
         while got == "LOGGED_IN" and not login.left(since):
             time.sleep(1)
         return out
-    ended(lambda: adb("shell", "am", "force-stop", mobile.PKG))
+    ended(lambda: adb("shell", "am", "force-stop", login.package))
     if (got := login.run()) != "LOGGED_IN":
         said.append(f"FAIL client/restart after a force-stop: {got} -> the app must start and sign in again")
     if "Success" not in (out := ended(lambda: adb("install", "-r", mobile.win(apk)))):
@@ -225,7 +225,7 @@ def play(name: str, slugs: list, own: bool = False) -> int:
         if release:
             on = server.labels(name)
             first = mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")
-            if said := as_released(mobile_login.device(serial), mobile_login.Login(mobile_login.device(serial), account, on["hd.http"], server.container(name)), apk):
+            if said := as_released(mobile_login.device(serial), mobile_login.Login(mobile_login.device(serial), mobile.package(mobile.directory(name, who)), account, on["hd.http"], server.container(name)), apk):
                 print("\n".join(said))
                 code = 1
         log = first + mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")
@@ -236,11 +236,10 @@ def play(name: str, slugs: list, own: bool = False) -> int:
         if sample and code in (0, 1):
             import network
             adb = mobile_login.device(serial)
-            uid = re.search(r"uid:(\d+)", adb("shell", "pm", "list", "packages", "-U", mobile.PKG))[1]
             dns, sockets = network.collect(adb)
             for n, text in (("dns", dns), ("sockets", sockets)):
                 open(os.path.join(os.environ["CLIENT_BUILD"], f"replay.{n}.txt"), "w").write(text)
-            said = network.findings(dns, sockets, uid, mobile.ALLOWED)
+            said = network.findings(dns, sockets, network.uid(adb, mobile.package(mobile.directory(name, who))), mobile.ALLOWED)
             print("\n".join(said))
             if any(l.startswith("FAIL") for l in said):
                 code = 1

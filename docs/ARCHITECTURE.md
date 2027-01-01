@@ -295,7 +295,9 @@ server is seen to owe the next screen (its `OWED`, each with the fact that ends 
 cycles through its devtools: 3,000 of them, twice the silence after which the client itself drops an update connection, with no
 new state, page or loading text is a game that hangs, exit 75. Any other screen it has no act for, one that could not be
 read or did not take its one tap or text among them, is read once more and then ends the start with exit 75 and the activity in front, as a screen it
-cannot name does at once, its log kept as `failed.logcat`. `stop` ends the emulator while it still holds its port, and its DNS relay. What an
+cannot name does at once, with its picture, its windows and the input they were given, and its log kept as
+`failed.png`, `failed.windows` and `failed.logcat` in the phone's directory. What takes a tap in Chrome is read before it: a window attached to the tab
+that lies over the field or button is such a screen, and Chrome starts with its help bubbles, which are such windows, off. `stop` ends the emulator while it still holds its port, and its DNS relay. What an
 emulator writes, gigabytes, is in a directory of its own named after its port (`hd-temp/<port>` beside the AVDs), as one that is killed
 deletes none of it: it goes at the `stop`, and before the next start on that port.
 

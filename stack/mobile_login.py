@@ -44,6 +44,9 @@ STATE = CALL("get_client_state", {})
 CYCLES = CALL("run_batch", {"steps": [{"tool": "get_client_state"}] * BATCH})   # one after another, each answered at the end of a cycle of its own
 BUSY = "Timed out waiting for the client thread"   # the devtools' answer while one cycle of the game takes over 5 s
 FORM = ("Username", "Password", "Sign in")   # Central's sign-in form (no dev account): each mobile its slug's own account, never one shared (a second login of one account is refused Duplicate)
+# Chrome's command line. Its first run is off, and so are its help bubbles (chosen_feature: the one that may show, a name none has): up to once a
+# day one of them points at the tab's Minimise button, a window of its own that lies over Username and takes the tap meant for it (IPH_CCTMinimized)
+CHROME = "chrome --disable-fre --no-first-run --no-default-browser-check --enable-features=IPH_DemoMode:chosen_feature/none"
 # Chrome's message before it opens the app for a redirect it no longer counts as the user's (the post's answer came more than 15 s after
 # the tap): "Continue to Old School RuneScape?" with its button Continue, removed unanswered after 10 s (logcat: reason 3, its timer)
 ASK, ASKED_OUT = "Continue", "cr_MessageQueueManager: Removed message with ID \\d+ and key \\S+ from queue because of reason 3"
@@ -91,8 +94,8 @@ class Unknown(Failed):
 # shown: the labels of a window not the app's {text: centre}, without Chrome's toolbar; fields: its text fields; loading: Chrome's progress
 # bar is drawn; unread: why they could not be read. asked_out: Chrome's message removed by its timer. whole: the log still holds the start's
 # first line. moves: how many states and pages were logged. host: the plugin host's start as the app logged it: "", HOST, READY, or the line that says it never will.
-# package: the app's.
-Screen = collections.namedtuple("Screen", "state raw index window front shown fields loading unread asked_out whole host moves package", defaults=("", None, -1, "", "", {}, {}, False, "", False, True, "", 0, ""))
+# package: the app's. over: the windows attached to the focused one, each {name: (left, top, right, bottom)}: they take the taps that land on them.
+Screen = collections.namedtuple("Screen", "state raw index window front shown fields loading unread asked_out whole host moves package over", defaults=("", None, -1, "", "", {}, {}, False, "", False, True, "", 0, "", {}))
 
 
 def device(serial):
@@ -146,6 +149,17 @@ def labels(adb):
     return *views(xml), 'resource-id="com.android.chrome:id/toolbar_progress_bar"' in xml, ""
 
 
+def attached(windows, window):
+    """{name: (left, top, right, bottom)} of the windows that dumpsys says hang on that one and take touches."""
+    out = {}
+    for w in re.split(r"(?m)^  (?=Window #\d+ Window\{)", windows)[1:]:
+        at = re.search(r"mAttrs=\{\((-?\d+),(-?\d+)\)\((\w+)x(\w+)\)", w)
+        if at and re.search(r"mParentWindow=Window\{\S+ \S+ " + re.escape(window) + r"\}", w) and "NOT_TOUCHABLE" not in w:
+            x, y = int(at[1]), int(at[2])
+            out[re.search(r"u0 ([^}]*)", w)[1]] = (x, y, *(a + int(n) if n.isdigit() else float("inf") for a, n in ((x, at[3]), (y, at[4]))))   # fill, wrap: no size of its own
+    return out
+
+
 def screen(adb, pids, package):
     """What the mobile shows, the app's lines those of its running process."""
     log = adb("logcat", "-d", "-v", "threadtime", "-s", "osrsrl-host:I", "osrsrl:I", "cr_MessageQueueManager:W", MARK + ":I")
@@ -159,8 +173,11 @@ def screen(adb, pids, package):
     window = re.search(r"mCurrentFocus=Window\{\S+ \S+ ([^}]*)\}", windows); front = re.search(r"mFocusedApp=ActivityRecord\{\S+ \S+ (\S+)", windows)
     window, front = window[1] if window else "", front[1] if front else ""
     pkg, _, name = front.partition("/")
+    ours = window.startswith(package + "/") or not window
+    shown = ({}, {}, False, "") if ours else labels(adb)
+    over = {} if ours else attached(adb("shell", "dumpsys", "window"), window)   # after the labels, which take seconds: the last that is read before the tap
     return Screen(st[-1][0] if st else "", int(st[-1][1]) if st and st[-1][1] else None, int(ix[-1]) if ix else -1, window, f"{pkg}/{pkg}{name}" if name.startswith(".") else front,
-                  *(({}, {}, False, "") if window.startswith(package + "/") or not window else labels(adb)), bool(re.search(ASKED_OUT, log)), MARK in log, host, len(st) + len(ix), package)
+                  *shown, bool(re.search(ASKED_OUT, log)), MARK in log, host, len(st) + len(ix), package, over)
 
 
 def typed(field, name):
@@ -255,7 +272,9 @@ def chrome(s, name, posted):
         return ("fail", f"the browser's sign-in: {err}")
     tip = any(t.startswith("Please ") for t in s.shown)
     if all(l in s.shown for l in FORM) and (posted or tip or set(s.shown) == set(FORM)):
-        return form(s.shown, s.fields, name, posted, s.asked_out, s.loading)
+        act = form(s.shown, s.fields, name, posted, s.asked_out, s.loading)
+        by = next((n for n, (l, t, r, b) in s.over.items() if act[0] == "tap" and l <= act[2] < r and t <= act[3] < b), None)
+        return ("again", f"Chrome's window {by} lies over the {act[1]} and takes its tap") if by else act
     if s.loading:
         return ("wait", "page")
     return ("unknown", "a page or a prompt that is not Central's form alone") if s.shown else ("again", "a page that has loaded and shows nothing")
@@ -311,7 +330,7 @@ class Login:
         adb("shell", "am", "force-stop", self.package)
         try:
             if browser:   # Chrome reads its command line from here as the debug app alone: a new profile opens on Central's form, not its first run
-                adb("shell", "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome")
+                adb("shell", f"echo '{CHROME}' > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome")
             else:
                 self.seed()
         except (Refused, OSError) as e:

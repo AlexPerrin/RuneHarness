@@ -117,8 +117,8 @@ line each, `FAIL <stage>/<rule> <what> -> <fix>`. Anything else, 75 by conventio
 about the change; so does exit 1 without a FAIL line. A pass is an empty file `state/ok/<repo>/<tree>`; the checks are in
 the tree, so the tree is the whole key. Each check and replay the landing runs, or finds already passed, is a line of
 `state/steps.jsonl` (the change, the tree, the seconds, the rules that refused), which `harness/kpi.py` reads.
-This repo's tests write under no harness's `state/`: `tests/__init__.py` gives each test process, and what it starts, a folder of its own as `HD_STATE`, and
-`harness/` and `stack/` name the folder by `store.STATE` alone, which `tests/test_state.py` holds.
+This repo's tests write under no harness's `state/` and wait in no queue of the machine's: `tests/__init__.py` gives each test process, and what it starts, folders of its own as
+`HD_STATE` and `HD_SLOTS`, and `harness/` and `stack/` name them by `store.STATE` and `room.slots` alone, which `tests/test_state.py` holds.
 
 The server's stages, cheapest first, each run only when the one before it passed (`local/checks`):
 

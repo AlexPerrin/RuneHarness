@@ -30,7 +30,8 @@ sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "harness")]
 
 
 ADMIN = "mobile_admin"   # hd.yaml `clients`: the phone with administrator rights
-NETWORK = ("tools/patch_telemetry.py", "tools/repack.sh", "store.sha256")   # what decides the hosts an APK asks for
+NETWORK = ("tools/patch_telemetry.py", "tools/repack.sh", "store.sha256", "host/src/net/runelite/host/NetGuard.java", "host/src/net/runelite/host/NetScan.java",
+           "host/src/okhttp3/internal/http/RealInterceptorChain.java")   # what decides the hosts an APK asks for: its own, and the gate on its plugins' requests
 
 
 def network_inputs(checkout: str) -> str:

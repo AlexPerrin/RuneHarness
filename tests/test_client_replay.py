@@ -81,11 +81,11 @@ class Released(unittest.TestCase):
 
 
 class Sampled(unittest.TestCase):
-    def test_a_replay_whose_phone_has_no_uid_for_its_app_is_refused_and_not_recorded(self):
-        sockets = "T\n   1: 0100007F:ADCE 0100007F:AA4A 01 00000000:00000000 03:00001412 00000000 10234        0 0 3 0000000000000000\n"
+    SOCKETS = "T\n   1: 0100007F:ADCE 0100007F:AA4A 01 00000000:00000000 03:00001412 00000000 10234        0 0 3 0000000000000000\n"
 
+    def test_a_replay_whose_phone_has_no_uid_for_its_app_is_refused_and_not_recorded(self):
         def played(listed):
-            adb = lambda *a: listed if "packages" in a else "nothing of a name" if "grep" in a[-1] else sockets if a[1] == "cat" else ""
+            adb = lambda *a: listed if "packages" in a else "nothing of a name" if "grep" in a[-1] else self.SOCKETS if a[1] == "cat" else ""
             phone = types.SimpleNamespace(start=lambda *a, **k: ("emulator-5560", "h1m"), stop=lambda *a, **k: None, directory=lambda name, who: f"{name}/{who}",
                                           package=lambda d: "org.example.app", ALLOWED=("api.runelite.net",))
             with tempfile.TemporaryDirectory() as d, contextlib.chdir(d), mock.patch.dict(sys.modules, mobile=phone, mobile_login=types.SimpleNamespace(device=lambda serial: adb)), \
@@ -96,6 +96,33 @@ class Sampled(unittest.TestCase):
         for listed in "", "package:org.example.app.beta uid:10234\n", "package:org.example.app uid:10230\n":
             with self.subTest(listed=listed):
                 self.assertEqual((1, False, True), played(listed))
+
+    def test_a_tree_that_changes_the_gate_on_plugins_requests_is_sampled_once(self):
+        sampled = []
+        adb = lambda *a: "package:org.example.app uid:10234\n" if "packages" in a else "nothing of a name" if "grep" in a[-1] else self.SOCKETS if a[1] == "cat" else ""
+        phone = types.SimpleNamespace(start=lambda *a, sample, **k: sampled.append(sample) or ("emulator-5560", "h1m"), stop=lambda *a, **k: None,
+                                      directory=lambda name, who: who, package=lambda d: "org.example.app", ALLOWED=())
+
+        def twice():
+            """Whether each of two replays of the tree as it is was sampled."""
+            sampled.clear()
+            self.assertEqual([0, 0], [client_replay.play("live", []) for _ in range(2)])
+            return sampled[:]
+        with tempfile.TemporaryDirectory() as d, contextlib.chdir(d), mock.patch.dict(sys.modules, mobile=phone, mobile_login=types.SimpleNamespace(device=lambda serial: adb)), \
+                mock.patch.dict(os.environ), mock.patch.object(server, "STATE", d), contextlib.redirect_stdout(io.StringIO()):
+            os.makedirs("build/check")
+            self.assertEqual([True, False], twice())
+            for f in "net/runelite/host/NetGuard.java", "net/runelite/host/NetScan.java", "okhttp3/internal/http/RealInterceptorChain.java":
+                path = Path("host/src", f)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                for text in "class A {}", "class B {}":
+                    with self.subTest(file=f, text=text):
+                        path.write_text(text)
+                        self.assertEqual([True, False], twice())
+            Path("host/src/Other.java").write_text("class A {}")
+            self.assertEqual([False, False], twice())
+            Path("host/src/net/runelite/host/NetGuard.java").unlink()   # a tree no sample has passed yet
+            self.assertEqual([True, False], twice())
 
 
 class Account(unittest.TestCase):

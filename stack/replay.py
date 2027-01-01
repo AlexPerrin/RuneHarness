@@ -6,6 +6,7 @@ reads the loot tracker's scripts, whether each was sent after the inventory of i
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
 
   stack/replay.py <change>[/<scenario>]...
+What the last replay of the same change refused is played first, then what has not passed on a tree of it, then what passed, the latest pass last (`turns`): each on a server of its own.
 What a change passes is kept as soon as it is known, by the tree and its scenarios (land.py's HD_PASSED; by hand nothing is), and a later replay does not play it.
 The changes that fail are played once more, they alone; what then passes is unsteady, and not kept. The first pass's FAIL lines are said, and kept
 in state/stack/<worktree>.failed until its next replay, as each change ends. A premise (HD_PREMISE) stops at a change's first refused scenario
@@ -28,6 +29,7 @@ import facts  # noqa: E402
 import memory  # noqa: E402
 import mobile  # noqa: E402
 import server  # noqa: E402
+import store  # noqa: E402
 import upstream  # noqa: E402
 import verify  # noqa: E402
 from upstream import MODES  # noqa: E402
@@ -71,6 +73,23 @@ def clear(name: str) -> None:
 
 def fails(said: str) -> list:
     return [x for x in said.splitlines() if x.startswith("FAIL ")]
+
+
+def turns(name: str, passed: str, files: dict) -> dict:
+    """{change: its turn}, of those in files, {change: the file of its pass on this tree}: 0 where the last replay of the same change, its check's or
+    its landing's, refused it, 1 where no tree of it before this one has its pass, then by the last tree that has, the latest last. passed: HD_PASSED."""
+    names, refused, trees = {name, *(f"{kind}-{name.partition('-')[2]}" for kind in ("check", "land"))}, set(), {}
+    for x in names:
+        with contextlib.suppress(FileNotFoundError), open(os.path.join(server.STATE, f"{x}.failed")) as f:
+            refused |= set(re.findall(r"(?m)^first pass: FAIL \S+ ([^\s:]+):", f.read()))
+    folder, this = os.path.split(passed)
+    with contextlib.suppress(FileNotFoundError), open(os.path.join(store.STATE, "steps.jsonl")) as f:
+        for x in map(json.loads, f):
+            if x["name"] in names and x["repo"] == os.path.basename(folder) and f"{x['tree']}-" != this:
+                trees.pop(x["tree"], None)   # the last time it was checked is what counts
+                trees[x["tree"]] = None
+    had = {s: [n for n, tree in enumerate(trees, 2) if os.path.exists(os.path.join(folder, f"{tree}-{file[len(passed):]}"))] for s, file in files.items()}
+    return {s: 0 if s in refused else max(had[s], default=1) for s in files}
 
 
 def main(asked: list) -> int:
@@ -251,10 +270,16 @@ def main(asked: list) -> int:
         tree = server.built(checkout, os.environ.get("HD_LIVE", "HEAD"))
         if not on:
             return 0
+        turn = turns(name, passed, files)   # by hand, and of one scenario, nothing is known
         with contextlib.suppress(FileNotFoundError):
             os.remove(failed)
         clear(name)   # what a dead replay of this name left holds the memory this one is to wait for
-        code, said = played(slugs, tell, keep)
+        code, said = 0, dict.fromkeys(slugs, "")
+        for now in sorted({turn.get(s, 1) for s in slugs}):
+            ended, new = played([s for s in slugs if turn.get(s, 1) == now], tell, keep)
+            code, said = ended or code, said | new
+            if code not in (0, 1):
+                break
         if code != 1 or os.environ.get("HD_PREMISE"):   # a premise's refusal starts a dev run, whose check plays it again
             print("".join(said.values()), end="")
             return code

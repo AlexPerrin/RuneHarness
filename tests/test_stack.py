@@ -435,10 +435,11 @@ class Stack(unittest.TestCase):
         self.assertEqual("static.runelite.net does not answer", phone(silent="static.runelite.net"))
         self.assertIn("were not tried", mobile.reachable(lambda *a: ""))   # adb that answers nothing proves nothing
 
-    def replayed(self, *passes, premise=False, transcripts=(), kept_at="", edited="", more=None, logins=None, live="", gives=False):
+    def replayed(self, *passes, premise=False, transcripts=(), kept_at="", edited="", more=None, logins=None, live="", gives=False, refused="", checked=()):
         """A replay of a, b and c, of which b and c have an official recording. passes: what verify.py exits with for each change played in each pass.
         kept_at: land.py's HD_PASSED; edited: the change whose scenario is another one now;
-        more: {change: a criterion it has besides}; logins: {change: the recordings its play leaves}; live: the change that landed before; gives: after its first scenario it gives way to another."""
+        more: {change: a criterion it has besides}; logins: {change: the recordings its play leaves}; live: the change that landed before; gives: after its first scenario it gives way to another;
+        refused: what the replay before refused; checked: the trees checked for the same change, in order."""
         changes = {s: SimpleNamespace(criteria=[*([more[s]] if s in (more or {}) else []), {"id": s, "steps": [{"tool": "x"} if s == edited else {}], **({"recorded": {"Talk-to": [1]}} if s != "a" else {})}]) for s in "abc"}
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
@@ -446,7 +447,9 @@ class Stack(unittest.TestCase):
         logins = {"b": ["b"], "c": ["c"]} if logins is None else logins
         name, played, seen, said, kept = os.path.basename(os.getcwd()), [], [], io.StringIO(), os.path.join(t.name, f"{os.path.basename(os.getcwd())}.failed")
         with open(kept, "w") as f:
-            f.write("of the replay before\n")
+            f.write("of the replay before\n" + "".join(f"first pass: FAIL verify/{s}@desktop {s}: x -> s\n" for s in refused))
+        with open(os.path.join(t.name, "steps.jsonl"), "w") as f:
+            f.writelines(json.dumps({"name": of, "repo": "ok", "tree": tree, "step": "check"}) + "\n" for of, tree in [*((name, x) for x in checked), ("check-another", "others")])
 
         def look():
             file = open(kept).read() if os.path.exists(kept) else ""
@@ -472,7 +475,7 @@ class Stack(unittest.TestCase):
         with mock.patch.multiple(replay.server, built=mock.DEFAULT, up=up, down=mock.DEFAULT, STATE=t.name) as on, \
                 mock.patch.object(replay.desktop, "stop"), mock.patch.object(replay.mobile, "stop"), mock.patch.object(replay, "client", return_value={}) as clients, \
                 mock.patch.object(replay.desktop, "unanswered", return_value="/kept") as unanswered, mock.patch.object(replay.desktop, "transcripts", side_effect=[(t if isinstance(t, dict) else dict(enumerate(t)), {}) for t in transcripts]), \
-                mock.patch.object(replay.desktop, "recordings", lambda _: set(there)), \
+                mock.patch.object(replay.desktop, "recordings", lambda _: set(there)), mock.patch.object(replay.store, "STATE", t.name), \
                 mock.patch.object(replay.ab, "recordings", return_value=[]), mock.patch.object(replay.ab, "compare", return_value=([], "Talk-to")), \
                 PROMISED(shorter=mock.Mock(side_effect=itertools.chain(["another"] * gives, itertools.repeat(""))), called=lambda *_: "another", of=lambda f: ()), \
                 mock.patch.object(replay.facts, "config"), mock.patch.object(replay.facts, "changes", return_value=changes), \
@@ -700,6 +703,28 @@ class Stack(unittest.TestCase):
         at = tree()
         self.assertEqual((75, ["ab"]), self.replayed({"b": 75}, kept_at=at)[:2])   # stopped there: what passed before it is kept
         self.assertEqual((0, ["bc"]), self.replayed({}, kept_at=at)[:2])
+
+    def test_a_replay_plays_first_what_the_last_tree_refused_then_what_it_never_reached(self):   # a merge's first fault came after 91 passes and four hours, and its mend's tree would have begun with the 91
+        with tempfile.TemporaryDirectory() as t:
+            def on(tree, *passes, **k):
+                return self.replayed(*passes, kept_at=f"{t}/ok/{tree}-", **k)[:2]
+            self.assertEqual((75, ["abc"]), on("one", {"b": 1, "c": 75}))   # a passed, b is refused, c has no answer yet
+            quests = {"b": {"id": "b2", "quests": "assume-completed", "steps": [{}]}}
+            self.assertEqual((0, ["b", "b", "c", "a"]), on("two", {}, {}, {}, {}, refused="b", checked=["one"], more=quests))   # its other quest mode too, and all are played
+            self.assertEqual((0, ["abc"]), on("three", {}))   # nothing is known: another change's trees say nothing
+            self.assertEqual((0, ["abc"]), on("four", {}, checked=["one", "three"]))   # all of them passed on the last
+            self.assertEqual((0, ["bc", "a"]), on("five", {}, {}, checked=["one", "five"]))   # no refusal is left: neither passed; this tree itself is none before it
+            self.assertEqual((0, ["b", "ac"]), on("six", {}, {}, checked=["four"], edited="b"))   # an edited scenario passed nowhere
+            self.assertEqual((75, ["ab"]), on("seven", {"b": 75}))
+            self.assertEqual((0, ["bc", "a"]), on("eight", {}, {}, checked=["four", "seven"]))   # what only an older tree passed comes before what the last did
+            self.assertEqual((1, ["b", "ac", "b"]), on("nine", {"b": 1}, {}, {"b": 1}, refused="b", checked=["four"]))   # it is refused as ever: when it fails again, after the rest
+
+    def test_what_the_last_replay_refused_is_read_of_the_check_and_of_the_landing(self):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(replay.server, "STATE", t), mock.patch.object(replay.store, "STATE", t):
+            for name, slug in (("land-x", "a"), ("check-x", "b"), ("check-y", "c")):
+                with open(f"{t}/{name}.failed", "w") as f:
+                    f.write(f"first pass: FAIL verify/form@recording {slug}: says b: no -> as a recording has it\n")
+            self.assertEqual({"a": 0, "b": 0, "c": 1}, replay.turns("check-x", f"{t}/ok/tree-", {s: f"{t}/ok/tree-{s}-0" for s in "abc"}))
 
     def test_a_change_with_recordings_is_kept_only_once_it_was_compared(self):
         with tempfile.TemporaryDirectory() as t:

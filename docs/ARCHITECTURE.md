@@ -331,7 +331,10 @@ names it): adb asks no caller for a key, and a script of that run may still name
 `stack/replay.py <slug>...` is the server's `replay` command: `land.py` runs it in the merged worktree. It brings up that
 tree's server and each client the scenarios name (`desktop`, a member; `admin`, an administrator; `mobile`, a player; `mobile_admin`, an administrator), each when a scenario first
 needs it and stopped after the last that does, runs `stack/verify.py` on them, one scenario after another, those that play on the phone first,
-since another run may wait for it. The results are printed in the order the changes were given. It leaves nothing up but the tree's image: `stack/server.py up <slug> <tree>` plays it by hand.
+since another run may wait for it. The changes go by what is known of them
+(`turns`): first what the last replay of the same change (the `.failed` of its check or its landing) refused, then what has no pass on any earlier tree of it (the trees
+`state/steps.jsonl` names for it, their passes in `state/ok`), then what passed, the latest tree's last; each of these on a server and clients of their own, so its comparisons
+too are told before the next. All are played on the tree that lands; with nothing known, and by hand, they are played together. The results are printed in the order the changes were given. It leaves nothing up but the tree's image: `stack/server.py up <slug> <tree>` plays it by hand.
 `stack/replay.py <change>/<scenario>...`, run in a worktree a check built, plays those scenarios alone, as a landing does.
 
 **Each scenario starts at a first login**, so it reads the same alone, beside its change's others and in a batch, and none resets what
@@ -389,7 +392,7 @@ that run. `stack/verify.py <slug>[/<scenario>[@<client>]]...` runs each criterio
 over that client's MCP server. `{account}` in any string of a step's arguments or `expect` is the name of the account that plays it, which
 each client's start prints beside its port or serial and a replay gives in `HD_<CLIENT>`; a scenario that says it where none is given is exit 75. The server changes of a replay that fail, and they alone, are played once more on a new server; what then passes is
 unsteady, exit 75, neither a pass nor the dev's failure. What a change passes in the first pass is kept at once, as the empty file
-`state/ok/<repo>/<tree>--<slug>-<digest of its scenarios>` (its start is land.py's `HD_PASSED`; a replay by hand keeps nothing), one with recordings once it
+`state/ok/<repo>/<tree>-<slug>-<digest of its scenarios>` (its start is land.py's `HD_PASSED`; a replay by hand keeps nothing), one with recordings once it
 was compared with them, whatever another change failed. So `land.py` run again after a replay that was unsteady, refused or stopped plays the changes
 without a pass on that tree, and no other. Each FAIL line of the first pass is said as `first pass: FAIL …`, and kept in
 `state/stack/<worktree>.failed` until that worktree's next replay, as soon as its change was played; `land.py` passes on what its commands say line by line, so a landing that is stopped leaves them. A step fails on a tool error, a `wait_for` answered `met: false` (one inside a `run_batch` too, unless an item of the step's `expect` names that wait alone as `met` false: its `step`, from 0, tells it from another), or an answer without what

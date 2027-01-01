@@ -23,6 +23,9 @@ DESKTOP = re.compile(r"\bstack/desktop\.py[ \t]+(?:start|stop)[ \t]+([^\s;&|]+)(
 QUOTED = re.compile(r"""(?<!c )(?<!eval )("[^"]*"|'[^']*')""")   # a quoted argument is text; after -c or eval it runs
 HEREDOC = re.compile(r"""^(?P<line>[^\n]*<<-?\s*(?P<q>['"]?)(?P<tag>\w+)(?P=q)[^\n]*)\n(?P<body>.*?)(?:^\s*(?P=tag)\s*$|\Z)""", re.M | re.S)
 SHELL = re.compile(r"(?:^|[\s|;&(])(?:\S*/)?(?:ba|z|da)?sh(?:\s|$)")
+TOP = "(?:" + "|".join(re.escape(os.path.dirname(apart.OWN[:m.end()])) for m in re.finditer(r"/[^/]+", apart.OWN)) + r")/?\*?"   # the root, or a folder on the way to the user's own RuneLite
+# A command that walks folders, with such a folder as a word of its own.
+WALK = re.compile(rf"(?:^|[;|&(`\n])[ \t]*(?:find|du|rg|grep(?=[^;|&\n]*\s-\w*[rR])|ls(?=[^;|&\n]*\s-\w*R))\s(?:[^;|&\n]*\s)?(?P<top>{TOP})(?=[\s;|&)`]|$)")
 SERIAL = re.compile(r"\bemulator-\d+\b")
 MOVES = re.compile(r"\bgit\b(?![^;|&\n]*\s-C\s)[^;|&\n]*\s(?:commit|checkout|switch|reset|merge|rebase|stash|restore|clean|pull|cherry-pick|revert|am|apply)\b")
 SCRATCH = re.compile(r"/tmp/claude-\d+/[^\s'\"]*?/scratchpad\b|\bstate/scratch/(?P<run>[\w.*$-][^\s/'\";|&)]*)")   # the session's, or a run's
@@ -158,6 +161,10 @@ def pre_tool_use(e: dict) -> dict:
         return deny("a write to GitHub is published only by an approved card")
     if (agent or claude()[1] == "orchestrator") and live_push(cmd):
         return deny("a live branch moves only by harness/land.py")
+    top = WALK.search(cmd) or (tool in ("Grep", "Glob") and re.fullmatch(f"(?P<top>{TOP})", given.get("path") or ""))
+    if top:
+        return deny(f"this searches {top['top']} and all below it: the whole disk, or the folders above the user's own RuneLite, which no agent reads. "
+                    f"Search where the thing can be: {store.ROOT}, a repo in ~/src, ~/.cache")
     if not agent:
         return {}
     db = store.connect()

@@ -560,6 +560,8 @@ Both sessions start through `harness/apart.py`, in a mount namespace where an em
 mount of C:, and Docker Desktop's own mounts of C:. All that a session starts inherits it and cannot undo it; the rest of C:, Windows programs
 and docker answer as outside. A Windows program or a container given C: is not under it. In a session that still sees the folder the hook binds
 no run and refuses an unbound agent's commands and searches, until the session is started again.
+In every session the hook refuses a `find`, `du`, `rg`, `grep -r` or `ls -R` that names the root or a folder above the user's own RuneLite, and the Grep and Glob
+tools given one as their path: a guard against a slip, by the command's unquoted text alone.
 A call whose hook fails is refused with the hook's error (`onFailure` in `.claude/settings.json`).
 The session's scratchpad is the same folder for every run of it, so each run has its own, `state/scratch/<slug>-<run>`, which `hd show`
 names and `stack/sweep.py` removes once the run has ended; what a successor needs is in the change's folder.

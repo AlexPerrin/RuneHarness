@@ -28,7 +28,7 @@ class Memory(unittest.TestCase):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.d, self.has, self.there, self.builds, self.began, self.failed, self.going, self.promises = d.name, 0.7, [], [], [], {}, {}, {}
-        self.said, self.phone = io.StringIO(), ()
+        self.said, self.phone, self.threads = io.StringIO(), (), []
         real = time.sleep
         for p in (mock.patch.dict(os.environ, HD_SLOTS=d.name), mock.patch.multiple(memory, free=lambda: self.has, up=lambda: self.there),
                   mock.patch.object(memory.time, "sleep", lambda s: real(.02)), mock.patch.multiple(memory.room, scopes=lambda: self.builds, building=lambda: False),
@@ -41,10 +41,23 @@ class Memory(unittest.TestCase):
         self.real = real
 
     def over(self):
-        self.has, self.there = 99, []
-        for t, ends in self.going.values():
+        """Each thread ends while what it asks is still the test's own: nothing is left that one could wait for."""
+        self.has, self.there, self.phone = 99, [], ()
+        for _, ends in self.going.values():
             ends.set()
-            t.join(10)
+        self.joined(*self.threads)
+
+    def thread(self, does):
+        t = threading.Thread(target=does, daemon=True)   # one that never ends fails its test, and does not hold the process
+        self.threads.append(t)
+        return t
+
+    def joined(self, *threads, seconds=10):
+        end = time.monotonic() + seconds
+        for t in threads:
+            if t.ident:
+                t.join(max(0, end - time.monotonic()))
+        self.assertEqual([], [t.name for t in threads if t.is_alive()], f"a thread outlives its join: {self.said.getvalue()}")
 
     def start(self, name, kind="desktop", who="", tier="P2", landing=False, promise=False, plays=1):
         """One that starts in a thread, in the queue when this returns; it is logged in once its event is set. promise: a replay's, which then starts no client."""
@@ -58,7 +71,7 @@ class Memory(unittest.TestCase):
                     ends.wait(20)
             except memory.Failed as e:
                 self.failed[name] = str(e)
-        t = threading.Thread(target=run)
+        t = self.thread(run)
         self.going[name] = t, ends
         with mock.patch.dict(os.environ, HD_PLACE=f"{tier} {int(not landing)} 1 {time.time_ns()}"):
             t.start()
@@ -77,7 +90,14 @@ class Memory(unittest.TestCase):
     def ends(self, name):
         t, ends = self.going[name]
         ends.set()
-        t.join(10)
+        self.joined(t)
+
+    def test_a_thread_that_outlives_its_join_fails_the_test_that_started_it(self):
+        ends = threading.Event()
+        t = self.thread(ends.wait)
+        t.start()
+        self.assertRaisesRegex(AssertionError, "a thread outlives its join", self.joined, t, seconds=.05)
+        ends.set()
 
     def test_a_start_waits_for_what_its_kind_takes_and_one_gb_more(self):
         for kind, short, enough in (("desktop", 2.9, 3.0), ("phone", 3.8, 3.9)):
@@ -125,14 +145,14 @@ class Memory(unittest.TestCase):
         self.assertNotIn("b", self.began)
         self.has = 2.5   # what is not the harness's took some
         with mock.patch.dict(os.environ, HD_PROMISE=self.promises["check-a"], HD_PLACE="P3 1 1 1"):
-            client = threading.Thread(target=lambda: memory.starting("desktop", "check-a").__enter__() or self.began.append("its client"))
+            client = self.thread(lambda: memory.starting("desktop", "check-a").__enter__() or self.began.append("its client"))
             client.start()
             self.until(lambda: self.names() == ["b", "check-a"])
         self.real(.2)
         self.assertEqual(["check-a"], self.began)
         self.has = 3.0
         self.until(lambda: self.began == ["check-a", "its client"])   # though b's place is better: a server is up for it
-        client.join()
+        self.joined(client)
         self.real(.2)
         self.assertNotIn("b", self.began)   # it has not logged in
         memory.owe(self.promises["check-a"])
@@ -248,14 +268,14 @@ class Memory(unittest.TestCase):
             self.real(.2)   # the replay's place is the better one, and it waits
             self.has += 2
             self.ends("check-release")
-        t = threading.Thread(target=probes)
+        t = self.thread(probes)
         t.start()
         with mock.patch.multiple(replay, client=client, clear=clear), mock.patch.multiple(replay.server, built=mock.DEFAULT, up=mock.DEFAULT, STATE=self.d), \
                 mock.patch.multiple(replay.facts, config=mock.DEFAULT, changes=lambda _: {"a": first, "b": change}), mock.patch.object(replay.subprocess, "run", run), \
                 mock.patch.dict(os.environ, HD_LIVE="l", HD_PLACE="P1 0 0 1", HD_PASSED=f"{self.d}/ok/tree--"), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(0, replay.main(["a", "b"]))
             kept = sorted(f[6] for f in os.listdir(f"{self.d}/ok"))
-        t.join(10)
+        self.joined(t)
         self.assertEqual(["desktop", "a/0", "b/1", "gone", "the probe", "desktop", "b/2", "b/3", "b/4", "gone"], did)
         self.assertEqual(["a", "b"], kept)
         self.assertIn("the desktop and the server go, as the desktop of check-release as apiprobe:1-2 waits for what they hold with fewer scenarios: the 3 left are played after", self.said.getvalue())

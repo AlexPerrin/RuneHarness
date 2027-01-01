@@ -1,4 +1,5 @@
 """The server's bring-up, where it needs no docker (REQUIREMENTS H5, H8)."""
+import base64
 import contextlib
 import glob
 import io
@@ -13,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 from types import SimpleNamespace
 from unittest import mock
 from unittest import mock
@@ -120,6 +122,71 @@ class Stack(unittest.TestCase):
                     self.assertRaisesRegex(mobile.Failed, "start it again", mobile.package, d)
                 open(f"{t}/client.apk", "w").write("error: failed opening zip")
                 self.assertRaisesRegex(mobile.Failed, "names no package", mobile.install, d, adb, f"{t}/client.apk", on)
+
+    def test_an_accounts_password_is_told_by_the_secret_of_the_state_alone(self):
+        """It was the account's name, a hash of the server's: whoever had the repo could sign in as an administrator of the live server."""
+        posted, made = [], {}
+
+        def central(path, form, **_):
+            if path == "/oauth2/auth":
+                posted.append({k: v for k, (v,) in urllib.parse.parse_qs((form or b"").decode()).items()})
+            token = f"a.{base64.urlsafe_b64encode(json.dumps({'exp': 1}).encode()).decode()}.c"
+            return json.dumps([{"accountId": 1}] if path.endswith("/accounts") else {"id_token": token, "access_token": "", "refresh_token": "", "expires_in": 1, "sessionId": "s"}).encode()
+
+        class Opener:
+            def open(self, r):
+                got = io.BytesIO(central(urllib.parse.urlsplit(r.full_url).path, r.data))
+                got.headers = {"Location": "http://127.0.0.1/cb?code=1"}
+                return got
+        for state in "one", "two":
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(server.store, "STATE", f"{d}/state"), mock.patch.object(desktop.ssl, "create_default_context"), \
+                    mock.patch.object(desktop.urllib.request, "build_opener", lambda *a: Opener()), \
+                    mock.patch.object(mobile.mobile_login, "central", lambda port, path, body, **_: (302 if path == "/oauth2/auth" else 200, "app:/cb?code=1", central(path, body))):
+                names = [desktop.account_of("live", "1", True), desktop.account_of("live", "1", False), mobile.mobile_login.Login(None, "", "live", "1", "").name]
+                posted.clear()
+                desktop.sign_in(d, "1", names[0])
+                desktop.sign_in(d, "1", names[1])
+                mobile.mobile_login.auth_state("1", names[2])
+                self.assertEqual((names, 0o600, ["accounts.secret"]), ([p["username"] for p in posted], os.stat(f"{d}/state/accounts.secret").st_mode & 0o777, os.listdir(f"{d}/state")))
+                for p in posted:
+                    self.assertRegex(p["password"], "^[0-9a-f]{32}$")
+                    self.assertNotIn(p["username"], p["password"])
+                    self.assertRegex(p["username"], "^h[0-9]{9}(1|m)$")
+                made[state] = {x for p in posted for x in (p["username"], p["password"])}
+                self.assertEqual(names[0], desktop.account_of("live", "1", True))   # the secret is made once
+        self.assertEqual((6, 6, set()), (len(made["one"]), len(made["two"]), made["one"] & made["two"]))
+
+    def test_a_deploy_leaves_no_administrator_of_the_harness_s_making_on_the_database_it_keeps(self):
+        acts, left = [], ["h0123456789", "h2b9e57c3em", "h1234567891", "someone"]
+
+        def sql(name, statement):
+            if statement == server.ORDINARY:
+                acts.append("ordinary")
+                gone = [a for a in left if re.search(re.search(r"~ '(.*)'", statement)[1], a)]
+                left[:] = [a for a in left if a not in gone]
+                return "\n".join(gone)
+            return ""
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(server, STATE=d, sql=sql, labels=lambda name: {}, ready=lambda name, *since: acts.append("ready"),
+                                                                     sh=lambda *a, **k: acts.append(a[1]) or ("revision: 243\ncentral:\n" if "cat" in a else "x"),
+                                                                     keys=lambda d: None, game_yml=lambda *a: ""), mock.patch.object(server.room, "hold"):
+            for want in (["ready", "ordinary", "restart", "ready"], ["ready", "ordinary"]):   # one that logged in before it was ordinary is out, and nothing restarts for none
+                acts.clear()
+                server.up("live", "tree", "", keep=True, commit="c1", ports=[1, 2, 3])
+                self.assertEqual((want, ["someone"]), ([a for a in acts if a in ("ready", "ordinary", "restart")], left))
+            acts.clear()
+            server.up("x", "tree", keep=True)   # a test's server again on its database: its administrators stay
+            self.assertNotIn("ordinary", acts)
+
+    def test_an_administrators_desktop_begun_again_is_one(self):   # a deploy since its start took its rights
+        with tempfile.TemporaryDirectory() as desk, mock.patch.object(desktop, "DESK", desk), mock.patch.object(desktop.server, "sql", return_value="1") as sql, \
+                mock.patch.multiple(desktop.desktop_login, there=lambda port: True, seen=lambda *a: {"camera": {}}, call=lambda *a, **k: "",
+                                    act=lambda port, what: sql.reset_mock() or "LOGIN_SCREEN" if what == "logout" else "LOGGED_IN"):
+            os.makedirs(f"{desk}/run/1")
+            for f, text in (("owner", "v10:live 0 0 "), ("account", "h1"), ("first", '{"camera": {}}')):
+                open(f"{desk}/run/1/{f}", "w").write(text)
+            for admin in True, False:
+                desktop.again("live", "7780-k", admin)
+                self.assertEqual(admin, any("ADMINISTRATOR" in c.args[1] for c in sql.call_args_list))
 
     def test_a_server_has_one_key_pair_until_its_state_goes(self):
         with tempfile.TemporaryDirectory() as d:

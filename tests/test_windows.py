@@ -65,6 +65,10 @@ class Windows(unittest.TestCase):
                 ask = self.program(f"{works}{i}.exe", f'[ $n = 1 ] && {{ echo "{said}" >&2; exit 1; }}; echo $n')
                 self.assertEqual("2\n", windows.windows(ask, works=works))
 
+    def test_what_a_program_is_given_to_read_each_launch_reads(self):
+        x = self.program("x", "[ $n = 1 ] && { echo UtilAcceptVsock >&2; exit 1; }; read -r text; echo got $text")
+        self.assertEqual("got it\n", windows.ran(x, works=True, stdin="it\n").stdout)
+
     def test_a_work_that_windows_lost_or_that_does_nothing_ends_as_the_hosts(self):
         work = self.program("robocopy.exe", "exec sleep 600")
         for rows in (), (r"7 $((5000000 + n * 1000)) 2 robocopy.exe C:\\\\a C:\\\\b",):

@@ -36,7 +36,7 @@ stack/client_replay.py  a client tree's APK on a mobile of its own, on the test 
 check               this repo's own checks
 changes/<slug>/     change.md  criteria.json  ask.yaml  pr-title.txt  pr-body.md  pr-comment.md  pr-reply-<id>.md  handoff.md
 hd.yaml             the repos, `drives`, the clients, agents, hold, free, disk, holds, builds, context_limit
-state/              hd.db  ok/<repo>/<tree>  built/<repo>/<tree>/  clientscripts/<tree>/  steps.jsonl  play.json  unanswered/  gh/  scratch/<slug>-<run>/  *.lock   (git-ignored; all but hd.db can be deleted)
+state/              hd.db  ok/<repo>/<tree>  built/<repo>/<tree>/  clientscripts/<tree>/  steps.jsonl  play.json  accounts.secret  unanswered/  gh/  scratch/<slug>-<run>/  *.lock   (git-ignored; all but hd.db can be deleted)
 ```
 
 In a product repo: `./check` (the client's stages: lint, build, privacy, apk); on the server's staging alone, the pin `local/checks` (`./check`, `api/checks`) and
@@ -281,6 +281,12 @@ goes once its server is gone; an `owner` that cannot be read stops what asked, n
 carrying that desktop's marker and no other, those of `as <change>` alone when it is given, then removes the directory. It opens no URL (stack/DevtoolsOwner.java), its
 launcher takes a local target only, and one found connected to an address of a Jagex host is stopped.
 
+A client's account, a desktop's and a mobile's alike, has its name and its password from `state/accounts.secret`
+(`server.account`, `server.password`: an HMAC each), which the first start makes, readable by its owner alone. No log, command line or
+environment holds it or a password: this repo and the accounts' names are public, and tell none. Another secret gives other names, so it may be deleted.
+`server.administrator` makes an account an administrator,
+at each start and each `again` that asks for one.
+
 `stack/mobile.py start <name>` resumes the server's one mobile from a prepared phone, read-only, so nothing of a run stays on
 it: Agent_Lite booted once by the installed emulator and saved, named after that emulator's version, and made again when it changes. Its only resolver and way out are stack/allow.py (two RuneLite hosts); before the APK is installed, every other host is seen
 not to resolve and no public address to connect. The APK (`state/client/`) must carry the server's key pair, `state/key`, and be
@@ -371,9 +377,10 @@ runs, copies the database and renames the old container; a server that does not 
 by putting both back. A client replay and that replacement of the server it plays on wait for each other to end
 (`server.used`: `state/stack/<name>.lock`, shared by replays, a deploy's alone, freed with the process; each queues on
 `<name>.turn`, so a waiting deploy goes before replays that come later). The landing has pushed and the deploy has built before it
-waits. `running` reads the commit from the label of a running container, and says `on an older config` after it when the harness
+waits. Once the new server is ready, the accounts of the harness's making are administrators no more (`server.ORDINARY`, by the form of their names, so
+no other account is touched), and where one was, the server starts once more: nobody who logged in meanwhile keeps those rights. `running` reads the commit from the label of a running container, and says `on an older config` after it when the harness
 would now give that server other files or container options than it was given (`server.given`: the label `hd.given` is their
-digest, `hd.game.yml` the image's own file they are made from). `hd` then lists the deploy, which replaces the server the same
+digest, with what a deploy does to the accounts, `hd.game.yml` the image's own file they are made from). `hd` then lists the deploy, which replaces the server the same
 way on the same commit; one with nothing changed restarts nothing. Once its server is ready, a deploy links
 `state/clientscripts/<name>` to its tree's scripts: `state/clientscripts/live/` is where agents read them. While the link does not name the
 tree that runs, `running` says `without its clientscripts`, and the deploy that answers makes the link and restarts nothing.

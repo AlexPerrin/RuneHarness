@@ -27,18 +27,18 @@ def windows(*a, ok=lambda rc: rc == 0, works: bool = False) -> str:
     return r.stdout.replace("\r", "")
 
 
-def ran(*a, works: bool = False) -> subprocess.CompletedProcess:
+def ran(*a, works: bool = False, stdin: str = None) -> subprocess.CompletedProcess:
     """A program that ends. One that asks, or that may run twice, is launched again beside those that have not answered, after 1 s, 2, 4 and so on: the
     first answer is taken, and shows that the others' is not to be waited for. works: it does a work that may not run twice; it is Lost by a Look.
-    A loaded host's interop can end a launch before Windows runs it (UtilAcceptVsock, accept4 failed): launched again."""
+    A loaded host's interop can end a launch before Windows runs it (UtilAcceptVsock, accept4 failed): launched again. stdin: what each launch reads there."""
     over, launched, wait = queue.SimpleQueue(), [], LOOK if works else 1
 
     def ends(p) -> None:
-        out, err = p.communicate()
+        out, err = p.communicate(stdin)
         over.put((p.returncode, out, err))
 
     def launch() -> Look:
-        p = subprocess.Popen(a, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
+        p = subprocess.Popen(a, stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
         launched.append(p)
         threading.Thread(target=ends, args=(p,), daemon=True).start()
         return Look(a, p.kill, works)

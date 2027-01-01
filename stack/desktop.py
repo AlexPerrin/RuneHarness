@@ -144,7 +144,7 @@ def sign_in(d: str, https: str, account: str) -> tuple:
             if e.code in (302, 303):
                 return e
             raise Failed(f"sign-in {path}: {e.code} {e.read()[:200]!r}")
-    to = ask("/oauth2/auth", {"username": account, "password": account, "redirect_uri": "http://127.0.0.1/cb", "state": "up", "client_id": "harness"}).headers["Location"]
+    to = ask("/oauth2/auth", {"username": account, "password": server.password(account), "redirect_uri": "http://127.0.0.1/cb", "state": "up", "client_id": "harness"}).headers["Location"]
     code = urllib.parse.parse_qs(urllib.parse.urlsplit(to).query)["code"][0]
     token = json.load(ask("/oauth2/token", {"grant_type": "authorization_code", "code": code, "client_id": "harness"}))["id_token"]
     session = json.load(ask("/game-session/v1/sessions", body={"idToken": token}))["sessionId"]
@@ -190,7 +190,7 @@ def claim(name: str, who: str, owner: str, script: str) -> tuple:
 
 def account_of(name: str, n: str, admin: bool) -> str:
     """An ordinary start never meets the administrator's account, which the desktop of that number before it may have had."""
-    return f"h{int(hashlib.sha1((name + ' admin' * admin).encode()).hexdigest(), 16) % 10**9:09d}{n}"   # a login name takes 12; digits only: letters of a hash can spell a word Central's list refuses (a55)
+    return server.account(name + " admin" * admin, n)
 
 
 def start(name: str, admin: bool = False, who: str = "", script: str = "") -> tuple:
@@ -219,8 +219,8 @@ def started(name: str, admin: bool, who: str, script: str) -> tuple:
         account = account_of(name, n, admin)
         open(f"{d}/account", "w").write(account)
         session, character = sign_in(state, on["hd.https"], account)
-        if admin:   # read at the login
-            server.sql(name, f"update accounts set rights = 'ADMINISTRATOR' where lower(account_name) = '{account}'")
+        if admin:
+            server.administrator(name, account)
         port = f"{7779 + int(n)}-{secrets.token_hex(4)}"
         launch(name, n, d, port, state, on, classpath, agent, account, session, character)
         got = desktop_login.act(port, "login")
@@ -255,6 +255,8 @@ def again(name: str, port: str, admin: bool = False) -> tuple:
     if got == "LOGIN_SCREEN":
         while not server.sql(name, FORGET.format(account)):
             time.sleep(1)
+        if admin:   # a deploy since its start took its rights
+            server.administrator(name, account)
         got = desktop_login.act(port, "login")
     if got == "LOGGED_IN":
         first = json.load(open(f"{d}/first"))

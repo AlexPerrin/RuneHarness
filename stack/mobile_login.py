@@ -6,9 +6,10 @@ system, the app, Chrome or the server. Any other screen it has no act for is rea
 again is Unknown, with the activity in front, as is a screen it cannot name, one that did not take its tap or text, or a game that hangs
 (HUNG). A read that failed is no screen. A refused login, a lost session or the app's death fails.
 """
-import base64, collections, datetime, hashlib, http.client, json, os, re, subprocess, sys, time, urllib.parse
+import base64, collections, datetime, http.client, json, os, re, subprocess, sys, time, urllib.parse
 from xml.sax.saxutils import escape
 
+import server
 from server import Failed
 from windows import ran
 
@@ -62,7 +63,7 @@ def central(port, path, body, **headers):
 def auth_state(port, name):
     """The app's saved sign-in of `name` (ta.m: SharedPreferences AuthState, key state): Central's form post, code, tokens and game session, as the app's sign-in makes them."""
     form = lambda **f: urllib.parse.urlencode(f).encode()
-    st, loc, _ = central(port, "/oauth2/auth", form(username=name, password=name, redirect_uri=REDIRECT, client_id=CLIENT, state="up"))   # its first sign-in registers the account
+    st, loc, _ = central(port, "/oauth2/auth", form(username=name, password=server.password(name), redirect_uri=REDIRECT, client_id=CLIENT, state="up"))   # its first sign-in registers the account
     code = urllib.parse.parse_qs(urllib.parse.urlsplit(loc).query).get("code", [""])[0]
     if st != 302 or not code:
         raise Refused(f"Central refused the sign-in of {name} ({st})")
@@ -95,9 +96,9 @@ Screen = collections.namedtuple("Screen", "state raw index window front shown fi
 
 
 def device(serial):
-    """adb on that mobile: a call's output."""
-    def adb(*a):
-        r = ran(ADB, "-s", serial, *a, works=True)
+    """adb on that mobile: a call's output. stdin: what the call reads there, as no command line here or on Windows may show it."""
+    def adb(*a, stdin=None):
+        r = ran(ADB, "-s", serial, *a, works=True, stdin=stdin)
         return (r.stdout + (r.stderr if r.returncode else "")).replace("\r", "")
     return adb
 
@@ -162,9 +163,19 @@ def screen(adb, pids, package):
                   *(({}, {}, False, "") if window.startswith(package + "/") or not window else labels(adb)), bool(re.search(ASKED_OUT, log)), MARK in log, host, len(st) + len(ix), package)
 
 
+def typed(field, name):
+    """What the form's field is to hold for that account."""
+    return server.password(name) if field == FORM[1] else name
+
+
+def held(field, text):
+    """What it holds, as a message may say it."""
+    return f"{len(text)} characters" if field == FORM[1] else repr(text)
+
+
 def form(lab, fields, name, posted, asked_out=False, loading=False):
-    """Central's form, once its page has loaded: each field tapped, the name typed into it, both read back holding
-    the name, then Sign in; after the post the form leaves, or Chrome asks to continue to the app (Continue); a validation tooltip, the form
+    """Central's form, once its page has loaded: each field tapped, the name or the password typed into it, both read back
+    holding it, then Sign in; after the post the form leaves, or Chrome asks to continue to the app (Continue); a validation tooltip, the form
     again with both fields empty (Central's 401) or Chrome's ask gone unanswered is FAILED naming it. A page that took the tap on Sign in
     moved the focus from Password to it, before the post is answered."""
     tip = next((t for t in lab if t.startswith("Please ")), None)   # Chrome's validation tooltip: the form did not post
@@ -185,12 +196,12 @@ def form(lab, fields, name, posted, asked_out=False, loading=False):
         if f not in fields:
             return ("fail", f"Central's form has no {f} field: {', '.join(lab)}")
         text, focused, x, y = fields[f]
-        if text == name:
+        if text == typed(f, name):
             continue
         if not focused:
             return ("tap", f"{f} field", x, y)
-        if text and not name.startswith(text):
-            return ("fail", f"Central's {f} field holds {text!r}, not {name}")
+        if text and not typed(f, name).startswith(text):
+            return ("fail", f"Central's {f} field holds {held(f, text)}, not {held(f, typed(f, name))}")
         return ("type", f)
     return ("tap", FORM[2], *lab[FORM[2]])
 
@@ -253,7 +264,7 @@ def chrome(s, name, posted):
 class Login:
     def __init__(self, adb, package, server_name, port, container, registered=None):   # registered: called with the account's name between its sign-in and the app's start
         self.adb, self.package, self.port, self.container, self.registered = adb, package, port, container, registered
-        self.name = f"h{int(hashlib.sha1(server_name.encode()).hexdigest(), 16) % 10**9:09d}m"   # a login name takes 12; digits only, as stack/desktop.py's
+        self.name = server.account(server_name, "m")
 
     def said(self, since):
         """The game server's log since then (UTC ISO). A server that runs no more owes nothing, and an unread log says nothing."""
@@ -331,7 +342,7 @@ class Login:
                     asked["busy" if cycle is None and "busy" not in asked else act[:2]] = cycle
                     time.sleep(1)
                     continue
-                why = (act[1] if act[0] == "again" else f"{act[1]} holds {s.fields.get(act[1], ('',))[0]!r} after {self.name} was typed" if act[0] == "type"
+                why = (act[1] if act[0] == "again" else f"{act[1]} holds {held(act[1], s.fields.get(act[1], ('',))[0])} after {held(act[1], typed(act[1], self.name))} was typed" if act[0] == "type"
                        else f"it asks again for the tap on {act[1]}")
                 act = ("unknown", why + {False: ", and the game's devtools do not say that it ran on since", None: ", and the game is still in one cycle"}.get(asked.get(act[:2], True), ""))
             if act[0] == "done":
@@ -363,6 +374,9 @@ class Login:
                 print(f"{s.state} LoginIndex {s.index} {s.window}: {act[1]}", file=sys.stderr, flush=True)
                 if act[1] == "Play Now":
                     since = now()   # this start's login: what the server says of the session from here on is of this one
-                adb("shell", "input", *(("text", self.name) if act[0] == "type" else ("tap", str(act[2]), str(act[3]))))
+                if act[0] == "type":
+                    adb("shell", 'read -r text; input text "$text"', stdin=typed(act[1], self.name) + "\n")
+                else:
+                    adb("shell", "input", "tap", str(act[2]), str(act[3]))
                 done.add(act[:2]); posted |= act[1] == FORM[2]
             time.sleep(1)

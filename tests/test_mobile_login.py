@@ -40,11 +40,12 @@ def state(*lines, pid=100):
 class Mobile:
     """adb on a mobile that shows one screen after another: (the log, the focused window, its dump, the focused app when another); a dump that is None failed. Read past the last, it fails the test: the start waited."""
     def __init__(self, *screens):
-        self.screens, self.now, self.sent, self.devtools = list(screens), None, [], [CYCLED]
+        self.screens, self.now, self.sent, self.stdin, self.devtools = list(screens), None, [], [], [CYCLED]
         self.batch, self.bar = BATCH, lambda: "the same text"
 
-    def __call__(self, *a):
+    def __call__(self, *a, stdin=None):
         cmd = " ".join(a)
+        self.stdin += [stdin] if stdin else []
         if "pidof" in cmd:
             if not self.screens:
                 raise AssertionError("the start waits on its last screen")
@@ -133,9 +134,10 @@ class SignIn(unittest.TestCase):
 
     def test_a_post_that_ended_on_the_form_ends_the_start(self):
         n = ml.Login(None, PKG, "x", "1", "").name
+        p = ml.server.password(n)
         tab = lambda *a, more="": (MARK + state(10, -30), ml.TAB, form(*a) + more)
-        sent = [tab(), tab("", "", "Username"), tab(n), tab(n, "", "Password"), tab(n, n, "Password")]
-        self.assertIn("its post has ended", self.unknown(*sent, *[tab(n, n, more=LOADING)] * 4, tab(n, n), tab(n, n)))
+        sent = [tab(), tab("", "", "Username"), tab(n), tab(n, "", "Password"), tab(n, p, "Password")]
+        self.assertIn("its post has ended", self.unknown(*sent, *[tab(n, p, more=LOADING)] * 4, tab(n, p), tab(n, p)))
         self.assertIn("401", self.run_on(*sent, tab(n, more=LOADING), tab(more=LOADING), tab()))
 
     def test_a_game_that_never_logs_a_state_ends_the_start(self):
@@ -207,13 +209,14 @@ class SignIn(unittest.TestCase):
 
     def test_an_act_chromes_page_did_not_take_ends_the_start(self):
         n, tab = ml.Login(None, PKG, "x", "1", "").name, lambda *a: (MARK + state(10, -30), ml.TAB, form(*a))
+        p = ml.server.password(n)
         typed = [tab(), tab("", "", "Username"), tab(n), tab(n, "", "Password")]
         for screens, said in (
                 ([tab(), tab()], "asks again for the tap on Username field"),
                 ([*typed[:2], tab("", "", "Username")], "Username holds '' after"),
-                ([*typed[:2], tab(n[:4], "", "Username")], f"Username holds '{n[:4]}' after {n} was typed"),
-                ([*typed, tab(n, n[:-1], "Password")], f"Password holds '{n[:-1]}' after {n} was typed"),
-                ([*typed, tab(n, n, "Password"), tab(n, n, "Password")], "did not take the tap on Sign in")):
+                ([*typed[:2], tab(n[:4], "", "Username")], f"Username holds '{n[:4]}' after '{n}' was typed"),
+                ([*typed, tab(n, p[:-1], "Password")], "Password holds 31 characters after 32 characters was typed"),
+                ([*typed, tab(n, p, "Password"), tab(n, p, "Password")], "did not take the tap on Sign in")):
             with self.subTest(said=said):
                 self.assertIn(said, self.unknown(*screens, screens[-1]))   # read once more: the first may be from before the page answered
                 self.assertEqual(self.adb.screens, [])
@@ -224,13 +227,15 @@ class SignIn(unittest.TestCase):
 
     def test_the_browsers_sign_in_goes_through_every_wait_to_logged_in(self):
         n, tab = ml.Login(None, PKG, "x", "1", "").name, lambda xml: (MARK + state(10, -30), ml.TAB, xml)
+        p = ml.server.password(n)
         self.assertEqual(self.run_on(
             (MARK, "com.android.settings/com.android.settings.FallbackHome", "", GAME), (MARK + HOST, GAME, ""), (MARK + READY + state(1, 5), GAME, ""), (MARK + state(10, -12), GAME, ""),
-            tab(BAR), tab(BAR + LOADING), tab(form() + LOADING), tab(form()), tab(form()), tab(form(focused="Username")), tab(form(n)), tab(form(n, focused="Password")), tab(form(n, n, "Password")), tab(form(n, n) + LOADING),
-            tab(form(n, n) + node("android.widget.TextView", "Continue to Old School RuneScape?") + node("android.widget.Button", "Continue")),
+            tab(BAR), tab(BAR + LOADING), tab(form() + LOADING), tab(form()), tab(form()), tab(form(focused="Username")), tab(form(n)), tab(form(n, focused="Password")), tab(form(n, p, "Password")), tab(form(n, p) + LOADING),
+            tab(form(n, p) + node("android.widget.TextView", "Continue to Old School RuneScape?") + node("android.widget.Button", "Continue")),
             (MARK + state(10, -30), "", "", GAME), (MARK + state(10, -10), GAME, ""), (MARK + state(10, -37), GAME, ""), (MARK + state(20), GAME, ""),
             (MARK + state(20, 25), GAME, ""), (MARK + state(25, 30), GAME, "")), "LOGGED_IN")
-        self.assertEqual([c.split()[2] for c in self.adb.sent if "shell input" in c], ["tap", "tap", "text", "tap", "text", "tap", "tap", "tap"])
+        self.assertEqual(re.findall(r"input (\w+)", "\n".join(self.adb.sent)), ["tap", "tap", "text", "tap", "text", "tap", "tap", "tap"])
+        self.assertEqual(([f"{n}\n", f"{p}\n"], []), (self.adb.stdin, [c for c in self.adb.sent if p in c]))   # a command line is anyone's to read
 
     def test_a_start_reads_its_own_process_alone_and_marks_the_log_before_the_app_is_stopped(self):
         old = state(10, -9, pid=90)   # the process the start stopped had logged after the mark

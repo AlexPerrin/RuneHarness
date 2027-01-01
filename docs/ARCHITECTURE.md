@@ -420,8 +420,9 @@ A desktop is asked through `mcp/endpoint.py` alone: one connection a call, which
 mirrored loopback loses the FIN, and a later connect from that port, one of WSL's 4096, is never answered by a client that is well. A call no
 connection was made for says so; only one a desktop took and left unanswered is called hung, past what its arguments, a `run_batch`'s steps among them, let it wait.
 
-The step `relog` is `verify.py`'s own (`desktop_login.relog`): a desktop is logged out by its button, asked again while a fight keeps the player in, and logged in to the
-same character. A phone's, and one in a `run_batch`, is refused unplayed.
+The step `relog` is `verify.py`'s own (`desktop_login.relog`, `mobile.relog`): a client that is in game is logged out by its button, asked again while a fight keeps the player
+in, and from its login screen it is logged in to the same character. A phone's goes through its sign-in's own screens and its one tap on Play Now, once the server logged the
+character out; the app is not stopped, and another process of it than its sign-in left fails the step. One in a `run_batch` is refused unplayed.
 
 A criterion's `quests` is the quest mode of the server it is played on, `respect-progress` where it names none. `stack/replay.py` plays those of
 `assume-completed` after the rest, on a second server with clients of its own, brought up only when a change it plays has one: some 90 s more, once a replay. A

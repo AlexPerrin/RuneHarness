@@ -39,7 +39,7 @@ breaks left out.
 - it gives an item: `get_inventory` expecting `"itemCount": 28`, the act, then a reading of every item, held or dropped;
 - it sells an item for coins: the same with the price held too, its last reading of what the player is told (`get_dialogue`, `get_chat_history`, `get_widget`);
 - it takes an item, waits and has more to do, or makes for a player a region, an instance, an npc, a controller or a lasting loc: the act, then in the middle the step
-  `{"tool": "relog"}` (a desktop logs out and in again), then what the player has and what is left behind; the same with `::tele` away;
+  `{"tool": "relog"}` (the client logs out and in again), then what the player has and what is left behind; the same with `::tele` away;
 - it asks for a quest: one criterion with `"quests": "respect-progress"` and one with `"quests": "assume-completed"`, played on a server of that mode;
 - it gives loot: `get_script_history` of the loot tracker's script (7197 and 7198, or 7191 to 7194), on a desktop. The replay itself refuses one sent before the inventory.
 A case that does not apply is a criterion `{id, text, source, "without": "full|sale|logout|teleport|quest|loot"}`, its text saying why.

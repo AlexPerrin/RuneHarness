@@ -281,6 +281,48 @@ class SignIn(unittest.TestCase):
             self.assertEqual(self.run_on(("", "com.android.settings/com.android.settings.FallbackHome", "")), "FAILED: the app died")
             self.assertEqual(self.run_on((MARK + state(25), GAME, ""), ("", GAME, "")), "FAILED: the app died")
 
+    def relog(self, *screens, out=(True,)):
+        """What a relog of process 100 ends on, from the first screen on; out: whether the server has logged the character out, each time it is asked."""
+        self.adb, out = Mobile(*screens[1:]), list(out)
+        self.adb.now, self.adb.devtools = screens[0], ["{}"] * len(screens)
+        login = ml.Login(self.adb, PKG, "x", "1", "server-of-x")
+        said = lambda since: f"Logout: player={login.name} cause=client" * (since == "then" and (out.pop(0) if len(out) > 1 else out[0]))
+        with mock.patch.object(login, "said", said), mock.patch.object(ml.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
+            return login.relog("100", "then")
+
+    def test_a_running_app_signs_in_again_from_its_login_screen_or_out_of_the_game(self):
+        game, page = (MARK + state(10, -10, -37, 30), GAME, ""), (MARK + state(10, -10, -37, 30, 10, -10), GAME, "")
+        ends = [(page[0] + state(-37, 20), GAME, ""), (page[0] + state(-37, 20, 30), GAME, "")]
+        for first, out, logouts in (([page, page], (True,), 0), ([page] * 4, (False, False, True), 0), ([game, game, page, page, page], (False, True), 2)):   # two reads of a game that its button has not left yet
+            with self.subTest(logouts=logouts, out=out):
+                self.assertEqual("LOGGED_IN", self.relog(*first, *ends, out=out))
+                sent = "\n".join(self.adb.sent)
+                self.assertEqual((logouts, 1), (sent.count("Logout"), sent.count("input tap 1197 540")))
+                self.assertFalse(re.search("force-stop|am start|logcat -c", sent))
+        self.assertIn("asked 50 times to log out", self.relog(*[game] * 60, out=(False,)))
+
+    def test_another_process_than_the_one_that_was_signed_in_is_its_death(self):
+        page = (MARK + state(10, -10), GAME, "")
+        for screens in ([page, "200\n"], [page, page, "200\n"], [page, "none\n"]):
+            for out in (True, False):
+                self.assertEqual("FAILED: the app died", self.relog(*screens, out=(out,)))
+        self.assertEqual("FAILED: the app died", self.run_on(page, "200\n", browser=False))
+
+    def test_a_relog_is_of_the_phone_that_runs_as_its_sign_in_left_it(self):
+        made = mock.Mock(pid="100", since="now", seeded="x who admin")
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(mobile, directory=lambda *a: d, up=lambda: ("x", "who")), mock.patch.object(ml, "Login", return_value=made) as login:
+            Path(d, "serial").write_text("emulator-5560")
+            Path(d, "package").write_text(PKG)
+            mobile.keep(d, made)
+            made.relog.return_value = "LOGGED_IN"
+            self.assertEqual("", mobile.relog("emulator-5560"))
+            self.assertEqual("x who admin", login.call_args.args[2])
+            made.relog.assert_called_once_with("100", "now")
+            made.relog.side_effect = ml.Unknown("the game hangs")   # the scenario's doing: a FAIL, where a start's is the host's
+            self.assertEqual("the game hangs", mobile.relog("emulator-5560"))
+            with self.assertRaisesRegex(mobile.Failed, "not the phone that runs"):
+                mobile.relog("emulator-5562")
+
     def test_the_start_of_a_mobile_exits_75_and_keeps_its_picture_windows_and_log(self):
         png = b"\x89PNG\r\n\x1a\n and the rest"
         said = lambda *a: {"screencap -p | base64": base64.encodebytes(png).decode(), "dumpsys window; dumpsys input": "the windows"}.get(a[-1], "the log")

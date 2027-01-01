@@ -1173,9 +1173,15 @@ class Stack(unittest.TestCase):
         steps, login, did = [{"tool": "get_status"}, {"tool": "relog"}], verify.desktop_login, []
         client.name = "admin"
         self.assertEqual("", client.unread(steps))
-        self.assertIn("step 1.1: relog is a desktop's", client.unread([{"tool": "run_batch", "arguments": {"steps": [{"tool": "relog"}]}}]))
+        self.assertIn("step 1.1: relog is a step of its own", client.unread([{"tool": "run_batch", "arguments": {"steps": [{"tool": "relog"}]}}]))
         client.name = "mobile"
-        self.assertIn("step 2: relog is a desktop's", client.unread(steps))
+        self.assertEqual("", client.unread(steps))
+        self.assertIn("step 1: relog is a step of its own", client.unread([{"tool": "relog", "expect": {}}]))
+        for got, want in (("", ""), ("FAILED: the app died", "step 2 relog: FAILED: the app died")):
+            with mock.patch.object(verify.mobile, "relog", side_effect={"emulator-5560": got}.get):
+                self.assertEqual(want, verify.replay(client, {"serial": "emulator-5560"}, steps))
+        with mock.patch.object(verify.mobile, "relog", side_effect=verify.server.Failed("its server does not run")), self.assertRaisesRegex(verify.NoClient, "does not run, step 2"):
+            verify.replay(client, {"serial": "emulator-5560"}, steps)
         with mock.patch.multiple(login, token=lambda port: did.append("in") or "LOGGED_IN", logout=lambda port, away: did.append(("out", away)) or "LOGIN_SCREEN"):
             self.assertEqual("", verify.replay(client, {"port": "7780-k"}, steps))
         self.assertEqual([("out", False), "in"], did)   # a fight that keeps it in is waited for, not left by a teleport

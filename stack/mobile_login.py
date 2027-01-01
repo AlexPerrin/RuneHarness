@@ -4,11 +4,13 @@ signs in at Central's form. Each step acts once on the screen it reads (the host
 window, the view labels), then waits for the next. It waits (OWED) only while something that is seen at work owes the next screen: the
 system, the app, Chrome or the server. Any other screen it has no act for is read once more, as it may have been read halfway; the same
 again is Unknown, with the activity in front, as is a screen it cannot name, one that did not take its tap or text, or a game that hangs
-(HUNG). A read that failed is no screen. A refused login, a lost session or the app's death fails.
+(HUNG). A read that failed is no screen. A refused login, a lost session or the app's death, which another process of it is too, fails.
+relog is the same from an app that already runs: out by the button where it is in game, and in again from its login screen.
 """
 import base64, collections, datetime, http.client, json, os, re, subprocess, sys, time, urllib.parse
 from xml.sax.saxutils import escape
 
+import desktop_login
 import server
 from server import Failed
 from windows import ran
@@ -42,6 +44,8 @@ START_ERROR = 1000   # the app's start page "Error connecting to server": the ho
 CALL = lambda name, arguments: json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
 STATE = CALL("get_client_state", {})
 CYCLES = CALL("run_batch", {"steps": [{"tool": "get_client_state"}] * BATCH})   # one after another, each answered at the end of a cycle of its own
+LOGOUT = CALL("invoke_menu_action", {"param0": -1, "param1": desktop_login.LOGOUT_BUTTON, "type": "CC_OP", "identifier": 1, "option": "Logout"})
+ASKS = desktop_login.ASKS * desktop_login.READS   # seconds a fight may keep the player in, asked once each
 BUSY = "Timed out waiting for the client thread"   # the devtools' answer while one cycle of the game takes over 5 s
 FORM = ("Username", "Password", "Sign in")   # Central's sign-in form (no dev account): each mobile its slug's own account, never one shared (a second login of one account is refused Duplicate)
 # Chrome's command line. Its first run is off, and so are its help bubbles (chosen_feature: the one that may show, a name none has): up to once a
@@ -280,10 +284,15 @@ def chrome(s, name, posted):
     return ("unknown", "a page or a prompt that is not Central's form alone") if s.shown else ("again", "a page that has loaded and shows nothing")
 
 
+DIED = "FAILED: the app died"
+now = lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")
+
+
 class Login:
     def __init__(self, adb, package, server_name, port, container, registered=None):   # registered: called with the account's name between its sign-in and the app's start
         self.adb, self.package, self.port, self.container, self.registered = adb, package, port, container, registered
-        self.name = server.account(server_name, "m")
+        self.seeded, self.name = server_name, server.account(server_name, "m")
+        self.pid = self.since = ""   # the app's process, and when it was last asked to play (UTC ISO)
 
     def said(self, since):
         """The game server's log since then (UTC ISO). A server that runs no more owes nothing, and an unread log says nothing."""
@@ -319,9 +328,27 @@ class Login:
         return (f"the sign-in cannot go on from its screen: {s.window or s.front or 'no window'} in front (activity {s.front or 'none'}), the app {s.state or 'silent'}"
                 f"{'' if s.raw is None else f' (raw {s.raw})'} LoginIndex {s.index}: {why}{': ' * bool(s.shown)}{', '.join(s.shown)}")
 
+    def pids(self):
+        return self.adb("shell", f"pidof {self.package} || echo none").split()
+
+    def relog(self, pid, since):
+        """As run, in the app's process `pid`, which was last asked to play at `since`, from where it stands."""
+        self.pid, asked = pid, 0
+        # the character is out once the app says so and the server too: a session lost by any other way than the button is kept some seconds
+        while (playing := screen(self.adb, [pid], self.package).state == "LOGGED_IN") or not self.left(since):
+            if self.pids() != [pid]:
+                return DIED
+            if playing:
+                if asked == ASKS:
+                    return f"FAILED: the server kept the player in, asked {ASKS} times to log out"
+                devtools(self.adb, LOGOUT)
+                asked += 1
+            time.sleep(1)
+        return self.goes_on(now())
+
     def run(self, browser=False):
         """LOGGED_IN, or FAILED: why; Unknown on a screen it cannot name."""
-        adb, now = self.adb, lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+        adb = self.adb
         # the log is emptied and marked before the app is stopped: whatever starts the app again, its process is younger than the mark
         begun = now()
         adb("logcat", "-G", "16M")
@@ -338,20 +365,27 @@ class Login:
         r = adb("shell", "am", "start", "-W", "-n", self.package + MAIN)   # by component: the launcher filter has no DEFAULT category
         if "Status: ok" not in r and "Status: timeout" not in r:   # timeout: started, its first frame slower than -W waits
             return "FAILED: the app did not start: " + r.strip()
+        return self.goes_on(begun, browser)
+
+    def goes_on(self, begun, browser=False):
+        """The screens from there to the game."""
+        adb = self.adb
         # done: the acts of this start. asked: the screens read once more since the last act or wait, with what cycled said
         # still: what the game waits in, and for how many of its cycles nothing of it moved
-        done, asked, posted, since, ran, waits, still = set(), {}, False, None, False, "", (None, 0)
+        done, asked, posted, since, waits, still = set(), {}, False, None, "", (None, 0)
         while True:
-            pids = adb("shell", f"pidof {self.package} || echo none").split()
+            pids = self.pids()
             if not pids or pids != ["none"] and not all(p.isdigit() for p in pids):
                 return "FAILED: the mobile does not answer: " + " ".join(pids)
+            if self.pid and pids != [self.pid]:
+                return DIED
             s = screen(adb, pids, self.package)
             if pids == ["none"]:   # none yet: right after an update the system holds the app's activity in front and starts its process later
-                if ran or not s.front.startswith(ACTIVITIES(self.package)):
-                    return "FAILED: the app died"
+                if not s.front.startswith(ACTIVITIES(self.package)):
+                    return DIED
                 act = ("wait", "process")
             else:
-                ran, lost = True, self.lost(since or begun)
+                self.pid, lost = pids[0], self.lost(since or begun)
                 act = step(s, self.name, posted, lost and bool(since) and s.state in ("LOGGING_IN", "LOADING"), browser)
             if act[0] == "again" or act[:2] in done:   # one act a start: a second tap toggles panels, a second typing doubles the name
                 # input returns once the window has the event, before its page or the game has answered it: the screen is read once more, the
@@ -392,7 +426,7 @@ class Login:
             if act[0] in ("tap", "type"):
                 print(f"{s.state} LoginIndex {s.index} {s.window}: {act[1]}", file=sys.stderr, flush=True)
                 if act[1] == "Play Now":
-                    since = now()   # this start's login: what the server says of the session from here on is of this one
+                    since = self.since = now()   # this start's login: what the server says of the session from here on is of this one
                 if act[0] == "type":
                     adb("shell", 'read -r text; input text "$text"', stdin=typed(act[1], self.name) + "\n")
                 else:

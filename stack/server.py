@@ -18,13 +18,16 @@ import contextlib
 import fcntl
 import glob
 import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +46,9 @@ STATE = hook.STACKS
 REALM = "update realms set dev_mode = 0, player_xp_rate_in_hundreds = 100, global_xp_rate_in_hundreds = 100"
 WORLD = """insert into worlds (world_id, sort_order, population, {c}) select 256, 1, 0, {c} from worlds
  where world_id = 255 and not exists (select 1 from worlds where world_id = 256)"""
+# What each deploy does to the accounts it keeps: those the harness made, known by their names' form (`account`, and the letters it had once), are
+# administrators until then at most. Their start makes them so, and the names and passwords of older ones are told by this repo.
+ORDINARY = """update accounts set rights = default where rights = 'ADMINISTRATOR' and lower(account_name) ~ '^h[0-9a-f]{9}([0-9]{1,2}|m)$' returning id"""
 
 
 def sh(*a, check=True, **k) -> str:
@@ -198,6 +204,38 @@ def sql(name: str, statement: str) -> str:
               "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-tAqc", statement)
 
 
+def derived(what: str) -> str:
+    """Of state/accounts.secret, made once, which no log, command line or environment holds."""
+    at = os.path.join(store.STATE, "accounts.secret")
+    if not os.path.exists(at):
+        os.makedirs(store.STATE, exist_ok=True)
+        fd, new = tempfile.mkstemp(dir=store.STATE, prefix="accounts.")   # its owner's alone to read
+        with os.fdopen(fd, "wb") as f:
+            f.write(secrets.token_bytes(32))
+        with contextlib.suppress(FileExistsError):   # another start's, made meanwhile: whole, as this one is when it is there
+            os.link(new, at)
+        os.remove(new)
+    with open(at, "rb") as f:
+        return hmac.new(f.read(), what.encode(), "sha256").hexdigest()
+
+
+def account(of: str, tail: str) -> str:
+    """The name of a client's account. A login name takes 12; digits only: letters of a hash can spell a word Central's list refuses (a55).
+    It is of the secret too: another secret's password never meets an account that has one."""
+    return f"h{int(derived('name ' + of), 16) % 10**9:09d}{tail}"
+
+
+def password(account: str) -> str:
+    """What a client signs in to its account with, and registers it with at the first sign-in."""
+    return derived("password " + account)[:32]
+
+
+def administrator(name: str, account: str) -> None:
+    """The account, which a sign-in at Central has registered: the login that follows reads its rights."""
+    if not sql(name, f"update accounts set rights = 'ADMINISTRATOR' where lower(account_name) = '{account}' returning id"):
+        raise Failed(f"Central holds no account {account} to make an administrator")
+
+
 def free_ports(n: int) -> list:
     held = [socket.socket() for _ in range(n)]
     try:
@@ -248,7 +286,7 @@ def keys(d: str) -> None:
 
 def given(name: str, y: str, quests: str, commit: str, game, https, http) -> tuple:
     """All a server is given besides its image, whose game.yml is y: the files written for it, where each of its files goes, its
-    container's options; and the digest of them all, by which a deployed one is known to be given what it would be now."""
+    container's options; and the digest of them all and of what a deploy does to its accounts, by which a deployed one is known to be given what it would be now."""
     d, at = os.path.join(STATE, name), "" if commit else "127.0.0.1:"
     files = {"game.yml": game_yml(y, quests, issuer.key(f"{d}/token")), "jav_config.ws": jav_config(revision(y), https, http)}
     to = {"game.key": ".data/game.key", "client.key": ".data/client.key", "game.yml": "game.yml", "jav_config.ws": "jav_config.ws",
@@ -258,7 +296,7 @@ def given(name: str, y: str, quests: str, commit: str, game, https, http) -> tup
                "-e", f"OPENRUNE_SIGN_IN_TOKEN_SECRET={open(f'{d}/token/secret').read()}", "-e", "OPENRUNE_HTTP_TLS_PORT=8443",
                "-e", "OPENRUNE_HTTP_TLS_KEYSTORE=/app/.data/central-tls.p12", "-e", "OPENRUNE_HTTP_TLS_KEYSTORE_PASSWORD=changeit",
                "-e", "OPENRUNE_JAV_CONFIG_URL_TEMPLATE=file:///app/jav_config.ws"]
-    return files, to, options, hashlib.sha256(json.dumps([files, to, options]).encode()).hexdigest()
+    return files, to, options, hashlib.sha256(json.dumps([files, to, options, ORDINARY]).encode()).hexdigest()
 
 
 def revision(y: str) -> str:
@@ -308,14 +346,15 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
         sh("docker", "cp", "-a", f"{d}/{f}", f"{container(name)}:/app/{place}")
     sh("docker", "start", container(name))
     ready(name)
+    was = sh("docker", "inspect", "-f", "{{.State.StartedAt}}", container(name))
     if not keep:   # both are read at boot
         columns = sql(name, "select string_agg(column_name, ', ') from information_schema.columns where table_name = 'worlds' "
                             "and is_identity = 'NO' and column_name not in ('id', 'world_id', 'sort_order', 'population')")
         sql(name, REALM)
         sql(name, WORLD.format(c=columns))
         sql(name, "alter table account_characters alter column members set default true")   # every new character a member
-        was = sh("docker", "inspect", "-f", "{{.State.StartedAt}}", container(name))
-        sh("docker", "restart", container(name))
+    if not keep or commit and sql(name, ORDINARY):   # one of them that logged in meanwhile would be an administrator until its logout
+        sh("docker", "restart", "-t", "-1", container(name))
         ready(name, was)
     return labels(name)
 

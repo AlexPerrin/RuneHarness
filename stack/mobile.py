@@ -201,7 +201,7 @@ def start(name: str, browser: bool = False, who: str = "", sample: bool = False,
 
 def sign_in(d: str, adb, on: dict, name: str, account: str, browser: bool = False, admin: bool = False) -> str:
     """The name of the account it is signed in to, which `account` seeds."""
-    login, got = mobile_login.Login(adb, package(d), account, on["hd.http"], server.container(name), (lambda who: administrator(name, who)) if admin else None), ""
+    login, got = mobile_login.Login(adb, package(d), account, on["hd.http"], server.container(name), (lambda who: server.administrator(name, who)) if admin else None), ""
     try:
         got = login.run(browser)
     finally:
@@ -210,12 +210,6 @@ def sign_in(d: str, adb, on: dict, name: str, account: str, browser: bool = Fals
     if got != "LOGGED_IN":
         raise Failed(f"mobile: {got}")
     return login.name
-
-
-def administrator(name: str, account: str) -> None:
-    """The account, which its sign-in at Central has just registered: the login that follows reads its rights."""
-    if not server.sql(name, f"update accounts set rights = 'ADMINISTRATOR' where lower(account_name) = '{account}' returning id"):
-        raise Failed(f"Central holds no account {account} to make an administrator")
 
 
 def again(name: str, who: str = "", admin: bool = False) -> tuple:

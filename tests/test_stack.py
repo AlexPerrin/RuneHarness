@@ -640,31 +640,40 @@ class Stack(unittest.TestCase):
         self.assertEqual(1, play({"2": good, "3": good})[0])   # a left none that decodes
 
     def test_what_our_server_says_is_held_to_what_the_recordings_have_of_the_same_words(self):
-        npc = lambda text, expression=588, id=7: ("    [if_opensub] com=chatbox:chatmodal (162:567), id=chat_left (231), type=modal\n"
+        npc = lambda text, expression=588, id=7, name="Bob": ("    [if_opensub] com=chatbox:chatmodal (162:567), id=chat_left (231), type=modal\n"
                                                  f"    [if_setnpchead] com=chat_left:head (231:2), id=bob ({id})\n    [if_setanim] com=chat_left:head (231:2), id=x ({expression})\n"
-                                                 f'    [if_settext] com=chat_left:name (231:4), text="Bob"\n    [if_settext] com=chat_left:text (231:6), text="{text}"\n    [server_tick_end] \n')
+                                                 f'    [if_settext] com=chat_left:name (231:4), text="{name}"\n    [if_settext] com=chat_left:text (231:6), text="{text}"\n    [server_tick_end] \n')
         item = lambda zoom, id=4: f'    [if_opensub] com=162:567, id=193, type=modal\n    [if_setobject] com=193:1, id={id}, zoomorcount={zoom}\n    [if_settext] com=193:2, text="You flash a handful of pearls."\n    [server_tick_end] \n'
-        menu = lambda text, id=7: npc("Hello.", id=id) + f'    [if_opensub] com=162:567, id=219, type=modal\n    [runclientscript] id=58, args=["Select an option", "{text}"]\n    [server_tick_end] \n'
+        mine = lambda text, expression=588: (f'    [if_opensub] com=162:567, id=chat_right (217), type=modal\n    [if_setanim] com=217:2, id={expression}\n    [if_settext] com=217:4, text="Zed"\n'
+                                            f'    [if_settext] com=217:6, text="{text}"\n    [server_tick_end] \n')
+        closed = "    [if_closesub] com=162:567, id=chat_right (217)\n    [server_tick_end] \n"
+        menu = lambda text, name="Bob": npc("Hello.", name=name) + f'    [if_opensub] com=162:567, id=219, type=modal\n    [runclientscript] id=58, args=["Select an option", "{text}"]\n    [server_tick_end] \n'
         said = lambda text, type="spam", more="": f'    [message_game] type={type}, message="{text}"\n{more}    [server_tick_end] \n'
         moves = lambda *more: "    [player_info] \n        [idle] player=(index=5, name=Zed, coord=(1, 1, 0))\n" + "".join(f"            [{k}] id={n}\n" for k, n in more) + "    [server_tick_end] \n"
         sound, me = "    [synth_sound] id=9, loops=1, delay=0\n", "local player index: 5\n"
         with tempfile.TemporaryDirectory() as t:
             for n in range(1, 4):
                 with open(f"{t}/{n}.txt", "w") as f:
-                    f.write(me + npc("I have 1,300 of them<br>here, my friend.") + item(400) + menu("Yes, please.|No, thank you.") + said("You begin setting up the trap.", more=sound) * 2 + moves(("sequence", 30), ("spotanim", 40)) * 2)
+                    f.write(me + npc("I have 1,300 of them<br>here, my friend.") + mine("Well, good luck with that.") + closed + mine("Can you teach me to fish?") + npc("No.") + closed + npc("Well, good luck with that!", name="Skippy") + closed + item(400) + menu("Yes, please.|No, thank you.") + said("You begin setting up the trap.", more=sound) * 2 + moves(("sequence", 30), ("spotanim", 40)) * 2)
             with open(f"{t}/1.log.txt", "w") as f:
                 f.write(npc("i have 5 of them here my friend"))
             theirs = ab.official(t)
-            unlike = lambda text: ab.unlike(me + text, theirs)
+            unlike = lambda text: ab.unlike(me + text, theirs)[0]
             for refused, why in ((npc("I have 2,500 of them here,<br>my friend."), "is written"), (npc("I have 2500 of them<br>here, my friend."), "is written"), (npc("i have 5 of them<br>here, my friend."), "is written"),
                                  (npc("I have 5 of them<br>here, my friend.", 567), "expression 567, the official game's is said with expression 588 (rsprox 1)"), (said("I have 5 of them<br>here, my friend."), "is a message of the chat, the official game's is a line of an npc"),
-                                 (menu("Yes please.|No thank you."), "is written"), (item(300), "has the zoom 300"), (said("You begin setting up the trap.", "gamemessage", sound), "is of type gamemessage"), (said("You begin setting up the trap."), "comes without sound 9"), (moves(("sequence", 30)), "comes without spotanim 40")):
+                                 (menu("Yes please.|No thank you."), "is written"), (item(300), "has the zoom 300"), (said("You begin setting up the trap.", "gamemessage", sound), "is of type gamemessage"), (said("You begin setting up the trap."), "comes without sound 9"), (moves(("sequence", 30)), "comes without spotanim 40"),
+                                 # what is said in a talk is held to the talks with the same npc, whichever of its forms it has: the side, the writing, the expression
+                                 (npc("Well, good luck with that."), "is a line of an npc, the official game's is a line of the player"), (npc("No.") + mine("Well good luck with that."), "is written"), (npc("No.") + mine("Well, good luck with that.", 567), "is said with expression 567"),
+                                 (npc("No.", name="Skippy") + mine("Well, good luck with that!"), "is a line of the player, the official game's is a line of an npc"), (npc("Well, good luck with that.", id=9, name="Skippy"), "is written"),
+                                 (mine("Can you teach me to fish.") + npc("No."), "is written"), (npc("No.", name="Cook") + closed + mine("Can you teach me to fish.") + npc("No."), "is written")):
                 self.assertEqual(1, len(unlike(refused)), unlike(refused))
                 self.assertIn(why, unlike(refused)[0])
-            for allowed in (npc("I have 5 of them<br>here, my friend."), npc("I have 5 of them<br>here, my friend.", 567, 8), npc("Words no recording has<br>of anyone at all."), menu("Yes, please.|No, thank you."), menu("Yes please.|No thank you.", 8), item(400), item(300, 5),
+            for allowed in (npc("I have 5 of them<br>here, my friend."), npc("I have 5 of them<br>here, my friend.", 567, name="Ann"), npc("No.", name="Cook") + mine("Well, good luck with that!"), npc("Words no recording has<br>of anyone at all."), menu("Yes, please.|No, thank you."), menu("Yes please.|No thank you.", "Ann"), item(400), item(300, 5),
                             said("You begin setting up the trap.", more=sound), said("Of them here."), moves(("sequence", 31))):
                 self.assertEqual([], unlike(allowed), allowed)
-            text = {"1": me + item(300)}
+            for text, told, held in ((npc("No.") + mine("Well, good luck with that."), 1, 1), (npc("No.", name="Cook") + mine("Well, good luck with that."), 1, 0), (npc("Words no recording has<br>of anyone at all."), 1, 0), (npc("No."), 0, 0)):
+                self.assertEqual((told, held), tuple(map(len, ab.unlike(me + text, theirs)[1:])), text)   # not held is no pass: the replay says how many were
+            text = {"1": me + item(300) + npc("No.", name="Cook") + mine("Well, good luck with that.")}
             play = lambda **more: self.replayed({}, {}, logins={"a": ["1"]}, transcripts=(text, text), **more)
             with mock.patch.object(ab, "official", return_value=theirs):
                 code, played, _, refused, _ = play()
@@ -674,6 +683,7 @@ class Stack(unittest.TestCase):
                 code, played, _, refused, said_ = play(live="a")   # no landing is the fix of what was live before it
             self.assertEqual((0, ["abc"], []), (code, played, refused))
             self.assertIn("live already, unlike the recordings: a: ", said_)
+            self.assertIn("a: of 2 texts of 5 words or more told in 1 logins, 1 held to a recording that has them, the others to none", said_)
 
     def test_the_order_is_read_in_every_login_of_a_play_however_few_were_written_by_its_end(self):
         """RSProx's files as a play leaves them: a login is <name>.bin.part alone until its logout writes <name>.bin, a while after the login screen."""

@@ -241,10 +241,11 @@ def main(asked: list) -> int:
         """(change, line) for each change played on a desktop: what our server said or sent in a login of it another way than every recording that has it."""
         for s in slugs:
             mine = [texts[b] for b in sorted(logins.get(s, ())) if b in texts]
-            for why in dict.fromkeys(w for text in mine for w in ab.unlike(text, official())):
+            out, told, held = zip(*(ab.unlike(text, official()) for text in mine)) if mine else ((), (), ())
+            for why in dict.fromkeys(w for each in out for w in each):
                 yield s, f"FAIL verify/form@recording {s}: {why} -> as a recording has it\n" if s in new else f"live already, unlike the recordings: {s}: {why}\n"
             if mine:
-                yield s, f"{s}: what {len(mine)} logins were told held to every recording\n"
+                yield s, f"{s}: of {len(set().union(*told))} texts of {ab.WORDS} words or more told in {len(mine)} logins, {len(set().union(*held))} held to a recording that has them, the others to none\n"
 
     def beside(slugs: list, ours: list, bad: dict):
         """(change, line) for each recorded option, its scenarios having passed: what our server sent after each recorded option and the acts that follow it, against the official recordings."""

@@ -85,11 +85,41 @@ class Stack(unittest.TestCase):
             if a[0] == "reverse" and a[1] != "--list":
                 reversed_[a[1]] = a[2]
             return "Success" if a[0] == "install" else "\n".join(f"{k} {v}" for k, v in reversed_.items())
-        with mock.patch.object(mobile, "win", str), mock.patch.object(mobile, "plugins"):
-            mobile.install(adb, "client.apk", on)
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(mobile, win=str, plugins=mock.DEFAULT, packaged=lambda apk: "org.example.app"):
+            mobile.install(d, adb, "client.apk", on)
         scheme, port = re.search(r"(?m)^param=17=(\w+)://127\.0\.0\.1:(\d+)/worldslist\.ws$", server.jav_config("243", 41000, 42000)).groups()
         self.assertEqual(("http", "tcp:42000"), (scheme, reversed_.get(f"tcp:{port}")))
         self.assertEqual("42000", port)   # a desktop has no reverse: the port is the one the server publishes its plain http on
+
+    def test_a_phone_runs_the_app_its_apk_names_until_it_is_stopped(self):
+        on = {"hd.game": "40000", "hd.https": "41000", "hd.http": "42000", "hd.revision": "243"}
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(d := f"{t}/phone"); os.makedirs(f"{t}/sdk/build-tools/36.0.0")
+            open(aapt2 := f"{t}/sdk/build-tools/36.0.0/aapt2.exe", "w").write('#!/bin/sh\n[ "$1 $2" = "dump packagename" ] && cat "$3"\n')
+            os.chmod(aapt2, 0o755)
+            with mock.patch.multiple(mobile, SDK=f"{t}/sdk", win=str, directory=lambda *a: d, end=lambda d: None, sign_in=lambda d, adb, *a, **k: mobile.package(d)), \
+                    mock.patch.object(mobile.server, "labels", return_value=on):
+                for app in "org.example.one", "org.example.two":
+                    said, maps, there = [], [], sorted(os.path.basename(j) for j in (*mobile.PLUGINS, "devtools.jar"))
+
+                    def adb(*a):
+                        said.append(" ".join(a))
+                        if a[0] == "reverse":
+                            maps.append(" ".join(a[1:]))
+                            return "\n".join(maps)
+                        return "\n".join(there) if "ls" in a else "Success"
+                    open(f"{t}/client.apk", "w").write(app)
+                    mobile.install(d, adb, f"{t}/client.apk", on)
+                    self.assertIn(f"/sdcard/Android/data/{app}/files/plugins/devtools.jar", said[-3])
+                    open(f"{t}/client.apk", "w").write("org.example.later")   # a landing's: the phone runs the one it was given
+                    open(f"{d}/serial", "w").write("emulator-5560")
+                    with mock.patch.object(mobile.mobile_login, "device", return_value=adb):
+                        self.assertEqual(("emulator-5560", app), mobile.again("x"))
+                    self.assertIn(f"shell pm clear {app}", said)
+                    mobile.stop("x", keep=True)
+                    self.assertRaisesRegex(mobile.Failed, "start it again", mobile.package, d)
+                open(f"{t}/client.apk", "w").write("error: failed opening zip")
+                self.assertRaisesRegex(mobile.Failed, "names no package", mobile.install, d, adb, f"{t}/client.apk", on)
 
     def test_a_server_has_one_key_pair_until_its_state_goes(self):
         with tempfile.TemporaryDirectory() as d:

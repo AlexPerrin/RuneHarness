@@ -26,6 +26,15 @@ class Sample(unittest.TestCase):
     def test_a_sample_that_recorded_nothing_fails(self):
         self.assertIn("FAIL client/network nothing was recorded", network.findings("", "", OURS, ALLOWED)[0])
 
+    def test_a_sample_that_holds_nothing_of_the_app_fails(self):
+        """The app's package is asked for by its whole name; of one the phone has not, and of another app's uid, no sample passes."""
+        listed = lambda *a: "package:org.example.app.beta uid:10230\npackage:org.example.app uid:10234\npackage:xorg.example.app uid:10231\n"
+        self.assertEqual((OURS, "", ""), (network.uid(listed, "org.example.app"), network.uid(listed, "org.example"), network.uid(lambda *a: "", "org.example.app")))
+        dns, sockets = ASK % (1, OURS, 1, "api.runelite.net"), "T\n" + ROW % (LOOP, OURS)
+        self.assertEqual([], [l for l in network.findings(dns, sockets, OURS, ALLOWED) if l.startswith("FAIL")])
+        for uid in "", "10230":
+            self.assertIn("what was sampled is not the app", network.findings(dns, sockets, uid, ALLOWED)[0])
+
     def test_a_call_cut_in_two_is_no_ones_and_a_forbidden_name_in_it_is_refused(self):
         """Lines of client-release-242.3's replay, when strace wrote every thread to one file: the halves have no thread and no socket."""
         dns = """{pid=6126, uid=10234, gid=10234}, [12]) = 0
@@ -39,7 +48,7 @@ class Sample(unittest.TestCase):
 [pid   538] 15:00:09.027768 <... read resumed> "getaddrinfo static.runelite.net ^ 1024 0 1 0 0\\0", 4096) = 47
 """
         self.assertEqual(network.names(dns, OURS), ({"api.runelite.net": 1, "static.runelite.net": 1}, {"connectivitycheck.gstatic.com": 2, "static.runelite.net": 1}))
-        said = network.findings(dns, "T\n", OURS, ALLOWED)
+        said = network.findings(dns, "T\n" + ROW % (LOOP, OURS), OURS, ALLOWED)
         self.assertEqual([l.split(" and ")[0] for l in said if l.startswith("FAIL")], ["FAIL client/network connectivitycheck.gstatic.com was asked for (2 times)"])
 
     def test_each_thread_is_captured_to_a_file_of_its_own_and_read_in_any_order(self):

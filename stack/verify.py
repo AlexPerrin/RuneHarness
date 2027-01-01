@@ -5,8 +5,8 @@
 A criterion with `steps` runs on each client it names, one devtools call after another over that client's MCP server
 (hd.yaml `clients`). A step fails on what it observed: a tool error, a wait_for that was not met, or a value that is not
 the one `expect` names. A step with an argument its tool does not read fails unplayed: the tool would ignore it, and the
-scenario pass on less than it says; so does a run_batch that holds one. The step `relog` is this program's own: it logs a desktop out by its button and in
-again to the same character. It puts nothing back between two scenarios: stack/replay.py and stack/client_replay.py ask for one at a time, each at a
+scenario pass on less than it says; so does a run_batch that holds one. The step `relog` is this program's own: it logs the client out by its button, unless
+it stands at its login screen, and in again to the same character, in the same process. It puts nothing back between two scenarios: stack/replay.py and stack/client_replay.py ask for one at a time, each at a
 first login. {account} in a step is the account of the client that plays it; --read is that check alone, with no client running: a step of a
 change to the client itself may use what no client has yet, and each such use is said in an `adds` line. exit 0 all passed · 1 FAIL lines · 75 a client never answered
 """
@@ -21,6 +21,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "harness"), os.path.join(ROOT, "stack")]
 import desktop_login  # noqa: E402
 import facts  # noqa: E402
+import mobile  # noqa: E402
+import server  # noqa: E402
 
 
 # What each wait_for condition reads (McpTools.checkCondition, with the client's host/plugins/devtools patches).
@@ -89,8 +91,8 @@ class Client:
         for n, s in enumerate(steps, 1):
             n, tool, given = f"{batch}{n}", s["tool"], s.get("arguments", {})
             if tool == "relog":
-                if batch or given or "expect" in s or self.name not in ("desktop", "admin"):
-                    return f"step {n}: relog is a desktop's, a step of its own with no arguments and no expect"
+                if batch or given or "expect" in s:
+                    return f"step {n}: relog is a step of its own with no arguments and no expect"
                 continue
             if tool not in self.tools:
                 if why := lacks(f"step {n}: the client has no tool {tool}"):
@@ -225,7 +227,11 @@ def replay(client: Client, where: dict, steps: list) -> str:
     """'' when every step holds, else the first that does not. where: the arguments naming this change's own client."""
     for n, s in enumerate(steps, 1):
         if s["tool"] == "relog":
-            if why := desktop_login.relog(where["port"]):
+            try:
+                why = desktop_login.relog(where["port"]) if "port" in where else mobile.relog(where["serial"])
+            except server.Failed as e:
+                raise NoClient(f"{client.name}: {e}, step {n}")
+            if why:
                 return f"step {n} relog: {why}"
             continue
         try:

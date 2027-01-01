@@ -9,7 +9,7 @@
   stack/mobile.py stop <name> [as <who>]   gone
 One phone runs at a time on this machine: a start waits for the one before it to end, and says for whose. A serial is not given
 to another while a run that had it lives: adb asks no caller who it is, and a script of that run may still name it.
-What runs is state/stack/<name>/mobile[-<who>]/: serial, emulator.pid and relay.pid (Windows'), launcher and owner (processes here), package (the app's, read from its APK), their logs. The emulator resumes the
+What runs is state/stack/<name>/mobile[-<who>]/: serial, emulator.pid and relay.pid (Windows'), launcher and owner (processes here), package (the app's, read from its APK), played (its process, when it last logged in and the seed of its account), their logs. The emulator resumes the
 prepared phone read-only, so nothing of a run stays on it. Its only resolver and way out are stack/allow.py; the app is not
 installed before every other host was seen to be out of reach.
 """
@@ -209,7 +209,31 @@ def sign_in(d: str, adb, on: dict, name: str, account: str, browser: bool = Fals
             ended(d, adb)
     if got != "LOGGED_IN":
         raise Failed(f"mobile: {got}")
+    keep(d, login)
     return login.name
+
+
+def keep(d: str, login) -> None:
+    """What a relog goes on from."""
+    with open(f"{d}/played", "w") as f:
+        f.write(f"{login.pid} {login.since} {login.seeded}")
+
+
+def relog(serial: str) -> str:
+    """The phone's character out and in again, the app not stopped: '' or why not."""
+    d = directory(*on) if (on := up()) else ""
+    if not on or read(d, "serial") != serial:
+        raise Failed(f"{serial} is not the phone that runs here")
+    pid, since, seeded = read(d, "played").split(" ", 2)
+    login = mobile_login.Login(mobile_login.device(serial), package(d), seeded, "", server.container(on[0]))
+    try:
+        got = login.relog(pid, since)
+    except mobile_login.Unknown as e:   # the scenario brought the app to this screen
+        return str(e)
+    if got != "LOGGED_IN":
+        return got
+    keep(d, login)
+    return ""
 
 
 def ended(d: str, adb) -> None:
@@ -421,7 +445,7 @@ def stop(name: str, keep: bool = False, who: str = "") -> None:
     d = directory(name, who)
     end(d)
     for f in os.listdir(d) if os.path.isdir(d) else ():
-        if not keep or f in ("serial", "emulator.pid", "relay.pid", "launcher", "owner", "package"):
+        if not keep or f in ("serial", "emulator.pid", "relay.pid", "launcher", "owner", "package", "played"):
             with contextlib.suppress(FileNotFoundError):   # another stop's
                 os.remove(f"{d}/{f}")
 

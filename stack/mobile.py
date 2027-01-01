@@ -206,10 +206,21 @@ def sign_in(d: str, adb, on: dict, name: str, account: str, browser: bool = Fals
         got = login.run(browser)
     finally:
         if got != "LOGGED_IN":
-            open(f"{d}/failed.logcat", "w").write(adb("logcat", "-d", "-v", "threadtime"))
+            ended(d, adb)
     if got != "LOGGED_IN":
         raise Failed(f"mobile: {got}")
     return login.name
+
+
+def ended(d: str, adb) -> None:
+    """What the phone shows as its sign-in ends short, kept before the phone goes: the picture, the windows with the input each was given, the log."""
+    png = adb("shell", "screencap -p | base64")   # adb's output is read as text
+    if png.startswith("iVBOR"):   # a PNG's first bytes: a phone that is gone has none
+        with open(f"{d}/failed.png", "wb") as f:
+            f.write(base64.b64decode(png))
+    for name, *said in (("windows", "shell", "dumpsys window; dumpsys input"), ("logcat", "logcat", "-d", "-v", "threadtime")):
+        with open(f"{d}/failed.{name}", "w") as f:
+            f.write(adb(*said))
 
 
 def again(name: str, who: str = "", admin: bool = False) -> tuple:

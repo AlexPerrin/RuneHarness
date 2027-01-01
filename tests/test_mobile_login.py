@@ -1,4 +1,5 @@
 """The scripted sign-in on a mobile: each wait ends on a fact, and a screen it cannot name ends the start."""
+import base64
 import contextlib
 import io
 import re
@@ -38,7 +39,7 @@ def state(*lines, pid=100):
 
 
 class Mobile:
-    """adb on a mobile that shows one screen after another: (the log, the focused window, its dump, the focused app when another); a dump that is None failed. Read past the last, it fails the test: the start waited."""
+    """adb on a mobile that shows one screen after another: (the log, the focused window, its dump, the focused app when another, its attached windows); a dump that is None failed. Read past the last, it fails the test: the start waited."""
     def __init__(self, *screens):
         self.screens, self.now, self.sent, self.stdin, self.devtools = list(screens), None, [], [], [CYCLED]
         self.batch, self.bar = BATCH, lambda: "the same text"
@@ -66,7 +67,7 @@ class Mobile:
             return self.now[0]
         if "dumpsys window" in cmd:
             window, front = self.now[1], self.now[3] if len(self.now) > 3 else self.now[1]
-            return f"  mCurrentFocus={f'Window{{1752dac u0 {window}}}' if window else 'null'}\n  mFocusedApp=ActivityRecord{{86175833 u0 {front} t8}}\n"
+            return f"  mCurrentFocus={f'Window{{1752dac u0 {window}}}' if window else 'null'}\n  mFocusedApp=ActivityRecord{{86175833 u0 {front} t8}}\n" + "".join(self.now[4:])
         if "uiautomator" in cmd:
             return UNREAD if self.now[2] is None else "UI hierchary dumped to: /sdcard/ui.xml"
         if cmd.startswith("exec-out cat"):
@@ -221,6 +222,28 @@ class SignIn(unittest.TestCase):
                 self.assertIn(said, self.unknown(*screens, screens[-1]))   # read once more: the first may be from before the page answered
                 self.assertEqual(self.adb.screens, [])
 
+    def test_a_window_over_the_field_is_named_and_gets_no_tap(self):
+        bubble = lambda at, flags="NOT_FOCUSABLE WATCH_OUTSIDE_TOUCH", parent=ml.TAB: (
+            f"  Window #7 Window{{b304e7d u0 PopupWindow:657f3ec}}:\n    mAttrs={{{at} gr=TOP START CENTER\n      fl={flags}\n"
+            f"    mParentWindow=Window{{ee7569b u0 {parent}}} mLayoutAttached=true\n  Window #8 Window{{ee7569b u0 {parent}}}:\n    mAttrs={{(0,0)(fillxfill) sim\n")
+        tab = lambda xml, *over: (MARK + state(10, -30), ml.TAB, xml, ml.TAB, *over)
+        for at in ("(11,74)(598x161)", "(0,0)(fillxfill)"):   # the field's centre is 100,150
+            said = self.unknown(*[tab(form(), bubble(at))] * 2)
+            self.assertIn("PopupWindow:657f3ec lies over the Username field", said)
+            self.assertFalse([c for c in self.adb.sent if "input tap" in c])
+        # one that went, that lies beside the field, takes no touch or hangs on another window: the field is tapped, once
+        for first in (bubble("(11,74)(598x161)"), ""):
+            for over in ("", bubble("(11,374)(598x161)"), bubble("(11,74)(598x161)", "NOT_FOCUSABLE NOT_TOUCHABLE"), bubble("(11,74)(598x161)", parent=GAME)):
+                with self.subTest(first=first, over=over):
+                    self.unknown(tab(form(), first or over), tab(form(), over), *[tab(form(), over)] * 2)
+                    self.assertEqual(1, sum("input tap" in c for c in self.adb.sent))
+                    tap = next(i for i, c in enumerate(self.adb.sent) if "input tap" in c)
+                    self.assertEqual("shell dumpsys window", self.adb.sent[tap - 1])   # read after the labels, whose reading takes seconds
+
+    def test_chrome_shows_no_help_bubble(self):
+        self.run_on((MARK + state(30), GAME, ""))
+        self.assertIn("IPH_DemoMode:chosen_feature/none' > /data/local/tmp/chrome-command-line", "\n".join(self.adb.sent))
+
     def test_the_app_back_on_a_page_it_left_ends_the_start(self):
         first, left = (MARK + state(10, -10), GAME, ""), (MARK + state(10, -10, -37, -30), GAME, "")
         self.assertIn("asks again for the tap on Play Now", self.unknown(first, left, *[(MARK + state(10, -10, -37, -30, -10), GAME, "")] * 2, browser=False))
@@ -258,15 +281,17 @@ class SignIn(unittest.TestCase):
             self.assertEqual(self.run_on(("", "com.android.settings/com.android.settings.FallbackHome", "")), "FAILED: the app died")
             self.assertEqual(self.run_on((MARK + state(25), GAME, ""), ("", GAME, "")), "FAILED: the app died")
 
-    def test_the_start_of_a_mobile_exits_75_and_keeps_the_log(self):
+    def test_the_start_of_a_mobile_exits_75_and_keeps_its_picture_windows_and_log(self):
+        png = b"\x89PNG\r\n\x1a\n and the rest"
+        said = lambda *a: {"screencap -p | base64": base64.encodebytes(png).decode(), "dumpsys window; dumpsys input": "the windows"}.get(a[-1], "the log")
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out, \
                 mock.patch.multiple(mobile, directory=lambda *a: d, checked=mock.DEFAULT, boot=mock.DEFAULT, install=mock.DEFAULT, stop=mock.DEFAULT), \
                 mock.patch.object(mobile.server, "labels", return_value={"hd.revision": "243", "hd.http": "1"}), \
-                mock.patch.object(ml, "device", return_value=lambda *a: "the log"), \
+                mock.patch.object(ml, "device", return_value=said), \
                 mock.patch.object(ml.Login, "run", side_effect=ml.Unknown(f"{FIRST_RUN} in front")):
             Path(d, "package").write_text(PKG)   # its install's
             self.assertEqual(mobile.main(["start", "x"]), 75)
-            self.assertEqual(Path(d, "failed.logcat").read_text(), "the log")
+            self.assertEqual((Path(d, "failed.png").read_bytes(), Path(d, "failed.windows").read_text(), Path(d, "failed.logcat").read_text()), (png, "the windows", "the log"))
         self.assertIn(FIRST_RUN, out.getvalue())
 
     def test_an_administrators_mobile_is_one_before_its_login_and_an_ordinary_one_never_is(self):

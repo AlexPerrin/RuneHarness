@@ -542,12 +542,14 @@ its option, and it needs only its code; `place`: nothing says where it stands; `
   option is a refusal; recordings that show it only walked away from compare nothing and say so.
 - **Held to every recording** (`stack/replay.py` `alike`, `ab.unlike`). Whatever a scenario does, with a unit or none, what our server says in its logins on a desktop is held to all the recordings at once
   (read in some 25 s, once a replay). A message or a box of the chat of five words or more that a recording has too is as a recording has it: its capitals, punctuation and line breaks (a number is any, but for the
-  commas of a thousand; a line with the player's name is not asked for its breaks), a message or a box and which, the message's type, the expression where the same npc or the player says it, the zoom of the same item; a menu is
-  held to those after a line of the same npc alone, as others word the same options otherwise. And
+  commas of a thousand; a line with the player's name is not asked for its breaks), a message or a box and which, the message's type, the expression, the zoom of the same item. A line of an npc or of the player and a menu are
+  held to those of a talk with the same npc alone, as others word the same otherwise. That npc is the one that spoke last in the talk, or first after it where none had, by its name, as it has a head for each of its forms; a talk ends
+  where the chatbox closes with no page after it in that tick, and one with no npc's line is held to others with none. What no such recording has is held to none, and the replay says how many of a change's texts were held. And
   what the recordings show in the same tick every time, in three of them or more and five ticks or more, comes together with ours: a sound with a message, an animation and a spotanim of the player with each other.
-  A difference is `FAIL verify/form@recording`; of a change that is live already it is only told, as no landing is its fix. Words no recording has say nothing, nor does a phone's play, which leaves no recording. The
-  numbers above are measured on the recordings, each held to the others: of 11,929 texts another one has 109 are in a form none of the others shows (a comma a later revision added, a line said twice over), of some 1,000
-  things that go together 7 are apart. A projectile, or a sound with an animation, is apart in one of 25 to 35, so it is the dev's to compare (`accuracy` skill).
+  A difference is `FAIL verify/form@recording`; of a change that is live already it is only told, as no landing is its fix. A phone's play leaves no recording, so it is held to none. The
+  numbers above are measured on the recordings, each held to the others: of 11,773 texts another one has 90 are in a form none of the others shows (a comma a later revision added, a line said twice over), of some 1,000
+  things that go together 7 are apart. Held to any npc's, 95 more of some 1,970 spoken lines were held, and 21 more texts refused, each of them another npc's words or a line of the player's to another; of the 858 lines of five words or more that our
+  scenarios expect, 96 were held and 81 are, the 15 being such phrases ("What do you do here?"), two of them of an npc the scenario does not name. A projectile, or a sound with an animation, is apart in one of 25 to 35, so it is the dev's to compare (`accuracy` skill).
 - **The premise.** A repo's `added` command prints what the code at a commit names, with nothing built or run, read once
   per commit (`facts.held`, kept in `state/held`): the server's (`stack/code.py`) every `npc.` and `loc.` symbol, `<symbol>:op<n>`
   for each option a handler is registered for by name, and `<symbol>@x,y,plane` for each spawn. A change with no code whose

@@ -95,7 +95,7 @@ A dependency is met once it landed; for a change off the server, once the test s
 once staging's `stack.lock` holds it. A package is derived: the changes of one `feature:` on one repo, in dependency
 order; it waits for its members to land, and code it lacks is a new member (`hd new --blocks <package>` gives it the feature).
 A head that lacks a commit a landed member brought to live is its dev's, and `hd ready` refuses it (`facts.unpicked`): the head holds a commit when
-its history has the pick (same author, author date and subject, no commit's time compared with another's) or applying the commit to it changes nothing.
+its history has the pick (same author, author date and subject, no commit's time compared with another's) or applying the commit changes nothing, to the head or to the upstream main it stands on (their merge base), which may hold it by a squash.
 Amending keeps that name, so `hd ready` refuses a member's commit whose name is on another patch in its package's head (`facts.amended`): dated anew, it is one the package lacks. A replaced feature's package waits for the first PRs that take its place (Publish), and has no dev or qa run.
 
 A package builds on each other feature a member of it depends on a change of (`facts.bases`), and waits (`facts.unopened`) until that feature's PR is open at its package's head, with

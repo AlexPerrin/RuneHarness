@@ -128,6 +128,8 @@ class Loop(Sandbox):
         def refused():
             self.assertIn("already holds code", self.hd("criteria", "x", ok=1))
             git("reset", "-q", "--hard", clean)
+            self.assertIn("already holds code", self.hd("criteria", "x", ok=1))   # undone is not never written
+            (self.d / "server/.git/logs/refs/heads/dev/x").write_text("")   # as if it never was, for the next case
         frozen()
         with self.assertRaises(AssertionError):
             git("merge", "-q", "dev/b")
@@ -154,6 +156,38 @@ class Loop(Sandbox):
         self.git("server", "worktree", "remove", "--force", self.d / "server/.worktrees/a")
         self.git("server", "branch", "-qD", "dev/a")   # as the sweep leaves a landed dep
         frozen()
+
+    def test_a_landed_changes_code_is_not_the_changes_own_and_its_own_is_named_whatever_is_done_to_the_branch(self):
+        for slug in ("landed", "later"):
+            self.passed(slug, **{f"{slug}_txt": "1\n"})
+            self.land(slug)
+        self.change("x", criteria=False)
+        (self.d / "changes/x/criteria.json").write_text(json.dumps(TALK[:1]))
+        w = self.d / "server/.worktrees/x"
+        self.git("server", "worktree", "add", "-q", "-b", "dev/x", w, self.live())
+        git = lambda *args: sh(w, "git", *args, env=self.env)
+        self.assertIn("x: criteria", self.hd("criteria", "x"))   # no dep is named
+        self.change("y", criteria=False, deps=["landed"])
+        (self.d / "changes/y/criteria.json").write_text(json.dumps(TALK[:1]))
+        self.git("server", "worktree", "add", "-q", "-b", "dev/y", self.d / "server/.worktrees/y", self.git("server", "rev-parse", "refs/hd/landed/ready^{commit}"))
+        w = self.d / "server/.worktrees/y"
+        def refused():
+            said = self.hd("criteria", "y", ok=1)
+            self.assertIn("already holds code: what done means is written from the sources before it", said)
+            self.assertIn(f"\n  {own} feat: y", said)
+            self.assertNotIn("feat: landed", said)
+        self.commit("y", own_txt="1\n")
+        own = git("rev-parse", "--short", "HEAD")
+        refused()   # on a landed change's commit
+        f = self.d / "changes/y/change.md"
+        f.write_text(f.read_text().replace("- landed\n", "- landed\n- later\n"))
+        self.assertIn("- later", f.read_text())
+        refused()   # a dep named later
+        git("rebase", "-q", self.live())
+        own = git("rev-parse", "--short", "HEAD")
+        refused()   # rebased onto live
+        git("reset", "-q", "--hard", self.live())
+        refused()   # reset to where it holds none
 
     def test_a_landed_changes_criteria_are_not_frozen_again(self):
         self.passed("x", "client", a_txt="1\n")

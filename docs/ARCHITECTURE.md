@@ -448,9 +448,9 @@ one; the client's own history is no witness, as it notes an inventory's change a
 
 `hd criteria <slug>` freezes what done means: `criteria.json` as the dev wrote it, with the scenarios its units produce (each starting at `--at`'s tile, `--paths` as its scope, to which the repo's `spawns`
 folder is added when live places none of the unit's NPCs there: the change must place one); `hd new` takes the same flags, and a change
-filed with them needs no run to have criteria. Run again, it freezes the list as `criteria.json` then has it, a unit's missing rows generated anew. It refuses a branch that holds a commit its base does
-not, a change that is live, a list that alters what an answer waived, added or edited (`facts.decided`), a step `stack/verify.py --read` refuses (a change of a repo whose check builds the client, `built`, may use a tool, an argument or a `wait_for` condition the client does not have yet: the freeze names each, and the replay refuses what the client it built lacks), and a criterion with neither `steps` nor `paths`, and no `without` or `judged` reason. Until
-then the hook lets the run start no stack. `hd show <slug> judge` prints the last tree `land.py --check` made of the change
+filed with them needs no run to have criteria. Run again, it freezes the list as `criteria.json` then has it, a unit's missing rows generated anew. It refuses a branch that holds, or held before it was reset (its reflog), a commit that neither its base, live nor a dep
+holds, and names each (`facts.own_code`), a change that is live, a list that alters what an answer waived, added or edited (`facts.decided`), a step `stack/verify.py --read` refuses (a change of a repo whose check builds the client, `built`, may use a tool, an argument or a `wait_for` condition the client does not have yet: the freeze names each, and the replay refuses what the client it built lacks), and a criterion with neither `steps` nor `paths`, and no `without` or `judged` reason. Until
+then the hook lets the run start no stack and edit no file in the change's worktree. `hd show <slug> judge` prints the last tree `land.py --check` made of the change
 and how its check and replay ended, so a judge runs neither; the landing is the orchestrator's.
 
 The list offers a judge before code, and one `land` line for all the passed changes of a repo:
@@ -587,7 +587,7 @@ In every session the hook refuses a `find`, `du`, `rg`, `grep -r` or `ls -R` tha
 tools given one as their path: a guard against a slip, by the command's unquoted text alone.
 A call whose hook fails is refused with the hook's error (`onFailure` in `.claude/settings.json`).
 The session's scratchpad is the same folder for every run of it, so each run has its own, `state/scratch/<slug>-<run>`, which `hd show`
-names and `stack/sweep.py` removes once the run has ended; what a successor needs is in the change's folder.
+names and `stack/sweep.py` removes once the run has ended; what a successor needs is in the change's folder, what a later change needs in `evidence/<slug>/`.
 Both sessions start with Remote Control, so the user reaches them from any device. A successor starts from `orchestrator.sh` as it is then.
 A session keeps the agent definitions (`.claude/agents/`) it started with: a changed procedure (`harness/brief/`) reaches the next run at
 once, a changed never-list the next orchestrator.

@@ -546,18 +546,21 @@ def tip(c: Change) -> str:
     return next((commit for _, _, commit in refs(c.repo, f"refs/heads/{c.branch}")), "")
 
 
-def has_code(all: dict, c: Change) -> bool:
-    """The branch holds code of its own: a commit that neither its base nor a dep holds, but a merge that adds nothing to what it merges.
+def own_code(all: dict, c: Change) -> list:
+    """`<sha> <subject>` of each commit that is code of the change's own: one its branch holds, or held before it was reset, that
+    neither its base, live nor a dep holds, but a merge that adds nothing to what it merges. What is live landed on criteria of its own.
     A dep is its branch and its ready mark, which is there still once a landed branch is swept."""
     at = tip(c)
     if not at:
-        return False
+        return []
+    held = git(c.repo.path, "log", "-g", "--format=%H", f"refs/heads/{c.branch}", "--").split()
     deps = [all[d] for d in c.deps if d in all and all[d].repo == c.repo]
-    own = [at, f"^{c.repo.base}", *(f"^{x}" for d in deps for x in (tip(d), *(m.commit for m in read_marks(d.repo, f"refs/hd/{d.slug}/ready"))) if x)]
-    log = lambda *args: git(c.repo.path, "log", "--format=", *args, *own)
-    return (git(c.repo.path, "rev-list", "--count", "--no-merges", *own) != "0"
-            or bool(re.search(r"(?m)^diff --git .*$(?!\nremerge CONFLICT)", log("--merges", "--max-parents=2", "--remerge-diff")))   # a file the merge did not leave in conflict
-            or bool(log("--min-parents=3", "--cc")))   # git makes no merge of three with a conflict, and does not make one again
+    others = [c.repo.base, live_commit(c.repo), *(x for d in deps for x in (tip(d), *(m.commit for m in read_marks(d.repo, f"refs/hd/{d.slug}/ready"))))]
+    log = lambda *args: [x.split("\x1f", 1) for x in git(c.repo.path, "log", "--format=%x1e%h %s%x1f", *args, *dict.fromkeys([at, *held]), *(f"^{x}" for x in others if x)).split("\x1e")[1:]]
+    plain, two = log("--no-merges", "--no-patch"), log("--merges", "--max-parents=2", "--remerge-diff")
+    more = log("--min-parents=3", "--cc")   # git makes no merge of three with a conflict, and does not make one again
+    two = [x for x in two if re.search(r"(?m)^diff --git .*$(?!\nremerge CONFLICT)", x[1])]   # a file the merge did not leave in conflict
+    return [name for name, diff in (*plain, *two, *(x for x in more if x[1].strip()))]
 
 
 def named(repo: Repo, *revs) -> list:

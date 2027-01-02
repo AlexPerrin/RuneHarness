@@ -5,6 +5,7 @@ push. Nothing is live before the push, which git refuses if live moved. Killed a
   land.py <change> [--check]            --check: the same merge and checks, no verdict needed, nothing pushed; what the change's files lack
                                         of upstream's formatting is committed on its branch first
                                         a merge that brings upstream main's commits to live replays every landed change's scenarios too
+  land.py <change> --check --propose <file>   the same with the frozen criteria as that file, hd ask's, corrects them: what it passes is not kept for the frozen list
   land.py <package> --check             a PR's package: its head checked as it is, on upstream main and the PRs it builds on, nothing of live in it
   land.py <port> --check                a client change whose release is of an older official build than live's, which never lands: its head as it is, its scenarios replayed
   land.py <release> --check             a release's package: made of live, or of its port, where it has no head or lacks a member, its notes with it,
@@ -514,7 +515,7 @@ def alone(cfg, c) -> str:
                 verify(cfg, w, repo, live, [c.slug])
                 open(facts.passed(repo, git(w, "rev-parse", "HEAD^{tree}"), facts.stands_by(c)), "w").close()
         except Refused as e:
-            if (r := facts.ready(c)) and r.commit == head == facts.tip(c):
+            if "HD_PROPOSED" not in os.environ and (r := facts.ready(c)) and r.commit == head == facts.tip(c):   # a proposal's refusal says nothing of the frozen list
                 facts.add_verdict(c, False, [{"id": x, "ok": False, "note": n} for x, n in e.rows], "land")
             raise
         drop(repo, w)
@@ -698,6 +699,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("change", nargs="*")
     p.add_argument("--check", action="store_true")
+    p.add_argument("--propose", metavar="FILE")
     p.add_argument("--premise", action="store_true")
     p.add_argument("--from", dest="ref")
     p.add_argument("--repo")
@@ -705,8 +707,9 @@ def main() -> int:
     p.add_argument("--deploy", metavar="REPO")
     p.add_argument("--why", default="closed by the user")
     a = p.parse_args()
-    if sum(map(bool, (a.change, a.ref, a.revert, a.deploy))) != 1 or bool(a.ref) != bool(a.repo) or (a.check and len(a.change) != 1) or (a.premise and not a.change):
-        p.error("one of: <change> [--check] | <change> <change>... | --from <ref> --repo <repo> | --revert <change> | --deploy <repo>")
+    if sum(map(bool, (a.change, a.ref, a.revert, a.deploy))) != 1 or bool(a.ref) != bool(a.repo) or (a.check and len(a.change) != 1) or (a.premise and not a.change) or (a.propose and not a.check):
+        p.error("one of: <change> [--check [--propose <file>]] | <change> <change>... | --from <ref> --repo <repo> | --revert <change> | --deploy <repo>")
+    os.environ.pop("HD_PROPOSED", None)   # a proposal is played by the check that names it, and nothing lands on one
     cfg = facts.config()
     every = facts.changes(cfg)
     os.environ["HD_PLACE"] = facts.turn(cfg, every, a.change or [a.revert], not (a.check or a.premise))   # its locks, its build and its replay's clients all go by it
@@ -721,6 +724,12 @@ def main() -> int:
             if None in cs:
                 p.error(f"no change {' '.join(a.change or [a.revert])}")
             c = cs[0]
+            if a.propose and c.members:
+                p.error("a package's criteria are standing: none is proposed")
+            if a.check and not c.members and (why := facts.edited(c)):
+                raise Refused([("criteria/frozen", why)])
+            if a.propose:
+                facts.propose(c, a.propose)
             if a.premise:
                 for slug, passed in premise(cfg, cs).items():
                     print(f"{slug}: " + ("its scenarios pass on live with no code: nothing to build" if passed else "its scenarios are refused on live: there is something to build"))
@@ -736,6 +745,8 @@ def main() -> int:
         print(f"could not run: {e}")
         return 75
     tree = git(cfg.repos[a.repo].path if a.ref else c.repo.path, "rev-parse", f"{head}^{{tree}}")
+    if a.propose:
+        print(f"played as {a.propose} corrects the frozen list, which is not checked by it: hd ask {c.slug} ... --propose {a.propose}, then --check again, which plays nothing again on this tree if the answer took the file as it is")
     print(f"{'checked' if a.check else 'landed'} {head} tree {tree}")
     return 0
 

@@ -106,6 +106,32 @@ class Land(Sandbox):
         self.land("--deploy", "server")   # its deploy needs what is gone
         self.assertEqual(len((self.d / "checked").read_text().split()), 2)
 
+    def test_a_proposal_is_played_before_it_is_asked_and_counts_once_an_answer_has_put_it_there(self):
+        import json
+        talk = {"id": "talk", "text": "t", "source": "s", "steps": [{"tool": "get_dialogue", "arguments": {}}]}
+        routed = {**talk, "steps": [{"tool": "wait_for", "arguments": {"condition": "ticks", "value": 1}}, *talk["steps"]]}
+        self.change("x", criteria=[talk, {"id": "scope", "text": "t", "source": "s", "paths": ["a.txt"]}])
+        self.commit("x", a_txt="1\n")
+        f, p, told = self.d / "changes/x/criteria.json", self.d / "p.json", self.d / "told"
+        # the repo's replay, in place of a server: it refuses the scenario as frozen, and says each play
+        read = "import facts, json; print(len(facts.changes(facts.config())['x'].criteria[0]['steps']))"
+        self.write_config(replay=f'n=$(PYTHONPATH={ROOT}/harness python3 -c "{read}"); echo $n >> {told}; [ "$n" = 2 ] || {{ echo "FAIL verify/talk@desktop x: a wall"; exit 1; }}; :')
+        before, plays = f.read_text(), lambda: told.read_text().split()
+        self.assertIn("a wall", self.land("x", "--check", ok=1))
+        p.write_text(json.dumps([routed]))
+        self.assertIn("not checked by it", self.land("x", "--check", "--propose", p))
+        self.assertEqual((f.read_text(), plays()), (before, ["1", "2"]))
+        self.assertIn("a wall", self.land("x", "--check", ok=1))   # the frozen list has no pass of it
+        self.assertEqual(plays(), ["1", "2", "1"])
+        self.land("x", "--propose", p, ok=2)   # nothing lands on one
+        self.hd("ask", "x", "a wall", "--option", "f:fix:correct", "--propose", p)
+        self.hd("answer", "x", "f")
+        self.assertEqual(json.loads(f.read_text())[0], routed)
+        self.assertNotIn("not checked by it", self.land("x", "--check"))
+        self.assertEqual(plays(), ["1", "2", "1"])   # the same steps on the same tree
+        self.hd("ready", "x")
+        self.land("x")
+
     def test_a_build_and_a_replay_stand_where_their_change_does(self):
         """Its best tier as hd sorts, a landing first, then what something waits for; a check's file in the queue is gone with it."""
         self.write_config(replay='echo "$HD_PLACE" >> "$SANDBOX/told"; exit 75; :')

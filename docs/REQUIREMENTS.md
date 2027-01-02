@@ -89,9 +89,9 @@ Knowledge goes to the highest layer that can hold it: the code (the mistake cann
   sources (recordings, the wiki), the user's decisions and maintainers' findings, with nothing running. The freeze
   refuses a branch that holds code of the change's own, or held it before it was reset, and names it; a step no client can play as written, and a criterion that carries neither
   steps to replay nor paths to hold without saying why no program can show it. Each names its source. Until the
-  branch holds code the dev may freeze the list again, but not over what an answer decided. After the freeze
-  the dev may correct how a scenario gets there, never what it expects. A package's criteria are standing, of its texts. Once there is code a criterion is added, waived
-  or edited only by an answered question, never by the run that judges, and that voids the verdict. A landed change never reopens: new scope is a new change.
+  branch holds code the dev may freeze the list again, but not over what an answer decided. A package's criteria are standing, of its texts. Once there is code a criterion is added, waived
+  or edited, how its scenario gets there too, only by an answered question, and that voids the verdict. A proposed correction can be played before it
+  is asked for, and what it passes does not count for the frozen list. A landed change never reopens: new scope is a new change.
 - **G11** What upstream's reviews find most of what a player does is shown by a server change's scenarios wherever its own lines ask it: a full
   inventory, a logout and a teleport in the middle, both quest modes, the loot tracker. A program reads the lines and the steps and refuses the
   ready mark for a case that is neither shown nor said, with why, not to apply.

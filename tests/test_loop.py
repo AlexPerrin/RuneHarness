@@ -110,7 +110,7 @@ class Loop(Sandbox):
         self.judge("x", rows=[{"id": "more", "ok": True, "note": ""}])
         f.write_text(json.dumps([more]))
         self.assertIn("already holds code: one changes only by an answer", self.hd("criteria", "x", ok=1))
-        self.assertIn("criterion scope no longer asks", self.hd("ready", "x", ok=1))
+        self.assertIn("criterion scope is not as it was frozen", self.hd("ready", "x", ok=1))
         self.assertEqual(frozen(), ["scope", "more"])
 
     def test_a_deps_code_is_not_the_changes_own(self):
@@ -243,7 +243,7 @@ class Loop(Sandbox):
         self.assertIn("premise", self.next("doom"))   # the code holds its unit: no run before its scenarios are played on live
         self.assertNotIn("show doom", self.hd())
 
-    def test_a_dev_corrects_how_a_scenario_gets_there_and_not_what_it_expects(self):
+    def test_once_there_is_code_the_criteria_change_by_an_answer_alone_a_route_too(self):
         self.change("doom", criteria=False)
         f = self.d / "changes/doom/criteria.json"
         f.write_text(json.dumps(TALK))
@@ -254,12 +254,34 @@ class Loop(Sandbox):
         easier[0]["steps"][2]["expect"] = {"open": True}
         for bad in (easier, TALK[1:], [{k: v for k, v in TALK[0].items() if k != "steps"}, TALK[1]]):
             f.write_text(json.dumps(bad))
-            with self.assertRaisesRegex(Exception, "criterion talk no longer asks"):
-                self.hd("ready", "doom")
+            self.assertIn("criterion talk is not as it was frozen", self.hd("ready", "doom", ok=1))
         routed = json.loads(json.dumps(TALK))
         routed[0]["steps"].insert(0, {"tool": "walk_to", "arguments": {"x": 1, "y": 2}})
         f.write_text(json.dumps(routed))
+        (self.d / "p.json").write_text(json.dumps(routed[:1]))
+        ask = ("ask", "doom", "a wall", "--option", "f:fix:correct", "--option", "k:keep", "--propose", self.d / "p.json")
+        for refused in (self.hd("ready", "doom", ok=1), self.hd(*ask, ok=1), self.land("doom", "--check", ok=1)):
+            self.assertIn("criterion talk is not as it was frozen", refused)
+        back = re.search(r"git -C (\S+) checkout (\w+) -- (\S+)", refused)
+        sh(self.d, "git", "-C", *back.groups()[:1], "checkout", back[2], "--", back[3], env=self.env)   # as it says
+        self.assertEqual(json.loads(f.read_text()), TALK)
+        for option, then in (("k", TALK), ("f", routed)):
+            self.hd(*ask)
+            f.write_text(json.dumps(easier))   # edited while it is asked: no answer takes it in
+            self.hd("answer", "doom", option)
+            self.assertEqual(json.loads(f.read_text()), then)
         self.assertIn("doom: ready", self.hd("ready", "doom"))
+
+    def test_an_edit_after_the_mark_or_by_a_judge_does_not_land(self):
+        self.change("x", criteria=[{"id": "scope", "text": "t", "source": "s", "paths": ["a.txt"]}])
+        self.commit("x", a_txt="1\n")
+        self.hd("ready", "x")
+        self.assertIn("land.py x", self.next("x"))
+        f = self.d / "changes/x/criteria.json"
+        f.write_text(f.read_text().replace("a.txt", "*"))
+        sh(self.d, "git", "commit", "-qm", "x: PASS", "--", "changes/x", env=self.env)   # as a judge's hand-back saves the folder
+        self.assertIn("criterion scope is not as it was frozen", self.next("x"))
+        self.assertIn("nothing landed", self.land("x", ok=1))
 
     def test_a_failing_verdict_lists_the_dev_and_a_new_mark_voids_it(self):
         self.change("x")
@@ -277,7 +299,7 @@ class Loop(Sandbox):
 
     def test_edited_criteria_void_the_verdict(self):
         self.passed("x", a_txt="1\n")
-        (self.d / "changes/x/criteria.json").write_text('[{"id": "other", "text": "t", "source": "s"}]')
+        self.agree("x", [{"id": "other", "text": "t", "source": "s"}])
         self.assertIn("Agent(qa", self.next("x"))
         self.land("x", ok=1)
 
@@ -301,7 +323,7 @@ class Loop(Sandbox):
         once = played()
         self.land("doom", "--check")
         self.assertEqual(played(), once)
-        (self.d / "changes/doom/criteria.json").write_text(json.dumps([{**TALK[0], "steps": TALK[0]["steps"][1:]}]))
+        self.agree("doom", [{**TALK[0], "steps": TALK[0]["steps"][1:]}])
         self.land("doom", "--check")
         self.assertGreater(played(), once)
 
@@ -439,7 +461,7 @@ class Loop(Sandbox):
         self.hd("ready", "x")
         f.write_text(json.dumps([{"id": "judged", "text": "it reads well", "source": "the user"}, {"id": "more", "text": "and more", "source": "qa"}]))
         (self.d / "rows.json").write_text(json.dumps([{"id": "judged", "ok": True}, {"id": "more", "ok": False, "note": "missing"}]))
-        self.assertIn("criterion more no longer asks", self.hd("verdict", "x", self.d / "rows.json", ok=1))
+        self.assertIn("criterion more is not as it was frozen", self.hd("verdict", "x", self.d / "rows.json", ok=1))
         sh(self.d, "git", "checkout", "--", "changes/x/criteria.json", env=self.env)
         self.hd("ask", "x", "it also needs more", "--option", "a:and more:add more", "--option", "n:leave it", "--recommend", "a")
         self.hd("answer", "x", "a")
@@ -491,11 +513,6 @@ class Loop(Sandbox):
         sh(self.d, "git", "add", "changes/x", env=self.env)
         sh(self.d, "git", "commit", "-qm", "x: criteria", env=self.env)
         self.commit("x", a_txt="1\n")
-        f.write_text(json.dumps([json.loads(f.read_text())[0], {"id": "says", "text": "he greets", "source": "wiki", "on": ["admin"], "steps": [{"tool": "type_chat", "arguments": {"text": "::say Hello"}}, *steps]}]))
-        self.assertIn("only gets there", self.hd("ready", "x", ok=1))
-        f.write_text(json.dumps([json.loads(f.read_text())[0], {"id": "says", "text": "he greets", "source": "wiki", "on": ["admin"], "steps": [{"tool": "type_chat", "arguments": {"text": "::tele 1 1 0"}}, *steps]}]))
-        self.hd("ready", "x")
-        f.write_text(json.dumps([json.loads(f.read_text())[0], {"id": "says", "text": "he greets", "source": "wiki", "on": ["admin"], "steps": [{"tool": "walk_to", "arguments": {"x": 1, "y": 1}}, *steps]}]))
         self.hd("ready", "x")
         self.assertIn("nothing to judge", self.next("x"))
         self.assertNotIn("Agent(qa", self.next("x"))

@@ -5,7 +5,7 @@ another left on its account; what one leaves in the world (a trap, an item on th
 reads the loot tracker's scripts, whether each was sent after the inventory of its tick; then, for a scenario whose unit has official recordings, what our server sent, act by act, beside what they show (stack/ab.py); then
 nothing left but the tree's image, on which `stack/server.py up` plays it by hand. Run by land.py in the merged worktree, which ./check has built.
 
-  stack/replay.py <change>[/<scenario>]...
+  stack/replay.py <change>[/<scenario>]... [--propose <file>]   the last change's criteria as that file, hd ask's, corrects them: by hand
 What the last replay of the same change refused is played first, then what has not passed on a tree of it, then what passed, the latest pass last (`turns`): each on a server of its own.
 What a change passes is kept as soon as it is known, by the tree and its scenarios (land.py's HD_PASSED; by hand nothing is), and a later replay does not play it.
 The changes that fail are played once more, they alone; what then passes is unsteady, and not kept. The first pass's FAIL lines are said, and kept
@@ -94,11 +94,14 @@ def turns(name: str, passed: str, files: dict) -> dict:
 
 def main(asked: list) -> int:
     checkout, only = os.getcwd(), {}
+    asked, file = (asked[:-2], asked[-1]) if asked[-2:-1] == ["--propose"] else (asked, "")
     for slug, id, _ in map(verify.asked, asked):
         only.setdefault(slug, []).append(id)
     slugs, only = list(only), {s: () if "" in ids else ids for s, ids in only.items()}
     name, cfg = os.path.basename(checkout), facts.config()
     changes = facts.changes(cfg)
+    if file:
+        facts.propose(changes[slugs[-1]], file)
     folder, passed = os.environ.get("HD_RECORDINGS", ""), os.environ.get("HD_PASSED", "")
     official = functools.cache(lambda: ab.official(folder))
     files = {s: f"{passed}{s}{facts.scenarios([x for x in changes[s].criteria if x.get('steps')])}" for s in slugs if passed and not only[s]}   # as they are now: one edited while this plays is another

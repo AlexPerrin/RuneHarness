@@ -80,6 +80,25 @@ class Hook(Sandbox):
         self.assertEqual(self.bash("python3 stack/server.py up x abc"), "")
         self.assertEqual(edit(code), "{}")
 
+    def test_a_run_writes_no_frozen_criteria_once_there_is_code(self):
+        self.change("x", criteria=[{"id": "a", "text": "t", "source": "s", "paths": ["a.txt"]}])
+        self.bash("hd show x code")
+        edit = lambda f: json.dumps(self.hook("PreToolUse", tool_name="Edit", tool_input={"file_path": str(f)}))
+        c = "changes/x/criteria.json"
+        writes = [f"cat > {c} <<'E'\n[]\nE", f"jq . p.json | tee {c}", f"sed -i 's/1|2/3/' {c}", f"cp p.json {self.d}/{c}; ls", f"mv p.json '{c}'",
+                  f"python3 - <<'E'\np='{c}'\nd=json.load(open(p))\njson.dump(d, open(p, 'w'), indent=1)\nE", f"python3 - <<'E'\nopen('{c}', \"w\").write(t)\nE", f"python3 -c \"Path('{c}').write_text(t)\""]
+        reads = [f"cat {c}", f"cp {c} p.json", f"sed -n 1,5p {c} > p.json", f"python3 - <<'E'\np='{c}'\nd=json.load(open(p))\njson.dump(d, open('p.json', 'w'))\nE", f"git -C {self.d} checkout abc -- {c}", "cat > p.json"]
+        for call in (*writes, *reads):
+            self.assertEqual(self.bash(call), "", call)
+        self.assertEqual(edit(self.d / c), "{}")
+        self.commit("x", a_txt="1\n")
+        for call in writes:
+            self.assertIn("they change by an answer alone", self.bash(call), call)
+        for call in reads:
+            self.assertEqual(self.bash(call), "", call)
+        self.assertIn("they change by an answer alone", edit(self.d / c))
+        self.assertEqual(edit(self.d / "p.json"), "{}")
+
     def test_a_filed_change_ends_the_run_only_when_its_own_waits_for_it(self):
         self.change("x")
         self.bash("hd show x code")

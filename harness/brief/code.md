@@ -25,6 +25,9 @@
      criterion that says `without` one and why: `hd ready` refuses it otherwise.
    - A criterion no steps and no paths can hold says why in `judged`. It costs a second run, by a judge: write one only for
      what no program can show, and never for what the check, the replay's own refusals or the track's rules already hold.
+   - A route is read beforehand, not guessed: where an npc stands, `wiki_npc_spawns` or live's spawn files; what stands on the tiles of the way
+     and its doors, `dump_locs` of the box `x1:z1:x2:z2` (shapes 0 to 3 and 9 are walls, 10 and 11 objects); a tile a player stood on, a recording. An npc is
+     seen within 15 tiles alone: `::tele` beside it, then wait for it.
    Then `hd criteria <slug>`: it checks the steps' form and freezes them. Until the branch holds a commit you may edit
    `criteria.json` and run it again: it freezes the list as it then is, and writes a unit's row again only where you took it out. Run the premise command when it prints one (it does only for a change whose unit live's code already holds): if the
    scenarios pass on live there is nothing to build, and you hand back `ask` after `hd ask <slug> "live already does this"
@@ -35,9 +38,11 @@
    your branch. What only the merge with live needs, in any file, is committed there too, your own files alone (a build changes tracked
    ones): each later merge has it, and a later commit there corrects it. A client change
    whose `feature:` is the release of an older official build than live's never lands: its head is checked and played as it is, and once marked its release is made of it. Exit 75 is the host's, not yours to work around in the code.
-4. A frozen scenario's route is yours to correct (a tile, a door, a wait, a `::tele`); what it expects is not, and `hd ready`
-   refuses that. A wrong expectation: the corrected criteria (whole entries, by id) in a file, each with the source that
-   shows it, then `hd ask ... --option fix:<what>:correct --option keep:<what> --recommend fix --propose <file>`.
+4. Once there is code `criteria.json` changes by an answer alone, a route too (a tile, a door, a wait, a `::tele`); the hook, the check and
+   `hd ready` refuse an edit in place. A wrong criterion: its corrected entry, whole, in a file of your scratch folder, with the source that
+   shows an expectation. Play it first: `harness/land.py <slug> --check --propose <file>`, or, in the worktree a check built,
+   `stack/replay.py <slug>/<scenario> --propose <file>`. Then `hd ask ... --option fix:<what>:correct --option keep:<what>
+   --recommend fix --propose <file>`. Once it is answered, `--check` again: what passed with the same steps on the same tree is not played again.
 5. `hd ready <slug>`; for a change `hd triage` filed from a finding, with `--next "<kind>: <what>"`, what refuses the same finding next time: `rule`
    (a check's, or the harness change you filed for it), `scenario` (a criterion of yours), `question` (a judge's) or `none` (why). The same commit is marked again only when what failed was in the environment and is fixed.
 

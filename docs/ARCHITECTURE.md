@@ -73,8 +73,7 @@ What only reads (`hd`'s list, `hd show`, `hd card`, `hd approve`) reads a repo's
 names are of one moment, whatever a run commits meanwhile.
 A ready mark names the one it replaces, so marking the same commit again is a new mark. A verdict names the ready mark and
 the digest of `criteria.json` it judged and counts only while both are current. A change with no judged criterion (each has
-`steps`, `paths` or a `without`) needs none: its ready mark lands on its check and its scenarios, and its dev may add to a scenario only
-steps that get there (`walk_to`, `wait_for`, `find_path`, `set_camera`).
+`steps`, `paths` or a `without`) needs none: its ready mark lands on its check and its scenarios.
 
 ```mermaid
 flowchart TD
@@ -450,7 +449,11 @@ one; the client's own history is no witness, as it notes an inventory's change a
 folder is added when live places none of the unit's NPCs there: the change must place one); `hd new` takes the same flags, and a change
 filed with them needs no run to have criteria. Run again, it freezes the list as `criteria.json` then has it, a unit's missing rows generated anew. It refuses a branch that holds, or held before it was reset (its reflog), a commit that neither its base, live nor a dep
 holds, and names each (`facts.own_code`), a change that is live, a list that alters what an answer waived, added or edited (`facts.decided`), a step `stack/verify.py --read` refuses (a change of a repo whose check builds the client, `built`, may use a tool, an argument or a `wait_for` condition the client does not have yet: the freeze names each, and the replay refuses what the client it built lacks), and a criterion with neither `steps` nor `paths`, and no `without` or `judged` reason. Until
-then the hook lets the run start no stack and edit no file in the change's worktree. `hd show <slug> judge` prints the last tree `land.py --check` made of the change
+then the hook lets the run start no stack and edit no file in the change's worktree.
+Once there is code `criteria.json` is the agreed list (`facts.agreed`) and changes by an answer alone, which writes it from that list: `hd ready`, `hd verdict`,
+`hd ask` and `land.py --check` refuse another (`facts.edited`), the list offers its dev run in place of its landing, and the hook refuses a run's write to it as far as the call shows one (`hook.rewritten`).
+`land.py <slug> --check --propose <file>` and `stack/replay.py <slug>/<scenario> --propose <file>` play the agreed list as the file corrects it (`facts.propose`: the text an answer
+would write, in a copy beside the file, named to what they start by `HD_PROPOSED`). What passes is kept by the list it played, so it is the frozen list's once an answer has put the same there, and not before. `hd show <slug> judge` prints the last tree `land.py --check` made of the change
 and how its check and replay ended, so a judge runs neither; the landing is the orchestrator's.
 
 The list offers a judge before code, and one `land` line for all the passed changes of a repo:

@@ -28,6 +28,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -175,26 +176,40 @@ def used(name: str, alone: bool = False):
         yield
 
 
-def ready(name: str, since: str = "") -> None:
-    """Until "Server ready in" of the container's present start, or it has died: a dead main thread can leave the process alive."""
+def tail(c: str, lines: str) -> str:
+    """The last lines of a container's log, its starts' all, each after docker's stamp of it."""
+    r = subprocess.run(["docker", "logs", "-t", "--tail", lines, c], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    if r.returncode:
+        raise Failed(f"{c} does not run: {r.stdout.strip()[-300:]}")
+    return r.stdout
+
+
+def place(c: str) -> str:
+    """Where a container's log ends now: its last line's stamp, a name of that line to the nanosecond and never a time to compare, since the
+    machine's clock is set back at any moment. '' of an empty log."""
+    return tail(c, "1").split(" ", 1)[0]
+
+
+def after(c: str, at: str) -> str:
+    """What a container logged after that place, read from the log's end. A log without that line is another container's, or dropped it: all of it is after."""
+    for lines in ("256", "4096", "65536", "all") if at else ():
+        _, found, log = ("\n" + tail(c, lines)).rpartition(f"\n{at} ")
+        if found:
+            return log.partition("\n")[2]
+    return log if at else tail(c, "all")
+
+
+def ready(name: str, at: str = "") -> None:
+    """Until "Server ready in" after that place, taken before the container was started again, or it has died: a dead main thread can leave the process alive."""
     c = container(name)
-    start = sh("docker", "inspect", "-f", "{{.State.StartedAt}}", c)
-    if start == since:
-        raise Failed(f"{c} was not started again")
-    p = subprocess.Popen(["docker", "logs", "-f", "--since", start, c], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    last = ""
-    try:
-        for line in p.stdout:
-            if "Server ready in" in line:
-                return
-            last = line.strip() or last
-            if 'Exception in thread "main"' in line:
-                break
-    finally:
-        p.kill()
-        p.wait()
-        p.stdout.close()
-    raise Failed(f"{c} did not get ready: {last[:300]}")
+    while True:
+        up = sh("docker", "inspect", "-f", "{{.State.Running}}", c) == "true"   # before the log: one that stopped has logged its last
+        if "Server ready in" in (log := after(c, at)):
+            return
+        died = re.findall('.*Exception in thread "main".*', log)
+        if died or not up:
+            raise Failed(f"{c} did not get ready: {(died or log.strip().splitlines()[-1:] or [''])[0][:300]}")
+        time.sleep(1)
 
 
 def sql(name: str, statement: str) -> str:
@@ -342,11 +357,10 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
             "hd.game.yml": y, "hd.given": digest}
     # Its files are copied in, its database a volume: Docker Desktop's bind mounts do not outlive a WSL restart or a replaced file.
     sh("docker", "create", "--name", container(name), *(x for k, v in mark.items() for x in ("--label", f"{k}={v}")), *options, f"server:{tree}")
-    for f, place in to.items():
-        sh("docker", "cp", "-a", f"{d}/{f}", f"{container(name)}:/app/{place}")
+    for f, into in to.items():
+        sh("docker", "cp", "-a", f"{d}/{f}", f"{container(name)}:/app/{into}")
     sh("docker", "start", container(name))
     ready(name)
-    was = sh("docker", "inspect", "-f", "{{.State.StartedAt}}", container(name))
     if not keep:   # both are read at boot
         columns = sql(name, "select string_agg(column_name, ', ') from information_schema.columns where table_name = 'worlds' "
                             "and is_identity = 'NO' and column_name not in ('id', 'world_id', 'sort_order', 'population')")
@@ -354,8 +368,9 @@ def up(name: str, tree: str, quests: str = "respect-progress", keep: bool = Fals
         sql(name, WORLD.format(c=columns))
         sql(name, "alter table account_characters alter column members set default true")   # every new character a member
     if not keep or commit and sql(name, ORDINARY):   # one of them that logged in meanwhile would be an administrator until its logout
+        at = place(container(name))
         sh("docker", "restart", "-t", "-1", container(name))
-        ready(name, was)
+        ready(name, at)
     return labels(name)
 
 
@@ -392,8 +407,9 @@ def put_back(name: str) -> None:
         sh("docker", "rm", "-f", c)
     copy(f"{c}-before", c)
     sh("docker", "rename", f"{c}-before", c)
+    at = place(c)
     sh("docker", "start", c)
-    ready(name)
+    ready(name, at)
 
 
 def made(repo: str, commit: str, name: str) -> str:

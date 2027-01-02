@@ -30,6 +30,7 @@ import mobile  # noqa: E402
 import replay  # noqa: E402
 import verify  # noqa: E402
 import server  # noqa: E402
+from tests.sandbox import ContainerLog  # noqa: E402
 from tests.test_bridge import bridge  # noqa: E402
 
 PLUGIN = """
@@ -166,7 +167,7 @@ class Stack(unittest.TestCase):
                 left[:] = [a for a in left if a not in gone]
                 return "\n".join(gone)
             return ""
-        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(server, STATE=d, sql=sql, labels=lambda name: {}, ready=lambda name, *since: acts.append("ready"),
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(server, STATE=d, sql=sql, labels=lambda name: {}, place=lambda c: "a line", ready=lambda name, *at: acts.append("ready"),
                                                                      sh=lambda *a, **k: acts.append(a[1]) or ("revision: 243\ncentral:\n" if "cat" in a else "x"),
                                                                      keys=lambda d: None, game_yml=lambda *a: ""), mock.patch.object(server.room, "hold"):
             for want in (["ready", "ordinary", "restart", "ready"], ["ready", "ordinary"]):   # one that logged in before it was ordinary is out, and nothing restarts for none
@@ -176,6 +177,44 @@ class Stack(unittest.TestCase):
             acts.clear()
             server.up("x", "tree", keep=True)   # a test's server again on its database: its administrators stay
             self.assertNotIn("ordinary", acts)
+
+    def test_a_place_in_a_servers_log_holds_over_a_clock_set_back_a_restart_and_a_long_log(self):
+        log = ContainerLog()
+        with mock.patch.object(server.subprocess, "run", log.docker):
+            self.assertEqual("", server.place("c"))
+            log.say("first")
+            self.assertIn("first", server.after("c", ""))
+            at = server.place("c")
+            self.assertEqual("", server.after("c", at))
+            log.clock -= 60
+            log.say("a restart's")   # its log goes on
+            self.assertRegex(server.after("c", at), r"^\S+ a restart's\n$")
+            for _ in range(5000):
+                log.say("more")
+            self.assertEqual(5001, server.after("c", at).count("\n"))
+            at = server.place("c")
+            log.say("last")
+            log.read.clear()
+            self.assertIn("last", server.after("c", at))
+            self.assertEqual(["256"], log.read)
+            log.lines.clear()
+            log.say("a new container's")
+            self.assertIn("a new container's", server.after("c", at))
+
+    def test_a_server_is_ready_by_its_present_start_alone_or_has_died(self):
+        log, ready = ContainerLog(), "Server ready in 9 s"
+        with mock.patch.object(server.subprocess, "run", log.docker), mock.patch.object(server.time, "sleep") as sleep:
+            log.say(ready)
+            at = server.place("server-of-x")
+            log.clock -= 60
+            sleep.side_effect = lambda s: log.say(ready)
+            server.ready("x", at)
+            sleep.assert_called_once()
+            for last, log.up in (('Exception in thread "main" x', True), ("no port", False)):
+                at = server.place("server-of-x")
+                log.say(last)
+                with self.assertRaisesRegex(server.Failed, f"did not get ready: .*{last}"):
+                    server.ready("x", at)
 
     def test_an_administrators_desktop_begun_again_is_one(self):   # a deploy since its start took its rights
         with tempfile.TemporaryDirectory() as desk, mock.patch.object(desktop, "DESK", desk), mock.patch.object(desktop.server, "sql", return_value="1") as sql, \
@@ -241,7 +280,7 @@ class Stack(unittest.TestCase):
         def options(*a):
             files, to, had, _ = given(*a)
             return files, to, had + ["-e", "NEW=1"], "the digest of these"
-        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(server, sh=docker, STATE=f"{d}/stack", built=lambda *a: tree, ready=lambda *a: None, sql=lambda *a: ""), \
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(server, sh=docker, STATE=f"{d}/stack", built=lambda *a: tree, place=lambda c: "a line", ready=lambda *a: None, sql=lambda *a: ""), \
                 mock.patch.object(server.room, "hold"), mock.patch.object(server.store, "STATE", d):
             tree = "tree"
             os.makedirs(server.scripts("tree"))

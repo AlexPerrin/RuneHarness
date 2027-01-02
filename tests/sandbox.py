@@ -1,5 +1,6 @@
 """A throwaway world: a server with its upstream and fork, a client, a library, a test server that is one file, and a fake
 devtools client. Real git, the real commands, no network."""
+import datetime
 import json
 import os
 import subprocess
@@ -21,6 +22,24 @@ echo "$HD_TREE" >> "$SANDBOX/checked"
 [ -e BAD ] && { echo "FAIL lint/bad BAD exists -> delete it"; exit 1; }
 exit 0
 """
+
+class ContainerLog:
+    """What docker answers of one container: whether it runs, and its log, each line stamped by a clock that a test may set back."""
+
+    def __init__(self):
+        self.lines, self.clock, self.up, self.read = [], 1798024303.0, True, []   # read: the --tail of each look
+
+    def say(self, text: str) -> None:
+        self.clock += 0.000123457
+        self.lines.append(f"{datetime.datetime.fromtimestamp(self.clock, datetime.timezone.utc):%Y-%m-%dT%H:%M:%S.%f}000Z {text}\n")
+
+    def docker(self, a, **_):
+        if a[1] == "inspect":
+            return subprocess.CompletedProcess(a, 0, f"{self.up}\n".lower(), "")
+        assert a[1:4] == ["logs", "-t", "--tail"], f"the log is read by its place alone: {a}"
+        self.read.append(a[4])
+        return subprocess.CompletedProcess(a, 0, "".join(self.lines if a[4] == "all" else self.lines[-int(a[4]):]), "")
+
 
 DEVTOOLS = """
 import json, os, sys

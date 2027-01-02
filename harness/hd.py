@@ -694,7 +694,7 @@ def stop(a) -> None:
 def triage(a) -> None:
     cfg, all, both = load()
     for c in both.values():
-        pr = publish.pr_of(c) if c.members else None
+        pr = publish.pr_of(c) if c.members and not c.repo.releases else None   # a release has no comments
         x = pr and next((x for x in publish.comments(c.repo.upstream, pr["number"]) if x["id"] == a.comment), None)
         if x:
             slug = a.slug or f"{c.repo.key}-{pr['number']}-c{a.comment}"

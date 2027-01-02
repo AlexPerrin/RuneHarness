@@ -549,6 +549,7 @@ git write-tree
         self.assertEqual((self.d / "uploads").read_text(), "243.3-v2 app-243.3-v2.apk Up/client\n243.3-v2 notices.md Up/client\n")
         self.assertEqual(self.github()["releases"][-1]["draft"], False)
         self.assertEqual([w[1] for w in self.github()["writes"]], ["releases", "releases/1"])   # one draft, though two publishes
+        self.assertIn("no comment 900 on an open package's PR", self.hd("triage", "900", "ack", ok=1))   # a release is no PR, and is passed over
         shutil.rmtree(kept)   # released: nothing of it is due, whatever goes
         self.assertEqual(self.next(slug), "")
 

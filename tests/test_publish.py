@@ -284,6 +284,35 @@ exit $code
         self.assertIn(first[:7], refused())
         self.assertNotIn(second[:7], refused())
 
+    def test_a_members_commit_whose_application_conflicts_is_lacking_though_git_leaves_the_heads_tree(self):
+        slug, w = "pr-feat-x-server", self.d / "server/.worktrees/pr-feat-x-server"
+        self.package()
+        self.change("s", feature="feat/x", deps="x")
+        self.git("server", "worktree", "add", "-q", "-b", "dev/s", ".worktrees/s", "fork/staging")
+        binary = self.commit("s", code_txt="\0S\n")
+        (self.d / "server/.worktrees/s/code.txt").unlink()
+        deletion = self.commit("s")
+        self.hd("ready", "s")
+        self.judge("s")
+        self.land("s")
+
+        def lacks_both(on):   # git leaves the tree of `on` whole, and the head has neither
+            for sha in (binary, deletion):
+                r = subprocess.run(["git", "-C", self.server, "merge-tree", "--write-tree", f"--merge-base={sha}^", on, sha], capture_output=True, text=True)
+                self.assertEqual((1, self.git("server", "rev-parse", f"{on}^{{tree}}")), (r.returncode, r.stdout.split("\n")[0]))
+            refused = self.hd("ready", slug, ok=1)
+            self.assertIn(binary[:7], refused)
+            self.assertIn(deletion[:7], refused)
+        x = self.git("server", "rev-parse", "feat/x")
+        lacks_both(self.commit(slug, code_txt="\0the head's\n"))
+        self.git("server", "checkout", "-q", "--detach", "refs/remotes/origin/main")
+        (self.server / "code.txt").write_text("\0upstream's\n")
+        self.git("server", "commit", "-qam", "upstream (#9)")
+        self.git("server", "update-ref", "refs/remotes/origin/main", "HEAD")
+        sh(w, "git", "reset", "-q", "--hard", "refs/remotes/origin/main", env=self.env)
+        sh(w, "git", "cherry-pick", x, env=self.env)
+        lacks_both("refs/remotes/origin/main")
+
     def test_a_package_waits_for_the_change_an_answer_names_until_it_lands(self):
         from unittest import mock
 

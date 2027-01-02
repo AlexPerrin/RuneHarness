@@ -566,8 +566,11 @@ def named(repo: Repo, *revs) -> list:
 
 
 def there(repo: Repo, sha: str, head: str) -> bool:
-    """Applying the commit to the head changes nothing."""
-    return git(repo.path, "merge-tree", "--write-tree", f"--merge-base={sha}^", head, sha, ok=(0, 1)).split("\n")[0] == git(repo.path, "rev-parse", f"{head}^{{tree}}")
+    """Applying the commit to the head is clean and changes nothing. What git writes of a conflict can be the head's own tree: its exit code tells."""
+    r = subprocess.run(["git", "-C", repo.path, "merge-tree", "--write-tree", f"--merge-base={sha}^", head, sha], capture_output=True, text=True)
+    if r.returncode not in (0, 1):   # 1: it conflicts
+        raise GitError(f"git merge-tree of {sha} on {head}: {(r.stderr or r.stdout).strip()[-400:]}")
+    return r.returncode == 0 and r.stdout.strip() == git(repo.path, "rev-parse", f"{head}^{{tree}}")
 
 
 @functools.lru_cache(maxsize=None)

@@ -63,7 +63,7 @@ class Released(unittest.TestCase):
         sys.modules.setdefault("mobile", type(sys)("mobile")).win = lambda p: p
 
         class Login:
-            package = "pkg"
+            package, container = "pkg", "server-of-x"
 
             def __init__(self, got): self.got, self.at = iter(got), "LOGGED_IN"
 
@@ -75,6 +75,7 @@ class Released(unittest.TestCase):
                 assert self.at == "LOGGED_IN", "a player that never logged in is never logged out"
                 return True
         adb = lambda log, install="Success": lambda *a: log if a[0] == "logcat" else install if a[0] == "install" else ""
+        self.enterContext(mock.patch.object(server, "place", return_value="a line"))
         self.assertEqual(client_replay.as_released(adb(""), Login(["LOGGED_IN", "LOGGED_IN"]), "a.apk"), [])
         said = client_replay.as_released(adb(LOG, "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]"), Login(["FAILED: the app died"]), "a.apk")
         self.assertEqual([l.split(" ", 2)[1] for l in said], ["client/restart", "client/upgrade", "client/exception"])

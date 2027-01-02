@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "stack"))
+from tests.sandbox import ContainerLog  # noqa: E402
 import mobile  # noqa: E402
 import mobile_login as ml  # noqa: E402
 
@@ -85,7 +86,7 @@ class SignIn(unittest.TestCase):
         self.adb.devtools = devtools or self.adb.devtools
         login = ml.Login(self.adb, PKG, "x", "1", "server-of-x")
         self.name = login.name
-        with mock.patch.object(login, "seed"), mock.patch.object(login, "said", return_value=f"Game session lost: user='{login.name}'" if lost else ""), mock.patch.object(ml.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
+        with mock.patch.object(login, "seed"), mock.patch.object(login, "said", return_value=f"Game session lost: user='{login.name}'" if lost else ""), mock.patch.object(ml.server, "place", return_value="then"), mock.patch.object(ml.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
             return login.run(browser)
 
     def unknown(self, *screens, **kw):
@@ -165,11 +166,11 @@ class SignIn(unittest.TestCase):
         login, answers = ml.Login(None, PKG, "x", "1", "server-of-x"), {"inspect": ("true\n", 0), "logs": ("", 0)}
         run = lambda a, **k: mock.Mock(stdout=answers[a[1]][0], stderr="", returncode=answers[a[1]][1])
         with mock.patch.object(ml.subprocess, "run", side_effect=run):
-            self.assertFalse(login.lost("2026-12-26T10:00:00") or login.left("2026-12-26T10:00:00"))
+            self.assertFalse(login.lost("a line") or login.left("a line"))
             for answers["inspect"], answers["logs"] in ((("false\n", 0), ("", 0)), (("", 1), ("", 1)), (("true\n", 0), ("", 1))):
                 for read in (login.lost, login.left):
                     with self.assertRaisesRegex(ml.Failed, "server-of-x does not run"):
-                        read("2026-12-26T10:00:00")
+                        read("a line")
 
     def test_a_game_that_hangs_in_any_state_ends_the_start(self):
         reads, held = ml.HUNG // ml.BATCH, ml.HUNG // ml.HELD
@@ -287,7 +288,7 @@ class SignIn(unittest.TestCase):
         self.adb.now, self.adb.devtools = screens[0], ["{}"] * len(screens)
         login = ml.Login(self.adb, PKG, "x", "1", "server-of-x")
         said = lambda since: f"Logout: player={login.name} cause=client" * (since == "then" and (out.pop(0) if len(out) > 1 else out[0]))
-        with mock.patch.object(login, "said", said), mock.patch.object(ml.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
+        with mock.patch.object(login, "said", said), mock.patch.object(ml.server, "place", return_value="now"), mock.patch.object(ml.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
             return login.relog("100", "then")
 
     def test_a_running_app_signs_in_again_from_its_login_screen_or_out_of_the_game(self):
@@ -300,6 +301,30 @@ class SignIn(unittest.TestCase):
                 self.assertEqual((logouts, 1), (sent.count("Logout"), sent.count("input tap 1197 540")))
                 self.assertFalse(re.search("force-stop|am start|logcat -c", sent))
         self.assertIn("asked 50 times to log out", self.relog(*[game] * 60, out=(False,)))
+
+    def test_a_logout_before_play_now_is_not_the_one_a_relog_waits_for_when_the_clock_was_set_back_between(self):
+        log, page = ContainerLog(), (MARK + state(10, -10, -37, 30, 10, -10), GAME, "")
+
+        def again(waits=0):
+            adb = Mobile(*[page] * (1 + waits), (page[0] + state(-37, 20), GAME, ""), (page[0] + state(-37, 20, 30), GAME, ""))
+            adb.now = page
+            return adb
+        login = ml.Login(None, PKG, "x", "1", "server-of-x")
+        logout = lambda: log.say(f"Logout: player={login.name} cause=requested")
+        with mock.patch.object(ml.subprocess, "run", log.docker), mock.patch.object(ml.time, "sleep") as sleep, contextlib.redirect_stderr(io.StringIO()):
+            log.say("Login")
+            first = ml.server.place("server-of-x")
+            logout()
+            log.clock -= 1.7   # Play Now is asked at a time before that logout's
+            login.adb = again()
+            self.assertEqual("LOGGED_IN", login.relog("100", first))
+            log.say("Login")
+            self.assertFalse(login.left(login.since))
+            log.clock -= 60   # and the next logout is stamped before its Play Now
+            login.adb, waited = again(waits=3), []
+            sleep.side_effect = lambda s: waited.append(s) or len(waited) == 3 and logout()
+            self.assertEqual("LOGGED_IN", login.relog("100", login.since))
+            self.assertGreater(len(waited), 3)
 
     def test_another_process_than_the_one_that_was_signed_in_is_its_death(self):
         page = (MARK + state(10, -10), GAME, "")

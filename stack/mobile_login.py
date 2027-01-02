@@ -7,7 +7,7 @@ again is Unknown, with the activity in front, as is a screen it cannot name, one
 (HUNG). A read that failed is no screen. A refused login, a lost session or the app's death, which another process of it is too, fails.
 relog is the same from an app that already runs: out by the button where it is in game, and in again from its login screen.
 """
-import base64, collections, datetime, http.client, json, os, re, subprocess, sys, time, urllib.parse
+import base64, collections, http.client, json, os, re, subprocess, sys, time, urllib.parse
 from xml.sax.saxutils import escape
 
 import desktop_login
@@ -285,22 +285,20 @@ def chrome(s, name, posted):
 
 
 DIED = "FAILED: the app died"
-now = lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")
 
 
 class Login:
     def __init__(self, adb, package, server_name, port, container, registered=None):   # registered: called with the account's name between its sign-in and the app's start
         self.adb, self.package, self.port, self.container, self.registered = adb, package, port, container, registered
         self.seeded, self.name = server_name, server.account(server_name, "m")
-        self.pid = self.since = ""   # the app's process, and when it was last asked to play (UTC ISO)
+        self.pid = self.since = ""   # the app's process, and the place in the server's log where it was last asked to play
 
     def said(self, since):
-        """The game server's log since then (UTC ISO). A server that runs no more owes nothing, and an unread log says nothing."""
-        docker = lambda *a: subprocess.run(["docker", *a], capture_output=True, text=True, errors="replace")
-        up, r = docker("inspect", "-f", "{{.State.Running}}", self.container), docker("logs", "--since", since + "Z", self.container)
-        if up.stdout.strip() != "true" or r.returncode:
-            raise Failed(f"{self.container} does not run: {(up.stderr.strip() or r.stderr.strip() or 'it has stopped')[-300:]}")
-        return r.stdout + r.stderr
+        """The game server's log after that place (server.place). A server that runs no more owes nothing, and an unread log says nothing."""
+        up = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", self.container], capture_output=True, text=True)
+        if up.stdout.strip() != "true":
+            raise Failed(f"{self.container} does not run: {(up.stderr.strip() or 'it has stopped')[-300:]}")
+        return server.after(self.container, since)
 
     def lost(self, since):
         """The game server logged the account's session lost since then."""
@@ -344,13 +342,13 @@ class Login:
                 devtools(self.adb, LOGOUT)
                 asked += 1
             time.sleep(1)
-        return self.goes_on(now())
+        return self.goes_on(server.place(self.container))
 
     def run(self, browser=False):
         """LOGGED_IN, or FAILED: why; Unknown on a screen it cannot name."""
         adb = self.adb
         # the log is emptied and marked before the app is stopped: whatever starts the app again, its process is younger than the mark
-        begun = now()
+        begun = server.place(self.container)
         adb("logcat", "-G", "16M")
         adb("logcat", "-c")
         adb("shell", "log", "-t", MARK, "start")
@@ -426,7 +424,7 @@ class Login:
             if act[0] in ("tap", "type"):
                 print(f"{s.state} LoginIndex {s.index} {s.window}: {act[1]}", file=sys.stderr, flush=True)
                 if act[1] == "Play Now":
-                    since = self.since = now()   # this start's login: what the server says of the session from here on is of this one
+                    since = self.since = server.place(self.container)   # this start's login: what the server says of the session from here on is of this one
                 if act[0] == "type":
                     adb("shell", 'read -r text; input text "$text"', stdin=typed(act[1], self.name) + "\n")
                 else:

@@ -16,7 +16,6 @@ network inputs (NETWORK below) no sample has passed yet is sampled too (stack/ne
 that changes none of them is not sampled again.
 exit 0 all passed · 1 FAIL lines · 75 no server, no mobile
 """
-import datetime
 import hashlib
 import json
 import os
@@ -56,7 +55,7 @@ def thrown(log: str) -> list:
 
 def as_released(adb, login, apk: str) -> list:
     """The starts a release must survive after its first: FAIL lines."""
-    import mobile
+    import mobile, server
     said, starts = [], []
     run = login.run
     # a start clears the log: what it held is checked first. The sign-in the first start saved must still be there: it is not written again
@@ -66,7 +65,7 @@ def as_released(adb, login, apk: str) -> list:
     got = "LOGGED_IN"   # the first start's
 
     def ended(act):   # a player that logged in: the server keeps a killed app's player until it logs it out, and refuses the account's next login until then
-        since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+        since = server.place(login.container)
         out = act()
         while got == "LOGGED_IN" and not login.left(since):
             time.sleep(1)

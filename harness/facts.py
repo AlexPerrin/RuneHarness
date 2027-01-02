@@ -117,6 +117,10 @@ class Change:
         return self.feature if self.members else f"{self.repo.prefix}/{self.slug}"
 
     def read(self, name: str) -> str:
+        of, _, played = os.environ.get("HD_PROPOSED", "").partition(" ")
+        if name == "criteria.json" and of == self.slug:   # a check plays a proposal (propose)
+            with open(played) as f:
+                return f.read()
         try:
             with open(os.path.join(self.dir, name)) as f:
                 return f.read()
@@ -211,25 +215,49 @@ def save(folder: str, message: str, always: bool = False) -> None:
             git(root, "commit", "-q", "--no-verify", "--allow-empty", "-m", message, "--", folder)
 
 
+def agreed_at(c) -> str:
+    """The commit that holds the criteria as `hd criteria` last froze them before the code, or an answer last wrote them: '' until then."""
+    return git(os.path.dirname(c.dir), "log", "-1", "--format=%H", "-E", f"--grep=^{re.escape(c.slug)}: (criteria|answered .*)$", ok=(0, 128))   # no path: a freeze may commit no file
+
+
 def agreed(c) -> list:
-    """The criteria as `hd criteria` last froze them before the code, or an answer last wrote them: [] until then."""
-    root = os.path.dirname(c.dir)
-    at = git(root, "log", "-1", "--format=%H", "-E", f"--grep=^{re.escape(c.slug)}: (criteria|PASS|FAIL|answered .*)$", ok=(0, 128))   # no path: a freeze may commit no file
-    return json.loads(at and git(root, "show", f"{at}:./{c.slug}/criteria.json", ok=(0, 128)) or "[]")
+    at = agreed_at(c)
+    return json.loads(at and git(os.path.dirname(c.dir), "show", f"{at}:./{c.slug}/criteria.json", ok=(0, 128)) or "[]")
 
 
 def moved(was: list, now: list, ids=None) -> str:
-    """The first criterion (of `ids`) that asks something else in one list than in the other, or ''. How a scenario gets there
-    (its steps without `expect`) is not what it asks: the dev corrects that on the first server that can play it."""
-    asks = lambda rows: {x["id"]: ({k: v for k, v in x.items() if k != "steps"}, bool(x.get("steps")), [s for s in x.get("steps", []) if "expect" in s]) for x in rows}
-    was, now = asks(was), asks(now)
+    """The first criterion (of `ids`) that is not the same in both lists, or ''."""
+    was, now = ({x["id"]: x for x in rows} for rows in (was, now))
     return next((i for i in (ids if ids is not None else [*was, *now]) if was.get(i) != now.get(i)), "")
 
 
-def moved_goal(c) -> str:
-    """'' while the criteria still ask what was agreed, else the first that does not."""
+def edited(c) -> str:
+    """'' while criteria.json is the list that was agreed, else the first criterion that is not and how it is put back."""
     was = agreed(c)
-    return moved(was, c.criteria) if was else ""
+    return was and (i := moved(was, c.criteria)) and (f"criterion {i} is not as it was frozen, or an answer left it: git -C {os.path.dirname(c.dir)} checkout {agreed_at(c)[:12]} -- {c.slug}/criteria.json "
+                                                      "puts it back; with no code yet, hd criteria freezes it again. A correction, of a route too, is a file of its own: land.py --check --propose plays it, hd ask --propose asks for it") or ""
+
+
+def listed(rows: list) -> str:
+    """criteria.json's text."""
+    return json.dumps(rows, indent=1) + "\n"
+
+
+def corrected(rows: list, propose: list) -> list:
+    """The criteria with those a proposal names in their place, its new ones after them."""
+    return list({x["id"]: x for x in (*rows, *propose)}.values())
+
+
+def propose(c, file: str) -> None:
+    """From here on, in what this process starts too, the change's criteria are the agreed ones as the file corrects them; criteria.json
+    stays. They are the text an answer would write, so what passed is kept under that list and no other. A copy beside the file, named by
+    what it holds: the file may be edited meanwhile."""
+    with open(file) as f:
+        text = listed(corrected(agreed(c), json.load(f)))
+    path = f"{os.path.abspath(file)}.{hashlib.sha256(text.encode()).hexdigest()[:12]}"
+    with open(path, "w") as f:
+        f.write(text)
+    os.environ["HD_PROPOSED"] = f"{c.slug} {path}"
 
 
 def effects(c) -> list:
@@ -924,6 +952,8 @@ def next_step(cfg: Config, all: dict, c: Change) -> Step:
         return Step("check", f"ready at {at[:7]}: " + ("that head never lands, and is not built and played as it is" if alone else "its files are not built and played" if c.repo.releases else "that head has not passed alone on upstream main"))
     if alone and (v and v.data["ok"] or not v and not judged(c)):
         return Step("done", f"{tag(c)} is made of it: live has a newer official build")
+    if not c.members and (why := edited(c)):
+        return Step("run", why, "dev", "code")
     if not v and not c.members and not judged(c):
         return Step("land", f"ready at {at[:7]}, nothing to judge: its check and its scenarios decide")
     if not v:

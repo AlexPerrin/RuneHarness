@@ -29,6 +29,11 @@ WALK = re.compile(rf"(?:^|[;|&(`\n])[ \t]*(?:find|du|rg|grep(?=[^;|&\n]*\s-\w*[r
 SERIAL = re.compile(r"\bemulator-\d+\b")
 MOVES = re.compile(r"\bgit\b(?![^;|&\n]*\s-C\s)[^;|&\n]*\s(?:commit|checkout|switch|reset|merge|rebase|stash|restore|clean|pull|cherry-pick|revert|am|apply)\b")
 SCRATCH = re.compile(r"/tmp/claude-\d+/[^\s'\"]*?/scratchpad\b|\bstate/scratch/(?P<run>[\w.*$-][^\s/'\";|&)]*)")   # the session's, or a run's
+CRITERIA = r"""[^\s'"();|&<>=]*\bchanges/([\w.-]+)/criteria\.json"""
+# What a command shows of a write to a criteria.json: a redirect, tee or sed -i, the last word of cp or mv, Python's open and write_text. hd and land.py refuse what it does not show.
+REWRITES = [re.compile(x) for x in (rf"""(?:>\|?\s*|\btee\b[^;|&\n]*\s|\bsed\b(?=[^;|&\n]*\s-\w*i)[^;&\n]*\s)['"]?{CRITERIA}""", rf"""\b(?:cp|mv)\b[^;|&\n]*\s['"]?{CRITERIA}['"]?[ \t]*(?=$|[;|&)\n])""",
+                                    rf"""\bopen\(\s*['"]{CRITERIA}['"]\s*,\s*['"](?:[wax]|r\+)""", rf"""['"]{CRITERIA}['"]\)\.write_text""",
+                                    rf"""\b(?P<v>\w+)\s*=\s*['"]{CRITERIA}['"](?s:.*?)\bopen\(\s*(?P=v)\s*,\s*['"](?:[wax]|r\+)""")]
 STACKS = os.path.join(store.STATE, "stack")
 LINE = re.compile(r"^(?P<slug>[\w.-]+): (?P<what>ready [0-9a-f]{7,40}|PASS|FAIL|filed [\w.-]+|ask|handoff)$")
 
@@ -115,6 +120,14 @@ def anothers_scratch(text: str, r) -> str:
     return named and f"{named} is not this run's: its scratch files go in {own}"
 
 
+def rewritten(tool: str, given: dict) -> str:
+    """The change whose criteria a call edits in place, once they are agreed and there is code: from then an answer alone changes them."""
+    named = re.findall(CRITERIA + "$", given.get("file_path") or "") if tool in ("Edit", "Write") else \
+        [m[m.re.groups] for x in REWRITES for m in x.finditer(given.get("command", ""))] if tool == "Bash" else []
+    all = facts.changes(facts.config()) if named else {}
+    return next((s for s in named if s in all and facts.agreed(all[s]) and facts.own_code(all, all[s])), "")
+
+
 def deny(why: str) -> dict:
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}
 
@@ -191,6 +204,9 @@ def pre_tool_use(e: dict) -> dict:
         return deny(why)
     if MOVES.search(cmd) and os.path.realpath(e.get("cwd") or store.ROOT) == os.path.realpath(store.ROOT) and not re.search(r"(?:^|[;&|]\s*)cd\s", cmd):
         return deny("git here would move the harness's own checkout: work in the change's worktree (cd there, or git -C it); the harness commits its folders itself")
+    if slug := rewritten(tool, given):
+        return deny(f"{slug}'s criteria are frozen and it has code: they change by an answer alone, a route too. Write the corrected entries, whole, to a file in {store.scratch(r)}; "
+                    f"harness/land.py {slug} --check --propose <file> plays them, hd ask {slug} ... --propose <file> asks for them")
     edits = tool in ("Edit", "Write") and f"/.worktrees/{r['change']}/" in os.path.realpath(given.get("file_path") or "")
     if (edits or STACK.search(cmd)) and (c := facts.changes(facts.config()).get(r["change"])) and not facts.agreed(c):
         return deny(f"what done means comes from the sources, with nothing running and no code yet: write criteria.json in {c.dir}, then hd criteria {r['change']}; after it the code and the stack are yours")

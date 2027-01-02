@@ -948,6 +948,9 @@ class Stack(unittest.TestCase):
             self.assertEqual(0, replay.main(["b/b2"]))   # by hand, one of them
             self.assertEqual(["no desktop", "no phone", ("start", "admin"), "b/b2@admin", "no desktop", "no phone"], played)
             self.assertEqual(75, replay.main(["b/b3"]))
+            with mock.patch.object(replay.facts, "propose") as propose:
+                self.assertEqual(0, replay.main(["b/b2", "--propose", "p.json"]))
+                propose.assert_called_once_with(changes["b"], "p.json")
 
     def test_a_replay_holds_a_server_only_while_its_client_has_its_memory(self):
         """The server is up only within the promise of one client's memory; one that took that memory itself goes, and what it took is asked for too. A second client takes the first one's."""

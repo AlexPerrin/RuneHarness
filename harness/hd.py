@@ -485,7 +485,7 @@ def criteria(a) -> None:
                          "says why no program can show it, in `judged`, and costs the change a second run")
     if was and (undone := facts.moved(was, rows, decided)):
         raise SystemExit(f"hd criteria: {undone} is as an answer left it (git log -- {c.dir}/criteria.json): {by_answer}")
-    write(os.path.join(c.dir, "criteria.json"), json.dumps(rows, indent=1) + "\n")
+    write(os.path.join(c.dir, "criteria.json"), facts.listed(rows))
     if made != sorted(c.units):
         edit(c, units=made)
     r = subprocess.run([sys.executable, os.path.join(store.ROOT, "stack", "verify.py"), "--read", c.slug], capture_output=True, text=True)
@@ -502,9 +502,8 @@ def criteria(a) -> None:
 
 
 def goal_stands(c) -> None:
-    if moved := facts.moved_goal(c):
-        raise SystemExit(f"hd: criterion {moved} no longer asks what was written before the code: a dev corrects only the steps without `expect`, "
-                         f"a judge nothing. Put it back (git log -- {c.dir}/criteria.json); a wrong one is hd ask, a missing one hd ask with an `add <id>` option")
+    if why := facts.edited(c):
+        raise SystemExit(f"hd: {why}")
 
 
 def ready(a) -> None:
@@ -524,10 +523,6 @@ def ready(a) -> None:
             raise SystemExit("hd ready: --next is `rule: <the check's rule, or the harness change filed for it>`, `scenario: <the id of a replayed criterion of this change>`, `question: <a judge's>` or `none: <why>`")
     elif not c.refused_by and store.connect().execute("SELECT 1 FROM finding WHERE change=?", (c.slug,)).fetchone():
         raise SystemExit(f'hd ready: {c.slug} answers a finding: --next "rule|scenario|question|none: <what refuses the same finding next time, or why nothing can>"')
-    for x in c.criteria:   # with no judge to read a scenario's route, a dev's step may not say what the scenario must show
-        was = {y["id"]: y for y in facts.agreed(c)}.get(x["id"], {})
-        if not facts.judged(c) and x.get("steps") and [s for s in x["steps"] if s not in was.get("steps", []) and not route(s)]:
-            raise SystemExit(f"hd ready: {x['id']}: with nothing judged, a step added after the criteria were frozen only gets there ({', '.join(sorted(ROUTE))}, ::tele); another is hd ask with --propose")
     if c.repo.gamevals and not c.members and (left := {k: v for k, v in upstream.asked(c.repo, facts.tip(c), facts.told_from(c.repo, facts.tip(c), facts.live_commit(c.repo))).items() if k not in upstream.shown(c.criteria)}):
         raise SystemExit("\n".join([f"hd ready: {c.slug}: its scenarios do not show what its code asks of them:", *(f"  {case}: {at} {what} -> {upstream.CASES[case]}" for case, (at, what) in left.items()),
                                     f"One scenario may show several. A case that does not apply is a criterion {{id, text: why, source, without: <case>}}. Each comes by an answer: hd ask {c.slug} <text> --option add:<what>:correct --recommend add --propose <file of whole criteria>"]))
@@ -563,12 +558,6 @@ def verdict(a) -> None:
     print(f"{c.slug}: {'PASS' if ok else 'FAIL'}")
 
 
-ROUTE = {"walk_to", "wait_for", "find_path", "set_camera"}
-
-
-def route(step: dict) -> bool:
-    """A step that only gets the player there: it cannot say what the scenario must show."""
-    return step["tool"] in ROUTE or (step["tool"] == "type_chat" and step.get("arguments", {}).get("text", "").startswith("::tele ") and "expect" not in step)
 EFFECTS = ("dep", "waive", "add", "close", "accept-difference", "correct")
 # The text keeps its colons: an effect is what follows the last one, a lowercase word right after the text (not `::tele`, `at: noon`, `Transcript:Hans`).
 OPTION = re.compile(r"(?P<id>[^:]+):(?P<text>.+?)(?:(?<=[^\s:]):(?P<effect>[a-z][^:]*))?", re.S)
@@ -638,19 +627,21 @@ def answer(a) -> None:
     if not o:
         raise SystemExit(f"hd answer: {c.slug} has no open question with option {a.option}")
     kind, _, what = o.get("effect", "").partition(" ")
+    rows = facts.agreed(c) or c.criteria   # never what was edited in place since
     if kind == "dep" and not c.members:   # a package has no change.md: the answer itself is what it waits by (facts.packages)
         edit(c, deps=[*c.deps, what])
     elif kind == "waive":
-        write(os.path.join(c.dir, "criteria.json"), json.dumps([x for x in c.criteria if x["id"] != what], indent=1) + "\n")
-    elif kind == "add" and what not in {x["id"] for x in c.criteria}:
-        write(os.path.join(c.dir, "criteria.json"), json.dumps([*c.criteria, {"id": what, "text": a.words or o["text"], "source": "the answer on the change", "judged": "added by an answer, with no steps"}], indent=1) + "\n")
+        rows = [x for x in rows if x["id"] != what]
+    elif kind == "add" and what not in {x["id"] for x in rows}:
+        rows = [*rows, {"id": what, "text": a.words or o["text"], "source": "the answer on the change", "judged": "added by an answer, with no steps"}]
     elif kind == "accept-difference":
-        write(os.path.join(c.dir, "criteria.json"), json.dumps([{**x, "text": a.words, "source": "user"} if x["id"] == what else x for x in c.criteria], indent=1) + "\n")
+        rows = [{**x, "text": a.words, "source": "user"} if x["id"] == what else x for x in rows]
     elif kind == "correct":   # the asker's corrected criteria, agreed by this answer
-        rows = {**{x["id"]: x for x in c.criteria}, **{x["id"]: x for x in q.get("propose", ())}}
-        write(os.path.join(c.dir, "criteria.json"), json.dumps(list(rows.values()), indent=1) + "\n")
+        rows = facts.corrected(rows, q.get("propose", ()))
     elif kind == "close":
         edit(c, closed=a.words or o["text"])
+    if rows != c.criteria:
+        write(os.path.join(c.dir, "criteria.json"), facts.listed(rows))
     q.update(answer=a.option, words=a.words)
     write(os.path.join(c.dir, "ask.yaml"), yaml.safe_dump(asks, sort_keys=False))
     facts.save(c.dir, f"{c.slug}: answered {a.option}")

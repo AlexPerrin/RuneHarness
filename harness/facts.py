@@ -574,10 +574,11 @@ def there(repo: Repo, sha: str, head: str) -> bool:
 def unpicked(repo: Repo, landed: str, head: str) -> tuple:
     """The commits a landing brought to live, but upstream main's, that a head lacks, each as `<sha> <subject>`. A pick has another id, so a
     commit is held where the head's history has its name (a pick keeps it, adapted or not; `amended` keeps it from being another
-    patch's), or where applying it to the head changes nothing."""
+    patch's), or where applying it changes nothing: to the head, or to the upstream main the head stands on, which holds a squash of it
+    whatever the head's own commits did to its lines since."""
     new = named(repo, landed, f"^{landed}^1", f"^{repo.base}", f"^{head}")
     picks = {who for _, who, _ in named(repo, head)} if new else ()
-    return tuple(name for sha, who, name in new if who not in picks and not there(repo, sha, head))
+    return tuple(name for sha, who, name in new if who not in picks and not any(there(repo, sha, at) for at in (head, *parts_of(repo, head))))
 
 
 def amended(cfg: Config, all: dict, c: Change) -> str:

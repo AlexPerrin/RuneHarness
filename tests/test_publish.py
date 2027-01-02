@@ -244,6 +244,46 @@ exit $code
         self.hd("ready", slug)
         self.assertTrue(self.next(slug).startswith("check "), self.next(slug))
 
+    def test_a_members_commit_upstream_main_holds_by_a_squash_is_not_lacking_whatever_the_next_does_to_its_lines(self):
+        slug, w = "pr-feat-x-server", self.d / "server/.worktrees/pr-feat-x-server"
+        self.package()
+        self.change("s", feature="feat/x", deps="x")
+        self.git("server", "worktree", "add", "-q", "-b", "dev/s", ".worktrees/s", "fork/staging")
+        first = self.commit("s", code_txt="one\ntwo\nS\n")
+        self.commit("s", code_txt="one\ntwo\nS, more\n")
+        sh(self.d / "server/.worktrees/s", "git", "commit", "-q", "--amend", "-m", "feat: s, more", env=self.env)   # a name of its own
+        second = self.git("server", "rev-parse", "dev/s")
+        self.hd("ready", "s")
+        self.judge("s")
+        self.land("s")
+        x = self.git("server", "rev-parse", "feat/x")
+
+        def main(code, **files):   # upstream main's next commit, and the package's branch made anew on it, without the member's commits
+            self.git("server", "checkout", "-q", "--detach", "refs/remotes/origin/main")
+            for name, text in {"code.txt": code, **files}.items():
+                (self.server / name.replace("_", ".")).write_text(text)
+            self.git("server", "add", ".")
+            self.git("server", "commit", "-qm", "upstream (#9)")
+            self.git("server", "update-ref", "refs/remotes/origin/main", "HEAD")
+            sh(w, "git", "reset", "-q", "--hard", "refs/remotes/origin/main", env=self.env)
+            sh(w, "git", "cherry-pick", x, env=self.env)
+        refused = lambda: self.hd("ready", slug, ok=1)
+        pick = lambda: sh(w, "git", "cherry-pick", second, env=self.env)
+        for sha in (first, second):   # neither main nor the head holds them
+            self.assertIn(sha[:7], refused())
+        main("one\ntwo\nS\n", d_txt="1\n")
+        self.assertNotIn(first[:7], refused())
+        self.assertIn(second[:7], refused())
+        pick()   # the first applied to this head conflicts
+        self.hd("ready", slug)
+        self.assertTrue(self.next(slug).startswith("check "), self.next(slug))
+        main("one\ntwo\nthree\n")   # main took it back
+        self.assertIn(first[:7], refused())
+        (w / "code.txt").write_text("one\ntwo\nS, more\n")
+        sh(w, "git", "commit", "-qa", "-C", second, env=self.env)
+        self.assertIn(first[:7], refused())
+        self.assertNotIn(second[:7], refused())
+
     def test_a_package_waits_for_the_change_an_answer_names_until_it_lands(self):
         from unittest import mock
 

@@ -1,7 +1,7 @@
 `hd` is `python3 harness/hd.py`, from the harness's root. One run takes the change from its definition to a commit marked ready.
 
 1. **What done means, first.** If the brief above says none are agreed, write them before any code, from the sources (the
-   wiki, recordings, the definition), with nothing running:
+   wiki, recordings, the definition), with nothing running and no file of the worktree edited, a draft left uncommitted too:
    - A dialogue or a shop's stock is generated, never written: name its unit, `hd criteria <slug> --unit dialogue:<npc>
      [--section <heading>]... --at <x,y,plane> --paths <glob>...` (or `--unit "shop:<page>" --npc <npc>`; `hd progress
      <track> --todo` lists the units). `--at` is a tile beside the npc

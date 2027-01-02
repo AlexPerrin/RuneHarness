@@ -195,7 +195,7 @@ def show(a) -> None:
     if needs := facts.depends(cfg, all, c):
         print(f"depends on: {needs}. Its publish opens its body with that and the link to its own changes")
     if r := next((r for r in store.live_runs(store.connect()) if a.mode and r["change"] == c.slug), None):
-        print(f"scratch files, in place of the session's scratchpad: {store.scratch(r)} (this run's alone, removed when it ends: what a successor needs goes in the change's folder)")
+        print(f"scratch files, in place of the session's scratchpad: {store.scratch(r)} (this run's alone, removed when it ends: what a successor needs goes in the change's folder, what a later change needs, a script or a recorded reply, in {os.path.join(store.ROOT, 'evidence', c.slug)})")
     s = facts.next_step(cfg, all, c)
     print(f"next: {s.kind} {s.role} {s.mode} {s.why}\n")
     print(c.read("change.md"))
@@ -461,8 +461,10 @@ def criteria(a) -> None:
     was, by_answer = facts.agreed(c), "one changes only by an answer (hd ask with an option whose effect is add <id>, waive <id> or correct)"
     if facts.landing(cfg, c):
         raise SystemExit(f"hd criteria: {c.slug} is live: new scope is a new change")
-    if facts.has_code(all, c):
-        raise SystemExit(f"hd criteria: {c.branch} already holds code: " + (by_answer if was else "what done means is written from the sources before it"))
+    if code := facts.own_code(all, c):
+        raise SystemExit("\n  ".join([f"hd criteria: {c.branch} already holds code: " + (by_answer if was else "what done means is written from the sources before it")
+                                      + ". It counts the commits below, which neither live nor a dep holds, one it was reset from too. Another open change's: name that change in `deps` of change.md. "
+                                      "Its own: undo nothing to get past this, hd ask", *code[:10], *([f"and {len(code) - 10} more"] if code[10:] else [])]))
     rows, decided = c.criteria, facts.decided(c)
     made, also = sorted({*c.units, *a.unit}), []
     rows += [x for x in generated([units[u] for u in made if u in units], a, units, also, c.repo) if x["id"] not in {*decided, *(y["id"] for y in rows)}]

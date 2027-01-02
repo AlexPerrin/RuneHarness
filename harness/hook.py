@@ -191,8 +191,9 @@ def pre_tool_use(e: dict) -> dict:
         return deny(why)
     if MOVES.search(cmd) and os.path.realpath(e.get("cwd") or store.ROOT) == os.path.realpath(store.ROOT) and not re.search(r"(?:^|[;&|]\s*)cd\s", cmd):
         return deny("git here would move the harness's own checkout: work in the change's worktree (cd there, or git -C it); the harness commits its folders itself")
-    if STACK.search(cmd) and (c := facts.changes(facts.config()).get(r["change"])) and not facts.agreed(c):
-        return deny(f"what done means comes from the sources, with nothing running: write criteria.json, then hd criteria {r['change']}; after it the stack is yours")
+    edits = tool in ("Edit", "Write") and f"/.worktrees/{r['change']}/" in os.path.realpath(given.get("file_path") or "")
+    if (edits or STACK.search(cmd)) and (c := facts.changes(facts.config()).get(r["change"])) and not facts.agreed(c):
+        return deny(f"what done means comes from the sources, with nothing running and no code yet: write criteria.json in {c.dir}, then hd criteria {r['change']}; after it the code and the stack are yours")
     if any(n != r["change"] and not n.startswith(r["change"] + "-") for n in UP.findall(cmd)):
         return deny(f"a server is named after its change, written out, so that it goes when the run ends: stack/server.py up {r['change']} <tree>, or {r['change']}-<more>")
     if any(who != r["change"] if who else n != r["change"] and not n.startswith(r["change"] + "-") for n, who in DESKTOP.findall(cmd)):

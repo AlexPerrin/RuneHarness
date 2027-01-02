@@ -73,8 +73,12 @@ class Hook(Sandbox):
         self.assertIn("with nothing running", self.bash("python3 stack/server.py up x abc"))
         self.assertIn("with nothing running", self.bash("cd /r && python3 stack/mobile.py start x"))
         self.assertEqual(self.bash("python3 stack/verify.py --read x; sed -n 1,9p stack/server.py"), "")
+        code, edit = self.d / "server/.worktrees/x/code.txt", lambda f: json.dumps(self.hook("PreToolUse", tool_name="Edit", tool_input={"file_path": str(f)}))
+        self.assertIn("no code yet: write criteria.json", edit(code))
+        self.assertEqual(edit(self.d / "changes/x/criteria.json"), "{}")
         self.agree("x", [{"id": "a", "text": "t", "source": "s", "paths": ["a.txt"]}])
         self.assertEqual(self.bash("python3 stack/server.py up x abc"), "")
+        self.assertEqual(edit(code), "{}")
 
     def test_a_filed_change_ends_the_run_only_when_its_own_waits_for_it(self):
         self.change("x")
@@ -220,6 +224,7 @@ class Hook(Sandbox):
         self.assertIn(f"go in {x}", write(f"{shared}/t.py")["hookSpecificOutput"]["permissionDecisionReason"])
         self.assertEqual([write(f"{x}/t.py"), write(f"{shared}/t.py", agent="")], [{}, {}])   # the session's scratchpad is the session's own
         self.assertNotIn("scratchpad", self.hd("show", "x"))
+        self.assertIn("evidence/x)", self.hd("show", "x", "code"))   # what a later change may read
 
     def test_a_runs_server_is_named_after_its_change(self):
         self.change("x")

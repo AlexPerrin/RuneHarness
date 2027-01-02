@@ -27,6 +27,7 @@ stack/dialogue.py   a dialogue's criteria from its wiki transcript: a scenario f
 stack/network.py    what the app asked the network for during a client replay
 stack/mobile.py     its mobiles: our APK on an Android emulator on Windows
 stack/memory.py     when a desktop or a mobile may start, and a replay its server: Windows' free memory, promised to one after another
+stack/wsl.py        what WSL holds of files, given back to Windows
 tracks/client/official.py  the official build Google Play serves: archived, its port filed
 stack/windows.py    Windows' programs, launched from WSL: none that never returns is waited for alone
 stack/library.py    Central's and FileStore's own build: check, publish; the RSProt a server's tree names
@@ -304,23 +305,30 @@ deletes none of it: it goes at the `stop`, and before the next start on that por
 A desktop or a phone starts once Windows has free what that kind takes (2 GB, 2.9 GB) and 1 GB more, besides what others were promised and have not taken (`stack/memory.py`).
 A start's promise is a file beside the queue of all that waits (`room.queue`, Land), whose order it takes: it counts until the client is logged in, so has its memory, or its process has ended.
 A replay is promised its client's memory before it brings its server up, and until that server goes; where the server itself took it from Windows, it goes, and the replay waits for that too, 2 GB at most.
-It has one client at a time, as a scenario plays on one: the next has the memory of the one before, so no replay holds one client and waits for another. One that waits says what for on its
-check's output. No wait has a time limit, and nothing counts the clients.
+It has one client at a time, as a scenario plays on one: the next has the memory of the one before, so no replay holds one client and waits for another. The API probe alone plays two, a desktop
+whose login the app is to see: a client's replay that has one is promised both before its phone starts (`also`, 5.9 GB free), and the desktop's stay promised while the scenarios play. What is not the harness's may take
+them meanwhile: `memory.fits` asks before the probe, and where they are gone so is the phone, and the probe alone is played on another once both fit again. That desktop itself never waits, as its phone is up. One that waits says what for on its
+check's output, and how much Windows has. No wait has a time limit, and nothing counts the clients.
 Windows is asked what is free with no lock held (`memory.lock` covers files alone), and the answer decides only while no promise was made, changed or left since it was asked: one from before a client
 took its memory, whose promise is gone, would give that memory twice.
+Windows counts as used what WSL holds as file cache, and gets back only what is free in pieces of 128 KB or more (`page_reporting_order`). So the first of the queue, where memory is what it lacks, has WSL give first (`stack/wsl.py`), in two
+steps, as neither does it alone: the user's cgroup lets go of as many files as are missing (`memory.reclaim` with `swappiness=0`: nothing is swapped; 2 GB of files stay for the builds), which leaves scattered pages, and
+taking memory in 2 MB pages, let go at once, has the kernel join them. Of 1.5 GB dropped Windows had 0.4 after the first and 1.1 after both. Pages are held only while 1 GB of WSL is free, and not at all where Windows, which
+lends what was whole already, would have less than 1 GB. It is asked again once Windows' free memory rises no more, or, after it gave nothing, once it holds 1 GB more of files.
 
 A launch into Windows may never return, whether its program runs there or not. All go through `stack/windows.py`. A question, or what may run twice (`netstat`, `jps`, `tasklist`, `taskkill`, the free memory), is
 launched again beside those that have not answered, after 1 s, 2, 4 and so on, and the first answer is taken. What does a work that may not run twice (`robocopy`, `javac`, `keytool`, RSProx's decoder, `adb`) is lost
 once two looks at Windows' processes, 150 s apart, show none of it, or the same ones that read and wrote nothing and took under a hundredth of a processor: exit 75. A desktop, an emulator or a DNS relay that is
 being started is lost once two looks show none of it. The launcher of what is lost or no longer needed is killed, and Windows ends the program with it.
-Where every client that is up is of a run that itself waits here, a `--check`'s own run among them, and neither a build nor a replay that was promised its client runs, no wait would end: the last of those runs in the
+Where every client that is up is of a run that itself waits here, a `--check`'s own run among them, neither a build nor a replay that was promised its client runs, and WSL has no more files to give, no wait would end: the last of those runs in the
 queue exits 75 and names its clients, whose end gives the others their memory.
 
 What may be held by one that waits for a client:
 
 - the build slot, never: a client asked for from inside a build's scope is refused at once (`memory.granted`, by the kernel's word on the process, `room.building`), whatever is free. A check that needs
   a client has it in its replay, which begins once the slot is free; a repo's tests start none.
-- a server or another client, never: a replay has both only within its promise.
+- a client, never: a replay has its server and its clients only within its promise.
+- a server of its own, yes, as a run's whose desktop is asked for after it, or a client's replay of another revision: that start goes before all that hold none, which wait for what it holds.
 - its change's `--check` lock or its repo's landing lock, yes: its holder then stands where the best stands that waits for that lock.
 
 One phone runs at a time on this machine: a start waits, by the same queue, until none is up or promised, naming the one it waits for, and meanwhile holds off no desktop. Of those that wait for it

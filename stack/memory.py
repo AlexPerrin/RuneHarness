@@ -6,15 +6,18 @@ import os
 import sys
 import time
 
-from server import Failed   # first: it says where harness/ is
+import server   # first: it says where harness/ is
 import facts
 import room
 import store
 import windows
+import wsl
+from server import Failed
 
 GB = 2 ** 20   # of the KB Windows counts in
 TAKES = {"desktop": 2.0, "phone": 2.9}   # GB, measured once logged in: a desktop's two JVMs, a phone's emulator
 SPARE = 1.0   # GB left to Windows
+UP = "up"   # in place of a promise's id: none was made, and its server is up for it
 SERVER = 2.0   # GB, the most a server was seen to hold; WSL may have had them from Windows already
 
 
@@ -23,6 +26,11 @@ def free() -> float:
     if not said.strip().isdecimal():
         raise Failed(f"Windows does not say what memory is free: {said.strip()[-300:]!r}")
     return int(said) / GB
+
+
+def takes(kind: str, also: str = "") -> float:
+    """GB of a client of that kind, and of the one that plays beside it."""
+    return TAKES[kind] + TAKES.get(also, 0)
 
 
 def of(f: str) -> tuple:
@@ -38,8 +46,8 @@ def scenarios(f: str) -> int:
 def turns(q: list, there: tuple) -> list:
     """Those of the queue that may start, in order. Of those that wait for the one phone, none while it is there (one it was promised to aside), else the
     one with the fewest scenarios to play on it, standing where the best of them stands: they all wait for it."""
-    q = sorted(q, key=lambda f: room.words(f)[0] == "-")   # one that was promised it goes first: its server is up
-    phones = [f for f in q if of(f)[0] == "phone" and not (there and room.words(f)[0] == "-")]
+    q = sorted(q, key=lambda f: room.words(f)[0] == "-")   # one whose server is up goes first, promised it or not: the others wait for what that holds
+    phones = [f for f in q if of(f)[0] == "phone" and not (there and room.words(f)[0] in ("-", UP))]
     goes = min(phones, key=lambda f: (room.words(f)[0] == "-", scenarios(f)), default="")
     return [goes if of(f)[0] == "phone" else f for f in q if of(f)[0] != "phone" or f in phones[:1]]
 
@@ -112,19 +120,27 @@ def path(promise: str) -> str:
 
 
 def owed(promise: str) -> tuple:
-    """(kind, GB) it still stands for: ("", 0) once its client is logged in."""
+    """(kind, GB, the kind that starts beside it or "") it still stands for: ("", 0, "") once its clients are logged in."""
     try:
         with open(path(promise)) as f:
-            kind, gb = f.read().split()
-            return kind, float(gb)
+            kind, gb, *also = f.read().split()
+            return kind, float(gb), "".join(also)
     except (FileNotFoundError, ValueError):   # it is over, or its client has its memory
-        return "", 0
+        return "", 0, ""
 
 
-def owe(promise: str, kind: str = "") -> None:
-    """From now on it stands for one more client of that kind, or for none."""
+def owe(promise: str, kind: str = "", also: str = "") -> None:
+    """From now on it stands for one more client of that kind, and one beside it, or for none."""
     with locked(), open(path(promise), "w") as f:
-        f.write(f"{kind} {TAKES[kind]}" if kind else "")
+        f.write(f"{kind} {takes(kind, also)} {also}".strip() if kind else "")
+
+
+def fits(promise: str) -> bool:
+    """Whether what it still stands for is there now: what is not the harness's may have taken it since."""
+    while True:
+        asked, has = written(), unpromised(promise)
+        if asked == written():
+            return has >= owed(promise)[1] + SPARE
 
 
 def written() -> list:
@@ -147,19 +163,20 @@ def phone() -> tuple:
     return mobile.up() or next((tuple(room.words(p)[1:]) for p in room.queue("promise") if owed(p)[0] == "phone"), ())
 
 
-def granted(kind: str, name: str, who: str = "", promise: str = "", more: float = 0, plays: int = 1, behind: str = "") -> str:
+def granted(kind: str, name: str, who: str = "", promise: str = "", more: float = 0, plays: int = 1, behind: str = "", also: str = "") -> str:
     """The promise, once the memory is there: the one given, whose client is about to start, or a new one. more: GB besides the client's. plays: the
-    scenarios it is for. behind: whom it gave way to. Never inside a build, even where there is memory now: the next time it would wait, and every build behind it."""
+    scenarios it is for. behind: whom it gave way to. also: the kind that plays beside it, whose memory is promised with its own. Never inside a build, even where there is memory now: the next time it would wait, and every build behind it."""
     if room.building():
         raise Failed(f"{called(kind, name, who)} is asked for inside a build, which holds the machine's build slot: a client is started after it, by a replay")
     place = os.environ.get("HD_PLACE")
     if not place:   # by hand
         cfg = facts.config()
         place = facts.turn(cfg, facts.changes(cfg), [name.removeprefix("check-"), who], False)
-    id, told, asked, says = room.words(promise)[0] if promise else "-", "", [], 0.0
-    with room.queued("memory", id, f"{TAKES[kind] + more:.1f}", kind, name, who, str(plays), place=place, behind=behind) as mine:
+    id = room.words(promise)[0] if promise else UP if server.labels(name).get("hd.owner") else "-"
+    told, asked, says, wants, asks = "", [], 0.0, takes(kind, also) + more, wsl.Asks()
+    with room.queued("memory", id, f"{wants:.1f}", kind, name, who, str(plays), place=place, behind=behind) as mine:
         while True:
-            clients, old = [], False
+            clients, old, short = [], False, 0.0
             with locked():
                 me, there = mine(), phone()
                 q = room.queue("memory")
@@ -175,32 +192,34 @@ def granted(kind: str, name: str, who: str = "", promise: str = "", more: float 
                     first, why = could[0], ""
                     has = unpromised(promise, {room.words(f)[0] for f in q}, says)
                     if has < needs(first):
-                        clients = endless(q, me)
+                        clients, short = endless(q, me), needs(first) - has
                         why = f"Windows to have {needs(first):.1f} GB free that nothing was promised" + (f", then {called(*of(first))}" if first != me else "")
                     elif first == me:
                         if not promise:
                             promise = " ".join(["promise", *me.split(" ")[1:7], str(time.monotonic_ns()), name, who])
                             with open(path(promise), "w") as f:
-                                f.write(f"{kind} {TAKES[kind] + more}")
+                                f.write(f"{kind} {wants} {also}".strip())
                         return promise
             if old:
                 asked = written()
                 says = free()
                 continue
-            if clients := [c for c in clients if runs(c)]:
+            if why and why != told:
+                print(f"{called(kind, name, who)} waits for {why}" + (f": it has {has:.1f}" if short else ""), file=sys.stderr, flush=True)
+                told = why
+            if short and (first == me or clients) and (gave := asks.more(short, has)):
+                print(f"{called(kind, name, who)}: WSL gives Windows {gave:.1f} GB back, of files it held", file=sys.stderr, flush=True)
+            if asks.held is not None and (clients := [c for c in clients if runs(c)]):   # WSL has nothing more to give either
                 raise Failed(f"Windows has {has:.1f} GB free and {called(*of(first))} needs {needs(first):.1f}: every client that is up is of a run that waits for memory, "
                              f"this one's {', '.join(called(*c) for c in clients)} among them: stop what it does not need, then again")
-            if why and why != told:
-                print(f"{called(kind, name, who)} waits for {why}", file=sys.stderr, flush=True)
-                told = why
             time.sleep(1)
             asked = []
 
 
 @contextlib.contextmanager
-def promised(kind: str, name: str, who: str = "", more: float = 0, plays: int = 1, behind: str = ""):
+def promised(kind: str, name: str, who: str = "", more: float = 0, plays: int = 1, behind: str = "", also: str = ""):
     """Entered once Windows has the memory of a client of that kind, which counts as taken from here on: until it is logged in, or this is left. Yields the promise."""
-    promise = granted(kind, name, who, more=more, plays=plays, behind=behind)
+    promise = granted(kind, name, who, more=more, plays=plays, behind=behind, also=also)
     try:
         yield promise
     finally:
@@ -213,10 +232,14 @@ def starting(kind: str, name: str, who: str = "", plays: int = 1):
     """Entered once the memory is there; left when the client is logged in, and so has its own. HD_PROMISE: the promise of the replay it is for, which
     has HD_PLAYS scenarios left."""
     if promise := os.environ.get("HD_PROMISE"):
-        owe(promise, kind)
-        granted(kind, name, who, promise, plays=int(os.environ.get("HD_PLAYS", plays)))   # what is not the harness's may have taken it since
+        now, _, also = owed(promise)
+        also = also if now == kind else ""
+        owe(promise, kind, also)
+        import mobile
+        if kind == "phone" or mobile.up() != tuple(room.words(promise)[1:]):   # one beside its replay's phone takes what it was promised (`fits`, before): it holds that phone, so waits for nothing
+            granted(kind, name, who, promise, plays=int(os.environ.get("HD_PLAYS", plays)), also=also)   # what is not the harness's may have taken it since
         yield
-        owe(promise)
+        owe(promise, also)
     else:
         with promised(kind, name, who, plays=plays):
             yield

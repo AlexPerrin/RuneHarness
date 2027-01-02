@@ -8,6 +8,7 @@ There alone an account may be an administrator, as it goes with the server: the 
   stack/client_replay.py <server> --release      the tree's ./check --release APK, as a release is used: a new install, a
                                                  start after a force-stop, an install over itself; always sampled; passed, its
                                                  sha256 is recorded (state/stack/release-replayed), which hd card asks of an APK
+The probe plays a desktop beside the phone: the phone starts once Windows has the memory of both, and goes where the desktop's is gone by then (stack/memory.py).
 Each scenario, and the API probe after them, starts on the app as newly installed, with an account of its own (stack/mobile.py again).
 With no scenario it still proves the build: the app installs, signs in and draws the game, on a network seen closed. Then
 the tree's API probe runs (`probe` below): its report is the measure of the client's API units. Either
@@ -178,24 +179,23 @@ def play(name: str, slugs: list, own: bool = False) -> int:
     slugs = [] if release else slugs
     checkout = os.getcwd()
     os.environ["CLIENT_BUILD"] = os.path.join(checkout, "build", "check")
+    import contextlib
     import facts
+    import memory
     import mobile   # reads CLIENT_BUILD
+    import mobile_login
     import server
     import verify
     who = os.path.basename(checkout)
     passed, inputs = os.path.join(server.STATE, "network-sampled"), network_inputs(checkout)
     sample = release or inputs not in (open(passed).read().split() if os.path.exists(passed) else ())
-    try:
+
+    def sitting(plays: list, promise: str, how: str) -> tuple:
+        """(exit, whether the probe is still to play) of one phone: the scenarios, then the probe where its desktop's memory is still there. how: its logs are written, or added."""
         account = f"{name}{who}{time.time_ns()}"   # one no replay has played
-        all, refused = facts.changes(facts.config()) if slugs else {}, set()
-        plays = [(s, f"{s}/{x['id']}@{c}", c) for s in slugs for x, c in verify.plays(all[s])]
-        if not own and (admins := [one for _, one, c in plays if c == ADMIN]):
-            raise server.Failed(f"{', '.join(admins)}: no account of the server {name} is made an administrator, it would stay one there")
-        probes = not release and os.path.exists(os.path.join(checkout, "tools", "api-probe.sh"))   # a release's tree was probed at its landing
         serial, played = mobile.start(name, who=who, sample=sample, account=account, plays=max(len(plays), 1),
                                       admin=plays[0][2] == ADMIN if plays else own and probes)
-        code, first = 0, ""
-        import mobile_login
+        code, first, waits = 0, "", False
 
         def again(admin: bool) -> str:
             """The app at a first login of an account no one has played, so nothing an earlier scenario left decides what comes next."""
@@ -216,7 +216,10 @@ def play(name: str, slugs: list, own: bool = False) -> int:
             code = r.returncode or code
             if r.returncode not in (0, 1):
                 break
-        if code == 0 and probes:
+        if code == 0 and probes and not memory.fits(promise):
+            print("the phone goes, as Windows no longer has the memory of the API probe's desktop beside it: the probe is played on another, once it has that of both", file=sys.stderr, flush=True)
+            waits = True
+        elif code == 0 and probes:
             if plays:
                 again(own)
             said = probe(checkout, serial, slugs[0] if slugs else who)
@@ -230,7 +233,7 @@ def play(name: str, slugs: list, own: bool = False) -> int:
                 print("\n".join(said))
                 code = 1
         log = first + mobile_login.device(serial)("logcat", "-d", "-v", "threadtime")
-        open(os.path.join(os.environ["CLIENT_BUILD"], "replay.logcat"), "w").write(log)
+        open(os.path.join(os.environ["CLIENT_BUILD"], "replay.logcat"), how).write(log)
         if code in (0, 1) and (bad := thrown(log)):
             print("\n".join(bad))
             code = 1
@@ -239,23 +242,39 @@ def play(name: str, slugs: list, own: bool = False) -> int:
             adb = mobile_login.device(serial)
             dns, sockets = network.collect(adb)
             for n, text in (("dns", dns), ("sockets", sockets)):
-                open(os.path.join(os.environ["CLIENT_BUILD"], f"replay.{n}.txt"), "w").write(text)
+                open(os.path.join(os.environ["CLIENT_BUILD"], f"replay.{n}.txt"), how).write(text)
             said = network.findings(dns, sockets, network.uid(adb, mobile.package(mobile.directory(name, who))), mobile.ALLOWED)
             print("\n".join(said))
             if any(l.startswith("FAIL") for l in said):
                 code = 1
-            elif code == 0:
+            elif code == 0 and not waits:
                 with open(passed, "a") as f:
                     f.write(inputs + "\n")
                 if release:
                     with open(os.path.join(server.STATE, "release-replayed"), "a") as f:
                         f.write(hashlib.sha256(open(apk, "rb").read()).hexdigest() + "\n")
-        return code
+        return code, waits and code == 0
+
+    try:
+        all, refused = facts.changes(facts.config()) if slugs else {}, set()
+        plays = [(s, f"{s}/{x['id']}@{c}", c) for s in slugs for x, c in verify.plays(all[s])]
+        if not own and (admins := [one for _, one, c in plays if c == ADMIN]):
+            raise server.Failed(f"{', '.join(admins)}: no account of the server {name} is made an administrator, it would stay one there")
+        probes = not release and os.path.exists(os.path.join(checkout, "tools", "api-probe.sh"))   # a release's tree was probed at its landing
+        how = "w"
+        while True:
+            with memory.promised("phone", name, who, plays=max(len(plays), 1), also="desktop") if probes else contextlib.nullcontext("") as promise:
+                os.environ["HD_PROMISE"] = promise   # the phone and the probe's desktop start on it
+                try:
+                    code, waits = sitting(plays, promise, how)
+                finally:
+                    mobile.stop(name, who=who)
+            if not waits:
+                return code
+            plays, how = [], "a"
     except server.Failed as e:
         print(e)
         return 75
-    finally:
-        mobile.stop(name, who=who)
 
 
 if __name__ == "__main__":

@@ -15,7 +15,15 @@ from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent / d) for d in ("stack", "harness")]
 import client_replay  # noqa: E402
 import desktop  # noqa: E402
+import memory  # noqa: E402
 import server  # noqa: E402
+
+
+
+def promising(fits=lambda promise: True, **k):
+    """Memory that is there at once, and for the probe's desktop too where `fits` says so."""
+    return mock.patch.multiple(memory, promised=lambda *a, **how: contextlib.nullcontext("a promise"), fits=fits, **k)
+
 
 LOG = """12-26 01:12:54.1  100  200 I osrsrl-host: plugin started: Quest Helper
 12-26 01:12:54.2  100  200 E osrsrl-host: uncaught exception in event subscriber
@@ -162,7 +170,7 @@ class Account(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, contextlib.chdir(d), mock.patch.dict(sys.modules, mobile=phone, mobile_login=types.SimpleNamespace(device=lambda serial: lambda *a: "")), \
                 mock.patch.dict(os.environ, env, clear=True), mock.patch.object(server, "STATE", d), mock.patch.object(client_replay, "network_inputs", return_value="i"), \
                 mock.patch.object(client_replay.subprocess, "run", verify_run), mock.patch("facts.config"), mock.patch("facts.changes", return_value=changes), \
-                mock.patch.object(client_replay, "probe", lambda *a: did.append("probe") or ["ok"]), contextlib.redirect_stdout(io.StringIO()) as said:
+                mock.patch.object(client_replay, "probe", lambda *a: did.append("probe") or ["ok"]), promising(), contextlib.redirect_stdout(io.StringIO()) as said:
             os.makedirs("build/check")
             Path("network-sampled").write_text("i\n")
             self.assertEqual((0, [("start", False)]), played(own=True))   # a tree without a probe
@@ -195,7 +203,7 @@ class Account(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, contextlib.chdir(d), mock.patch.dict(sys.modules, mobile=phone, mobile_login=types.SimpleNamespace(device=lambda serial: lambda *a: "".join(log))), \
                 mock.patch.dict(os.environ), mock.patch.object(server, "STATE", d), mock.patch.object(client_replay, "network_inputs", return_value="i"), \
                 mock.patch.object(client_replay.subprocess, "run", verify_run), mock.patch("facts.config"), mock.patch("facts.changes", return_value=changes), \
-                mock.patch.object(client_replay, "probe", lambda *a: did.append("probe") or ["ok"]), contextlib.redirect_stdout(io.StringIO()) as said:
+                mock.patch.object(client_replay, "probe", lambda *a: did.append("probe") or ["ok"]), promising(), contextlib.redirect_stdout(io.StringIO()) as said:
             os.makedirs("build/check")
             os.makedirs("tools")
             Path("tools/api-probe.sh").touch()
@@ -206,6 +214,42 @@ class Account(unittest.TestCase):
             self.assertEqual(1, client_replay.play("live", ["a"]))
         self.assertEqual([("plays", "h1m"), "again", "probe"], did)
         self.assertIn("FAIL client/exception", said.getvalue())
+
+    def test_where_the_probes_desktop_has_no_memory_any_more_the_phone_goes_and_the_probe_alone_is_played_on_another(self):
+        did, there, log = [], iter([False, True]), ["clean\n"]
+
+        @contextlib.contextmanager
+        def promised(kind, name, who, plays, also):
+            did.append(("waits", kind, also, plays))
+            yield f"promise {len(did)}"
+            did.append("nothing promised")
+
+        def start(name, account, plays, **k):
+            self.assertEqual(f"promise {len(did)}", os.environ["HD_PROMISE"])
+            did.append("phone")
+            accounts.add(account)
+            return "emulator-5560", "h1m"
+        accounts = set()
+        phone = types.SimpleNamespace(start=start, again=lambda *a: did.append("again") or ("emulator-5560", "h2m"), stop=lambda *a, **k: did.append("no phone"))
+        changes = {"a": types.SimpleNamespace(criteria=[{"id": i, "on": ["mobile"], "steps": [{}]} for i in ("one", "two")])}
+        with tempfile.TemporaryDirectory() as d, contextlib.chdir(d), mock.patch.dict(sys.modules, mobile=phone, mobile_login=types.SimpleNamespace(device=lambda serial: lambda *a: "".join(log))), \
+                mock.patch.dict(os.environ), mock.patch.object(server, "STATE", d), mock.patch.object(client_replay, "network_inputs", return_value="i"), \
+                mock.patch.object(client_replay.subprocess, "run", lambda argv, **_: did.append(argv[-1]) or subprocess.CompletedProcess([], 0, "ok\n")), mock.patch("facts.config"), \
+                mock.patch("facts.changes", return_value=changes), mock.patch.object(client_replay, "probe", lambda *a: did.append("probe") or ["ok"]), \
+                mock.patch.multiple(memory, promised=promised, fits=lambda promise: next(there)), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
+            os.makedirs("build/check")
+            os.makedirs("tools")
+            Path("tools/api-probe.sh").touch()
+            Path("network-sampled").write_text("i\n")
+            self.assertEqual(0, client_replay.play("live", ["a"]))
+            self.assertEqual(3, Path("build/check/replay.logcat").read_text().count("clean"))   # of both phones
+            self.assertEqual([("waits", "phone", "desktop", 2), "phone", "a/one@mobile", "again", "a/two@mobile", "no phone", "nothing promised",
+                              ("waits", "phone", "desktop", 1), "phone", "probe", "no phone", "nothing promised"], did)
+            self.assertEqual(2, len(accounts))
+            self.assertIn("the phone goes, as Windows no longer has the memory of the API probe's desktop", said.getvalue())
+            there, did[:], log[:] = iter([False]), [], [LOG]
+            self.assertEqual(1, client_replay.play("live", ["a"]))   # refused already: the probe would change nothing of it
+            self.assertEqual(1, did.count("phone"))
 
 
 # A client replay and a deploy as processes of their own, on a server of `state` whose docker only answers. Each says when it is
